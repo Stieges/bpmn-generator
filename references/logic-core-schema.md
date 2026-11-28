@@ -548,7 +548,7 @@ as a unit: an actor with `kind: "unit"`, and an actor without `kind` that anothe
 unit. The organigram only matters to a view whose `lanes` is the object form (see "Lanes by
 view").
 
-**What 2.0 is not (yet):** no systems as pools, no positions or persons, no matrices (RACI). Data
+**What 2.0 is not (yet):** no systems as pools, no positions or persons, no editable matrices (the tables below are read-only and are never read back). Data
 (2.1) has these limits: none on events and gateways, no data states, and no way to hide the data in a
 view (planned); the data references of a step inside a collapsed subprocess are written to the XML but
 not drawn; the data rows are placed below their step and do not avoid the routes of sequence or message
@@ -634,6 +634,49 @@ view (`rollen`, `einheiten`, `organigramm`, `systeme`), and with lanes `none`. T
 take no lane of their own, form none, and count in no lane order; the lanes of a 2.1 model with data
 are the lanes of the same model without it. (Only the 1.x path counts data references when it orders
 lanes, so regenerating an imported 2.1 diagram as a 1.x model may order its lanes differently.)
+
+**Tables (format 2.x).** Beside the diagram, a format 2.x model and its catalogue give two read-only
+tables: the responsibility matrix and the data access table. They are asked for per call, never by the
+model or by a view: CLI `--tables[=role|unit]` (writes `<output>.tables.md`), MCP `generate_bpmn` with
+`include: ['tables']` and `matrixBy`, HTTP `/api/v1/generate` with `tables: { by }`, and the library
+functions `buildTables(model, { catalog, by })` and `formatTablesMarkdown(tables)` of
+`scripts/bpmn/tables.js`. A table is never read back, never written into the XML and never edited. It
+reads the checked model: `assignments` and `dataAccess` as written, not the inherited lane, and no view,
+so hiding or merging steps in a view does not reach it. A model with resolve errors has no tables.
+
+- *Rows (matrix).* Every activity at any depth, also one inside a collapsed subprocess and one
+  without assignments (an empty row shows the gap), and every event or gateway with at least one
+  assignment (a boundary event included). A collapsed pool has no rows. The data table has a row for
+  every activity with a non-empty `dataAccess`; a process without one has `dataAccess: null`.
+- *Row order.* The topological order of the sequence flows of each container: back edges (the
+  loop-backs of the lane rule) are ignored, among the steps that are ready the one that comes first in
+  the model goes first, a boundary event counts as a successor of its host (so its row follows the
+  host), and the children of a subprocess follow its row directly, by the same rule. It is the order
+  of the diagram from left to right, not breadth-first flow order, and independent of the view. The
+  function is `topologicalFlowOrder` in `scripts/bpmn/topology.js`; it changes nothing it is given.
+- *Levels.* `role` (the default): one column per actor that an assignment of a row names, as written,
+  so a unit assigned directly is a column too; catalogue order. `unit`: one column per direct unit of
+  the performers, by the rule of the unit lanes (a performer that is a unit stands for itself; one
+  without a recorded unit goes to the last column, named by `laneFormation.unitUnknownName`). These are
+  the leaf lanes of the views `einheiten` and `organigramm`, but not those of a view whose `lanes` has
+  a `level` (the organigram depth is not applied). A column is `{ id, name }`; no person appears.
+- *Cells.* The matrix cell is the list of the distinct assignment types of the scheme that apply (at
+  level `unit`: all assignments of the units' members), in scheme order; a data cell lists `read`,
+  `write`, `unrecorded` in that order (an entry without `access` is `unrecorded`). Data columns are the
+  items the rows name, in catalogue order, with `kind`, `layer` and `isCollection` when the catalogue
+  has them.
+- *Names.* A process, step, actor or data item whose name is missing, empty or blank shows its id. The
+  title is the model's name, else its id, else `Collaboration`. `path` lists the names of the enclosing
+  subprocesses (outermost first); the Markdown writes `Subprocess / Step`.
+- *The `collaboration` key.* `true` when the model has `pools`: the Markdown then puts each process
+  under its own `##` heading and the sections one level down (also for a single pool).
+- *Output.* `{ errors, tables }` from `buildTables`, where `tables` is `{ title, by, collaboration,
+  scheme: { name, types }, processes: [{ id, name, matrix: { columns, rows }, dataAccess }], notes }`
+  (`notes` is `[]` today). `formatTablesMarkdown` returns the Markdown, English, with its words from
+  `scripts/config.json` under `tables` (keyed by locale, `en` only). Over MCP and HTTP the value is the
+  structure plus the Markdown as `markdown`. A 1.x model has no tables: the library throws a
+  `TypeError`, the CLI, MCP and HTTP refuse the request. A worked example is section 8 of
+  `docs/roles-and-systems.md`.
 
 **The inheritance rule.** Only top-level flow nodes of each modelled process take a lane (children of
 subprocesses get none, and only sequence flows count), and a node with a performer takes the lane of that

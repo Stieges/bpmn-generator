@@ -599,7 +599,7 @@ The BPMN Generator can be used as an MCP (Model Context Protocol) server, exposi
 
 | Tool | Description | Optional parameters (besides the required input) |
 |------|-------------|------|
-| `generate_bpmn` | Logic-Core JSON → BPMN 2.0 XML + SVG | `catalog` (an object, format 2.0), `mode`, `ruleProfile` (a name), `view` (a name), `poolOrder`, `drillDown`, `include`, `visualRefinement`, `bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair` |
+| `generate_bpmn` | Logic-Core JSON → BPMN 2.0 XML + SVG | `catalog` (an object, format 2.0), `mode`, `ruleProfile` (a name), `view` (a name), `poolOrder`, `drillDown`, `include` (also `'tables'`, with `matrixBy`), `visualRefinement`, `bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair` |
 | `validate_bpmn` | Validate Logic-Core without generating output | `catalog` (an object, format 2.0), `mode`, `ruleProfile`, `view` (a name) |
 | `import_bpmn` | BPMN 2.0 XML → Logic-Core JSON | — |
 | `orchestrate_bpmn` | Multi-agent review + generate + compliance | `catalog` (an object, format 2.0), `mode`, `ruleProfile`, `view` (a name), `visualRefinement`, `bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair` |

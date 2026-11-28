@@ -25,6 +25,8 @@ quick start in section 6 is run, command by command, by `scripts/bpmn/roles-and-
 | The facts only, without changing the picture | `role` / `system` on the activity | [5](#5-the-role-and-system-fields) |
 | Lanes formed from a catalogue of actors and systems (format 2.x) | `assignments`, `system` + a lanes view | [6](#6-format-21-quick-start) |
 | Which data a step reads or writes (format 2.1) | `data` + `dataAccess` | [7](#7-data-objects-and-data-stores-format-21) |
+| Which steps each actor performs or is informed about, and which data they use (format 2.x) | `--tables` | [8](#8-responsibility-matrix-and-data-access-table) |
+| Which steps each actor performs or is informed about, and which data they use (format 2.x) | `--tables` | [8](#8-responsibility-matrix-and-data-access-table) |
 
 ## 1. Responsibility lanes
 
@@ -394,3 +396,85 @@ Known limits: data on events and gateways, data states and hiding data in a view
 The data references of a step inside a collapsed subprocess are written to the XML but not drawn, and the
 rows do not avoid the routes of sequence or message flows. A 1.x model keeps its data nodes as before;
 `node bpmn/migrate.js` turns them into catalogue items and data access of the steps.
+
+## 8. Responsibility matrix and data access table
+
+Beside the diagram, a format 2.x model gives two **tables**, written as Markdown: a responsibility
+matrix (the steps down, the actors across, each cell the assignment types of the scheme) and, when a
+step records data, a data access table (the steps down, the data items across, each cell `R` read,
+`W` write or `?` access not recorded). They are read-only: the generator never reads a table back,
+and nothing in the diagram changes. You ask for them with each call, independent of the view:
+`--tables` on the command line (`--tables=unit` for the unit level), `include: ["tables"]` with
+`matrixBy` on the MCP tool `generate_bpmn`, and `tables: { "by": "unit" }` in the body of the HTTP
+`/api/v1/generate`.
+
+With the files of section 6, run from `scripts/`:
+
+```bash
+node bpmn/pipeline.js ../quickstart.json ../quickstart-tables --strict --view=rollen --catalog ../catalog.json --tables
+```
+
+This writes `quickstart-tables.tables.md` beside the `.bpmn` and `.svg`:
+
+<!-- tables-output -->
+```text
+# Collaboration
+
+## Order handling
+
+### Responsibility matrix (by role)
+
+| Step | Case worker | Team lead | Accountant |
+|---|---|---|---|
+| Order received | D |  |  |
+| Check order | D |  |  |
+| Approve order |  | D |  |
+| Pay invoice |  |  | D |
+| Archive order |  |  |  |
+
+Scheme demi: D = Durchführung, E = Ergebnisverantwortung, M = Mitarbeit, I = Information
+
+### Data access
+
+| Step | Order | Invoice | Order register |
+|---|---|---|---|
+| Check order | R |  | W |
+| Pay invoice | ? | R |  |
+
+- Order: data object, business
+- Invoice: data object
+- Order register: data store, technical
+
+R = read, W = write, ? = access not recorded
+```
+
+The first column is the step; a step inside a subprocess reads `Subprocess / Step`. A cell holds the
+assignment types of the scheme (here `D`, the performer); the step `Archive order` has no performer,
+so its row is empty, which shows the gap. The legend names the types of the scheme in use. In the
+data table only steps that record data appear, and the list below it gives the kind and layer of each
+item.
+
+Rules the tables follow:
+
+- **Rows.** Every activity at any depth, also one inside a collapsed subprocess, and every event or
+  gateway that carries an assignment (the start event above). Collapsed pools have no rows. A
+  collaboration gets one section per modelled pool; a model without a name of its own is titled
+  `Collaboration`.
+- **Order.** The topological order of the sequence flows, the order of the diagram from left to right:
+  a back edge (a loop) is ignored, steps that do not depend on each other keep their order in the
+  model, a boundary event comes after its host and the children of a subprocess directly after it. It
+  does not depend on the view.
+- **Level.** `role` (the default) shows every assigned actor as written, units included. `unit` shows
+  the performer's own unit: the same columns as the lanes of the views `einheiten` and `organigramm`,
+  but not those of a view with `level`. A performer whose unit is not recorded goes to the last column
+  `(Einheit nicht erhoben)`; with `--tables=unit` the quick start has the columns `Purchasing` and
+  `(Einheit nicht erhoben)`.
+- **Names.** A step, actor or item without a name (or with a blank one) shows its id.
+- **Format.** Only a 2.x model has tables: a 1.x model is refused (`--tables` ends with an error, MCP
+  and HTTP answer with a `schema_error`). The CLI writes the tables only when the diagram is written,
+  so a failing gate writes none.
+
+The same structure is available as data: `buildTables` and `formatTablesMarkdown` from
+`scripts/bpmn/tables.js` (also exported by `pipeline.js`), and the key `tables` of the MCP and HTTP
+response, which adds the Markdown as `markdown`. Details: `references/logic-core-schema.md` (Tables),
+`references/cli.md` and `references/api-reference.md`.
