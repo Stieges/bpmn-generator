@@ -399,6 +399,18 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   none has a nested-only marker. The SVG, the DI, the format 2.x goldens and what both importers
   read back are unchanged. A collapsed subprocess's children still have no diagram of their own.
   Idea from Jérôme Fenal (jfenal) in #155, rebuilt on the current code.
+- **An edge label keeps `layout.edgeLabelGap` from its whole route** (behaviour change of existing
+  output: label positions). `placeEdgeLabel` took the first candidate whose box did not cross the
+  flow's own route, so beside a short leg next to a turn a label could end a pixel or two before
+  the next leg, closer than the gap without crossing it. The first candidate that keeps the gap to
+  every segment of its own route now wins; when none does, the choice falls back to the rule as it
+  was (off the route), so the gap never picks a candidate the old rule rejected. With other flows to
+  avoid (the bend rule's label refresh), staying off them still comes before the gap. Over the 1.x
+  fixtures and format 2.x goldens, three message-flow labels of `realistic-collaboration` move (one
+  per mode: default, without refinement, refinement with wrapping), each beside another leg of its
+  own flow; no sequence-flow label moves, no label overlap, H15–H18 hint or canvas
+  size changes, and the goldens are unchanged. Idea from Jérôme Fenal (jfenal) in #138, rebuilt on
+  the current code.
 
 ### Security
 

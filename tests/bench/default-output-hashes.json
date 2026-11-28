@@ -304,20 +304,20 @@
     "svg": "629eb28e2e8e7ea1122debb375c7fb191fc9353fe0be88ce39612dcce6b962ec"
   },
   "realistic-collaboration.json × default": {
-    "xml": "ba080eae9144204402253fe330292739030f85a523fcfc97aeeb03baf5fc39bb",
-    "svg": "4586b0b49464d5d0388e07694be63e9c59fab7abee36ed59ccc23c0e3b3d70df"
+    "xml": "e61b34faadb3210687fbdf2ef49bcd7666d0303f7a257c1ef80f45d8d4a15b90",
+    "svg": "0a7f01248e410acbadd72270167eb3f90b7480743e6855adbdeb59ce62bba829"
   },
   "realistic-collaboration.json × no-refine": {
-    "xml": "ff06919e471ecd74b2fd3f67eb2228185445286e3cb2abea013c079f01171310",
-    "svg": "88d0145d688f2c98aef5104c9c79e16569635de0f63ed040c89140a590de3cd9"
+    "xml": "79a58fbb22c78152785f7369e83d5da90846711cd66c92d376809e3ec159e629",
+    "svg": "c259ed7ff041de6e1d386466bbcbe8278081a3dd28cd3fd4f8c5c124663d3449"
   },
   "realistic-collaboration.json × refine": {
-    "xml": "ba080eae9144204402253fe330292739030f85a523fcfc97aeeb03baf5fc39bb",
-    "svg": "4586b0b49464d5d0388e07694be63e9c59fab7abee36ed59ccc23c0e3b3d70df"
+    "xml": "e61b34faadb3210687fbdf2ef49bcd7666d0303f7a257c1ef80f45d8d4a15b90",
+    "svg": "0a7f01248e410acbadd72270167eb3f90b7480743e6855adbdeb59ce62bba829"
   },
   "realistic-collaboration.json × refine+wrap": {
-    "xml": "553df5b969275670471496068775f58ea19f625d802f8baa083f8da0a4870367",
-    "svg": "f055e7defb604098985d7d2dd17c57e61b7f17f5e1ecd2515921265f2b6c27a9"
+    "xml": "8eb31682826a9f69e46ba0a4f2605898e67a5cded90c482920212c62352dbb3b",
+    "svg": "ba3d15ae99bd05a2013d479c533b9559efd44c1d8cfe1b85ed86dfc168767f09"
   },
   "simple-approval.json × default": {
     "xml": "e502dc672f1c1c65ca01161cdfeea7850057426617e327ac69139be2430c2d8d",
