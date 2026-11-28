@@ -26,7 +26,6 @@ quick start in section 6 is run, command by command, by `scripts/bpmn/roles-and-
 | Lanes formed from a catalogue of actors and systems (format 2.x) | `assignments`, `system` + a lanes view | [6](#6-format-21-quick-start) |
 | Which data a step reads or writes (format 2.1) | `data` + `dataAccess` | [7](#7-data-objects-and-data-stores-format-21) |
 | Which steps each actor performs or is informed about, and which data they use (format 2.x) | `--tables` | [8](#8-responsibility-matrix-and-data-access-table) |
-| Which steps each actor performs or is informed about, and which data they use (format 2.x) | `--tables` | [8](#8-responsibility-matrix-and-data-access-table) |
 
 ## 1. Responsibility lanes
 
@@ -458,7 +457,7 @@ Rules the tables follow:
 
 - **Rows.** Every activity at any depth, also one inside a collapsed subprocess, and every event or
   gateway that carries an assignment (the start event above). Collapsed pools have no rows. A
-  collaboration gets one section per modelled pool; a model without a name of its own is titled
+  collaboration gets one section per modelled pool; a model without a name or an id is titled
   `Collaboration`.
 - **Order.** The topological order of the sequence flows, the order of the diagram from left to right:
   a back edge (a loop) is ignored, steps that do not depend on each other keep their order in the
