@@ -30,7 +30,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 const q = (v) => boundText(v, CATALOG_LIMITS.token);
 
 /** Every flow node of the model, at every depth: top level, the nodes of every pool, nested `nodes` of subprocesses. */
-export function allNodes(model) {
+function allNodes(model) {
   const out = [];
   const walk = (nodes) => {
     if (!Array.isArray(nodes)) return;
