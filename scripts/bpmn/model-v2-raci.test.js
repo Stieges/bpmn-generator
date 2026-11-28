@@ -138,6 +138,44 @@ describe('responsibilityNotes (C09)', () => {
   });
 });
 
+describe('responsibilityNotes on a collaboration', () => {
+  test('two pools and a subprocess two levels deep: every activity, in model order; events and bare activities give none', () => {
+    const m = {
+      $schemaVersion: '2.0',
+      pools: [
+        { id: 'P1', name: 'Pool eins', nodes: [
+          { id: 's1', type: 'startEvent', name: 'Start', assignments: [{ type: 'R', actor: 'leitung' }] },
+          { id: 'sub', type: 'subProcess', name: 'Auftrag bearbeiten', assignments: [{ type: 'A', actor: 'leitung' }], nodes: [
+            { id: 'ss', type: 'startEvent', name: 'Beginn' },
+            { id: 'inner', type: 'subProcess', name: 'Details klaeren', nodes: [
+              { id: 'is', type: 'startEvent', name: 'B' },
+              { id: 'deep', type: 'userTask', name: 'Detail pruefen', assignments: [{ type: 'C', actor: 'zahlung' }, { type: 'A', actor: 'leitung' }, { type: 'A', actor: 'zahlung' }] },
+              { id: 'ie', type: 'endEvent', name: 'E' },
+            ], edges: [{ source: 'is', target: 'deep' }, { source: 'deep', target: 'ie' }] },
+            { id: 'bare', type: 'userTask', name: 'Ohne Zuordnung pruefen' },
+            { id: 'se', type: 'endEvent', name: 'Fertig' },
+          ], edges: [{ source: 'ss', target: 'inner' }, { source: 'inner', target: 'bare' }, { source: 'bare', target: 'se' }] },
+          { id: 'e1', type: 'endEvent', name: 'Ende' },
+        ], edges: [{ source: 's1', target: 'sub' }, { source: 'sub', target: 'e1' }] },
+        { id: 'P2', name: 'Pool zwei', nodes: [
+          { id: 's2', type: 'startEvent', name: 'Start' },
+          { id: 't2', type: 'userTask', name: 'Zahlung anweisen', assignments: [{ type: 'I', actor: 'zahlung' }, { type: 'C', actor: 'leitung' }] },
+          { id: 'e2', type: 'endEvent', name: 'Ende' },
+        ], edges: [{ source: 's2', target: 't2' }, { source: 't2', target: 'e2' }] },
+      ],
+    };
+    const { lc, resolved, errors } = resolveFields(m, { catalog: copy(CATALOG) });
+    expect(errors).toEqual([]);
+    expect(responsibilityNotes(lc, resolved)).toEqual([
+      '[C09] node "sub": type "A" needs "R" on the same node (scheme "raci")',
+      '[C09] node "deep": type "A" occurs 2 times; scheme "raci" allows at most 1',
+      '[C09] node "deep": type "A" needs "R" on the same node (scheme "raci")',
+      '[C09] node "deep": type "C" needs "R" on the same node (scheme "raci")',
+      '[C09] node "t2": type "C" needs "R" on the same node (scheme "raci")',
+    ]);
+  });
+});
+
 describe('C09 in validateModel', () => {
   test('model C: no errors; infos start with the C09 lines; INFO findings equal infos in order', () => {
     const result = validateModel(modelC(), null, { catalog: copy(CATALOG) });
@@ -179,6 +217,24 @@ describe('C09 in runPipeline', () => {
     expect(out.bpmnXml).toBeNull();
     expect(Object.keys(out.validation)).toEqual(BLOCKED_KEYS);
     expect(out.validation.errors).toEqual(['Edge "flow_start_nirgends" unknown target: "nirgends"']);
+    expect(hasC09(out.validation)).toBe(false);
+  });
+
+  test('model C blocked by a resolve error: no C09 anywhere, the blocked shape', async () => {
+    const out = await generate(setAssignments(modelC(), 'pruefen', [{ type: 'R', actor: 'niemand' }]));
+    expect(out.bpmnXml).toBeNull();
+    expect(Object.keys(out.validation)).toEqual(BLOCKED_KEYS);
+    expect(out.validation.errors).toEqual(['[C01] node "pruefen": actor "niemand" is not in the catalogue']);
+    expect(hasC09(out.validation)).toBe(false);
+  });
+
+  test('model C blocked by C10 (an edge id equal to a lane id): no C09 anywhere, the blocked shape', async () => {
+    const m = modelC();
+    m.edges[5].id = 'L.Process_Bestellung.zahlung';
+    const out = await generate(m);
+    expect(out.bpmnXml).toBeNull();
+    expect(Object.keys(out.validation)).toEqual(BLOCKED_KEYS);
+    expect(out.validation.errors).toEqual(['[C10] lane id "L.Process_Bestellung.zahlung" (actor "zahlung") collides with "L.Process_Bestellung.zahlung"; rename the catalogue id']);
     expect(hasC09(out.validation)).toBe(false);
   });
 

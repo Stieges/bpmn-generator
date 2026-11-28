@@ -423,7 +423,7 @@
         },
         "findings": {
           "type": "array",
-          "description": "format 2.x runs only: every message of `errors` and `warnings` once more with its code and severity, errors first, then warnings, then the C09 information findings (severity INFO, the C09 lines of `infos`; a generate result only when it has a diagram); `message` is the very string in the list it mirrors. On /validate (validateModel) the C09 findings come first, then the rule findings of every severity in emission order. Codes: C01-C06, C09, C10, C12-C17, F01, F02, F04, F06 (the `[code] ` prefix of the message), F05 (a `decisions` option failing the Decision-Core schema; the message carries no prefix), the rule ids S/M/P/WF (rule messages carry no prefix). Layout notes in `infos` and `xmlWarnings` get no finding. Absent on format 1.x runs.",
+          "description": "format 2.x runs only: every message of `errors` and `warnings` once more with its code and severity, errors first, then warnings, then the C09 information findings (severity INFO, the C09 lines of `infos`; a generate result only when it has a diagram); `message` is the very string in the list it mirrors. On /validate (validateModel) the C09 findings come first, then the rule findings of every severity in emission order. Codes: C01-C07, C09, C10, C12-C17, F01, F02, F04, F06 (the `[code] ` prefix of the message), F05 (a `decisions` option failing the Decision-Core schema; the message carries no prefix), the rule ids S/M/P/WF (rule messages carry no prefix). Layout notes in `infos` and `xmlWarnings` get no finding. Absent on format 1.x runs.",
           "items": {
             "type": "object",
             "required": ["code", "severity", "message"],
