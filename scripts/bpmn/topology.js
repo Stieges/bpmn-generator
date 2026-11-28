@@ -3,7 +3,7 @@
  * Pre-processing steps before ELK layout.
  */
 
-import { isGateway, edgeFieldSpec, isArtifact } from './types.js';
+import { isGateway, isBoundaryEvent, edgeFieldSpec, isArtifact } from './types.js';
 
 /**
  * Infer gateway directions (Diverging/Converging/Mixed) based on edge counts.
@@ -179,6 +179,55 @@ export function sortNodesTopologically(proc) {
 
   const nodeMap = Object.fromEntries(nodes.map(n => [n.id, n]));
   proc.nodes = sorted.map(id => nodeMap[id]).filter(Boolean);
+}
+
+/**
+ * The reading order of ONE container's nodes (a process, a pool, or a subprocess's children):
+ * Kahn's topological order of its sequence flows with the back edges of `findBackEdges` left out;
+ * among the ready nodes the one with the smallest index in `nodes` comes first. A boundary event
+ * counts as a successor of its host (an edge host → boundary event for this order only), so it
+ * comes after its host, and the nodes reached only from it come after it by the same rule. Edges
+ * whose source or target is not in `nodes` are ignored. Child containers are not entered.
+ *
+ * Pure: returns a new array of the same node objects; neither argument is changed, and no view or
+ * derivation takes part. Unlike `sortNodesTopologically` (breadth-first, edge order and happy path
+ * first, for ELK), a node comes after every node with a forward flow into it.
+ */
+export function topologicalFlowOrder(nodes = [], edges = []) {
+  const index = new Map();
+  nodes.forEach((n, i) => { if (!index.has(n.id)) index.set(n.id, i); });
+  const flows = (edges ?? []).filter((e) => index.has(e.source) && index.has(e.target));
+  for (const n of nodes) {
+    if (isBoundaryEvent(n) && index.has(n.attachedTo) && n.attachedTo !== n.id) flows.push({ source: n.attachedTo, target: n.id });
+  }
+  const back = findBackEdges(nodes, flows);
+  const indegree = nodes.map(() => 0);
+  const successors = nodes.map(() => []);
+  for (const e of flows) {
+    if (back.has(e)) continue;
+    const s = index.get(e.source);
+    const t = index.get(e.target);
+    successors[s].push(t);
+    indegree[t] += 1;
+  }
+  const ready = [];
+  nodes.forEach((n, i) => { if (indegree[i] === 0) ready.push(i); });
+  const done = new Set();
+  const out = [];
+  while (ready.length > 0) {
+    let at = 0;
+    for (let k = 1; k < ready.length; k += 1) if (ready[k] < ready[at]) at = k;
+    const i = ready.splice(at, 1)[0];
+    done.add(i);
+    out.push(nodes[i]);
+    for (const t of successors[i]) {
+      indegree[t] -= 1;
+      if (indegree[t] === 0) ready.push(t);
+    }
+  }
+  // removing the back edges of a depth-first search leaves no cycle; this keeps every node regardless
+  nodes.forEach((n, i) => { if (!done.has(i)) out.push(n); });
+  return out;
 }
 
 /** Every lane of a lane tree, depth-first: a parent before its `children`. */
