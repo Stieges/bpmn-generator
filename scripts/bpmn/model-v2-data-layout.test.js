@@ -21,7 +21,7 @@ const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const PIPELINE = join(ROOT, 'scripts', 'bpmn', 'pipeline.js');
 // sha256 of the committed tests/bench/default-output-hashes.json: data changes nothing there. Re-pin
 // it only together with an intended regeneration of that file.
-const SNAPSHOT_SHA = 'f6b809220cef4297b2effdedf2a400472df60b69d89674e0d3f6b0b71270bee3';
+const SNAPSHOT_SHA = '35201d3f4e90c9e66c229359bfaf3b0c1f0ccd99a6effe35ccf80ddfb2f1d877';
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const fixture = (name) => JSON.parse(readFileSync(join(ROOT, 'tests', 'fixtures-v2', name), 'utf8'));
 

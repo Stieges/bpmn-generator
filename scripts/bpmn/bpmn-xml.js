@@ -215,29 +215,40 @@ function buildTopLevelDefinitions(processes, explicitDefs) {
   // derived element; a task does not. A send/receive task points at a message solely through an
   // explicit `messageRef`, and S16 requires an explicit definition for that — so a definition
   // derived from a task, by its name or its type, is one nothing references.
-  const seen = new Set();
-  for (const proc of processes) {
-    for (const node of (proc.nodes || [])) {
-      if (!isEvent(node.type)) continue;
-      const marker = resolvedMarkerOf(node);
-      if (!marker || seen.has(marker)) continue;
-
-      const tagMap = {
-        message: 'bpmn:Message', error: 'bpmn:Error',
-        signal: 'bpmn:Signal', escalation: 'bpmn:Escalation',
-      };
-      const bpmnType = tagMap[marker];
-      if (!bpmnType) continue;
-
-      seen.add(marker);
-      const shortName = marker.charAt(0).toUpperCase() + marker.slice(1);
-      const el = create(bpmnType, {
-        id: `${shortName}_${elements.length + 1}`,
-        name: shortName,
-      });
-      elements.push(el);
-      register(marker, el);
+  //
+  // Events inside subprocesses count too, at any depth, as at the top level: the walk used to stop
+  // at the top level, so an event whose marker occurred only inside a subprocess got an event
+  // definition without a reference (idea from #155). The nested events come after every top-level
+  // one, so adding them never renumbers a definition derived from the top level.
+  const nested = [];
+  const collectNested = (nodes) => {
+    for (const node of (nodes || [])) {
+      nested.push(...(node.nodes || []));
+      collectNested(node.nodes);
     }
+  };
+  for (const proc of processes) collectNested(proc.nodes);
+  const seen = new Set();
+  for (const node of [...processes.flatMap((proc) => proc.nodes || []), ...nested]) {
+    if (!isEvent(node.type)) continue;
+    const marker = resolvedMarkerOf(node);
+    if (!marker || seen.has(marker)) continue;
+
+    const tagMap = {
+      message: 'bpmn:Message', error: 'bpmn:Error',
+      signal: 'bpmn:Signal', escalation: 'bpmn:Escalation',
+    };
+    const bpmnType = tagMap[marker];
+    if (!bpmnType) continue;
+
+    seen.add(marker);
+    const shortName = marker.charAt(0).toUpperCase() + marker.slice(1);
+    const el = create(bpmnType, {
+      id: `${shortName}_${elements.length + 1}`,
+      name: shortName,
+    });
+    elements.push(el);
+    register(marker, el);
   }
   return { elements, markerMap };
 }
@@ -612,6 +623,14 @@ function buildFlowNode(node, topLevelDefsMap, registerNode, parent = null) {
       el.get('flowElements').push(seFlow);
       childFlows.set(seid, seFlow);
       registerNode({ id: seid, _isEdge: true }, seFlow);
+    }
+    // incoming/outgoing on the children, as `buildProcess` sets them on top-level flow nodes: the
+    // child branch used to leave them out, so every node inside a subprocess read as disconnected
+    // to a tool that follows these references (idea from #155).
+    for (const subEdge of (node.edges || [])) {
+      const seFlow = childFlows.get(subEdge.id);
+      childMap.get(subEdge.source)?.get('outgoing').push(seFlow);
+      childMap.get(subEdge.target)?.get('incoming').push(seFlow);
     }
     for (const [sourceId, flowId] of defaultBySource) {
       const srcEl = childMap.get(sourceId), flowEl = childFlows.get(flowId);
