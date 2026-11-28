@@ -24,7 +24,7 @@ Used as a Claude Code Skill (SKILL.md) — the LLM extracts Logic-Core JSON from
 
 ## Architecture
 
-7 top-level scripts (standalone tooling) + 40 bpmn-pipeline + 20 dmn (growing) + 14 shared + 2 cross-notation + 7 agent +
+7 top-level scripts (standalone tooling) + 41 bpmn-pipeline + 20 dmn (growing) + 14 shared + 2 cross-notation + 7 agent +
 11 robustness + 6 scenarios (growing) modules under `scripts/`. Verify current inventory with
 `find scripts -name '*.js' -not -path '*/node_modules/*' -not -name '*.test.js' | wc -l`.
 

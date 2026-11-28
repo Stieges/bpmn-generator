@@ -30,7 +30,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 const q = (v) => boundText(v, CATALOG_LIMITS.token);
 
 /** Every flow node of the model, at every depth: top level, the nodes of every pool, nested `nodes` of subprocesses. */
-function allNodes(model) {
+export function allNodes(model) {
   const out = [];
   const walk = (nodes) => {
     if (!Array.isArray(nodes)) return;
@@ -544,6 +544,14 @@ const PLACEHOLDER_NAMES = {
 /** The name of a placeholder lane; the automatic lane takes the view's `automaticName` when set. */
 const placeholderName = (key, automaticName = null) => (key === AUTOMATIC && automaticName !== null ? automaticName : PLACEHOLDER_NAMES[key]());
 
+/**
+ * The unit key of an actor for the unit lanes and the unit columns of the matrix: the actor itself
+ * when it counts as a unit, else its `unit`, else `UNIT_UNKNOWN`. `actorId` names an actor of `resolved`.
+ */
+export function unitKeyOf(resolved, actorId) {
+  return resolved.isUnit(actorId) ? actorId : resolved.byId.get(actorId).unit ?? UNIT_UNKNOWN;
+}
+
 /** The modelled processes of an intermediate form: the document itself, or each expanded pool. */
 function processesOf(lc) {
   if (Array.isArray(lc.pools)) {
@@ -618,7 +626,7 @@ function inheritKeys(proc, resolved, laneBy, level, performerOf, prefix, automat
     if (p) {
       let k = p.id;
       if (laneBy === 'unit') {
-        k = resolved.isUnit(p.id) ? p.id : p.unit ?? UNIT_UNKNOWN;
+        k = unitKeyOf(resolved, p.id);
         if (k !== UNIT_UNKNOWN && level !== null) {
           // the unit at the chosen depth; a unit shallower than the level keeps its own lane
           const chain = resolved.unitChain(k);
