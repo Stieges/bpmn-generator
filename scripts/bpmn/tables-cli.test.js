@@ -84,6 +84,9 @@ describe('CLI --tables', () => {
       expect(withTables.tables).not.toBeNull();
       expect(withTables.bpmn).toBe(without.bpmn);
       expect(withTables.svg).toBe(without.svg);
+      // stdout differs only by the Tables line (output paths normalised)
+      const norm = (r) => r.stdout.split(r.out).join('<out>');
+      expect(norm(withTables)).toBe(norm(without).replace('\n📊 Summary', '✓ Tables → <out>.tables.md\n\n📊 Summary'));
       const golden = join(FIX, goldenBase(name, view));
       expect(withTables.bpmn).toBe(readFileSync(`${golden}.expected.bpmn`, 'utf8'));
       expect(withTables.svg).toBe(readFileSync(`${golden}.expected.svg`, 'utf8'));
@@ -111,7 +114,7 @@ describe('CLI --tables', () => {
   test('a 1.x model refuses --tables: exit 1, the message, no files', async () => {
     const res = await run([resolve('../tests/fixtures/simple-approval.json'), '<out>', '--tables']);
     expect(res.status).toBe(1);
-    expect(res.stderr).toContain('✗ --tables applies to format 2.x models only\n');
+    expect(res.stderr).toBe('✗ --tables applies to format 2.x models only\n');
     expect(res.files).toEqual([]);
   }, 30_000);
 
@@ -127,6 +130,22 @@ describe('CLI --tables', () => {
     const res = await run([BESTELLUNG_DATEN, '<out>', '--tables=']);
     expect(res.status).toBe(1);
     expect(res.stderr).toBe('✗ --tables takes role or unit, not ""\n');
+    expect(res.files).toEqual([]);
+  }, 30_000);
+
+  test('a repeated --tables flag is refused before the input is read', async () => {
+    for (const args of [['--tables', '--tables'], ['--tables=unit', '--tables=role'], ['--tables', '--tables=unit']]) {
+      const res = await run([join(FIX, 'does-not-exist.json'), '<out>', ...args]);
+      expect(res.status).toBe(1);
+      expect(res.stderr).toBe('✗ --tables given more than once\n');
+      expect(res.files).toEqual([]);
+    }
+  }, 30_000);
+
+  test('--tables with --import-dot is refused before the input is read', async () => {
+    const res = await run([join(FIX, 'does-not-exist.json'), '<out>', '--import-dot', '--tables']);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toBe('✗ --tables needs a diagram; --import-dot writes Logic-Core JSON only\n');
     expect(res.files).toEqual([]);
   }, 30_000);
 
