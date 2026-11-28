@@ -70,6 +70,8 @@ const SOURCE_NAMING_DE   = join(__dirname, '..', '..', 'references', 'naming', '
 const PACKAGED_NAMING_DE = join(__dirname, '..', 'references', 'naming', 'de.json');
 const SOURCE_DEMI_SCHEME   = join(__dirname, '..', '..', 'references', 'schemes', 'demi-scheme.json');
 const PACKAGED_DEMI_SCHEME = join(__dirname, '..', 'references', 'schemes', 'demi-scheme.json');
+const SOURCE_RACI_SCHEME   = join(__dirname, '..', '..', 'references', 'schemes', 'raci-scheme.json');
+const PACKAGED_RACI_SCHEME = join(__dirname, '..', 'references', 'schemes', 'raci-scheme.json');
 
 /**
  * Source first, packaged copy second, loud failure last. Exported because it is
@@ -147,6 +149,11 @@ export function namingDePath() {
 /** Absolute path to references/schemes/demi-scheme.json. */
 export function demiSchemePath() {
   return resolveWithFallback(SOURCE_DEMI_SCHEME, PACKAGED_DEMI_SCHEME, 'demi-scheme.json');
+}
+
+/** Absolute path to references/schemes/raci-scheme.json. */
+export function raciSchemePath() {
+  return resolveWithFallback(SOURCE_RACI_SCHEME, PACKAGED_RACI_SCHEME, 'raci-scheme.json');
 }
 
 /**

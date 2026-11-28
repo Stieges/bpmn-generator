@@ -22,7 +22,7 @@ import { isEvent, isGateway, isActivity, isBoundaryEvent, FLOW_NODE_TYPES, TASK_
 import { findBackEdges, collectDocumentIds } from './topology.js';
 import { LANE_NAME_LIMIT } from './rules.js';
 import { CFG } from '../shared/utils.js';
-import { catalogErrors, resolveScheme, catalogFingerprint, CATALOG_LIMITS } from '../shared/catalog.js';
+import { catalogErrors, resolveScheme, catalogFingerprint, CATALOG_LIMITS, SHIPPED_SCHEMES } from '../shared/catalog.js';
 import { boundText } from '../shared/safe-text.js';
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -55,7 +55,7 @@ function schemeName(ref) {
 function schemeErrors(ref, scheme) {
   const name = q(schemeName(ref));
   if (!isPlainObject(scheme) || !Array.isArray(scheme.types)) {
-    return [`[C06] responsibility scheme "${name}" is unknown (shipped: demi)`];
+    return [`[C06] responsibility scheme "${name}" is unknown (shipped: ${SHIPPED_SCHEMES.join(', ')})`];
   }
   const errors = [];
   const performing = scheme.types.filter((t) => t && t.performs === true).length;

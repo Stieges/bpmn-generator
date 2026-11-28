@@ -1,6 +1,6 @@
 /**
  * The actor catalogue — the list of roles and units a 2.x model points at, the systems its tasks
- * use and the data its steps read or write (format 2.1; one id space with the actors), and the responsibility scheme (DEMI by default)
+ * use and the data its steps read or write (format 2.1; one id space with the actors), and the responsibility scheme (DEMI by default; RACI ships too)
  * that names the assignment types.
  *
  * A catalogue is client input, so it has the standing of a view: bounded, then schema-gated
@@ -18,7 +18,7 @@ import {
   ProfileRejectedError, readBoundedJsonText, exceedsBounds, quoteForMessage,
   describeSchemaError, jsonErrorLocation,
 } from './rule-profile.js';
-import { catalogSchemaPath, demiSchemePath } from './resource-paths.js';
+import { catalogSchemaPath, demiSchemePath, raciSchemePath } from './resource-paths.js';
 import { coded, withCode } from './message-codes.js';
 
 /** Hard limits on catalogue input; a catalogue of a few thousand actors must fit. */
@@ -110,9 +110,9 @@ export function loadCliCatalog(model, { catalogArg = null, inputPath }) {
 }
 
 /** Names of the schemes that ship in references/schemes/<name>-scheme.json. */
-export const SHIPPED_SCHEMES = Object.freeze(['demi']);
+export const SHIPPED_SCHEMES = Object.freeze(['demi', 'raci']);
 
-const SCHEME_PATHS = Object.freeze({ demi: demiSchemePath });
+const SCHEME_PATHS = Object.freeze({ demi: demiSchemePath, raci: raciSchemePath });
 
 /**
  * The scheme object for a catalogue's `scheme` field: absent means DEMI, a shipped name its file,

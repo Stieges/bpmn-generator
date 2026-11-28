@@ -8,7 +8,7 @@ import {
   CATALOG_LIMITS, CatalogRejectedError, catalogErrors, loadCatalog, SHIPPED_SCHEMES,
   resolveScheme, canonicalJson, catalogFingerprint,
 } from './catalog.js';
-import { catalogSchemaPath, demiSchemePath } from './resource-paths.js';
+import { catalogSchemaPath, demiSchemePath, raciSchemePath } from './resource-paths.js';
 
 // Design 5.6.
 const actors56 = [
@@ -128,8 +128,17 @@ describe('scheme count rules max and requires', () => {
 });
 
 describe('schemes', () => {
-  test('SHIPPED_SCHEMES lists demi', () => {
-    expect(SHIPPED_SCHEMES).toEqual(['demi']);
+  test('SHIPPED_SCHEMES lists demi and raci', () => {
+    expect(SHIPPED_SCHEMES).toEqual(['demi', 'raci']);
+  });
+
+  test('raci resolves to its file; exactly one type performs, and it is R', () => {
+    const raci = JSON.parse(readFileSync(raciSchemePath(), 'utf8'));
+    expect(resolveScheme('raci')).toEqual(raci);
+    expect(raci.types.filter((t) => t.performs).map((t) => t.key)).toEqual(['R']);
+    expect(raci.types.map((t) => t.key)).toEqual(['R', 'A', 'C', 'I']);
+    expect(raci.types.find((t) => t.key === 'A')).toMatchObject({ max: 1, requires: ['R'] });
+    expect(raci.types.find((t) => t.key === 'C')).toMatchObject({ requires: ['R'] });
   });
 
   test('undefined and "demi" resolve to the shipped file, M is Mitarbeit', () => {
@@ -141,7 +150,7 @@ describe('schemes', () => {
   });
 
   test('an unknown name is null, an object is itself', () => {
-    expect(resolveScheme('raci')).toBeNull();
+    expect(resolveScheme('rasci')).toBeNull();
     const own = { scheme: 'x', types: [{ key: 'A', label: 'A' }] };
     expect(resolveScheme(own)).toBe(own);
   });
@@ -156,6 +165,14 @@ describe('schemes', () => {
     ajv.addSchema(schema);
     const validate = ajv.getSchema(`${schema.$id}#/$defs/Scheme`);
     expect(validate(JSON.parse(readFileSync(demiSchemePath(), 'utf8')))).toBe(true);
+  });
+
+  test('the raci file passes $defs/Scheme of the catalogue schema', () => {
+    const schema = JSON.parse(readFileSync(catalogSchemaPath(), 'utf8'));
+    const ajv = new Ajv2020({ strict: true });
+    ajv.addSchema(schema);
+    const validate = ajv.getSchema(`${schema.$id}#/$defs/Scheme`);
+    expect(validate(JSON.parse(readFileSync(raciSchemePath(), 'utf8')))).toBe(true);
   });
 });
 
