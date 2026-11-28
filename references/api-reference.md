@@ -391,7 +391,7 @@ Validate Logic-Core against the rule engine without generating output.
 
 **Request:** `{ "logicCore": {...}, "mode": "optimize", "correlationId": "uuid", "clientId": "my-app" }`
 
-`catalog` (optional, object) — the embedded catalogue (`{ actors, systems?, data?, scheme? }`) of a format 2.x `logicCore` (see "Format 2.0" under Conventions); for a 2.0 model `validation` gains `findings`. `mode` (optional) — `"document"` (default) or `"optimize"`; in optimize mode `validation` gains `advisories` + `metrics.optimization`. `advisories` object shape: see `/api/v1/generate` above. `ruleProfile` (optional) — an inline profile object, as for `/api/v1/generate`.
+`catalog` (optional, object) — the embedded catalogue (`{ actors, systems?, data?, scheme? }`) of a format 2.x `logicCore` (see "Format 2.0" under Conventions); for a 2.0 model `validation` gains `findings`, and a scheme count rule the model breaks leads `infos` and `findings` as C09 information (also beside rule errors). `mode` (optional) — `"document"` (default) or `"optimize"`; in optimize mode `validation` gains `advisories` + `metrics.optimization`. `advisories` object shape: see `/api/v1/generate` above. `ruleProfile` (optional) — an inline profile object, as for `/api/v1/generate`.
 
 `view` (optional) — an inline view object, checked as for `/api/v1/generate` (`400 view_error` when refused). It is not applied to the validation: see "Views over HTTP" below.
 
@@ -476,6 +476,8 @@ Multi-agent flow: (LLM extraction if `userText`) → reviewer → pipeline → c
   "iterations": 1
 }
 ```
+For a format 2.x model `compliance` also carries `findings` (the `validateModel` verdict), and the C09 lines of a scheme count rule the model breaks lead `compliance.infos` and `compliance.findings` (severity `INFO`); they never make the model non-compliant.
+
 `diagnostics` is populated once layout has run; see "validation vs. diagnostics" under `/api/v1/generate` above — this endpoint's `status` does not currently flip to `"diagram_error"`, so a caller that only checks `status` should also check `diagnostics.ok`.
 
 **Errors:**
@@ -662,20 +664,23 @@ The messages of the format 2.0-specific path (catalogue C, format F, lane format
 
 Where each kind of code appears (2.x runs only):
 
-- **Strings** lead with `[<code>] `: `validation.errors` and `warnings` entries for C01–C07, C10, C12–C17, F01, F02, F04 and F06 (for example `[F04] drill-down is not available for format 2.0 models yet`), the message of a thrown `CatalogRejectedError` (C11, C12) and CLI lines (`✗ [C11] …`). C11 is never in `validation.errors`: it is thrown or printed by the CLI only. The CLI prints a schema error as `  · [F03] /$schemaVersion <message>` (no colon); `formatSchemaErrors` writes `[F03] /$schemaVersion: <message>` (with a colon), as in the error `orchestrate()` throws. F05 is the exception: its string keeps the form shared with 1.x runs and only the finding has the code.
+- **Strings** lead with `[<code>] `: `validation.errors` and `warnings` entries for C01–C07, C10, C12–C17, F01, F02, F04 and F06 (for example `[F04] drill-down is not available for format 2.0 models yet`), `validation.infos` entries for C09 (also `compliance.infos` and the `notes` of the tables), the message of a thrown `CatalogRejectedError` (C11, C12) and CLI lines (`✗ [C11] …`). C11 is never in `validation.errors`: it is thrown or printed by the CLI only. The CLI prints a schema error as `  · [F03] /$schemaVersion <message>` (no colon); `formatSchemaErrors` writes `[F03] /$schemaVersion: <message>` (with a colon), as in the error `orchestrate()` throws. F05 is the exception: its string keeps the form shared with 1.x runs and only the finding has the code.
 - **Objects** carry `code`: the `schema_error` entries of the HTTP gate, of the MCP tools (JSON entries) and the schema gate result (`{ path, message, params, code }`; the "… and N more" entry has none), `validation.hints` (`H01`–`H06`, `H08`–`H21`), `validation.findings` and import `notices`.
 - **Thrown errors**: only `CatalogRejectedError` (C11, C12) carries `messageCode`; a `400` error body (`profile_error`, `view_error`) gains `code` when the error has one. Exception: `orchestrate()` with a 2.x model throws `Logic-Core failed schema validation:\n[F03] /$schemaVersion: …`; the code leads line 2, not the message, and the error has no `messageCode`.
 
 ### `validation.findings`
 
-Format 2.x runs of `runPipeline` add `validation.findings`, an array of `{ code, severity, message }` (`severity` is `ERROR` or `WARNING`). `message` is the very string in `errors` or `warnings`, so a consumer can join the two. A 1.x run, or a model without `$schemaVersion`, has no `findings` key; `errors`, `warnings` and `infos` stay `string[]` everywhere.
+Format 2.x runs of `runPipeline` add `validation.findings`, an array of `{ code, severity, message }` (`severity` is `ERROR`, `WARNING` or, for C09, `INFO`). `message` is the very string in `errors`, `warnings` or `infos`, so a consumer can join them. A 1.x run, or a model without `$schemaVersion`, has no `findings` key; `errors`, `warnings` and `infos` stay `string[]` everywhere.
 
 Per path:
 
 - the format, entry-point and option gates (`resolveFields`, F04): one finding per message, `code` read from the `[code] ` prefix of the string;
 - a failing `decisions` option: F05, code only; the string stays `[decisions #i] <path> <message>` because 1.x runs share it;
 - the rules: errors first, then warnings, each with its rule id (`S`, `M`, `P`, `WF` families) as `code`, text unchanged; rule infos are not included;
-- lane formation (`formLanes`): the C10 errors, followed by the rule warnings.
+- lane formation (`formLanes`): the C10 errors, followed by the rule warnings;
+- a result with a diagram: the rule errors and warnings, then one `INFO` finding per C09 line (the count rules of the responsibility scheme, `responsibilityNotes` in `scripts/bpmn/model-v2.js`), which also lead `validation.infos`. A result blocked by errors (resolve, rules, C10) carries no C09.
+
+`validateModel` (`/api/v1/validate`, MCP `validate_bpmn`, the orchestrator's `compliance`) gives findings of every severity: once the model resolved, the C09 findings come first, then the rule findings in emission order, so its `INFO` findings list `infos` in order; it reports C09 also beside rule errors.
 
 Layout notes in `validation.infos` and moddle round-trip warnings in `validation.xmlWarnings` get no finding. `validation.hints` is separate and keeps its own `code`.
 

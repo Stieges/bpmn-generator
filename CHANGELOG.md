@@ -22,6 +22,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sequence flows (the diagram from left to right), see `references/logic-core-schema.md` (Tables) and
   `docs/roles-and-systems.md` section 8. The words of the Markdown are English and come from
   `scripts/config.json` under `tables`.
+- **The responsibility scheme `raci` ships** beside `demi` (`references/schemes/raci-scheme.json`):
+  `R` Responsible (the performer), `A` Accountable (at most one per node, needs an `R`), `C` Consulted
+  (needs an `R`) and `I` Informed. Name it with `"scheme": "raci"` in the catalogue.
+- **Count rules on a scheme type.** A type of a responsibility scheme may carry `max` (at most this many
+  assignments of the type on one node) and `requires` (a node with the type also has one of these
+  types). C06 refuses a rule that names an unknown type or the type itself, and `max` above 1 on the
+  performs type.
+- **C09, a broken count rule as information.** A node whose assignments break `max` or `requires` gives
+  `[C09] node "<id>": type "<k>" occurs <n> times; scheme "<name>" allows at most <max>` or
+  `[C09] node "<id>": type "<k>" needs "<r>" on the same node (scheme "<name>")` (several keys:
+  `needs one of "<r1>", "<r2>"`). Activities only, in model order. It is never an error and never
+  fails `--strict`: a generate result that has a diagram lists the lines first in `validation.infos`
+  and last in `validation.findings` (severity `INFO`); `validateModel`, `validate_bpmn`,
+  `/api/v1/validate` and the orchestrator's `compliance` list them first in `infos` and `findings`,
+  also beside rule errors; a generate result blocked by errors has none. The CLI prints `ℹ [C09] …`,
+  and the tables end with a `Checks` section that lists them. A scheme without count rules (such as
+  `demi`) gives none, so its output is unchanged.
 - **Views.** A view is a small named JSON file under `views/`, outside the model, that decides how
   a model is processed: its rule profile, layout switches and derivations. The model is not
   changed. Seven views ship (`aligned-ports`, `default`, `einheiten`, `explicit-joins`, `organigramm`, `rollen`, `systeme`); `default` derives nothing. Choose one with
@@ -298,6 +315,9 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 
 ### Changed
 
+- **The C06 text for an unknown responsibility scheme** names both shipped schemes:
+  `[C06] responsibility scheme "<name>" is unknown (shipped: demi, raci)` (was `(shipped: demi)`), and
+  `"scheme": "raci"`, refused before, is accepted.
 - **A 1.x model that asks for tables is refused.** Over MCP, `generate_bpmn` with `include: ['tables']`
   and a 1.x model used to return `{}` (no part was selected); it now returns a
   `schema_error` with one entry at `/include` (`tables apply to format 2.x models only`). Over HTTP, a
