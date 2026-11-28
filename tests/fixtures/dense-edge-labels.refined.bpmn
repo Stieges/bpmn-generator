@@ -48,7 +48,7 @@
       <bpmn:incoming>f5</bpmn:incoming>
       <bpmn:outgoing>f10</bpmn:outgoing>
     </bpmn:userTask>
-    <bpmn:exclusiveGateway id="gwJ" name="" gatewayDirection="Diverging">
+    <bpmn:exclusiveGateway id="gwJ" name="" gatewayDirection="Converging">
       <bpmn:incoming>f6</bpmn:incoming>
       <bpmn:incoming>f7</bpmn:incoming>
       <bpmn:incoming>f8</bpmn:incoming>
@@ -78,9 +78,7 @@
     <bpmn:sequenceFlow id="f8" sourceRef="t3" targetRef="gwJ" />
     <bpmn:sequenceFlow id="f9" sourceRef="t4" targetRef="gwJ" />
     <bpmn:sequenceFlow id="f10" sourceRef="t5" targetRef="gwJ" />
-    <bpmn:sequenceFlow id="f11" sourceRef="gwJ" targetRef="e1">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"></bpmn:conditionExpression>
-    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f11" sourceRef="gwJ" targetRef="e1" />
   </bpmn:process>
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
     <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1">

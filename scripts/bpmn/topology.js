@@ -8,6 +8,13 @@ import { isGateway, edgeFieldSpec, isArtifact } from './types.js';
 /**
  * Infer gateway directions (Diverging/Converging/Mixed) based on edge counts.
  * OMG spec §10.5.1
+ *
+ * The counts decide wherever they are unambiguous: several incoming and at most one outgoing flow
+ * is Converging, at most one incoming and several outgoing is Diverging, several of both is Mixed.
+ * The `has_join` hint decides only when neither side has more than one flow (a one-in, one-out
+ * gateway, or one without flows): `true` is Converging, anything else Diverging. A hint that
+ * disagrees with the counts is overruled, so a join written without `has_join` is Converging
+ * (idea from #136).
  */
 export function inferGatewayDirections(nodes, edges) {
   const dirs = gatewayDirections(nodes, edges);
@@ -27,12 +34,12 @@ function gatewayDirections(nodes, edges) {
     const outs = outCount[n.id] || 0;
     const ins  = inCount[n.id]  || 0;
 
-    if (n.has_join && outs <= 1 && ins > 1) {
-      dirs.set(n.id, 'Converging');
-    } else if (!n.has_join && outs > 1 && ins <= 1) {
-      dirs.set(n.id, 'Diverging');
-    } else if (outs > 1 && ins > 1) {
+    if (outs > 1 && ins > 1) {
       dirs.set(n.id, 'Mixed');
+    } else if (ins > 1) {
+      dirs.set(n.id, 'Converging');
+    } else if (outs > 1) {
+      dirs.set(n.id, 'Diverging');
     } else if (n.has_join) {
       dirs.set(n.id, 'Converging');
     } else {
@@ -59,7 +66,8 @@ function gatewayDirections(nodes, edges) {
  *     `isDefault` gets its LAST outgoing flow WITHOUT an authored condition as default (none when
  *     every outgoing flow has one);
  *   - every other outgoing flow of such a gateway gets a condition, its body `condition` or else
- *     `label` (or empty).
+ *     `label` (or empty). A gateway's lone outgoing flow never gets an empty one: without a
+ *     `condition` or `label` there is nothing to write (idea from #136).
  * An explicit `condition` gives any flow a condition. A flow marked `isConditional` with a `label`
  * but no `condition` gets the label as its condition body (owner decision on #84): the author said
  * "conditional" and named the condition, and OMG has no conditional flow without an expression. An
@@ -111,12 +119,17 @@ export function resolveFlowSemantics(nodes = [], edges = []) {
 
   const defaultIds = new Set(defaultBySource.values());
   const conditionSources = edgeFieldSpec('condition').allowed;
+  const outCount = new Map();
+  for (const e of edges) outCount.set(e.source, (outCount.get(e.source) || 0) + 1);
   const conditionById = new Map();
   for (const e of edges) {
     const source = byId.get(e.source);
     if (!source || !conditionSources.has(source.type) || defaultIds.has(e.id)) continue;
     const needsCondition = authoredCondition(e) || isConditionalSplit(source);
-    if (needsCondition) conditionById.set(e.id, e.condition || e.label || '');
+    if (!needsCondition) continue;
+    const body = e.condition || e.label || '';
+    if (body === '' && isGateway(source.type) && outCount.get(source.id) === 1) continue;
+    conditionById.set(e.id, body);
   }
   return { defaultBySource, conditionById };
 }

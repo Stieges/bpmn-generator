@@ -87,9 +87,11 @@ Extraction Prompt in `references/prompt-template.md`. These rules always apply:
   and branches exceptions off it.
 
 **Gateway direction** (OMG §10.5.1)
-- `has_join: true` on a joining gateway → `Converging`; splits become `Diverging`, split+join
-  `Mixed` — automatically. Close every split with a join of the **same type** unless the branches
-  end in separate end events.
+- The flow counts set the direction automatically: several incoming and one outgoing flow →
+  `Converging`, one incoming and several outgoing → `Diverging`, several of both → `Mixed`. Still
+  mark a joining gateway `has_join: true` (the naming rules read it); it decides the direction only
+  for a gateway with one flow on each side. Close every split with a join of the **same type**
+  unless the branches end in separate end events.
 
 **Event markers**
 - Set `marker` (`message`, `timer`, `error`, `signal`, …) whenever the trigger is clear; otherwise
