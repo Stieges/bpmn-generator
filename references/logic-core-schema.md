@@ -672,7 +672,8 @@ so hiding or merging steps in a view does not reach it. A model with resolve err
   under its own `##` heading and the sections one level down (also for a single pool).
 - *Output.* `{ errors, tables }` from `buildTables`, where `tables` is `{ title, by, collaboration,
   scheme: { name, types }, processes: [{ id, name, matrix: { columns, rows }, dataAccess }], notes }`
-  (`notes` is `[]` today). `formatTablesMarkdown` returns the Markdown, English, with its words from
+  (`notes` is `[]` today); a row of either table is `{ id, name, type, path, cells }`
+  (`$defs/TableRow` in `references/api-schema.json`). `formatTablesMarkdown` returns the Markdown, English, with its words from
   `scripts/config.json` under `tables` (keyed by locale, `en` only). Over MCP and HTTP the value is the
   structure plus the Markdown as `markdown`. A 1.x model has no tables: the library throws a
   `TypeError`, the CLI, MCP and HTTP refuse the request. A worked example is section 8 of

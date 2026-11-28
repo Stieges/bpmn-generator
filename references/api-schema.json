@@ -234,7 +234,7 @@
 
     "Tables": {
       "type": "object",
-      "description": "Format 2.x models only: the responsibility matrix and the data access table (scripts/bpmn/tables.js buildTables) plus their Markdown (formatTablesMarkdown). The key `tables` of POST /api/v1/generate (body `tables`, $defs/TablesOption) and of the MCP tool generate_bpmn (include 'tables', matrixBy): present only when asked and bpmnXml is set (also with status diagram_error), always the last key. Names fall back to the id when blank.",
+      "description": "Format 2.x models only: the responsibility matrix and the data access table (scripts/bpmn/tables.js buildTables) plus their Markdown (formatTablesMarkdown). The key `tables` of POST /api/v1/generate (body `tables`, $defs/TablesOption) and of the MCP tool generate_bpmn (include 'tables', matrixBy): present only when asked and bpmnXml is set (over HTTP also with status diagram_error), always the last key. Names fall back to the id when blank.",
       "required": ["title", "by", "collaboration", "scheme", "processes", "notes", "markdown"],
       "properties": {
         "title": { "type": "string" },
