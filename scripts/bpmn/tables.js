@@ -9,7 +9,7 @@
  * children of a subprocess directly after its row. Nothing is laid out and no XML is written.
  */
 
-import { resolveFields, unitKeyOf, UNIT_UNKNOWN } from './model-v2.js';
+import { resolveFields, responsibilityNotes, unitKeyOf, UNIT_UNKNOWN } from './model-v2.js';
 import { modelFormat } from './schema-gate.js';
 import { topologicalFlowOrder } from './topology.js';
 import { isActivity, FLOW_NODE_TYPES } from './types.js';
@@ -115,12 +115,13 @@ function dataAccessOf(entries, resolved) {
  * unit placeholder last), in catalogue order. A cell lists the distinct assignment types in scheme
  * order. Data rows: every activity with data access; columns the items they name, in catalogue order;
  * a cell lists `read`, `write`, `unrecorded` in that order. A process without data access has
- * `dataAccess: null`.
+ * `dataAccess: null`. `notes` holds the C09 lines of the scheme's count rules (responsibilityNotes,
+ * model order), `[]` when the scheme has none or the model keeps them.
  */
 export function buildTables(model, { catalog, by = 'role' } = {}) {
   if (modelFormat(model) !== '2') throw new TypeError('tables apply to format 2.x models only');
   const level = normalizeMatrixBy(by);
-  const { resolved, errors } = resolveFields(model, { catalog });
+  const { lc, resolved, errors } = resolveFields(model, { catalog });
   if (errors.length) return { errors, tables: null };
 
   const types = resolved.scheme.types.map((t) => ({ key: t.key, label: t.label }));
@@ -137,7 +138,7 @@ export function buildTables(model, { catalog, by = 'role' } = {}) {
       collaboration: Array.isArray(model.pools),
       scheme: { name: resolved.scheme.scheme, types },
       processes,
-      notes: [],
+      notes: responsibilityNotes(lc, resolved),
     },
   };
 }

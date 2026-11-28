@@ -529,6 +529,38 @@ function deriveData(lc, steps, dataById) {
   return [];
 }
 
+/**
+ * C09: the count rules of the responsibility scheme (`max`, `requires`) a node breaks, as
+ * information, never an error. Reads `_assignments` of the intermediate form `lc` of resolveFields.
+ * Activities only: an event or gateway carries at most the one performer (C05), so neither rule adds
+ * anything there. Per node in model order (allNodes), per type in scheme order, `max` before
+ * `requires`. `[]` when no type of the scheme has `max` or `requires`.
+ * @returns {string[]}
+ */
+export function responsibilityNotes(lc, resolved) {
+  const types = resolved.scheme.types.filter((t) => t.max !== undefined || t.requires !== undefined);
+  if (types.length === 0) return [];
+  const name = q(resolved.scheme.scheme);
+  const notes = [];
+  for (const node of allNodes(lc)) {
+    if (!isActivity(node.type)) continue;
+    const list = node._assignments ?? [];
+    for (const t of types) {
+      const n = list.filter((a) => a.type === t.key).length;
+      if (n === 0) continue;
+      if (t.max !== undefined && n > t.max) {
+        notes.push(`[C09] node "${q(node.id)}": type "${q(t.key)}" occurs ${n} times; scheme "${name}" allows at most ${t.max}`);
+      }
+      if (t.requires !== undefined && !list.some((a) => t.requires.includes(a.type))) {
+        const keys = t.requires.map((r) => `"${q(r)}"`);
+        const needs = keys.length === 1 ? `needs ${keys[0]}` : `needs one of ${keys.join(', ')}`;
+        notes.push(`[C09] node "${q(node.id)}": type "${q(t.key)}" ${needs} on the same node (scheme "${name}")`);
+      }
+    }
+  }
+  return notes;
+}
+
 // ---------------------------------------------------------------------------------------------
 // formLanes: the view's lanes from the assignments (design 7.1, 7.2, 7.4; C10 of design 8)
 // ---------------------------------------------------------------------------------------------

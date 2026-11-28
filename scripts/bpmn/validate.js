@@ -5,7 +5,7 @@
  */
 
 import { runRules, loadRuleProfile } from './rules.js';
-import { resolveFields } from './model-v2.js';
+import { resolveFields, responsibilityNotes } from './model-v2.js';
 import { modelFormat } from './schema-gate.js';
 import { codeOf } from '../shared/message-codes.js';
 
@@ -43,7 +43,8 @@ function validateLogicCore(lc, profileOrPath = null, { withFindings = false } = 
  * The verdict on a model of either format, as `/validate`, `validate_bpmn`, the reviewer and
  * compliance give it. A 1.x model: `validateLogicCore(model, profile)`, unchanged. A format 2.0
  * model passes resolveFields (format schema, catalogue, assignments, systems and data access: C01–C07, C12–C17); its errors
- * are the verdict, else the rules judge the resolved model with `findings` of every severity.
+ * are the verdict, else the rules judge the resolved model with `findings` of every severity, and
+ * the C09 lines of the scheme's count rules lead `infos` and `findings` (also beside rule errors).
  * No lanes are formed: C10 depends on the view, so only generate reports it.
  * @param {object} model - Logic-Core of format 1.x or 2.0
  * @param {string|object|null} profileOrPath - as validateLogicCore
@@ -65,7 +66,16 @@ function validateModel(model, profileOrPath = null, { catalog } = {}) {
       findings: fields.errors.map((message) => ({ code: codeOf(message), severity: 'ERROR', message })),
     };
   }
-  return validateLogicCore(fields.lc, profileOrPath, { withFindings: true });
+  // C09 (information): reported whenever the model resolved, rule errors or not; first in `infos`
+  // and first among the findings, so the INFO findings list `infos` in order.
+  const notes = responsibilityNotes(fields.lc, fields.resolved);
+  const result = validateLogicCore(fields.lc, profileOrPath, { withFindings: true });
+  if (notes.length === 0) return result;
+  return {
+    ...result,
+    infos: [...notes, ...result.infos],
+    findings: [...notes.map((message) => ({ code: 'C09', severity: 'INFO', message })), ...result.findings],
+  };
 }
 
 export { validateLogicCore, validateModel };
