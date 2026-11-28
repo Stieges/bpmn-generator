@@ -8,7 +8,8 @@ import { describe, test, expect } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildTables, normalizeMatrixBy, formatTablesMarkdown } from './tables.js';
+import { buildTables, normalizeMatrixBy, formatTablesMarkdown, tablesLabels } from './tables.js';
+import { CFG } from '../shared/utils.js';
 import { resolveFields, formLanes, unitKeyOf, UNIT_UNKNOWN } from './model-v2.js';
 import { topologicalFlowOrder } from './topology.js';
 import { loadCatalog } from '../shared/catalog.js';
@@ -216,6 +217,23 @@ describe('buildTables — the responsibility matrix', () => {
     expect(t.processes[0].matrix.rows.at(-1).name).toBe('zahlen');
   });
 
+  test('a blank name (whitespace only) falls back to the id everywhere', () => {
+    const m = copy(BESTELLUNG);
+    m.name = ' \t ';
+    m.nodes.find((n) => n.id === 'zahlen').name = '   ';
+    const t = ok(m, { catalog: BESTELLUNG_CAT });
+    expect(t.title).toBe('Process_Bestellung');
+    expect(t.processes[0].name).toBe('Process_Bestellung');
+    expect(t.processes[0].matrix.rows.at(-1).name).toBe('zahlen');
+    const cat = copy(BESTELLUNG_CAT);
+    cat.actors.find((a) => a.id === 'zahlung').name = '  ';
+    cat.actors.find((a) => a.id === 'abt_buchhaltung').name = ' ';
+    const byRole = ok(copy(BESTELLUNG), { catalog: cat });
+    expect(byRole.processes[0].matrix.columns.at(-1).name).toBe('zahlung');
+    const byUnit = ok(copy(BESTELLUNG), { catalog: cat, by: 'unit' });
+    expect(byUnit.processes[0].matrix.columns.map((c) => c.name)).toContain('abt_buchhaltung');
+  });
+
   describe('unit columns agree with the unit lanes', () => {
     const check = (model, catalog) => {
       const t = ok(copy(model), { catalog, by: 'unit' });
@@ -372,6 +390,57 @@ describe('topologicalFlowOrder', () => {
   });
 });
 
+const HUB_MD = [
+  '# Collaboration',
+  '',
+  '## Service desk',
+  '',
+  '### Responsibility matrix (by role)',
+  '',
+  '| Step | Clerk | Reviewer |',
+  '|---|---|---|',
+  '| Case received | D |  |',
+  '| Inform customer | D |  |',
+  '| Request report | D |  |',
+  '| Report received |  | D |',
+  '| Review report |  | D |',
+  '| Notify carrier |  | D |',
+  '| Case closed |  | D |',
+  '',
+  'Scheme demi: D = Durchführung, E = Ergebnisverantwortung, M = Mitarbeit, I = Information',
+  '',
+].join('\n');
+const COLLAB_MD = [
+  '# Collaboration',
+  '',
+  '## Order desk',
+  '',
+  '### Responsibility matrix (by role)',
+  '',
+  '| Step | Sachbearbeitung Einkauf |',
+  '|---|---|',
+  '| Receive order | D |',
+  '',
+  'Scheme demi: D = Durchführung, E = Ergebnisverantwortung, M = Mitarbeit, I = Information',
+  '',
+  '### Data access',
+  '',
+  '| Step | Bestellung |',
+  '|---|---|',
+  '| Receive order | R |',
+  '',
+  '- Bestellung: data object, business',
+  '',
+  'R = read, W = write, ? = access not recorded',
+  '',
+  '## Warehouse',
+  '',
+  '### Responsibility matrix (by role)',
+  '',
+  'No assignments recorded.',
+  '',
+].join('\n');
+
 describe('formatTablesMarkdown', () => {
   const md = (model, catalogFile, options = {}) => {
     const t = ok(model, { catalog: loadCatalog(fixture(catalogFile)), ...options });
@@ -435,9 +504,45 @@ describe('formatTablesMarkdown', () => {
 
   test('message-hub: a collaboration has one section per process one level down', () => {
     const out = md(readModel('message-hub.json'), 'message-hub-catalog.json');
-    expect(out.startsWith('# Collaboration\n\n## Service desk\n\n### Responsibility matrix (by role)\n')).toBe(true);
-    expect(out.endsWith('\n')).toBe(true);
-    expect(out.endsWith('\n\n')).toBe(false);
+    expect(out).toBe(HUB_MD);
+  });
+
+  test('an inline collaboration: a heading per modelled pool, no section for the collapsed pool', () => {
+    const m = {
+      $schemaVersion: '2.1',
+      pools: [
+        {
+          id: 'Pool_Desk', name: 'Order desk',
+          nodes: [
+            { id: 'rec', type: 'userTask', name: 'Receive order', assignments: [{ type: 'D', actor: 'sb_einkauf' }],
+              dataAccess: [{ data: 'd_bestellung', access: 'read' }] },
+          ],
+          edges: [],
+        },
+        { id: 'Pool_Store', name: 'Warehouse', nodes: [{ id: 'pick', type: 'serviceTask', name: 'Pick items' }], edges: [] },
+      ],
+      collapsedPools: [{ id: 'P_Customer', name: 'Customer' }],
+    };
+    expect(md(m, 'bestellung-daten-catalog.json')).toBe(COLLAB_MD);
+  });
+
+  test('config labels go through the cell escape', () => {
+    const saved = { ...CFG.tables.en };
+    try {
+      Object.assign(CFG.tables.en, { matrixTitle: 'Matrix | one', noAssignments: 'None *yet*', checks: 'Checks_' });
+      const m = copy(BESTELLUNG);
+      for (const n of m.nodes) delete n.assignments;
+      expect(md(m, 'bestellung-catalog.json')).toBe('# Bestellung abwickeln\n\n## Matrix \\| one (by role)\n\nNone \\*yet\\*\n');
+      const t = ok(copy(BESTELLUNG), { catalog: BESTELLUNG_CAT });
+      expect(formatTablesMarkdown({ ...t, notes: ['x'] }).endsWith('\n\n## Checks\\_\n\n- x\n')).toBe(true);
+    } finally { Object.assign(CFG.tables.en, saved); }
+  });
+
+  test('tablesLabels: the table of a locale, an unknown one throws', () => {
+    expect(tablesLabels()).toBe(CFG.tables.en);
+    expect(tablesLabels('en').matrixTitle).toBe('Responsibility matrix');
+    expect(() => tablesLabels('xx')).toThrow('config.json tables has no locale "xx"');
+    expect(() => tablesLabels('locale')).toThrow('config.json tables has no locale "locale"');
   });
 
   test('no assignments: the heading and one line, no table and no legend', () => {
@@ -458,12 +563,41 @@ describe('formatTablesMarkdown', () => {
     const item = cat.data.find((d) => d.id === 'd_register');
     item.name = 'Bestell\u00adregister';
     const out = formatTablesMarkdown(ok(m, { catalog: cat }));
-    expect(out).toContain('| Step | Sachbearbeitung Einkauf | Einkauf \\| Lager | Zahlungsverkehr |');
-    expect(out).toContain('| Ware prüfen | D |  |  |');
-    expect(out).toContain('| \\*Eil\\*auftrag | I | D |  |');
-    expect(out).toContain('| Step | Bestellung | Rechnungen | Bestellregister |');
-    expect(out).toContain('- Bestellregister: data store, technical');
-    expect(out).not.toContain('\u00ad');
+    expect(out).toBe([
+  '# Bestellung abwickeln',
+  '',
+  '## Responsibility matrix (by role)',
+  '',
+  '| Step | Sachbearbeitung Einkauf | Einkauf \\| Lager | Zahlungsverkehr |',
+  '|---|---|---|---|',
+  '| Ware prüfen | D |  |  |',
+  '| \\*Eil\\*auftrag | I | D |  |',
+  '| Zahlung anweisen |  |  | D |',
+  '',
+  'Scheme demi: D = Durchführung, E = Ergebnisverantwortung, M = Mitarbeit, I = Information',
+  '',
+  '## Data access',
+  '',
+  '| Step | Bestellung | Rechnungen | Bestellregister |',
+  '|---|---|---|---|',
+  '| Ware prüfen | R |  | W |',
+  '| \\*Eil\\*auftrag | ? |  |  |',
+  '| Zahlung anweisen | R | R, W |  |',
+  '',
+  '- Bestellung: data object, business',
+  '- Rechnungen: data object, collection',
+  '- Bestellregister: data store, technical',
+  '',
+  'R = read, W = write, ? = access not recorded',
+  '',
+].join('\n'));
+  });
+
+  test('a name with backticks, angle brackets and a leading marker is escaped as measured', () => {
+    const m = copy(BESTELLUNG);
+    m.nodes.find((n) => n.id === 'pruefen').name = 'Code `x` <b>';
+    const out = md(m, 'bestellung-catalog.json');
+    expect(out.split('\n').filter((l) => l.startsWith('| Code'))).toEqual(['| Code \\`x\\` \\<b> | D |  |  |']);
   });
 
   test('nested: the child row shows its path', () => {
