@@ -15,6 +15,7 @@ import { topologicalFlowOrder } from './topology.js';
 import { isActivity, FLOW_NODE_TYPES } from './types.js';
 import { CFG } from '../shared/utils.js';
 import { boundText } from '../shared/safe-text.js';
+import { escapeMarkdownCell } from '../dmn/table-text.js';
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isFlowNode = (n) => isPlainObject(n) && FLOW_NODE_TYPES.has(n.type);
@@ -105,7 +106,7 @@ function dataAccessOf(entries, resolved) {
 
 /**
  * The responsibility matrix and the data access table of a 2.x model, per modelled process.
- * Returns `{ errors, tables }`: with resolve findings `{ errors, tables: null }`. A 1.x model and an
+ * Returns `{ errors, tables }` (`tables.collaboration` tells the Markdown whether the processes are pools): with resolve findings `{ errors, tables: null }`. A 1.x model and an
  * unknown level throw a TypeError. Neither argument is changed.
  *
  * Matrix rows: every activity at any depth, plus every event or gateway with an assignment. Columns:
@@ -132,9 +133,62 @@ export function buildTables(model, { catalog, by = 'role' } = {}) {
     tables: {
       title: model.name || model.id || 'Collaboration',
       by: level,
+      collaboration: Array.isArray(model.pools),
       scheme: { name: resolved.scheme.scheme, types },
       processes,
       notes: [],
     },
   };
+}
+
+/** A text for Markdown: soft hyphens (kept in names for the diagram's line breaks) dropped, then escaped as a table cell. */
+const cell = (text) => escapeMarkdownCell(String(text).replace(/\u00ad/g, ''));
+
+function tableLines(firstHeader, columns, rows, cellText) {
+  const head = [cell(firstHeader), ...columns.map((c) => cell(c.name))];
+  return [
+    `| ${head.join(' | ')} |`,
+    `|${head.map(() => '---').join('|')}|`,
+    ...rows.map((r) => `| ${[cell([...r.path, r.name].join(' / ')), ...r.cells.map(cellText)].join(' | ')} |`),
+  ];
+}
+
+function dataKindLine(column, L) {
+  const parts = [column.kind === 'object' ? L.dataObject : column.kind === 'store' ? L.dataStore : L.kindUnknown];
+  if (column.isCollection) parts.push(L.collection);
+  if (column.layer) parts.push(column.layer);
+  return `- ${cell(column.name)}: ${parts.map(cell).join(', ')}`;
+}
+
+/**
+ * The tables of `buildTables` as one Markdown string: `# title`, per process the responsibility matrix
+ * (with the scheme's legend) and, when recorded, the data access table; then a "Checks" section when
+ * `tables.notes` is not empty. A collaboration puts each process under its own `##` heading and the
+ * sections one level down. The words come from `config.json` `tables[locale]`; every text goes through
+ * the table-cell escape. Blocks are separated by one blank line; the string ends with one newline.
+ */
+export function formatTablesMarkdown(tables) {
+  const L = CFG.tables[CFG.tables.locale];
+  const blocks = [`# ${cell(tables.title)}`];
+  const collaboration = tables.collaboration === true;
+  const h = '#'.repeat(collaboration ? 3 : 2);
+  for (const p of tables.processes) {
+    if (collaboration) blocks.push(`## ${cell(p.name)}`);
+    blocks.push(`${h} ${L.matrixTitle} (${tables.by === 'unit' ? L.byUnit : L.byRole})`);
+    if (p.matrix.columns.length === 0) {
+      blocks.push(L.noAssignments);
+    } else {
+      blocks.push(tableLines(L.step, p.matrix.columns, p.matrix.rows, (keys) => keys.join(', ')).join('\n'));
+      blocks.push(`${cell(L.scheme)} ${cell(tables.scheme.name)}: ${tables.scheme.types.map((t) => `${cell(t.key)} = ${cell(t.label)}`).join(', ')}`);
+    }
+    if (p.dataAccess) {
+      const symbol = { read: L.read, write: L.write, unrecorded: L.unrecorded };
+      blocks.push(`${h} ${L.dataTitle}`);
+      blocks.push(tableLines(L.step, p.dataAccess.columns, p.dataAccess.rows, (keys) => keys.map((k) => symbol[k]).join(', ')).join('\n'));
+      blocks.push(p.dataAccess.columns.map((c) => dataKindLine(c, L)).join('\n'));
+      blocks.push(`${L.read} = ${L.readName}, ${L.write} = ${L.writeName}, ${L.unrecorded} = ${L.unrecordedName}`);
+    }
+  }
+  if (tables.notes.length > 0) blocks.push(`## ${L.checks}`, tables.notes.map((n) => `- ${cell(n)}`).join('\n'));
+  return `${blocks.join('\n\n')}\n`;
 }

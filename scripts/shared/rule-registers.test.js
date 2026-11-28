@@ -65,13 +65,14 @@ describe('import graph — the move adds no cycle', () => {
     .map((f) => ({ file: `${dir}/${f}`, specifiers: [...readFileSync(join(SCRIPTS, dir, f), 'utf8').matchAll(/^\s*(?:import|export)\s[^;]*?from\s+'([^']+)'/gm)].map((m) => m[1]) }));
   const offenders = (dir, forbidden) => sources(dir).filter((s) => s.specifiers.some((p) => forbidden.test(p))).map((s) => s.file);
 
-  test('bpmn/ imports neither dmn/, cross/ nor scenarios/ — except pipeline.js the decision-table text', () => {
+  test('bpmn/ imports neither dmn/, cross/ nor scenarios/ — except pipeline.js and tables.js the decision-table text', () => {
     // bpmn/pipeline.js -> cross/decision-doc.js writes a Business Rule Task's decision table into its
     // documentation (runPipeline's `decisions` option). Text, not a rule: rule-catalog.test.js fences
     // that no rule module outside bpmn/ is in runPipeline's import closure.
-    expect(offenders('bpmn', /^\.\.\/(dmn|cross|scenarios)\//)).toEqual(['bpmn/pipeline.js']);
+    // bpmn/tables.js reuses the Markdown cell escape of dmn/table-text.js (text, not a rule).
+    expect(offenders('bpmn', /^\.\.\/(dmn|cross|scenarios)\//)).toEqual(['bpmn/pipeline.js', 'bpmn/tables.js']);
     const external = sources('bpmn').flatMap((s) => s.specifiers.filter((p) => /^\.\.\/(dmn|cross|scenarios)\//.test(p)));
-    expect(external).toEqual(['../cross/decision-doc.js']);
+    expect(external).toEqual(['../cross/decision-doc.js', '../dmn/table-text.js']);
   });
   test('bpmn/ loads outside modules dynamically only for the CLI\'s --decisions files', () => {
     const dynamic = readdirSync(join(SCRIPTS, 'bpmn')).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js'))

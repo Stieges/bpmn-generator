@@ -445,6 +445,30 @@
     "systemUnknownName": "(System nicht erhoben)",
     "automaticName": "(automatisch)"
   },
+  "tables": {
+    "_comment": "tables.js formatTablesMarkdown: the words of the responsibility matrix and the data access table of a 2.x model, keyed by locale like dmn.labels",
+    "locale": "en",
+    "en": {
+      "matrixTitle": "Responsibility matrix",
+      "byRole": "by role",
+      "byUnit": "by unit",
+      "step": "Step",
+      "scheme": "Scheme",
+      "noAssignments": "No assignments recorded.",
+      "dataTitle": "Data access",
+      "read": "R",
+      "write": "W",
+      "unrecorded": "?",
+      "readName": "read",
+      "writeName": "write",
+      "unrecordedName": "access not recorded",
+      "dataObject": "data object",
+      "dataStore": "data store",
+      "kindUnknown": "kind not recorded",
+      "collection": "collection",
+      "checks": "Checks"
+    }
+  },
   "diagnostics": {
     "di05GroupThreshold": 5
   },

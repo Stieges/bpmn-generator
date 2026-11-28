@@ -202,13 +202,14 @@ describe('the DMN main catalog', () => {
     expect(registerFindings(BPMN_MAIN, v)).toEqual([]);
   });
 
-  test('nothing under scripts/bpmn/ imports dmn/, cross/ or scenarios/ — except pipeline.js the decision-table text', () => {
+  test('nothing under scripts/bpmn/ imports dmn/, cross/ or scenarios/ — except the decision-table text of pipeline.js and tables.js', () => {
     // The one exception is the documentation of a Business Rule Task (cross/decision-doc.js): text
     // derived from a Decision-Core, never a rule. Which rule modules it may reach is fenced below.
     const dir = join(__dirname, '..', 'bpmn');
     const offenders = readdirSync(dir).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js'))
       .flatMap((f) => [...readFileSync(join(dir, f), 'utf8').matchAll(/from\s+'(\.\.\/(?:dmn|cross|scenarios)\/[^']+)'/g)].map((m) => `${f} -> ${m[1]}`));
-    expect(offenders).toEqual(['pipeline.js -> ../cross/decision-doc.js']);
+    // tables.js reuses the Markdown cell escape of dmn/table-text.js for its tables (text, not a rule).
+    expect(offenders).toEqual(['pipeline.js -> ../cross/decision-doc.js', 'tables.js -> ../dmn/table-text.js']);
   });
 
   test('a DMN gap cannot reach runPipeline: no rule module outside bpmn/ is in its static import closure', () => {
