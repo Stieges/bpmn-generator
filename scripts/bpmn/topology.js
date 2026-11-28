@@ -189,6 +189,12 @@ export function sortNodesTopologically(proc) {
  * comes after its host, and the nodes reached only from it come after it by the same rule. Edges
  * whose source or target is not in `nodes` are ignored. Child containers are not entered.
  *
+ * The depth-first search for back edges visits each host before its boundary events, so the edge
+ * host → boundary event is never the one left out, even without a start event or with a flow from
+ * the boundary path back to the host. In a cycle with several entries (`s→a`, `s→b`, `a→b`,
+ * `b→a`) the edge left out, and so the order inside the cycle, follows the search, which takes the
+ * flows in their listed order (`s, a, b` here).
+ *
  * Pure: returns a new array of the same node objects; neither argument is changed, and no view or
  * derivation takes part. Unlike `sortNodesTopologically` (breadth-first, edge order and happy path
  * first, for ELK), a node comes after every node with a forward flow into it.
@@ -197,10 +203,28 @@ export function topologicalFlowOrder(nodes = [], edges = []) {
   const index = new Map();
   nodes.forEach((n, i) => { if (!index.has(n.id)) index.set(n.id, i); });
   const flows = (edges ?? []).filter((e) => index.has(e.source) && index.has(e.target));
+  const realCount = flows.length;
   for (const n of nodes) {
     if (isBoundaryEvent(n) && index.has(n.attachedTo) && n.attachedTo !== n.id) flows.push({ source: n.attachedTo, target: n.id });
   }
-  const back = findBackEdges(nodes, flows);
+  const boundaryCount = flows.length - realCount;
+  // the search order: each host directly followed by its boundary events
+  const attached = new Map();
+  for (const e of flows.slice(flows.length - boundaryCount)) {
+    if (!attached.has(e.source)) attached.set(e.source, []);
+    attached.get(e.source).push(nodes[index.get(e.target)]);
+  }
+  const searchOrder = [];
+  const placed = new Set();
+  const place = (n) => {
+    if (placed.has(n)) return;
+    placed.add(n);
+    searchOrder.push(n);
+    for (const b of attached.get(n.id) ?? []) place(b);
+  };
+  for (const n of nodes) if (!(isBoundaryEvent(n) && index.has(n.attachedTo) && n.attachedTo !== n.id)) place(n);
+  for (const n of nodes) place(n);
+  const back = findBackEdges(searchOrder, flows);
   const indegree = nodes.map(() => 0);
   const successors = nodes.map(() => []);
   for (const e of flows) {

@@ -356,6 +356,17 @@ describe('topologicalFlowOrder', () => {
     expect(out.map((v) => v.id)).toEqual(['s', 'h', 'be', 'r', 'z']);
   });
 
+  test('a boundary event follows its host without a start event, also when it comes first with a flow back to the host', () => {
+    const nodes = [n('be', 'boundaryEvent', { attachedTo: 'h' }), n('h'), n('r')];
+    expect(topologicalFlowOrder(nodes, [e('be', 'r'), e('r', 'h')]).map((v) => v.id)).toEqual(['h', 'be', 'r']);
+  });
+
+  test('a cycle with several entries follows the search over the listed flows', () => {
+    const nodes = [n('s', 'startEvent'), n('a'), n('b')];
+    expect(topologicalFlowOrder(nodes, [e('s', 'a'), e('s', 'b'), e('a', 'b'), e('b', 'a')]).map((v) => v.id)).toEqual(['s', 'a', 'b']);
+    expect(topologicalFlowOrder(nodes, [e('s', 'b'), e('s', 'a'), e('a', 'b'), e('b', 'a')]).map((v) => v.id)).toEqual(['s', 'b', 'a']);
+  });
+
   test('empty input', () => {
     expect(topologicalFlowOrder([], undefined)).toEqual([]);
   });
