@@ -856,10 +856,19 @@ async function main() {
   const wrap       = flags.includes('--wrap');
   const png        = flags.includes('--png');
   // --tables / --tables=role|unit (no separate value: `--tables unit` would make `unit` the output base)
-  const tablesFlag = flags.find(f => f === '--tables' || f.startsWith('--tables='));
+  const tablesFlags = flags.filter(f => f === '--tables' || f.startsWith('--tables='));
+  const tablesFlag = tablesFlags[0];
   const tablesBy   = tablesFlag === undefined ? null : tablesFlag === '--tables' ? 'role' : tablesFlag.slice('--tables='.length);
   if (!inputArg) {
     console.error('Usage: node pipeline.js <input.json | -> [output-basename] [--dot] [--import-dot] [--doc] [--strict] [--optimize] [--refine] [--no-refine] [--wrap] [--view <name|path>] [--catalog <path>] [--tables[=role|unit]] [--bend-rule] [--no-bend-rule] [--label-avoidance] [--no-label-avoidance] [--foreign-shape-repair] [--no-foreign-shape-repair] [--decisions <files>] [--png]');
+    process.exit(1);
+  }
+  if (tablesFlags.length > 1) {
+    console.error('✗ --tables given more than once');
+    process.exit(1);
+  }
+  if (tablesBy !== null && importDot) {
+    console.error('✗ --tables needs a diagram; --import-dot writes Logic-Core JSON only');
     process.exit(1);
   }
   if (tablesBy !== null && tablesBy !== 'role' && tablesBy !== 'unit') {
