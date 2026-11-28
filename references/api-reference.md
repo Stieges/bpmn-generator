@@ -58,6 +58,7 @@ Logic-Core JSON → BPMN 2.0 XML + SVG. Runs the full pipeline (no LLM).
 - `bendRule` (optional, boolean) — the bend rule (fewest bends, flows enter activities and events in flow direction). Omitted: the server's `config.json -> layout.bendRule` (as shipped: `true`); `false` restores the routes from before the rule. Anything but a boolean → `400 schema_error`. Schema: `references/api-schema.json` `$defs/LayoutSwitchOption`. Not accepted by `/api/v1/validate`.
 - `nodeLabelsAvoidFlows` (optional, boolean) — event and gateway labels move off the flows at their node. Omitted: `config.json -> layout.nodeLabelsAvoidFlows` (as shipped: `true`). Anything but a boolean → `400 schema_error`. Schema: `$defs/LayoutSwitchOption`. Not accepted by `/api/v1/validate`.
 - `foreignShapeRepair` (optional, boolean) — a sequence flow running through a task, event or gateway that is neither its source nor its target (DI11) is re-routed, at the price of at most one crossing per shape. Omitted: `config.json -> layout.foreignShapeRepair` (as shipped: `true`). Anything but a boolean → `400 schema_error`. Schema: `$defs/LayoutSwitchOption`. Not accepted by `/api/v1/validate`.
+- `tables` (optional, object `{ by? }`) — also return the responsibility matrix and the data access table of a format 2.x model, see "Tables" below. `by` is `"role"` (default) or `"unit"`. Schema: `$defs/TablesOption`. Not accepted by `/api/v1/validate`.
 
 `validation.advisories` is a list of objects: `{ id, transform, targets, message, tradeoff, ref, judgment, pool? }`.
 
@@ -143,6 +144,31 @@ view, but judges the model by the request's `ruleProfile` alone and derives noth
 The shipped views are `default`, `explicit-joins`, `aligned-ports` (sets `layout.alignParticipantPorts`), `rollen` and `einheiten`. The MCP tools are not described in this file: they take `view` as a view name (see the MCP table in
 the README). The library call `runPipeline(lc, { view })` takes a path or an object. The derivation
 and its hints: [README, Views](../README.md#views).
+
+### Tables
+
+A format 2.x model can come with two read-only tables, the responsibility matrix and the data access
+table (rows, order and levels: [`logic-core-schema.md`](logic-core-schema.md), "Tables (format 2.x)").
+They are asked for per call and are independent of the view.
+
+- **HTTP** `/api/v1/generate`: the body field `tables: { "by": "role" | "unit" }` (`{}` means `role`). The
+  200 response then has the key `tables` (`$defs/Tables`): the structure `{ title, by, collaboration, scheme,
+  processes, notes }` plus the Markdown as `markdown`. It is the **last** key of the response, after
+  `callbackStatus`, and it is also present with `status: "diagram_error"` as long as `bpmnXml` is set; with
+  `validation_error` and no diagram there is none. A request without `tables` has no such key. The payload
+  POSTed to a `callbackUrl` equals the response without `callbackStatus`, so it carries `tables` too.
+- **MCP** `generate_bpmn`: `include: ['tables']` adds the same key, last (`'tables'` is not in the default
+  list, and without it the key never appears). `matrixBy` (`"role"` or `"unit"`) chooses the level and is
+  **ignored** when `include` does not contain `'tables'`. A bad `matrixBy` is a `schema_error` with an
+  entry at `/matrixBy`. Not with `drillDown` (a 2.x model refuses drill-down anyway).
+- **Refusals** (`schema_error`, nothing else runs; the entries have no code):
+  - a 1.x model: HTTP `{ path: "/tables", message: "tables apply to format 2.x models only", params: {} }`, MCP
+    the same entry at `path: "/include"`. Before the tables existed, MCP `include: ['tables']` returned `{}`
+    and an HTTP `tables` field was ignored; both are refused now.
+  - a malformed value: an HTTP `tables` that is not an object (`null` included), has another property, or
+    has a `by` outside `role`/`unit` gives the ajv entry at `/tables` or `/tables/by` (for `by`:
+    `{ message: "must be equal to one of the allowed values", params: { allowedValues: ["role", "unit"] } }`).
+  - a catalogue that does not resolve gives no tables; the diagram is blocked by the same errors.
 
 ### validation vs. diagnostics
 

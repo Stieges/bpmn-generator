@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Responsibility matrix and data access table (format 2.x).** A format 2.x model and its catalogue give
+  two read-only tables beside the diagram: the responsibility matrix (steps by actors at the level
+  `role` or `unit`, each cell the assignment types of the scheme) and the data access table (steps by
+  data items, each cell read, write or not recorded). Ask for them per call, independent of the view:
+  CLI `--tables[=role|unit]` (writes `<output>.tables.md`), MCP `generate_bpmn` with `include: ['tables']`
+  and `matrixBy`, HTTP `/api/v1/generate` with `tables: { by }`, and the library functions `buildTables`
+  and `formatTablesMarkdown` (`scripts/bpmn/tables.js`, also exported by `pipeline.js`). The MCP and
+  HTTP responses get the key `tables` (structure plus `markdown`) as their last key, also with status
+  `diagram_error`. The tables are never read back, never written into the XML and never edited; a call
+  that does not ask for them returns the same bytes as before. Rows follow the topological order of the
+  sequence flows (the diagram from left to right), see `references/logic-core-schema.md` (Tables) and
+  `docs/roles-and-systems.md` section 8. The words of the Markdown are English and come from
+  `scripts/config.json` under `tables`.
 - **Views.** A view is a small named JSON file under `views/`, outside the model, that decides how
   a model is processed: its rule profile, layout switches and derivations. The model is not
   changed. Seven views ship (`aligned-ports`, `default`, `einheiten`, `explicit-joins`, `organigramm`, `rollen`, `systeme`); `default` derives nothing. Choose one with
@@ -284,6 +297,13 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   `references/logic-core-schema.md`, section Lanes by view.
 
 ### Changed
+
+- **A 1.x model that asks for tables is refused.** Over MCP, `generate_bpmn` with `include: ['tables']`
+  and a 1.x model used to return `{}` (the value was not in the allowed list of parts); it now returns a
+  `schema_error` with one entry at `/include` (`tables apply to format 2.x models only`). Over HTTP, a
+  `tables` field in the body of `/api/v1/generate` used to be ignored; it is now checked: a 1.x model
+  with it, a `tables` that is not an object `{ by? }` with `by` `role` or `unit`, or `tables: null` is a
+  `400 schema_error` (at `/tables`). A request that does not ask for tables is answered as before.
 
 - **Gateway flows dock on the diamond's vertices** (#122). A new pass after the bend rule
   (`snapGatewayTips`, `layout.gatewayTips`, default on) moves every sequence-flow end at a gateway
