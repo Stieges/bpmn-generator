@@ -80,6 +80,15 @@ describe('validateModelSchema', () => {
     expect(validateModelSchema(m56(), BOTH)).toEqual({ valid: true, format: '2', errors: [] });
   });
 
+  test('a 2.0 model carrying actors and a scheme with count rules itself passes', () => {
+    const model = { ...m56(), actors: [{ id: 'sb_einkauf', name: 'Sachbearbeitung Einkauf', kind: 'role' }],
+      scheme: { scheme: 'own', types: [{ key: 'R', label: 'R', performs: true }, { key: 'A', label: 'A', max: 1, requires: ['R'] }] } };
+    delete model.catalog;
+    expect(validateModelSchema(model, { accept: ['2'] })).toEqual({ valid: true, format: '2', errors: [] });
+    model.scheme.types[1].max = 0;
+    expect(validateModelSchema(model, { accept: ['2'] }).valid).toBe(false);
+  });
+
   test('a collaboration 2.0 model passes; a 1.x model passes with format 1', () => {
     expect(validateModelSchema(collab(), BOTH).valid).toBe(true);
     expect(validateModelSchema({ nodes: [{ id: 'a', type: 'task' }], edges: [] }, BOTH)).toMatchObject({ valid: true, format: '1' });
