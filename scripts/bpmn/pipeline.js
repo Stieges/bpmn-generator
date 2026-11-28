@@ -45,6 +45,7 @@ import { generateSvg } from './svg.js';
 import { logicCoreToDot, dotToLogicCore } from './dot.js';
 import { compactLanes, repairEdgeLabels, resolveRefinement, innerLaneLines, laneLabelFloor } from './visual-refinement.js';
 import { isMainModule } from '../shared/entry-point.js';
+import { buildTables, formatTablesMarkdown } from './tables.js';
 import { loadView, loadNamedView, isViewName, ViewRejectedError, resolveViewOptions } from '../shared/view.js';
 import { applyDerivations } from './derivations.js';
 import { languageTag, resolveEventMarkers, namingHints } from './naming/index.js';
@@ -803,6 +804,8 @@ export {
   generateDiagramSet,
   collapseSubProcesses,
   extractSubProcessAsLogicCore,
+  buildTables,
+  formatTablesMarkdown,
 };
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -852,8 +855,15 @@ async function main() {
   const noRefine   = flags.includes('--no-refine');
   const wrap       = flags.includes('--wrap');
   const png        = flags.includes('--png');
+  // --tables / --tables=role|unit (no separate value: `--tables unit` would make `unit` the output base)
+  const tablesFlag = flags.find(f => f === '--tables' || f.startsWith('--tables='));
+  const tablesBy   = tablesFlag === undefined ? null : tablesFlag === '--tables' ? 'role' : tablesFlag.slice('--tables='.length);
   if (!inputArg) {
-    console.error('Usage: node pipeline.js <input.json | -> [output-basename] [--dot] [--import-dot] [--doc] [--strict] [--optimize] [--refine] [--no-refine] [--wrap] [--view <name|path>] [--catalog <path>] [--bend-rule] [--no-bend-rule] [--label-avoidance] [--no-label-avoidance] [--foreign-shape-repair] [--no-foreign-shape-repair] [--decisions <files>] [--png]');
+    console.error('Usage: node pipeline.js <input.json | -> [output-basename] [--dot] [--import-dot] [--doc] [--strict] [--optimize] [--refine] [--no-refine] [--wrap] [--view <name|path>] [--catalog <path>] [--tables[=role|unit]] [--bend-rule] [--no-bend-rule] [--label-avoidance] [--no-label-avoidance] [--foreign-shape-repair] [--no-foreign-shape-repair] [--decisions <files>] [--png]');
+    process.exit(1);
+  }
+  if (tablesBy !== null && tablesBy !== 'role' && tablesBy !== 'unit') {
+    console.error(`✗ --tables takes role or unit, not "${tablesBy}"`);
     process.exit(1);
   }
   if (refine && noRefine) {
@@ -969,6 +979,10 @@ async function main() {
     }
   } else if (catalogArg !== null) {
     console.error('✗ --catalog applies to format 2.0 models only');
+    process.exit(1);
+  }
+  if (!isV2 && tablesBy !== null) {
+    console.error('✗ --tables applies to format 2.x models only');
     process.exit(1);
   }
 
@@ -1225,6 +1239,14 @@ async function main() {
     const docInput = decisions ? applyDecisionDocumentation(parsedInput, decisions) : parsedInput;
     writeFileSync(docPath, generateProcessDoc(docInput), 'utf8');
     console.log(`✓ Process doc → ${docPath}`);
+  }
+
+  // Responsibility matrix and data access table (optional, format 2.x only)
+  if (tablesBy !== null) {
+    const tablesPath = `${outputBase}.tables.md`;
+    const { tables } = buildTables(parsedInput, { catalog, by: tablesBy });
+    writeFileSync(tablesPath, formatTablesMarkdown(tables), 'utf8');
+    console.log(`✓ Tables → ${tablesPath}`);
   }
 
   // DOT export (optional)
