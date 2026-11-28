@@ -142,6 +142,61 @@ describe('resolveFields', () => {
     ]);
   });
 
+  const own = (types) => ({ ...CATALOG, scheme: { scheme: 'own', types } });
+  const PERF = { key: 'D', label: 'd', performs: true };
+
+  test('C06 requires an unknown type', () => {
+    expect(run(copy(MODEL), own([PERF, { key: 'A', label: 'a', requires: ['X'] }])).errors)
+      .toEqual(['[C06] scheme "own": type "A" requires "X", which is not a type of the scheme']);
+  });
+
+  test('C06 requires itself', () => {
+    expect(run(copy(MODEL), own([PERF, { key: 'A', label: 'a', requires: ['A'] }])).errors)
+      .toEqual(['[C06] scheme "own": type "A" requires itself']);
+  });
+
+  test('C06 max above one on the performs type', () => {
+    expect(run(copy(MODEL), own([{ ...PERF, max: 2 }])).errors)
+      .toEqual(['[C06] scheme "own": the performs type "D" cannot allow more than one per node (at most one performer, C04)']);
+  });
+
+  test('C06 count rules that hold give no error, max 1 on the performs type included', () => {
+    const errors = run(copy(MODEL), own([{ ...PERF, max: 1 }, { key: 'I', label: 'i', max: 3, requires: ['D'] }])).errors;
+    expect(errors).toEqual([]);
+  });
+
+  test('C06 several breaks at once: existing lines first, then per type in scheme order, max before requires', () => {
+    const errors = run(copy(MODEL), own([
+      { key: 'D', label: 'd', performs: true, max: 2, requires: ['D', 'Q'] },
+      { key: 'A', label: 'a', requires: ['X', 'A', 'Y'] },
+      { key: 'A', label: 'dup' },
+      { key: 'B', label: 'b', performs: true },
+    ])).errors;
+    expect(errors).toEqual([
+      '[C06] scheme "own" must have exactly one type with performs (has 2)',
+      '[C06] scheme "own" has type key "A" twice',
+      '[C06] scheme "own": the performs type "D" cannot allow more than one per node (at most one performer, C04)',
+      '[C06] scheme "own": type "D" requires itself',
+      '[C06] scheme "own": type "D" requires "Q", which is not a type of the scheme',
+      '[C06] scheme "own": type "A" requires "X", which is not a type of the scheme',
+      '[C06] scheme "own": type "A" requires itself',
+      '[C06] scheme "own": type "A" requires "Y", which is not a type of the scheme',
+    ]);
+  });
+
+  test('max and requires change only the fingerprint of the catalogue', () => {
+    const plain = [PERF, { key: 'I', label: 'i' }];
+    const ruled = [PERF, { key: 'I', label: 'i', max: 1, requires: ['D'] }];
+    const a = run(copy(MODEL), own(plain)); const b = run(copy(MODEL), own(ruled));
+    expect(a.errors).toEqual([]); expect(b.errors).toEqual([]);
+    expect(b.resolved.fingerprint).not.toBe(a.resolved.fingerprint);
+    expect(b.resolved.performsType).toBe(a.resolved.performsType);
+    const { _modelInfo: ia, ...restA } = a.lc; const { _modelInfo: ib, ...restB } = b.lc;
+    expect(restB).toEqual(restA);
+    expect({ ...ib, catalogFingerprint: undefined }).toEqual({ ...ia, catalogFingerprint: undefined });
+    expect(ib.catalogFingerprint).toBe(b.resolved.fingerprint);
+  });
+
   test('C03 duplicate id', () => {
     const catalog = { actors: [...CATALOG.actors, { id: 'leitung', name: 'Zweiter' }] };
     expect(run(copy(MODEL), catalog).errors).toEqual(['[C03] actor id "leitung" occurs 2 times in the catalogue']);

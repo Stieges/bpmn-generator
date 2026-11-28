@@ -93,6 +93,40 @@ describe('catalogErrors', () => {
   });
 });
 
+describe('scheme count rules max and requires', () => {
+  const scheme = (extra) => ({ scheme: 'own', types: [{ key: 'R', label: 'R', performs: true }, { key: 'A', label: 'A', max: 1, requires: ['R'], ...extra }] });
+
+  test('the depth-5 embedded scheme passes the bounds and the schema', () => {
+    expect(catalogErrors({ actors: [], scheme: scheme() })).toEqual([]);
+  });
+
+  test.each([
+    ['max: 0', { max: 0 }],
+    ['max: 1.5', { max: 1.5 }],
+    ['max: 1001', { max: 1001 }],
+    ['requires: []', { requires: [] }],
+    ['requires: duplicate', { requires: ['R', 'R'] }],
+    ['requires: bad key', { requires: ['r!'] }],
+  ])('%s is refused with one C12 entry', (_name, extra) => {
+    const errors = catalogErrors({ actors: [], scheme: scheme(extra) });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^\[C12\] /);
+    expect(errors[0]).toContain('/scheme/types/1/');
+  });
+
+  test('the exact refusal texts', () => {
+    const texts = [{ max: 0 }, { max: 1.5 }, { requires: [] }, { requires: ['R', 'R'] }, { requires: ['r!'] }]
+      .map((extra) => catalogErrors({ actors: [], scheme: scheme(extra) })[0]);
+    expect(texts).toEqual([
+      '[C12] "/scheme/types/1/max" must be >= 1',
+      '[C12] "/scheme/types/1/max" must be integer',
+      '[C12] "/scheme/types/1/requires" must NOT have fewer than 1 items',
+      '[C12] "/scheme/types/1/requires" must NOT have duplicate items (items ## 0 and 1 are identical)',
+      '[C12] "/scheme/types/1/requires/0" must match pattern "^[A-Za-z][A-Za-z0-9]{0,7}$"',
+    ]);
+  });
+});
+
 describe('schemes', () => {
   test('SHIPPED_SCHEMES lists demi', () => {
     expect(SHIPPED_SCHEMES).toEqual(['demi']);

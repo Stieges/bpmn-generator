@@ -67,6 +67,18 @@ function schemeErrors(ref, scheme) {
     seen.add(t?.key);
   }
   for (const key of twice) errors.push(`[C06] scheme "${name}" has type key "${q(key)}" twice`);
+  // Count rules: per type in scheme order, `max` before `requires` (a key of `requires` in its own order).
+  const keys = new Set(scheme.types.map((t) => t?.key));
+  for (const t of scheme.types) {
+    if (!t) continue;
+    if (t.performs === true && t.max > 1) {
+      errors.push(`[C06] scheme "${name}": the performs type "${q(t.key)}" cannot allow more than one per node (at most one performer, C04)`);
+    }
+    for (const r of Array.isArray(t.requires) ? t.requires : []) {
+      if (r === t.key) errors.push(`[C06] scheme "${name}": type "${q(t.key)}" requires itself`);
+      else if (!keys.has(r)) errors.push(`[C06] scheme "${name}": type "${q(t.key)}" requires "${q(r)}", which is not a type of the scheme`);
+    }
+  }
   return errors;
 }
 

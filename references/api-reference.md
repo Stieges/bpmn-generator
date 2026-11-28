@@ -610,7 +610,7 @@ The messages of the format 2.0-specific path (catalogue C, format F, lane format
 | C03 | catalogue | an id occurs more than once in the catalogue (actors, systems and data share one id space): `actor id "<id>" occurs <n> times in the catalogue` (or `in the actors of the process file`), `system id "<id>" occurs <n> times in the catalogue` (or `in the systems of the process file`), `data id "<id>" occurs <n> times in the catalogue` (or `in the data of the process file`), `id "<id>" is both an actor and a system in the catalogue`, `id "<id>" is both an actor and a data item in the catalogue`, `id "<id>" is both a system and a data item in the catalogue` (effective lists) |
 | C04 | catalogue | an assignment type outside the scheme, or more than one performer on a node |
 | C05 | catalogue | an assignment type not allowed on this kind of node |
-| C06 | catalogue | the responsibility scheme is unknown or malformed |
+| C06 | catalogue | the responsibility scheme is unknown or malformed, or a count rule names an unknown type, itself, or lets the performer occur twice |
 | C07 | catalogue | units nest in a cycle: partOf leads back to the unit it started from |
 | C10 | catalogue | a lane id collides with another id of the model |
 | C11 | catalogue | the catalogue cannot be read: missing, not a regular file, too large, not JSON, or an empty path |
