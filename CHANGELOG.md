@@ -383,6 +383,22 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   `Converging` to `has_join: true`, so such a join comes back with `has_join: true` after a round
   trip; nothing else in the imported model changes, and no fixture's round-trip stability does. Idea from Jérôme Fenal (jfenal) in #136, rebuilt on
   the current code.
+- **Children of a subprocess are written as at the top level** (behaviour change of existing
+  output, XML only). A flow node inside a subprocess, expanded or collapsed, at any depth, now
+  carries its `<bpmn:incoming>` and `<bpmn:outgoing>` references like every top-level flow node;
+  they were missing, so a tool that follows them (bpmnlint's `no-disconnected`,
+  `no-implicit-start`, `no-implicit-end`) read every child as disconnected. A message, error, signal
+  or escalation event inside a subprocess now also gets its derived top-level definition and a
+  reference to it when no explicit `definitions` are given; the derivation looked at top-level
+  events only, so an event whose marker occurred only inside a subprocess got an event definition
+  without a reference. Nested events are derived after the top-level ones, so no existing
+  definition id changes. Nine 1.x fixtures change (`boundary-event-shapes`,
+  `example-bestellung-versand`, `example-onboarding`, `example-schadenmeldung`,
+  `expanded-subprocess`, `messageflow-to-subprocess`, `subprocess-child-fidelity`,
+  `subprocess-collapsed-children`, `subprocess-merge-fanout`), each only by the added references;
+  none has a nested-only marker. The SVG, the DI, the format 2.x goldens and what both importers
+  read back are unchanged. A collapsed subprocess's children still have no diagram of their own.
+  Idea from Jérôme Fenal (jfenal) in #155, rebuilt on the current code.
 
 ### Security
 
