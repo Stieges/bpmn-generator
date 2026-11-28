@@ -583,6 +583,20 @@ Two schemes ship: `demi` and `raci` ([`schemes/raci-scheme.json`](schemes/raci-s
 has the types `R` Responsible (the performer, `performs: true`), `A` Accountable, `C` Consulted and
 `I` Informed; `A` and `C` need an `R` on the same node, and `A` occurs at most once.
 
+**Count rules.** A type of a scheme (shipped or embedded) may carry two optional fields: `max` (an
+integer 1–1000, at most this many assignments of the type on one node) and `requires` (one or more
+distinct keys: a node with an assignment of the type has at least one assignment of one of these
+types). C06 refuses a `requires` that names a key the scheme does not have or the type itself, and
+`max` above 1 on the performs type (at most one performer, C04). A node that breaks a rule is not an
+error: it gives the information C09,
+`[C09] node "<id>": type "<k>" occurs <n> times; scheme "<name>" allows at most <max>` or
+`[C09] node "<id>": type "<k>" needs "<r>" on the same node (scheme "<name>")` (several keys:
+`needs one of "<r1>", "<r2>"`). C09 checks activities only (an event or gateway carries at most the
+performer, C05), per node in model order, per type in scheme order, `max` before `requires`. A generate result with a diagram lists the lines first in `validation.infos` and
+as `INFO` findings after the others; `validateModel` (and so `validate_bpmn`, `/api/v1/validate` and
+the orchestrator's `compliance`) lists them first in `infos` and `findings`, also beside rule errors;
+a result blocked by errors has none; the tables list them under `Checks`. C09 never fails `--strict`.
+
 **Lanes by view.** The view's `lanes` (`role`, `unit`, `system`, `none`, or the object form
 `{ "by": "role" | "unit", "level"?: 1–16, "nested"?: boolean, "automatic"?: "neighbour" | "lane",
 "automaticName"?: string }`, where `level` and `nested` belong to `unit`; `{ "by": "system" }` is refused, use the
@@ -676,7 +690,8 @@ so hiding or merging steps in a view does not reach it. A model with resolve err
   under its own `##` heading and the sections one level down (also for a single pool).
 - *Output.* `{ errors, tables }` from `buildTables`, where `tables` is `{ title, by, collaboration,
   scheme: { name, types }, processes: [{ id, name, matrix: { columns, rows }, dataAccess }], notes }`
-  (`notes` is `[]` today); a row of either table is `{ id, name, type, path, cells }`
+  (`notes` lists the C09 lines of the scheme's count rules, see the responsibility scheme above, `[]`
+  when the model keeps them or the scheme has none; the Markdown then ends with a `Checks` section); a row of either table is `{ id, name, type, path, cells }`
   (`$defs/TableRow` in `references/api-schema.json`). `formatTablesMarkdown` returns the Markdown, English, with its words from
   `scripts/config.json` under `tables` (keyed by locale, `en` only). Over MCP and HTTP the value is the
   structure plus the Markdown as `markdown`. A 1.x model has no tables: the library throws a
@@ -780,7 +795,7 @@ as `[N01] …`, MCP as a second text block holding the JSON `{"notices":[…]}`,
 `notices: [{ code, message }]`); the result is a 1.x model.
 
 **Message codes.** The messages of the 2.0-specific path (catalogue, format, lane formation, import notice) carry a code
-from `scripts/shared/message-codes.js`: a string leads with `[<code>] ` (C01–C07, C10–C17, F01–F04, F06; the redesign and
+from `scripts/shared/message-codes.js`: a string leads with `[<code>] ` (C01–C07, C09, C10–C17, F01–F04, F06; the redesign and
 scenarios CLIs print `✗ [F03] …`), an object has a `code` field (gate errors, hints H01–H06, H08, H09 and H19–H21,
 `validation.findings`, notices), a thrown `CatalogRejectedError` has `messageCode`. Rule messages (S, M, P, WF) keep their text and get their id only in `validation.findings`. C12
 covers the catalogue's bounds and schema; a model-carried `actors` list shares the catalogue's Actor

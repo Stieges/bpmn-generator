@@ -403,7 +403,7 @@
       "properties": {
         "errors": { "type": "array", "items": { "type": "string" } },
         "warnings": { "type": "array", "items": { "type": "string" } },
-        "infos": { "type": "array", "items": { "type": "string" } },
+        "infos": { "type": "array", "items": { "type": "string" }, "description": "Information, never fails --strict. A format 2.x result lists first the C09 lines (`[C09] ...`, a count rule of the responsibility scheme the model breaks; a generate result only when it has a diagram, validateModel whenever the model resolved), then the layout notes (generate) or the rule infos (validate)." },
         "advisories": { "type": "array", "items": { "$ref": "#/$defs/Advisory" } },
         "metrics": { "type": "object" },
         "xmlWarnings": { "type": "array", "items": { "type": "string" }, "description": "Round-trip warnings from re-parsing the generated XML through bpmn-moddle (scripts/bpmn-xml.js validateBpmnXml)." },
@@ -423,7 +423,7 @@
         },
         "findings": {
           "type": "array",
-          "description": "format 2.x runs only: every message of `errors` and `warnings` once more with its code and severity, errors first, then warnings; `message` is the very string in the list it mirrors. Codes: C01-C06, C10, C12-C17, F01, F02, F04, F06 (the `[code] ` prefix of the message), F05 (a `decisions` option failing the Decision-Core schema; the message carries no prefix), the rule ids S/M/P/WF (rule messages carry no prefix). Layout notes in `infos` and `xmlWarnings` get no finding. Absent on format 1.x runs.",
+          "description": "format 2.x runs only: every message of `errors` and `warnings` once more with its code and severity, errors first, then warnings, then the C09 information findings (severity INFO, the C09 lines of `infos`; a generate result only when it has a diagram); `message` is the very string in the list it mirrors. On /validate (validateModel) the C09 findings come first, then the rule findings of every severity in emission order. Codes: C01-C06, C09, C10, C12-C17, F01, F02, F04, F06 (the `[code] ` prefix of the message), F05 (a `decisions` option failing the Decision-Core schema; the message carries no prefix), the rule ids S/M/P/WF (rule messages carry no prefix). Layout notes in `infos` and `xmlWarnings` get no finding. Absent on format 1.x runs.",
           "items": {
             "type": "object",
             "required": ["code", "severity", "message"],
@@ -486,12 +486,12 @@
       "properties": {
         "errors": { "type": "array", "items": { "type": "string" } },
         "warnings": { "type": "array", "items": { "type": "string" } },
-        "infos": { "type": "array", "items": { "type": "string" } },
+        "infos": { "type": "array", "items": { "type": "string" }, "description": "The infos of validateModel: for a format 2.x model first the C09 lines, then the rule infos." },
         "violations": { "type": "array", "items": { "type": "string" } },
         "isCompliant": { "type": "boolean" },
         "findings": {
           "type": "array",
-          "description": "format 2.0 models only (absent on 1.x): the verdict of scripts/bpmn/validate.js validateModel as objects, every severity — the catalogue errors (C01-C07, C12-C17, F01, F06) alone, else the rule findings (S/M/P/WF ids, WF_OR included).",
+          "description": "format 2.0 models only (absent on 1.x): the verdict of scripts/bpmn/validate.js validateModel as objects, every severity — the catalogue errors (C01-C07, C12-C17, F01, F06) alone, else the C09 information findings (severity INFO) followed by the rule findings (S/M/P/WF ids, WF_OR included).",
           "items": { "$ref": "#/$defs/Validation/properties/findings/items" }
         }
       },

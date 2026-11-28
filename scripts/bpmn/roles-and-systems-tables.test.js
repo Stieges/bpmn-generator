@@ -2,7 +2,8 @@
  * Section 8 of `docs/roles-and-systems.md` (responsibility matrix and data access table) is true: the
  * `text` block after the marker `<!-- tables-output -->` equals the Markdown the library builds for the
  * quick start of section 6 (catalogue and model read from the guide), and the command shown in the
- * section is a real CLI call whose `.tables.md` equals that block.
+ * section is a real CLI call whose `.tables.md` equals that block. The `raci` example of the section
+ * names the scheme in its catalogue, and the C09 line it shows is the one the same command prints.
  */
 import { describe, test, expect } from '@jest/globals';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, rmSync } from 'fs';
@@ -97,6 +98,43 @@ describe('docs/roles-and-systems.md section 8: the tables', () => {
       const run = spawnSync(process.execPath, [PIPELINE, ...args], { cwd, encoding: 'utf8' });
       expect(run.status).toBe(0);
       expect(readFileSync(path.join(root, args[1].replace(/^\.\.\//, '') + '.tables.md'), 'utf8')).toBe(shown);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('docs/roles-and-systems.md section 8: the scheme raci and C09', () => {
+  const shownCatalog = /<!-- raci-catalog -->\n```jsonc\n([\s\S]*?)```/.exec(GUIDE_TEXT)?.[1];
+  const shownLine = /<!-- raci-output -->\n```text\n([\s\S]*?)```/.exec(GUIDE_TEXT)?.[1];
+  // The quick start with D written as R, and "Approve order" with only an A.
+  const raciModel = () => {
+    const m = JSON.parse(JSON.stringify(model));
+    for (const node of m.pools[0].nodes) for (const a of node.assignments ?? []) a.type = 'R';
+    m.pools[0].nodes.find((n) => n.id === 'approve').assignments = [{ type: 'A', actor: 'r_lead' }];
+    return m;
+  };
+  const LINE = '[C09] node "approve": type "A" needs "R" on the same node (scheme "raci")';
+
+  test('the catalogue names the scheme raci; the shown line is the C09 line', () => {
+    expect(JSON.parse(shownCatalog.replace(/\/\*[\s\S]*?\*\//g, ''))).toEqual({ scheme: 'raci', actors: [] });
+    expect(shownLine).toBe(`ℹ ${LINE}\n`);
+    expect(buildTables(raciModel(), { catalog: { ...catalog, scheme: 'raci' } }).tables.notes).toEqual([LINE]);
+  });
+
+  test('the command of the guide on the raci model passes --strict, prints the line and writes the Checks section', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'tables-guide-raci-'));
+    try {
+      const cwd = path.join(root, 'scripts');
+      mkdirSync(cwd);
+      writeFileSync(path.join(root, 'catalog.json'), JSON.stringify({ ...catalog, scheme: 'raci' }));
+      writeFileSync(path.join(root, 'quickstart.json'), JSON.stringify(raciModel()));
+      const args = command.slice('node bpmn/pipeline.js '.length).split(/\s+/);
+      const run = spawnSync(process.execPath, [PIPELINE, ...args], { cwd, encoding: 'utf8' });
+      expect(run.status).toBe(0);
+      expect(run.stdout).toContain(shownLine);
+      const written = readFileSync(path.join(root, args[1].replace(/^\.\.\//, '') + '.tables.md'), 'utf8');
+      expect(written.endsWith(`\n\n## Checks\n\n- ${LINE}\n`)).toBe(true);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

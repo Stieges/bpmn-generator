@@ -477,3 +477,30 @@ The same structure is available as data: `buildTables` and `formatTablesMarkdown
 `scripts/bpmn/tables.js` (also exported by `pipeline.js`), and the key `tables` of the MCP and HTTP
 response, which adds the Markdown as `markdown`. Details: `references/logic-core-schema.md` (Tables),
 `references/cli.md` and `references/api-reference.md`.
+
+**The scheme `raci` and its count rules.** The quick start uses the default scheme `demi`. The
+catalogue can name the shipped scheme `raci` instead (`R` Responsible, the performer; `A` Accountable;
+`C` Consulted; `I` Informed):
+
+<!-- raci-catalog -->
+```jsonc
+{
+  "scheme": "raci",
+  "actors": [ /* the actors of section 6 */ ]
+}
+```
+
+Its types carry count rules: `A` occurs at most once on a step and, like `C`, needs an `R` on the same
+step. A step that breaks a rule is not an error; it gives the information C09. With the quick start's
+`D` written as `R` and the step `Approve order` assigned only `{ "type": "A", "actor": "r_lead" }`,
+the CLI prints, and `--strict` still passes:
+
+<!-- raci-output -->
+```text
+ℹ [C09] node "approve": type "A" needs "R" on the same node (scheme "raci")
+```
+
+The same line is in `validation.infos` and, as an `INFO` finding, in `validation.findings`, and with
+`--tables` the tables end with a section `## Checks` that lists it. An own scheme can set the rules
+too: `max` (at most this many of the type on one step) and `requires` (one of these types on the same
+step) on a type; see `references/logic-core-schema.md` (the responsibility scheme).
