@@ -30,7 +30,7 @@ import { loadConfig, CFG } from '../shared/utils.js';
 import { validateLogicCore } from './validate.js';
 import { validateModelSchema, LAYOUT_SWITCHES, modelFormat, assertViewFitsModel, formatV2RefusalMessage, FORMAT_V2_VERSIONS } from './schema-gate.js';
 import { loadCliCatalog, CatalogRejectedError } from '../shared/catalog.js';
-import { resolveFields, formLanes } from './model-v2.js';
+import { resolveFields, formLanes, responsibilityNotes } from './model-v2.js';
 import { resolveRuleProfile } from './rules.js';
 import { inferGatewayDirections, sortNodesTopologically, orderLanesByFlow, preprocessLogicCore, identifyHappyPathNodes, normalizeEdgeIds } from './topology.js';
 import { logicCoreToElk, runElkLayout } from './layout.js';
@@ -244,10 +244,12 @@ function errorFindings(errors, code = null) {
  *     whose name gave a marker before a language was declared and gives none or another one now
  *     (naming/index.js namingHints), `elements: [eventId]`
  *     `findings` (format 2.x runs only, absent on 1.x): Array<{code, severity, message}>, each
- *     `message` the very string in `errors` or `warnings` — errors first, then warnings. The
- *     resolveFields and F04 findings code their prefix, a failing `decisions` gate F05, the rule
- *     findings their rule id (S/M/P/WF; rule infos dropped as above), formLanes C10 followed by the
- *     rule warnings. Layout notes in `infos` and `xmlWarnings` get no finding
+ *     `message` the very string in `errors`, `warnings` or `infos` — errors first, then warnings, then
+ *     on a success result the C09 information (responsibilityNotes, the scheme's count rules, also
+ *     leading `infos`). The resolveFields and F04 findings code their prefix, a failing `decisions`
+ *     gate F05, the rule findings their rule id (S/M/P/WF; rule infos dropped as above), formLanes C10
+ *     followed by the rule warnings. A blocked result carries no C09. Layout notes in `infos` and
+ *     `xmlWarnings` get no finding
  * }>}
  */
 async function runPipeline(logicCore, callerOpts = {}) {
@@ -266,6 +268,8 @@ async function runPipeline(logicCore, callerOpts = {}) {
   let source = logicCore;
   let resolved = null;
   let resolveHints = [];
+  // C09 (information) of a 2.x model, given only on a success result: a blocked one keeps its shape.
+  let notes = [];
   if (v2) {
     if (opts.mode === 'optimize' || opts.mode === 'soll') {
       const modeErrors = [coded('F04', `mode "${opts.mode}" is not available for format 2.0 models yet`)];
@@ -275,6 +279,7 @@ async function runPipeline(logicCore, callerOpts = {}) {
     if (fields.errors.length) return blockedResult(fields.errors, undefined, errorFindings(fields.errors));
     ({ lc: source, resolved } = fields);
     resolveHints = fields.hints;
+    notes = responsibilityNotes(source, resolved);
   } else {
     if (opts.catalog != null) throw new TypeError('catalog applies to format 2.0 models only');
     assertViewFitsModel(logicCore, { view: opts.viewName, lanes: opts.lanes });
@@ -593,8 +598,8 @@ async function runPipeline(logicCore, callerOpts = {}) {
   return {
     bpmnXml, svg, coordMap, diagnostics, netDiagnostics,
     validation: {
-      errors: [], warnings, infos: layoutInfos, advisories, metrics, xmlWarnings: roundTrip.warnings, hints,
-      ...(v2 ? { findings: ruleFindings } : {}),
+      errors: [], warnings, infos: [...notes, ...layoutInfos], advisories, metrics, xmlWarnings: roundTrip.warnings, hints,
+      ...(v2 ? { findings: [...ruleFindings, ...notes.map((message) => ({ code: 'C09', severity: 'INFO', message }))] } : {}),
     },
   };
 }

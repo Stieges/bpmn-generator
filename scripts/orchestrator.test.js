@@ -866,6 +866,23 @@ describe('orchestrate — a format 2.0 model', () => {
     expect(result.compliance.isCompliant).toBe(true);
   });
 
+  test('a raci model that breaks a count rule: compliance carries the C09 lines as infos and INFO findings', async () => {
+    const m = bestellung();
+    const set = (id, assignments) => { m.nodes.find((n) => n.id === id).assignments = assignments; };
+    set('pruefen', [{ type: 'R', actor: 'sb_einkauf' }, { type: 'A', actor: 'leitung' }]);
+    set('rueck', [{ type: 'C', actor: 'sb_einkauf' }, { type: 'I', actor: 'zahlung' }]);
+    set('zahlen', [{ type: 'R', actor: 'zahlung' }, { type: 'A', actor: 'leitung' }, { type: 'A', actor: 'abt_buchhaltung' }]);
+    const lines = [
+      '[C09] node "rueck": type "C" needs "R" on the same node (scheme "raci")',
+      '[C09] node "zahlen": type "A" occurs 2 times; scheme "raci" allows at most 1',
+    ];
+    const result = await orchestrate(m, { catalog: { ...catalog(), scheme: 'raci' } });
+    expect(result.compliance.isCompliant).toBe(true);
+    expect(result.compliance.infos.slice(0, 2)).toEqual(lines);
+    expect(result.compliance.findings.filter((f) => f.severity === 'INFO').slice(0, 2))
+      .toEqual(lines.map((message) => ({ code: 'C09', severity: 'INFO', message })));
+  });
+
   test('a C01 model: the reviewer reports [C01], compliance is not compliant, no diagram', async () => {
     const result = await orchestrate(withUnknownActor(), { catalog: catalog() });
     const review = await reviewerAgent({ logicCore: withUnknownActor(), options: { catalog: catalog() } });
