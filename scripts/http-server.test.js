@@ -1327,6 +1327,21 @@ describe('POST /api/v1/generate returns the tables of a 2.x model on request', (
     expect(validate(data)).toBe(true);
   });
 
+  test('model C (C09 findings) with tables: the response fits GenerateResponse', async () => {
+    const m = v2('bestellung.json');
+    const set = (id, a) => { m.nodes.find((n) => n.id === id).assignments = a; };
+    set('pruefen', [{ type: 'R', actor: 'sb_einkauf' }, { type: 'A', actor: 'leitung' }]);
+    set('rueck', [{ type: 'C', actor: 'sb_einkauf' }, { type: 'I', actor: 'zahlung' }]);
+    set('zahlen', [{ type: 'R', actor: 'zahlung' }, { type: 'A', actor: 'leitung' }, { type: 'A', actor: 'abt_buchhaltung' }]);
+    const res = await post({ logicCore: m, catalog: { ...v2('bestellung-catalog.json'), scheme: 'raci' }, view: rollen(), correlationId: 'c09', tables: {} });
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.validation.findings.filter((f) => f.code === 'C09')).toHaveLength(2);
+    expect(data.tables.notes).toHaveLength(2);
+    const validate = await generateResponseSchema();
+    expect(validate(data) ? [] : validate.errors).toEqual([]);
+  });
+
   test("tables: { by: 'unit' } gives the unit level", async () => {
     const data = await (await post(daten({ tables: { by: 'unit' } }))).json();
     expect(data.tables.by).toBe('unit');
