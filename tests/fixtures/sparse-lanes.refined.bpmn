@@ -51,7 +51,7 @@
       <bpmn:incoming>f1d</bpmn:incoming>
       <bpmn:outgoing>f2d</bpmn:outgoing>
     </bpmn:userTask>
-    <bpmn:parallelGateway id="join" name="Join" gatewayDirection="Diverging">
+    <bpmn:parallelGateway id="join" name="Join" gatewayDirection="Converging">
       <bpmn:incoming>f2a</bpmn:incoming>
       <bpmn:incoming>f2b</bpmn:incoming>
       <bpmn:incoming>f2c</bpmn:incoming>

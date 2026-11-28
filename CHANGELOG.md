@@ -367,6 +367,22 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   receive task still references a message through an explicit `messageRef` and `definitions`.
   No committed fixture changes its output. Contributed by Jérôme Fenal (@jfenal) in #132, with a
   follow-up that also keeps send and receive tasks from deriving an unreferenced message.
+- **`gatewayDirection` follows the flow counts; a gateway's lone outgoing flow gets no empty
+  condition** (behaviour change of existing output, XML only). The writer trusted the `has_join`
+  hint before the flow counts, so a join written without `has_join` came out `Diverging`, and an
+  exclusive or inclusive one then treated its single outgoing flow as a conditional split and wrote
+  an empty `<bpmn:conditionExpression>`. The counts now decide wherever they are unambiguous:
+  several incoming flows and at most one outgoing is `Converging`, at most one incoming and several
+  outgoing `Diverging`, several of both `Mixed`, whatever `has_join` says. The hint decides only a
+  gateway with at most one flow on each side (`true` is `Converging`, as before). A gateway's lone
+  outgoing flow without `condition` or `label` gets no condition at all, instead of an empty one.
+  Seven 1.x fixtures change: one join each in `dense-edge-labels`, `example-bestellung-versand`,
+  `example-kreditantrag`, `example-onboarding`, `example-schadenmeldung`, `parallel-split-join` and
+  `sparse-lanes` is now written `Converging`, and `dense-edge-labels` loses its one empty condition;
+  the SVG and the DI are unchanged, and so is every format 2.x golden. Both importers map
+  `Converging` to `has_join: true`, so such a join comes back with `has_join: true` after a round
+  trip; nothing else in the imported model changes, and no fixture's round-trip stability does. Idea from Jérôme Fenal (jfenal) in #136, rebuilt on
+  the current code.
 
 ### Security
 

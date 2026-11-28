@@ -125,7 +125,7 @@ directly on a model with `language` write the legacy markers.
 | `type`            | Yes      | See node type table below                                |
 | `name`            | Yes      | Human label (Objekt+Verb for tasks, question for XOR GWs)|
 | `lane`            | No       | Reference to LaneObject.id                               |
-| `has_join`        | No       | `true` if gateway merges (joins) split paths             |
+| `has_join`        | No       | `true` if gateway merges (joins) split paths; the flow counts decide the direction, the hint only for one flow in and one out |
 | `marker`          | No       | Event marker: message, timer, error, signal, etc.; `none` for a plain event |
 | `loopType`        | No       | `"standard"` for loop marker on task                     |
 | `multiInstance`   | No       | `"parallel"` or `"sequential"` for MI markers            |

@@ -502,8 +502,9 @@ export const OMG_NODE_FIELD_SCOPE = [
     shape: 'attr', writeSite: 'buildFlowNode', enforcedBy: 'writeSite', roundTrip: 'lossy',
     reason: 'gatewayDirection is recomputed by inferGatewayDirections from the graph, so the '
       + 'attribute written is `node._direction` and not this field. Only `Converging` maps back to '
-      + '`has_join: true`; a gateway the author marked `has_join: false`, or one the inference '
-      + 'calls Diverging or Mixed, comes back without the field.' },
+      + '`has_join: true`; a gateway the inference calls Diverging or Mixed comes back without the '
+      + 'field. The flow counts decide over the hint, so a gateway with several incoming flows and '
+      + 'one outgoing comes back `has_join: true` even when the author wrote `false` or nothing.' },
 
   // ── shape: 'attr' / 'di', written onto an element that is not the node's own ───────────────────
   // `on` records the indirection. For these rows the metamodel fence checks the OMG side of the
