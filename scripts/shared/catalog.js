@@ -25,7 +25,7 @@ import { coded, withCode } from './message-codes.js';
 export const CATALOG_LIMITS = Object.freeze({
   inlineBytes: 1024 * 1024, // estimated JSON size of a catalogue object, checked before the schema
   fileBytes: 1024 * 1024,   // size of a catalogue file, checked before it is read
-  depth: 5,                 // object/array nesting (root, actors, actor, scheme types, type; root, data, entry)
+  depth: 5,                 // object/array nesting (root, actors, actor, scheme types, type; root, scheme, types, type, requires; root, data, entry)
   messages: 20,             // errors listed before "… and N more"
   schemaErrors: 5,          // schema problems listed in one refusal
   token: 80,                // characters of one client-derived token in a message
