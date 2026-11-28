@@ -944,6 +944,22 @@ function labelHitsRoute(box, pts) {
 }
 
 /**
+ * The smallest distance from a box to any segment of a route, each segment measured by its
+ * bounding box (exact for the axis-parallel segments labels are placed beside, a lower bound for a
+ * diagonal one); 0 when the box touches or crosses the route, Infinity without a route.
+ */
+function routeClearance(box, pts) {
+  let d = Infinity;
+  for (let i = 0; i + 1 < (pts?.length ?? 0); i++) {
+    const a = pts[i], b = pts[i + 1];
+    const dx = Math.max(0, Math.min(a.x, b.x) - (box.x + box.w), box.x - Math.max(a.x, b.x));
+    const dy = Math.max(0, Math.min(a.y, b.y) - (box.y + box.h), box.y - Math.max(a.y, b.y));
+    d = Math.min(d, Math.hypot(dx, dy));
+  }
+  return d;
+}
+
+/**
  * Does `outer` wrap the whole of `inner`? A container (expanded subprocess, group) that wraps a
  * label box entirely is not in its way. One definition, shared by placeEdgeLabel and the bench's
  * edgeLabelHits so the placement rule and its measure cannot drift apart.
@@ -1017,9 +1033,11 @@ function besideSegment(a, b, side, w, h, gap, along = 0) {
  *
  * Candidates in order: beside `preferred` (a segment `[a, b]`, when the caller knows the leg that
  * should carry the label), above every horizontal segment, right of every vertical one, then below
- * resp. left of them. The first whose box stays off the route wins — a short leg next to a
- * turn can put the box over the route's next segment. A route with neither kind of segment (or
- * fewer than two points) labels the anchor `fallback` instead, box above it.
+ * resp. left of them. The first whose box keeps `layout.edgeLabelGap` from every segment of the
+ * route wins — a short leg next to a turn can put the box over the route's next segment, or a
+ * pixel short of it. When no candidate keeps the gap, the first whose box stays off the route
+ * wins, as before the gap was required. A route with neither kind of segment (or fewer than two
+ * points) labels the anchor `fallback` instead, box above it.
  *
  * `avoidLines` (inner lane separators, `{ y, x0, x1 }` — see innerLaneLines): when the winner's box
  * lies across one, the other side of the same segment is tried first, then the remaining
@@ -1027,9 +1045,10 @@ function besideSegment(a, b, side, w, h, gap, along = 0) {
  * `obstacles` (node shapes). If none does, the winner stays — the line rule never trades a
  * separator for a label across its own route or over a shape.
  *
- * `avoidRoutes` (other flows' routes, empty by default): when given, the first candidate off its own
- * route AND off every one of them wins, and the lane-line retry keeps that too; only when no
- * candidate is off all of them does the choice fall back to "off its own route". The bend rule's
+ * `avoidRoutes` (other flows' routes, empty by default): when given, the first candidate clear of
+ * its own route AND off every one of them wins, then the first off its own route and off them, and
+ * the lane-line retry keeps the rule that decided; only when no candidate is off all of them does
+ * the choice fall back to its own route alone (clear of it, then off it). The bend rule's
  * label refresh passes it — a re-routed flow's label lands beside its new leg, where a sibling
  * flow out of the same gateway may run (urlaubsantrag, "Resturlaub ausreichend?").
  */
@@ -1056,9 +1075,18 @@ function placeEdgeLabel(text, pts, { preferred = null, fallback = null, avoidLin
 
   const boxOf = (c) => ({ x: c.x - w / 2, y: c.y - h / 2, w, h });
   const offOwn = (c) => !labelHitsRoute(boxOf(c), pts);
+  // Off the route is not enough: beside a short leg next to a turn the box can end a pixel or two
+  // before the next leg, closer than the gap without crossing it. `clearOwn` asks for the gap to
+  // every segment of the own route (idea from #138); the candidate's own segment is `gap` away by
+  // construction, so the tolerance only absorbs float error.
+  const clearOwn = (c) => offOwn(c) && routeClearance(boxOf(c), pts) >= gap - 1e-6;
   const offOthers = (c) => !avoidRoutes.some(r => labelHitsRoute(boxOf(c), r));
-  const allClear = avoidRoutes.length > 0 && cands.some(c => offOwn(c) && offOthers(c));
-  const offRoute = allClear ? (c) => offOwn(c) && offOthers(c) : offOwn;
+  // The first rule some candidate meets decides, strictest first; the last two are the rules as
+  // they were before the gap, so the gap never picks a candidate those would have rejected.
+  const rules = avoidRoutes.length > 0
+    ? [(c) => clearOwn(c) && offOthers(c), (c) => offOwn(c) && offOthers(c), clearOwn, offOwn]
+    : [clearOwn, offOwn];
+  const offRoute = rules.find(rule => cands.some(rule)) ?? offOwn;
   let pick = cands.find(offRoute) ?? cands[0];
   if (pick && avoidLines.length && boxCrossesLines(boxOf(pick), avoidLines)) {
     // A container (expanded subprocess, group) that wraps the whole box is not in its way — the same
