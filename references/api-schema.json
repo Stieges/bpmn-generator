@@ -22,6 +22,14 @@
       "description": "Request options bendRule, nodeLabelsAvoidFlows and foreignShapeRepair on POST /api/v1/generate and /api/v1/orchestrate and the MCP tools generate_bpmn and orchestrate_bpmn. Omitted: config.json -> layout.<option>. Must equal LAYOUT_SWITCH_OPTION_SCHEMA in scripts/bpmn/schema-gate.js (fenced by a test).",
       "type": "boolean"
     },
+    "TablesOption": {
+      "description": "Request option `tables` on POST /api/v1/generate (format 2.x models only; a 1.x model with it is a schema_error at /tables); over MCP generate_bpmn the same `by` is the argument matrixBy beside include 'tables'. Omitted `by`: role. Must equal TABLES_OPTION_SCHEMA in scripts/bpmn/schema-gate.js (fenced by a test).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "by": { "enum": ["role", "unit"] }
+      }
+    },
     "ViewOption": {
       "title": "View",
       "description": "A view: a small named file that decides how a model is processed (which rule profile, which layout switches, which derivations). It lives outside the model. Every view passes this gate (scripts/shared/view.js) before anything reads it; unknown keys are refused at every level.",
@@ -218,7 +226,119 @@
         "svg": { "type": "string" },
         "validation": { "$ref": "#/$defs/Validation" },
         "diagnostics": { "$ref": "#/$defs/Diagnostics" },
-        "callbackStatus": { "enum": ["not_requested", "pending"] }
+        "callbackStatus": { "enum": ["not_requested", "pending"] },
+        "tables": { "$ref": "#/$defs/Tables" }
+      },
+      "additionalProperties": false
+    },
+
+    "Tables": {
+      "type": "object",
+      "description": "Format 2.x models only: the responsibility matrix and the data access table (scripts/bpmn/tables.js buildTables) plus their Markdown (formatTablesMarkdown). The key `tables` of POST /api/v1/generate (body `tables`, $defs/TablesOption) and of the MCP tool generate_bpmn (include 'tables', matrixBy): present only when asked and bpmnXml is set (also with status diagram_error), always the last key. Names fall back to the id when blank.",
+      "required": ["title", "by", "collaboration", "scheme", "processes", "notes", "markdown"],
+      "properties": {
+        "title": { "type": "string" },
+        "by": { "enum": ["role", "unit"] },
+        "collaboration": { "type": "boolean", "description": "true when the model has pools: each process is a pool, and the Markdown puts it under its own heading." },
+        "scheme": {
+          "type": "object",
+          "required": ["name", "types"],
+          "properties": {
+            "name": { "type": "string" },
+            "types": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["key", "label"],
+                "properties": { "key": { "type": "string" }, "label": { "type": "string" } },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "processes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "matrix", "dataAccess"],
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "matrix": {
+                "type": "object",
+                "required": ["columns", "rows"],
+                "properties": {
+                  "columns": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["id", "name"],
+                      "properties": { "id": { "type": "string" }, "name": { "type": "string" } },
+                      "additionalProperties": false
+                    }
+                  },
+                  "rows": {
+                    "type": "array",
+                    "description": "cells[i]: the scheme keys of column i, distinct, in scheme order.",
+                    "items": { "$ref": "#/$defs/TableRow" }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "dataAccess": {
+                "description": "null when no activity of the process records data access.",
+                "oneOf": [
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "required": ["columns", "rows"],
+                    "properties": {
+                      "columns": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": ["id", "name"],
+                          "properties": {
+                            "id": { "type": "string" },
+                            "name": { "type": "string" },
+                            "kind": { "enum": ["object", "store"] },
+                            "layer": { "enum": ["business", "technical"] },
+                            "isCollection": { "type": "boolean" }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "rows": {
+                        "type": "array",
+                        "description": "cells[i]: a subset of read, write, unrecorded, in that order.",
+                        "items": { "$ref": "#/$defs/TableRow" }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "notes": { "type": "array", "items": { "type": "string" } },
+        "markdown": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+
+    "TableRow": {
+      "type": "object",
+      "description": "One step of a table: `path` lists the names of the enclosing subprocesses, outermost first; one cell per column.",
+      "required": ["id", "name", "type", "path", "cells"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "type": { "type": "string" },
+        "path": { "type": "array", "items": { "type": "string" } },
+        "cells": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } }
       },
       "additionalProperties": false
     },
