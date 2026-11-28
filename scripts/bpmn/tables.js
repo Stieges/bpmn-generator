@@ -40,7 +40,10 @@ function processesOf(model) {
   return [{ id: model.id, name: nameOf(model), container: model }];
 }
 
-/** The flow nodes of a process in row order: per container `topologicalFlowOrder`, children right after their parent. */
+/**
+ * The flow nodes of a process in row order: per container `topologicalFlowOrder`, children right after their parent.
+ * Every node with `nodes` is entered, so the children of a collapsed subprocess get rows too.
+ */
 function orderedNodes(container) {
   const out = [];
   const walk = (holder, path) => {
