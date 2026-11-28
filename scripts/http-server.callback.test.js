@@ -48,7 +48,7 @@ describe('/generate with a callbackUrl', () => {
     expect(Object.keys(sent.payload)).toEqual(['correlationId', 'status', 'bpmnXml', 'svg', 'validation', 'diagnostics', 'tables']);
     const { callbackStatus, ...rest } = data;
     expect(sent.payload).toEqual(rest);
-    expect(sent.payload.tables.markdown.startsWith('# Bestellung abwickeln\n')).toBe(true);
+    expect(sent.payload.tables).toEqual(data.tables);
   }, 60_000);
 
   test('without tables the delivered payload has no tables key', async () => {
