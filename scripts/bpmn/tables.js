@@ -19,7 +19,8 @@ import { escapeMarkdownCell } from '../dmn/table-text.js';
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isFlowNode = (n) => isPlainObject(n) && FLOW_NODE_TYPES.has(n.type);
-const nameOf = (entry) => entry.name || entry.id;
+/** The name of an entry; a missing, empty or whitespace-only name falls back to the id. */
+const nameOf = (entry) => (typeof entry.name === 'string' && entry.name.trim() ? entry.name : entry.id);
 
 /** The matrix levels, closed for now (a person or position level would come with positions). */
 const MATRIX_LEVELS = ['role', 'unit'];
@@ -131,7 +132,7 @@ export function buildTables(model, { catalog, by = 'role' } = {}) {
   return {
     errors: [],
     tables: {
-      title: model.name || model.id || 'Collaboration',
+      title: nameOf(model) || 'Collaboration',
       by: level,
       collaboration: Array.isArray(model.pools),
       scheme: { name: resolved.scheme.scheme, types },
@@ -141,11 +142,24 @@ export function buildTables(model, { catalog, by = 'role' } = {}) {
   };
 }
 
+/**
+ * The words of the Markdown tables for `locale` (default `config.json` `tables.locale`); an unknown
+ * locale throws rather than silently falling back to another language. Like `dmnLabels`.
+ */
+export function tablesLabels(locale = CFG.tables.locale) {
+  const table = locale !== 'locale' ? CFG.tables[locale] : undefined;
+  if (!table || typeof table !== 'object') throw new Error(`config.json tables has no locale "${locale}"`);
+  return table;
+}
+
 /** A text for Markdown: soft hyphens (kept in names for the diagram's line breaks) dropped, then escaped as a table cell. */
 const cell = (text) => escapeMarkdownCell(String(text).replace(/\u00ad/g, ''));
 
+/** The labels of the current locale, each through the cell escape (once; the formatter uses them as they are). */
+const escapedLabels = () => Object.fromEntries(Object.entries(tablesLabels()).map(([k, v]) => [k, cell(v)]));
+
 function tableLines(firstHeader, columns, rows, cellText) {
-  const head = [cell(firstHeader), ...columns.map((c) => cell(c.name))];
+  const head = [firstHeader, ...columns.map((c) => cell(c.name))];
   return [
     `| ${head.join(' | ')} |`,
     `|${head.map(() => '---').join('|')}|`,
@@ -156,8 +170,8 @@ function tableLines(firstHeader, columns, rows, cellText) {
 function dataKindLine(column, L) {
   const parts = [column.kind === 'object' ? L.dataObject : column.kind === 'store' ? L.dataStore : L.kindUnknown];
   if (column.isCollection) parts.push(L.collection);
-  if (column.layer) parts.push(column.layer);
-  return `- ${cell(column.name)}: ${parts.map(cell).join(', ')}`;
+  if (column.layer) parts.push(cell(column.layer));
+  return `- ${cell(column.name)}: ${parts.join(', ')}`;
 }
 
 /**
@@ -168,7 +182,7 @@ function dataKindLine(column, L) {
  * the table-cell escape. Blocks are separated by one blank line; the string ends with one newline.
  */
 export function formatTablesMarkdown(tables) {
-  const L = CFG.tables[CFG.tables.locale];
+  const L = escapedLabels();
   const blocks = [`# ${cell(tables.title)}`];
   const collaboration = tables.collaboration === true;
   const h = '#'.repeat(collaboration ? 3 : 2);
@@ -179,7 +193,7 @@ export function formatTablesMarkdown(tables) {
       blocks.push(L.noAssignments);
     } else {
       blocks.push(tableLines(L.step, p.matrix.columns, p.matrix.rows, (keys) => keys.join(', ')).join('\n'));
-      blocks.push(`${cell(L.scheme)} ${cell(tables.scheme.name)}: ${tables.scheme.types.map((t) => `${cell(t.key)} = ${cell(t.label)}`).join(', ')}`);
+      blocks.push(`${L.scheme} ${cell(tables.scheme.name)}: ${tables.scheme.types.map((t) => `${cell(t.key)} = ${cell(t.label)}`).join(', ')}`);
     }
     if (p.dataAccess) {
       const symbol = { read: L.read, write: L.write, unrecorded: L.unrecorded };
