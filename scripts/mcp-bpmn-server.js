@@ -68,6 +68,7 @@ const FOREIGN_SHAPE_REPAIR_PARAM = {
 };
 
 const MATRIX_BY_PARAM = {
+  type: 'string',
   ...TABLES_OPTION_SCHEMA.properties.by,
   description: "Level of the responsibility matrix when include has 'tables': 'role' (default, one column per assigned actor) or 'unit' (one column per unit). Ignored without 'tables'",
 };

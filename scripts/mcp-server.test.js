@@ -548,7 +548,7 @@ describe('generate_bpmn returns the tables of a 2.x model on request', () => {
     expect(props().include.description).toMatch(/Default \['xml','svg','validation','diagnostics'\]/);
     const { description, ...matrixBy } = props().matrixBy;
     expect(description).toBeTruthy();
-    expect(matrixBy).toEqual({ ...TABLES_OPTION_SCHEMA.properties.by });
+    expect(matrixBy).toEqual({ type: 'string', ...TABLES_OPTION_SCHEMA.properties.by });
   });
 
   test("include: ['tables'] gives the structure plus its Markdown, and nothing else", async () => {
@@ -617,9 +617,10 @@ describe('generate_bpmn returns the tables of a 2.x model on request', () => {
     expect(result).toEqual({ bpmnXml: null });
   });
 
-  test('drillDown does not offer tables', async () => {
+  test('2.x drill-down is blocked by F04, so the parent is blocked and no tables are offered', async () => {
     const result = parse(await call('generate_bpmn', { logicCore: daten(), catalog: datenCatalog(), drillDown: true, include: ['xml', 'tables'] }));
     expect(Object.keys(result)).toEqual(['parent', 'subProcesses', 'navigation']);
+    expect(result.parent.bpmnXml).toBeNull();
     expect(JSON.stringify(result)).not.toContain('"tables"');
   });
 });
