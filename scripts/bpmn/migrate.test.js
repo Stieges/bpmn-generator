@@ -755,6 +755,13 @@ describe('migrateModel — the catalogue option', () => {
     expect(r.catalog).toEqual({ scheme, actors: [{ id: 'other', name: 'Andere', kind: 'unit' }, { id: 'lane1', name: 'Default Lane' }] });
   });
 
+  test('the shipped scheme raci writes the performer type R', () => {
+    const r = migrateModel(fixture('simple-approval.json'), { catalog: { actors: [], scheme: 'raci' } });
+    expectTranslatedAndValid(r);
+    expect(nodeOf(r.model, 'task1').assignments).toEqual([{ type: 'R', actor: 'lane1' }]);
+    expect(r.catalog.scheme).toBe('raci');
+  });
+
   test('a malformed catalogue is refused with MG01', () => {
     const r = migrateModel(fixture('simple-approval.json'), { catalog: { actors: 'x' } });
     expect(codes(r)).toEqual(['MG01']);

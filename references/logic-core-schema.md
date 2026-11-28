@@ -579,6 +579,10 @@ performs), `E` Ergebnisverantwortung, `M` Mitarbeit, `I` Information. The labels
 external source; the design chose them deliberately, so treat them as this project's wording and
 not as a quotation of a standard.
 
+Two schemes ship: `demi` and `raci` ([`schemes/raci-scheme.json`](schemes/raci-scheme.json)). `raci`
+has the types `R` Responsible (the performer, `performs: true`), `A` Accountable, `C` Consulted and
+`I` Informed; `A` and `C` need an `R` on the same node, and `A` occurs at most once.
+
 **Lanes by view.** The view's `lanes` (`role`, `unit`, `system`, `none`, or the object form
 `{ "by": "role" | "unit", "level"?: 1–16, "nested"?: boolean, "automatic"?: "neighbour" | "lane",
 "automaticName"?: string }`, where `level` and `nested` belong to `unit`; `{ "by": "system" }` is refused, use the

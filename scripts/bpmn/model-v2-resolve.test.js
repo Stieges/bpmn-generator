@@ -131,7 +131,7 @@ describe('resolveFields', () => {
   });
 
   test('C06 unknown scheme name', () => {
-    expect(run(copy(MODEL), { ...CATALOG, scheme: 'raci' }).errors).toEqual(['[C06] responsibility scheme "raci" is unknown (shipped: demi)']);
+    expect(run(copy(MODEL), { ...CATALOG, scheme: 'rasci' }).errors).toEqual(['[C06] responsibility scheme "rasci" is unknown (shipped: demi, raci)']);
   });
 
   test('C06 performs count and duplicate key', () => {
