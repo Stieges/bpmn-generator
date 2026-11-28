@@ -193,6 +193,31 @@ export function v2RequestErrors(model, { catalog, mode } = {}) {
   return errors;
 }
 
+/**
+ * JSON Schema of the tables request option (HTTP body `tables`; over MCP its `by` is `matrixBy`);
+ * mirrored as `$defs/TablesOption` in references/api-schema.json.
+ */
+export const TABLES_OPTION_SCHEMA = Object.freeze({
+  type: 'object',
+  additionalProperties: false,
+  properties: Object.freeze({ by: Object.freeze({ enum: Object.freeze(['role', 'unit']) }) }),
+});
+
+const validateTablesOption = ajv.compile(TABLES_OPTION_SCHEMA);
+
+/**
+ * The request-level check of a tables request over MCP or HTTP, as gate entries: `[]` when
+ * `tables` is undefined (not asked); a 1.x model asking for tables is one uncoded entry (tables
+ * read the assignments of a 2.x model); otherwise the errors of TABLES_OPTION_SCHEMA at `/tables…`
+ * (`null` is not an object).
+ */
+export function tablesRequestErrors(model, tables) {
+  if (tables === undefined) return [];
+  if (modelFormat(model) !== '2') return [{ path: '/tables', message: 'tables apply to format 2.x models only', params: {} }];
+  if (validateTablesOption(tables)) return [];
+  return (validateTablesOption.errors || []).map((e) => ({ path: `/tables${e.instancePath}`, message: e.message, params: e.params }));
+}
+
 /** The 1.x gate every caller that has not opted into format 2.0 uses. */
 export function validateLogicCoreSchema(input) {
   const { valid, errors } = validateModelSchema(input, { accept: ['1'] });

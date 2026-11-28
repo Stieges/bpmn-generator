@@ -918,6 +918,13 @@ describe('layout switches over HTTP', () => {
     expect(description).toBeTruthy();
     expect(def).toEqual(JSON.parse(JSON.stringify(LAYOUT_SWITCH_OPTION_SCHEMA)));
   });
+  test('references/api-schema.json $defs/TablesOption equals TABLES_OPTION_SCHEMA', async () => {
+    const api = JSON.parse(readFileSync(new URL('../references/api-schema.json', import.meta.url), 'utf8'));
+    const { TABLES_OPTION_SCHEMA } = await import('./bpmn/schema-gate.js');
+    const { description, ...def } = api.$defs.TablesOption;
+    expect(description).toBeTruthy();
+    expect(def).toEqual(JSON.parse(JSON.stringify(TABLES_OPTION_SCHEMA)));
+  });
   for (const path of ['/api/v1/generate', '/api/v1/orchestrate']) {
     test.each([['bendRule'], ['nodeLabelsAvoidFlows']])(`%s: false on ${path} equals runPipeline with it and differs from no option`, async (key) => {
       const res = await post(path, { logicCore: lc, [key]: false });
@@ -1245,5 +1252,115 @@ describe('POST /api/v1/import reports a diagram generated from a format 2.0 mode
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(Object.keys(data).sort()).toEqual(['correlationId', 'logicCore', 'status']);
+  });
+});
+
+describe('POST /api/v1/generate returns the tables of a 2.x model on request', () => {
+  const v2 = (name) => JSON.parse(readFileSync(new URL(`../tests/fixtures-v2/${name}`, import.meta.url), 'utf8'));
+  const rollen = () => JSON.parse(readFileSync(new URL('../views/rollen-view.json', import.meta.url), 'utf8'));
+  const post = (body) => realFetch(`${baseUrl}/api/v1/generate`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const daten = (extra = {}) => ({ logicCore: v2('bestellung-daten.json'), catalog: v2('bestellung-daten-catalog.json'), view: rollen(), correlationId: 'tables', ...extra });
+  const generateResponseSchema = async () => {
+    const { createRequire } = await import('node:module');
+    const require = createRequire(import.meta.url);
+    const Ajv2020 = require('ajv/dist/2020.js').default;
+    const ajv = new Ajv2020({ allErrors: true, strict: false });
+    require('ajv-formats').default(ajv);
+    const api = JSON.parse(readFileSync(new URL('../references/api-schema.json', import.meta.url), 'utf8'));
+    ajv.addSchema(api, api.$id);
+    return ajv.getSchema(`${api.$id}#/$defs/GenerateResponse`);
+  };
+  // The Markdown of bestellung-daten at level role, as formatTablesMarkdown writes it (scripts/bpmn/tables.test.js).
+  const DATEN_MD = [
+    '# Bestellung abwickeln',
+    '',
+    '## Responsibility matrix (by role)',
+    '',
+    '| Step | Sachbearbeitung Einkauf | Abteilungsleitung | Zahlungsverkehr |',
+    '|---|---|---|---|',
+    '| Auftrag prüfen | D |  |  |',
+    '| Lieferant klären | I | D |  |',
+    '| Zahlung anweisen |  |  | D |',
+    '',
+    'Scheme demi: D = Durchführung, E = Ergebnisverantwortung, M = Mitarbeit, I = Information',
+    '',
+    '## Data access',
+    '',
+    '| Step | Bestellung | Rechnungen | Bestellregister |',
+    '|---|---|---|---|',
+    '| Auftrag prüfen | R |  | W |',
+    '| Lieferant klären | ? |  |  |',
+    '| Zahlung anweisen | R | R, W |  |',
+    '',
+    '- Bestellung: data object, business',
+    '- Rechnungen: data object, collection',
+    '- Bestellregister: data store, technical',
+    '',
+    'R = read, W = write, ? = access not recorded',
+    '',
+  ].join('\n');
+  beforeEach(() => _resetRateLimit());
+
+  test('without tables the response has no tables key', async () => {
+    const res = await post(daten());
+    expect(res.status).toBe(200);
+    expect(Object.keys(await res.json())).toEqual(['correlationId', 'status', 'bpmnXml', 'svg', 'validation', 'diagnostics', 'callbackStatus']);
+  });
+
+  test('tables: {} gives the role level as the last key; the rest equals the call without it, and it fits GenerateResponse', async () => {
+    const { buildTables } = await import('./bpmn/pipeline.js');
+    const plain = await (await post(daten())).json();
+    const res = await post(daten({ tables: {} }));
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(Object.keys(data)).toEqual(['correlationId', 'status', 'bpmnXml', 'svg', 'validation', 'diagnostics', 'callbackStatus', 'tables']);
+    const { tables, ...rest } = data;
+    expect(rest).toEqual(plain);
+    expect(data.bpmnXml).toBe(readFileSync(new URL('../tests/fixtures-v2/bestellung-daten.rollen.expected.bpmn', import.meta.url), 'utf8'));
+    expect(tables.by).toBe('role');
+    const { markdown, ...structure } = tables;
+    expect(markdown).toBe(DATEN_MD);
+    expect(structure).toEqual(buildTables(v2('bestellung-daten.json'), { catalog: v2('bestellung-daten-catalog.json') }).tables);
+    const validate = await generateResponseSchema();
+    expect(validate(data)).toBe(true);
+  });
+
+  test("tables: { by: 'unit' } gives the unit level", async () => {
+    const data = await (await post(daten({ tables: { by: 'unit' } }))).json();
+    expect(data.tables.by).toBe('unit');
+    expect(data.tables.processes[0].matrix.columns.map((c) => c.id)).toEqual(['abt_einkauf', 'abt_buchhaltung']);
+  });
+
+  test.each([
+    [{ by: 'x' }, [{ path: '/tables/by', message: 'must be equal to one of the allowed values', params: { allowedValues: ['role', 'unit'] } }]],
+    [null, [{ path: '/tables', message: 'must be object', params: { type: 'object' } }]],
+    [{ by: 'role', level: 'unit' }, [{ path: '/tables', message: 'must NOT have additional properties', params: { additionalProperty: 'level' } }]],
+  ])('tables: %j is a 400 schema_error', async (tables, errors) => {
+    const res = await post(daten({ tables }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ correlationId: 'tables', status: 'schema_error', errors });
+  });
+
+  test('a 1.x model with tables is a 400 schema_error: one uncoded entry at /tables', async () => {
+    const lc = JSON.parse(readFileSync(new URL('../tests/fixtures/simple-approval.json', import.meta.url), 'utf8'));
+    const res = await post({ logicCore: lc, correlationId: 'tables', tables: {} });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      correlationId: 'tables', status: 'schema_error',
+      errors: [{ path: '/tables', message: 'tables apply to format 2.x models only', params: {} }],
+    });
+  });
+
+  test('a blocked result (bpmnXml null) carries no tables key', async () => {
+    const body = daten({ tables: {} });
+    body.logicCore.nodes.find((n) => n.id === 'pruefen').assignments = [{ type: 'D', actor: 'niemand' }];
+    const res = await post(body);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.status).toBe('validation_error');
+    expect(data.bpmnXml).toBeNull();
+    expect(Object.keys(data)).not.toContain('tables');
   });
 });

@@ -506,3 +506,120 @@ describe('format 2.0 models with an embedded catalogue', () => {
     expect(v).toEqual(parse(await call('validate_bpmn', { logicCore: lc })));
   });
 });
+
+describe('generate_bpmn returns the tables of a 2.x model on request', () => {
+  const v2 = (name) => JSON.parse(readFileSync(resolve(__dirname, '../tests/fixtures-v2', name), 'utf8'));
+  const daten = () => v2('bestellung-daten.json');
+  const datenCatalog = () => v2('bestellung-daten-catalog.json');
+  const props = () => tool('generate_bpmn').inputSchema.properties;
+  // The Markdown of bestellung-daten at level role, as formatTablesMarkdown writes it (scripts/bpmn/tables.test.js).
+  const DATEN_MD = [
+    '# Bestellung abwickeln',
+    '',
+    '## Responsibility matrix (by role)',
+    '',
+    '| Step | Sachbearbeitung Einkauf | Abteilungsleitung | Zahlungsverkehr |',
+    '|---|---|---|---|',
+    '| Auftrag prüfen | D |  |  |',
+    '| Lieferant klären | I | D |  |',
+    '| Zahlung anweisen |  |  | D |',
+    '',
+    'Scheme demi: D = Durchführung, E = Ergebnisverantwortung, M = Mitarbeit, I = Information',
+    '',
+    '## Data access',
+    '',
+    '| Step | Bestellung | Rechnungen | Bestellregister |',
+    '|---|---|---|---|',
+    '| Auftrag prüfen | R |  | W |',
+    '| Lieferant klären | ? |  |  |',
+    '| Zahlung anweisen | R | R, W |  |',
+    '',
+    '- Bestellung: data object, business',
+    '- Rechnungen: data object, collection',
+    '- Bestellregister: data store, technical',
+    '',
+    'R = read, W = write, ? = access not recorded',
+    '',
+  ].join('\n');
+
+  test("the tool offers 'tables' in include (not by default) and matrixBy from TABLES_OPTION_SCHEMA", async () => {
+    const { TABLES_OPTION_SCHEMA } = await import('./bpmn/schema-gate.js');
+    expect(props().include.items.enum).toEqual(['xml', 'svg', 'validation', 'diagnostics', 'tables']);
+    expect(props().include.description).toMatch(/Default \['xml','svg','validation','diagnostics'\]/);
+    const { description, ...matrixBy } = props().matrixBy;
+    expect(description).toBeTruthy();
+    expect(matrixBy).toEqual({ ...TABLES_OPTION_SCHEMA.properties.by });
+  });
+
+  test("include: ['tables'] gives the structure plus its Markdown, and nothing else", async () => {
+    const { buildTables } = await import('./bpmn/pipeline.js');
+    const result = parse(await call('generate_bpmn', { logicCore: daten(), catalog: datenCatalog(), include: ['tables'] }));
+    expect(Object.keys(result)).toEqual(['tables']);
+    const { markdown, ...structure } = result.tables;
+    expect(Object.keys(result.tables)).toEqual(['title', 'by', 'collaboration', 'scheme', 'processes', 'notes', 'markdown']);
+    expect(markdown).toBe(DATEN_MD);
+    expect(structure).toEqual(buildTables(daten(), { catalog: datenCatalog() }).tables);
+    expect(result.tables.by).toBe('role');
+    expect(result.tables.processes[0].dataAccess.rows.length).toBe(3);
+  });
+
+  test('tables is the last key, after the default parts, and the diagram is the one without tables', async () => {
+    const plain = parse(await call('generate_bpmn', { logicCore: daten(), catalog: datenCatalog(), view: 'rollen' }));
+    const result = parse(await call('generate_bpmn', {
+      logicCore: daten(), catalog: datenCatalog(), view: 'rollen', include: ['tables', 'xml', 'svg', 'validation', 'diagnostics'],
+    }));
+    expect(Object.keys(result)).toEqual(['bpmnXml', 'svg', 'validation', 'diagnostics', 'tables']);
+    const { tables, ...rest } = result;
+    expect(rest).toEqual(plain);
+    expect(result.bpmnXml).toBe(readFileSync(resolve(__dirname, '../tests/fixtures-v2/bestellung-daten.rollen.expected.bpmn'), 'utf8'));
+    expect(tables.markdown).toBe(DATEN_MD);
+  });
+
+  test("matrixBy: 'unit' gives the unit level", async () => {
+    const result = parse(await call('generate_bpmn', { logicCore: daten(), catalog: datenCatalog(), include: ['tables'], matrixBy: 'unit' }));
+    expect(result.tables.by).toBe('unit');
+    expect(result.tables.processes[0].matrix.columns).toEqual([{ id: 'abt_einkauf', name: 'Einkauf' }, { id: 'abt_buchhaltung', name: 'Buchhaltung' }]);
+    expect(result.tables.markdown).toContain('## Responsibility matrix (by unit)\n');
+  });
+
+  test("matrixBy: 'person' with 'tables' is a schema_error at /matrixBy", async () => {
+    const result = parse(await call('generate_bpmn', { logicCore: daten(), catalog: datenCatalog(), include: ['tables'], matrixBy: 'person' }));
+    expect(result).toEqual({
+      status: 'schema_error',
+      errors: [{ path: '/matrixBy', message: 'must be equal to one of the allowed values', params: { allowedValues: ['role', 'unit'] } }],
+    });
+  });
+
+  test("matrixBy without 'tables' in include is ignored, even an invalid value", async () => {
+    const plain = parse(await call('generate_bpmn', { logicCore: daten(), catalog: datenCatalog(), include: ['xml'] }));
+    const withBy = parse(await call('generate_bpmn', { logicCore: daten(), catalog: datenCatalog(), include: ['xml'], matrixBy: 'person' }));
+    expect(withBy).toEqual(plain);
+    expect(Object.keys(withBy)).toEqual(['bpmnXml']);
+  });
+
+  test("a 1.x model with 'tables' in include is one uncoded schema_error entry at /include", async () => {
+    const result = parse(await call('generate_bpmn', { logicCore: fixture('simple-approval.json'), include: ['tables'] }));
+    expect(result).toEqual({
+      status: 'schema_error',
+      errors: [{ path: '/include', message: 'tables apply to format 2.x models only', params: {} }],
+    });
+  });
+
+  test('a 1.x model with matrixBy alone is unchanged', async () => {
+    const lc = fixture('simple-approval.json');
+    expect(parse(await call('generate_bpmn', { logicCore: lc, matrixBy: 'unit' }))).toEqual(parse(await call('generate_bpmn', { logicCore: lc })));
+  });
+
+  test('a blocked result (bpmnXml null) carries no tables key', async () => {
+    const m = daten();
+    m.nodes.find((n) => n.id === 'pruefen').assignments = [{ type: 'D', actor: 'niemand' }];
+    const result = parse(await call('generate_bpmn', { logicCore: m, catalog: datenCatalog(), include: ['xml', 'tables'] }));
+    expect(result).toEqual({ bpmnXml: null });
+  });
+
+  test('drillDown does not offer tables', async () => {
+    const result = parse(await call('generate_bpmn', { logicCore: daten(), catalog: datenCatalog(), drillDown: true, include: ['xml', 'tables'] }));
+    expect(Object.keys(result)).toEqual(['parent', 'subProcesses', 'navigation']);
+    expect(JSON.stringify(result)).not.toContain('"tables"');
+  });
+});

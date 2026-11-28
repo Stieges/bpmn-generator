@@ -33,7 +33,8 @@ import { createLlmProvider, LlmProviderError } from './agents/llm-provider.js';
 import { deliver } from './delivery.js';
 import { auditLog } from './audit.js';
 import { checkNamingOverlay, NamingDataError, namingDataErrorOf } from './bpmn/naming/index.js';
-import { validateModelSchema, v2RequestErrors, catalogOptionFor, validateLayoutOptions, layoutOptionsOf, boundSchemaErrors, assertViewFitsModel } from './bpmn/schema-gate.js';
+import { validateModelSchema, v2RequestErrors, catalogOptionFor, validateLayoutOptions, layoutOptionsOf, boundSchemaErrors, assertViewFitsModel, tablesRequestErrors } from './bpmn/schema-gate.js';
+import { tablesResponse } from './bpmn/tables.js';
 import { checkUrlShape, resolveOutboundUrl, pinnedRequest, _setResolver } from './shared/outbound-url.js';
 import { isMainModule } from './shared/entry-point.js';
 import { PACKAGE_VERSION } from './shared/version.js';
@@ -428,6 +429,12 @@ const server = createServer(async (req, res) => {
         auditLog({ event: 'schema_rejected', correlationId, clientId, endpoint: '/generate', errorCount: gateErrors.length });
         return json(res, 400, { correlationId, status: 'schema_error', errors: boundSchemaErrors(gateErrors) });
       }
+      // tables: { by? } — format 2.x only; a 1.x model asking for them is refused, not silently answered without
+      const tablesErrors = tablesRequestErrors(body.logicCore, body.tables);
+      if (tablesErrors.length) {
+        auditLog({ event: 'schema_rejected', correlationId, clientId, endpoint: '/generate', errorCount: tablesErrors.length });
+        return json(res, 400, { correlationId, status: 'schema_error', errors: boundSchemaErrors(tablesErrors) });
+      }
       // visualRefinement, bendRule, nodeLabelsAvoidFlows, foreignShapeRepair — client options, gated before use
       const layoutCheck = validateLayoutOptions(body);
       if (!layoutCheck.valid) {
@@ -450,7 +457,7 @@ const server = createServer(async (req, res) => {
       const diBroken = result.diagnostics ? !result.diagnostics.ok : false;
       auditLog({ event: 'completed', correlationId, durationMs, hasErrors, diBroken });
 
-      const payload = {
+      const base = {
         correlationId,
         status: hasErrors ? 'validation_error' : (diBroken ? 'diagram_error' : 'success'),
         bpmnXml: result.bpmnXml,
@@ -458,6 +465,12 @@ const server = createServer(async (req, res) => {
         validation: result.validation,
         diagnostics: result.diagnostics,
       };
+      // Only when asked and with a diagram (also on diagram_error); the last key of the response and of the callback payload
+      const tables = body.tables !== undefined && result.bpmnXml !== null
+        ? tablesResponse(body.logicCore, { ...catalogOptionFor(body.logicCore, body.catalog), by: body.tables.by })
+        : null;
+      const tablesPart = tables ? { tables } : {};
+      const payload = { ...base, ...tablesPart };
 
       let callbackStatus = 'not_requested';
       if (body.callbackUrl) {
@@ -474,7 +487,7 @@ const server = createServer(async (req, res) => {
         callbackStatus = 'pending';
       }
 
-      return json(res, 200, { ...payload, callbackStatus });
+      return json(res, 200, { ...base, callbackStatus, ...tablesPart });
     }
 
     // Validate

@@ -27,7 +27,8 @@ import { loadNamedView, ViewRejectedError, resolveViewOptions } from './shared/v
 import { rulesDirPath } from './shared/resource-paths.js';
 import { isMainModule } from './shared/entry-point.js';
 import { PACKAGE_VERSION } from './shared/version.js';
-import { validateModelSchema, v2RequestErrors, catalogOptionFor, validateLayoutOptions, boundSchemaErrors, layoutOptionsOf, LAYOUT_SWITCH_OPTION_SCHEMA, assertViewFitsModel } from './bpmn/schema-gate.js';
+import { validateModelSchema, v2RequestErrors, catalogOptionFor, validateLayoutOptions, boundSchemaErrors, layoutOptionsOf, LAYOUT_SWITCH_OPTION_SCHEMA, assertViewFitsModel, tablesRequestErrors, TABLES_OPTION_SCHEMA } from './bpmn/schema-gate.js';
+import { tablesResponse } from './bpmn/tables.js';
 import { VISUAL_REFINEMENT_OPTION_SCHEMA } from './bpmn/visual-refinement.js';
 import { bpmnToLogicCore, readModelMarker, MODEL_V2_IMPORT_NOTICE, MODEL_V2_IMPORT_NOTICE_CODE } from './bpmn/import.js';
 import { orchestrate } from './orchestrator.js';
@@ -66,6 +67,13 @@ const FOREIGN_SHAPE_REPAIR_PARAM = {
   description: "Re-route a sequence flow that runs through a task, event or gateway that is not its own source or target. Omitted: the server's config default (as shipped: on)",
 };
 
+const MATRIX_BY_PARAM = {
+  ...TABLES_OPTION_SCHEMA.properties.by,
+  description: "Level of the responsibility matrix when include has 'tables': 'role' (default, one column per assigned actor) or 'unit' (one column per unit). Ignored without 'tables'",
+};
+
+const DEFAULT_INCLUDE = ['xml', 'svg', 'validation', 'diagnostics'];
+
 const server = new Server(
   { name: 'bpmn-generator', version: PACKAGE_VERSION },
   { capabilities: { tools: {} } }
@@ -92,9 +100,10 @@ const TOOLS = [
         poolOrder: { type: 'string', enum: ['auto', 'declared'], description: "'auto' (default) stacks participants so that the ones exchanging messages sit next to each other; 'declared' keeps the input order" },
         include: {
           type: 'array',
-          items: { type: 'string', enum: ['xml', 'svg', 'validation', 'diagnostics'] },
-          description: "Which parts to return. Default ['xml','svg','validation','diagnostics']. Pass ['xml'] to keep a 50–150 KB SVG out of the context."
-        }
+          items: { type: 'string', enum: [...DEFAULT_INCLUDE, 'tables'] },
+          description: "Which parts to return. Default ['xml','svg','validation','diagnostics']. Pass ['xml'] to keep a 50–150 KB SVG out of the context. 'tables' (format 2.x models only, never by default) adds the responsibility matrix and the data access table as structure plus Markdown (key tables, last); not with drillDown"
+        },
+        matrixBy: MATRIX_BY_PARAM
       }
     }
   },
@@ -154,15 +163,26 @@ const text = (payload) => ({ content: [{ type: 'text', text: JSON.stringify(payl
  * Without this, a wrong `type` or an unknown field surfaces much later as an
  * opaque ELK error instead of a pointed schema message.
  */
-function schemaGate(logicCore, layoutOptions, { catalog, mode } = {}) {
+function schemaGate(logicCore, layoutOptions, { catalog, mode } = {}, tables = undefined) {
   const check = validateModelSchema(logicCore, { accept: ['1', '2'] });
   if (!check.valid) return text({ status: 'schema_error', errors: check.errors });
   // A 2.0 model: the embedded catalogue and the mode are checked here; a 1.x model gets [] (unchanged)
   const v2Errors = v2RequestErrors(logicCore, { catalog, mode });
   if (v2Errors.length) return text({ status: 'schema_error', errors: boundSchemaErrors(v2Errors) });
+  // generate_bpmn only: 'tables' in include. The request is asked for with include and matrixBy, so the entries name those.
+  const tablesErrors = tablesRequestErrors(logicCore, tables).map((e) => ({
+    ...e, path: e.path === '/tables' ? '/include' : e.path.replace(/^\/tables\/by/, '/matrixBy'),
+  }));
+  if (tablesErrors.length) return text({ status: 'schema_error', errors: boundSchemaErrors(tablesErrors) });
   // visualRefinement, bendRule, nodeLabelsAvoidFlows, foreignShapeRepair — only on the tools that lay out
   const layoutCheck = validateLayoutOptions(layoutOptions);
   return layoutCheck.valid ? null : text({ status: 'schema_error', errors: layoutCheck.errors });
+}
+
+/** `{ tables }` for a generate call that asked for them, the catalogue taken as the pipeline takes it. */
+function tablesPart(args) {
+  const tables = tablesResponse(args.logicCore, { ...catalogOptionFor(args.logicCore, args.catalog), by: args.matrixBy });
+  return tables ? { tables } : {};
 }
 
 /** The profile a tool call names, read from rules/ only; null when none is named. */
@@ -223,10 +243,12 @@ async function dispatchToolCall(request) {
   const { name, arguments: args } = request.params;
 
   if (name === 'generate_bpmn') {
-    const rejected = schemaGate(args.logicCore, args, args);
+    // matrixBy without 'tables' in include is ignored, like any argument the call does not use
+    const wantsTables = Array.isArray(args.include) && args.include.includes('tables');
+    const rejected = schemaGate(args.logicCore, args, args, wantsTables ? { by: args.matrixBy } : undefined);
     if (rejected) return rejected;
 
-    const include = new Set(args.include ?? ['xml', 'svg', 'validation', 'diagnostics']);
+    const include = new Set(args.include ?? DEFAULT_INCLUDE);
     const { view, ruleProfile } = viewAndProfileOf(args);
     const opts = { mode: args.mode, ruleProfile, view, poolOrder: args.poolOrder, ...layoutOptionsOf(args), ...catalogOptionFor(args.logicCore, args.catalog) };
 
@@ -258,6 +280,8 @@ async function dispatchToolCall(request) {
       ...(include.has('svg') ? { svg: result.svg } : {}),
       ...(include.has('validation') ? { validation: result.validation } : {}),
       ...(include.has('diagnostics') ? { diagnostics: result.diagnostics } : {}),
+      // last, and only with a diagram (also on diagram_error); a blocked result keeps its shape
+      ...(include.has('tables') && result.bpmnXml !== null ? tablesPart(args) : {}),
     });
   }
 

@@ -206,3 +206,12 @@ export function formatTablesMarkdown(tables) {
   if (tables.notes.length > 0) blocks.push(`## ${L.checks}`, tables.notes.map((n) => `- ${cell(n)}`).join('\n'));
   return `${blocks.join('\n\n')}\n`;
 }
+
+/**
+ * The `tables` value of a generate response over MCP and HTTP: the structure of `buildTables` plus
+ * its Markdown as `markdown`; null when the model does not resolve (the diagram is blocked then too).
+ */
+export function tablesResponse(model, options) {
+  const { tables } = buildTables(model, options);
+  return tables && { ...tables, markdown: formatTablesMarkdown(tables) };
+}

@@ -82,7 +82,7 @@ export class ToolingError extends Error {}
 // ============================================================ 1. response-contract
 
 /**
- * Builds real responses as `[defName, label, payload]` (one per endpoint, two for generate and import), exactly the way scripts/http-server.js
+ * Builds real responses as `[defName, label, payload]` (one per endpoint, three for generate, two for import), exactly the way scripts/http-server.js
  * assembles its JSON payload — imports the same functions http-server.js imports
  * and mirrors its field selection. Drifts here (a field added to the pipeline
  * result but not to the handler's payload, or vice versa) are exactly the class
@@ -144,6 +144,25 @@ async function buildRealResponses() {
     callbackStatus: 'not_requested',
   };
 
+  // A generate with `tables: {}` of the format 2.1 model bestellung-daten.json (data access recorded): the key `tables` comes last.
+  const datenModel = readJson(join(v2Dir, 'bestellung-daten.json'));
+  const datenCatalog = readJson(join(v2Dir, 'bestellung-daten-catalog.json'));
+  const gen3 = await pipelineMod.runPipeline(datenModel, {
+    catalog: datenCatalog,
+    view: readJson(join(REPO_ROOT, 'views', 'rollen-view.json')),
+  });
+  const { tables: datenTables } = pipelineMod.buildTables(datenModel, { catalog: datenCatalog, by: 'role' });
+  const generateTablesResponse = {
+    correlationId: 'docs-gate',
+    status: gen3.validation.errors.length > 0 ? 'validation_error' : (gen3.diagnostics && !gen3.diagnostics.ok ? 'diagram_error' : 'success'),
+    bpmnXml: gen3.bpmnXml,
+    svg: gen3.svg,
+    validation: gen3.validation,
+    diagnostics: gen3.diagnostics,
+    callbackStatus: 'not_requested',
+    tables: { ...datenTables, markdown: pipelineMod.formatTablesMarkdown(datenTables) },
+  };
+
   const val = pipelineMod.validateLogicCore(lc, rulesMod.profileForMode(null, 'document'));
   const validateResponse = { correlationId: 'docs-gate', status: 'success', validation: val };
 
@@ -184,6 +203,7 @@ async function buildRealResponses() {
   return [
     ['GenerateResponse', 'generate of a 1.x model', generateResponse],
     ['GenerateResponse', 'generate of a 2.0 model', generateV2Response],
+    ['GenerateResponse', 'generate of a 2.1 model with tables', generateTablesResponse],
     ['ValidateResponse', 'validate of a 1.x model', validateResponse],
     ['ImportResponse', 'import of a 1.x diagram', importResponse],
     ['ImportResponse', 'import of a 2.0 golden', importV2Response],
