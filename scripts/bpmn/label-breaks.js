@@ -5,8 +5,9 @@
  * text with a fixed box (the table below) it adds U+00AD at the hyphenation points of each word
  * that does not fit its line, so the layout (shared/text-layout.js `wordBreaks`) can break it
  * there instead of cutting it. Words that fit, and every text of a model whose language is not
- * exactly 'de' or 'en', are not touched. The caller reduces a language tag ('de-AT' -> 'de');
- * this module accepts only the two primary tags themselves.
+ * exactly 'de' or 'en', are not touched. A text whose break points would not cut fewer words
+ * than the text as written keeps its text, so it is drawn as without a language. The caller
+ * reduces a language tag ('de-AT' -> 'de'); this module accepts only the two primary tags themselves.
  *
  * It returns the original text of every element it changed, so `withOriginalText` can give the
  * XML writer and the hints the names the author wrote: the soft hyphens exist only for the
@@ -25,7 +26,7 @@ import { SHAPE, SYM } from './constants.js';
 import { edgeLabelTextStyle, textAnnotationTextStyle, flattenProcessNodes, flattenProcessEdges } from './coordinates.js';
 import { assignEdgeIds } from './topology.js';
 import { hyphenationPoints } from '../shared/hyphenate.js';
-import { lineWidth } from '../shared/text-layout.js';
+import { lineWidth, layoutText } from '../shared/text-layout.js';
 
 const SHY = '\u00AD';
 // A word is split into fragments after each of these; the delimiter stays with its fragment.
@@ -67,21 +68,36 @@ export function breakableText(text, { fontSize, wrapWidth }, language) {
   return out === text ? text : out;
 }
 
+/**
+ * Do the added break points help, laid out the way the renderers lay a text out (`wordBreaks`)?
+ * Only when they cut fewer words than the text as written and no added U+00AD stays inside a
+ * drawn line. When a cut remains, the layout keeps the Text.js result of the hyphenated text,
+ * which draws the added U+00AD and moves the cut: such a text is left as written, so it is drawn
+ * exactly as without a language (and H16 names its cut).
+ */
+function reducesCuts(text, original, { fontSize, lineHeight, wrapWidth }) {
+  const style = { fontSize, lineHeight, wrapWidth, wordBreaks: true };
+  const before = layoutText(original, style);
+  const after = layoutText(text, style);
+  const drawnShy = ({ lines }) => lines.join('').split(SHY).length - 1;
+  return after.cuts.length < before.cuts.length && drawnShy(after) <= drawnShy(before);
+}
+
 /** The box of a node's text, or null when the node's text is not touched. */
 function nodeBox(node) {
   if (isActivity(node.type)) {
     if (node.isExpanded && node.nodes && node.nodes.length > 0) return null;
-    const { fontSize, padding } = SYM.embeddedText;
-    return { fontSize, wrapWidth: (SHAPE[node.type] || SHAPE.task).w - 2 * padding };
+    const { fontSize, lineHeight, padding } = SYM.embeddedText;
+    return { fontSize, lineHeight, wrapWidth: (SHAPE[node.type] || SHAPE.task).w - 2 * padding };
   }
   const edge = edgeLabelTextStyle();
   if (isEvent(node.type) || isGateway(node.type) || node.type === 'dataObjectReference' || node.type === 'dataStoreReference') {
-    return { fontSize: edge.fontSize, wrapWidth: edge.wrapWidth };
+    return { fontSize: edge.fontSize, lineHeight: edge.lineHeight, wrapWidth: edge.wrapWidth };
   }
-  if (node.type === 'group') return { fontSize: SYM.externalText.fontSize, wrapWidth: edge.wrapWidth };
+  if (node.type === 'group') return { fontSize: SYM.externalText.fontSize, lineHeight: SYM.externalText.lineHeight, wrapWidth: edge.wrapWidth };
   if (node.type === 'textAnnotation') {
-    const { fontSize, padding, maxWidth } = textAnnotationTextStyle();
-    return { fontSize, wrapWidth: maxWidth - 2 * padding };
+    const { fontSize, lineHeight, padding, maxWidth } = textAnnotationTextStyle();
+    return { fontSize, lineHeight, wrapWidth: maxWidth - 2 * padding };
   }
   return null;
 }
@@ -121,7 +137,7 @@ export function applyLabelBreaks(lc, language) {
   for (const { kind, key, owner, field, box } of labelTexts(lc)) {
     if (seen.get(`${kind}:${key}`) > 1) continue;
     const text = breakableText(owner[field], box, language);
-    if (text === owner[field]) continue;
+    if (text === owner[field] || !reducesCuts(text, owner[field], box)) continue;
     originals[kind].set(key, owner[field]);
     owner[field] = text;
   }

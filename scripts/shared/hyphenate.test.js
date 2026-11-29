@@ -141,7 +141,7 @@ describe('hyphenationPoints: pinned German words', () => {
     'Zah-lungs-erin-ne-rung',
     // Known wrong points: the rules cannot see these joints before a vowel. An author fixes
     // such a word with a soft hyphen in the name, which wins inside its fragment.
-    'Ei-nar-bei-tungs-plan', // correct: Ein-ar-beits-plan
+    'Ei-nar-bei-tungs-plan', // correct: Ein-ar-bei-tungs-plan
     'Kos-ten-vo-ran-schlag', // correct: Kos-ten-vor-an-schlag
   ])('%s', h => {
     expect(show(dehyphen(h), 'de')).toBe(h);

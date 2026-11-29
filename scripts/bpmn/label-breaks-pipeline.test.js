@@ -11,7 +11,7 @@ import { bpmnToLogicCore } from './import.js';
 import { edgeLabelBox } from './coordinates.js';
 import { rn } from '../shared/utils.js';
 
-const SHY = '­';
+const SHY = '\u00AD';
 
 /** The `<text>` lines of one element's group in our SVG. */
 function svgLines(svg, id) {
@@ -47,7 +47,11 @@ function importedNames(lc) {
 
 const chain = (ids) => ids.slice(1).map((t, i) => ({ id: `f_${ids[i]}_${t}`, source: ids[i], target: t }));
 
-/** Room booking: one process, one lane, two tasks whose first word cannot fit a task's line. */
+/**
+ * Room booking: one process, one lane, two tasks whose first word cannot fit a task's line. The
+ * nodes are listed against the flow (layout sorts them in place), so the XML shows whether the
+ * names were restored on a copy taken after layout.
+ */
 function roomBooking(extra = {}) {
   const nodes = [
     { id: 'start', type: 'startEvent', name: 'Anfrage eingegangen', lane: 'L1' },
@@ -57,7 +61,7 @@ function roomBooking(extra = {}) {
   ];
   return {
     id: 'Process_RoomBooking', name: 'Raum buchen', lanes: [{ id: 'L1', name: 'Raumverwaltung' }],
-    nodes, edges: chain(nodes.map((n) => n.id)), ...extra,
+    edges: chain(nodes.map((n) => n.id)), nodes: [...nodes].reverse(), ...extra,
   };
 }
 
@@ -105,6 +109,22 @@ describe('a model with language "de"', () => {
   });
 });
 
+describe('a label whose cut the break points cannot remove', () => {
+  test('is drawn as without a language, with no soft hyphen in the SVG', async () => {
+    const stuck = (extra) => {
+      const model = roomBooking(extra);
+      model.nodes.find((n) => n.id === 't_check').name = 'WWWWWWWWWWWWWW-Bestätigungsschreiben';
+      return model;
+    };
+    const tagged = await runPipeline(stuck({ language: 'de' }));
+    const plain = await runPipeline(stuck());
+    expect(svgLines(tagged.svg, 't_check')).toEqual(svgLines(plain.svg, 't_check'));
+    expect(svgLines(tagged.svg, 't_confirm')).toEqual(['Reservierungs-', 'bestätigung', 'versenden']);
+    expect(hintsOf(tagged, 'H16').map((h) => h.elements)).toEqual([['t_check']]);
+    expect(hasSoftHyphen(tagged.svg)).toBe(false);
+  }, 60000);
+});
+
 describe('a model without a supported language', () => {
   test('is laid out as before: the words are cut and two H16 name them', async () => {
     const plain = await runPipeline(roomBooking());
@@ -120,7 +140,7 @@ describe('a model without a supported language', () => {
   test('an author\'s soft hyphen stays in the XML name, and the SVG breaks there', async () => {
     const name = `Raumbele${SHY}gungsübersicht prüfen`;
     const model = roomBooking();
-    model.nodes[2].name = name;
+    model.nodes.find((n) => n.id === 't_check').name = name;
     const r = await runPipeline(model);
     expect(xmlName(r.bpmnXml, 't_check')).toBe(name);
     expect(svgLines(r.svg, 't_check')).toEqual(['Raumbele-', 'gungsübersicht', 'prüfen']);
@@ -174,6 +194,7 @@ describe('hints and labels of a two-pool model with language "de"', () => {
     expect(h17[1].message).toContain('("Fernleihbestellungsbestätigung eingegangen")');
     expect(h17.map((h) => h.message)).toEqual(hintsOf(plain, 'H17').map((h) => h.message));
     for (const h of r.validation.hints) expect(h.message).not.toContain(SHY);
+    expect(hasSoftHyphen(r.svg)).toBe(false);
   });
 
   test('the catch event\'s label is hyphenated in the SVG only', () => {
@@ -221,6 +242,7 @@ describe('a format 2.0 model with language "de"', () => {
     expect(hintsOf(r, 'H16')).toEqual([]);
     expect(xmlName(r.bpmnXml, 't_confirm')).toBe('Reservierungsbestätigung versenden');
     expect(hasSoftHyphen(r.bpmnXml)).toBe(false);
+    expect(hasSoftHyphen(r.svg)).toBe(false);
     expect(input).toEqual(model());
   }, 60000);
 });
