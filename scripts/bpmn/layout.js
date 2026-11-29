@@ -415,6 +415,34 @@ function stripWrapping(node) {
   return removed;
 }
 
+/** The error ELK's post-compaction throws for two centred labels on parallel flows (see below). */
+const HITBOX_ERROR = /Invalid hitboxes for scanline constraint calculation/;
+
+/**
+ * Every labelled edge after the first between the same two nodes (either direction), in every
+ * graph node of `node`. Cycle breaking turns a labelled flow back into a parallel one, so the pair
+ * is unordered.
+ */
+function parallelLabelledEdges(node) {
+  const found = [];
+  const seen = new Set();
+  for (const e of node.edges ?? []) {
+    if (!e.labels?.length) continue;
+    const pair = JSON.stringify([e.sources[0], e.targets[0]].sort());
+    if (seen.has(pair)) found.push(e);
+    else seen.add(pair);
+  }
+  for (const child of node.children ?? []) found.push(...parallelLabelledEdges(child));
+  return found;
+}
+
+/** Put the labels of every parallel labelled edge but the first at the edge's source end. */
+function placeParallelLabelsAtTail(node) {
+  for (const e of parallelLabelledEdges(node)) {
+    e.labels = e.labels.map(l => ({ ...l, properties: { ...l.properties, 'elk.edgeLabels.placement': 'TAIL' } }));
+  }
+}
+
 /**
  * Run ELK on a graph built by `logicCoreToElk`.
  *
@@ -423,26 +451,55 @@ function stripWrapping(node) {
  * carries `layoutInfos` naming the fallback so a caller sees that wrapping was skipped. An error
  * with no wrapping property to remove is re-thrown unchanged.
  *
+ * ELK's post-compaction throws HITBOX_ERROR when two flows between the same two nodes both carry
+ * a label and the nodes are of the same size (two gateways, two tasks, two events): the centred
+ * label dummies of both flows end up with hitboxes it cannot order. Only after that error, the
+ * layout is retried with the labels of all but the first such flow at the source end (no centre
+ * dummy). ELK's label positions are not used (coordinates.js places every label), so both labels
+ * stay; only the routes can differ, and only for a graph that could not be laid out before.
+ *
  * @returns {Promise<Object>} the laid-out graph; `layoutInfos` (string[]) is set only on fallback
  */
 async function runElkLayout(elkGraph) {
-  const elk = new ELK();
+  const wrapping = hasWrapping(elkGraph);
+  const parallel = parallelLabelledEdges(elkGraph).length > 0;
   // elkjs may mutate its input, so keep a pristine copy to retry from. A JSON round trip is enough:
   // the graph is plain data (pipeline.js copies coordMap.edgeCoords with structuredClone for the
   // same reason, and either works on plain data).
-  const pristine = hasWrapping(elkGraph) ? JSON.parse(JSON.stringify(elkGraph)) : null;
+  const pristine = wrapping || parallel ? JSON.stringify(elkGraph) : null;
+  const retries = [];
+  if (wrapping) retries.push({ strip: true, tail: false });
+  if (parallel) retries.push({ strip: false, tail: true });
+  if (parallel && wrapping) retries.push({ strip: true, tail: true });
+
   let layouted;
-  let fallback = null;
+  let firstError;
+  let lastError;
+  let used;
   try {
-    layouted = await elk.layout(elkGraph);
+    layouted = await new ELK().layout(elkGraph);
   } catch (err) {
-    if (!pristine || stripWrapping(pristine) === 0) throw err;
-    // A fresh instance: the one that threw may hold half-built state from the failed run.
-    layouted = await new ELK().layout(pristine);
-    fallback = `ELK wrapping skipped: layout failed with wrapping on (${boundText(err?.message ?? err, 200)}); laid out without it`;
+    firstError = lastError = err;
   }
+  for (const retry of retries) {
+    if (layouted) break;
+    if (retry.tail && !HITBOX_ERROR.test(String(lastError?.message ?? lastError))) continue;
+    const graph = JSON.parse(pristine);
+    if (retry.strip) stripWrapping(graph);
+    if (retry.tail) placeParallelLabelsAtTail(graph);
+    try {
+      // A fresh instance: the one that threw may hold half-built state from the failed run.
+      layouted = await new ELK().layout(graph);
+      used = retry;
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  if (!layouted) throw lastError;
   const result = stackCollaborationVertically(layouted);
-  if (fallback) result.layoutInfos = [fallback];
+  if (used?.strip) {
+    result.layoutInfos = [`ELK wrapping skipped: layout failed with wrapping on (${boundText(firstError?.message ?? firstError, 200)}); laid out without it`];
+  }
   return result;
 }
 
