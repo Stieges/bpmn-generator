@@ -281,7 +281,7 @@
                   "rows": {
                     "type": "array",
                     "description": "cells[i]: the scheme keys of column i, distinct, in scheme order.",
-                    "items": { "$ref": "#/$defs/TableRow" }
+                    "items": { "$ref": "#/$defs/MatrixRow" }
                   }
                 },
                 "additionalProperties": false
@@ -325,6 +325,27 @@
         },
         "notes": { "type": "array", "items": { "type": "string" } },
         "markdown": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+
+    "MatrixRow": {
+      "type": "object",
+      "description": "One step of the responsibility matrix: as TableRow, plus `automatic` (true for an automatic task without a performer, the steps of hint H03) and, on such a step whose model records its system, `system`.",
+      "required": ["id", "name", "type", "path", "automatic", "cells"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "type": { "type": "string" },
+        "path": { "type": "array", "items": { "type": "string" } },
+        "automatic": { "type": "boolean" },
+        "system": {
+          "type": "object",
+          "required": ["id", "name"],
+          "properties": { "id": { "type": "string" }, "name": { "type": "string" } },
+          "additionalProperties": false
+        },
+        "cells": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } }
       },
       "additionalProperties": false
     },

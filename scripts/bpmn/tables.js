@@ -9,7 +9,7 @@
  * children of a subprocess directly after its row. Nothing is laid out and no XML is written.
  */
 
-import { resolveFields, responsibilityNotes, unitKeyOf, UNIT_UNKNOWN } from './model-v2.js';
+import { resolveFields, responsibilityNotes, unitKeyOf, isAutomaticStep, UNIT_UNKNOWN } from './model-v2.js';
 import { modelFormat } from './schema-gate.js';
 import { topologicalFlowOrder } from './topology.js';
 import { isActivity, FLOW_NODE_TYPES } from './types.js';
@@ -75,9 +75,15 @@ function matrixOf(entries, resolved, by, typeRank) {
   return {
     columns,
     rows: rows.map((entry) => {
+      const { node } = entry;
       const cells = ids.map(() => new Set());
-      for (const a of entry.node.assignments ?? []) cells[at.get(columnOf(a.actor))].add(a.type);
-      return { ...rowHead(entry), cells: cells.map((s) => [...s].sort((x, y) => typeRank.get(x) - typeRank.get(y))) };
+      for (const a of node.assignments ?? []) cells[at.get(columnOf(a.actor))].add(a.type);
+      const automatic = isAutomaticStep(node.type, node.assignments, resolved.performsType);
+      const row = { ...rowHead(entry), automatic };
+      // the system that performs an automatic step, when the model records one (C14 checked it)
+      if (automatic && typeof node.system === 'string') row.system = { id: node.system, name: nameOf(resolved.systemById.get(node.system)) };
+      row.cells = cells.map((s) => [...s].sort((x, y) => typeRank.get(x) - typeRank.get(y)));
+      return row;
     }),
   };
 }
@@ -113,7 +119,8 @@ function dataAccessOf(entries, resolved) {
  * Matrix rows: every activity at any depth, plus every event or gateway with an assignment. Columns:
  * the actors the rows name (level `role`), or their units by the unit-lane rule (level `unit`, the
  * unit placeholder last), in catalogue order. A cell lists the distinct assignment types in scheme
- * order. Data rows: every activity with data access; columns the items they name, in catalogue order;
+ * order. A matrix row also has `automatic`: true for an automatic step without performer (isAutomaticStep,
+ * the steps of H03), then with `system: { id, name }` when the model records its system. Data rows: every activity with data access; columns the items they name, in catalogue order;
  * a cell lists `read`, `write`, `unrecorded` in that order. A process without data access has
  * `dataAccess: null`. `notes` holds the C09 lines of the scheme's count rules (responsibilityNotes,
  * model order), `[]` when the scheme has none or the model keeps them.
@@ -159,13 +166,20 @@ const cell = (text) => escapeMarkdownCell(String(text).replace(/\u00ad/g, ''));
 /** The labels of the current locale, each through the cell escape (once; the formatter uses them as they are). */
 const escapedLabels = () => Object.fromEntries(Object.entries(tablesLabels()).map(([k, v]) => [k, cell(v)]));
 
-function tableLines(firstHeader, columns, rows, cellText) {
+function tableLines(firstHeader, columns, rows, cellText, stepText = (r) => cell([...r.path, r.name].join(' / '))) {
   const head = [firstHeader, ...columns.map((c) => cell(c.name))];
   return [
     `| ${head.join(' | ')} |`,
     `|${head.map(() => '---').join('|')}|`,
-    ...rows.map((r) => `| ${[cell([...r.path, r.name].join(' / ')), ...r.cells.map(cellText)].join(' | ')} |`),
+    ...rows.map((r) => `| ${[stepText(r), ...r.cells.map(cellText)].join(' | ')} |`),
   ];
+}
+
+/** The step of a matrix row; an automatic step gets the marker `(automatic)`, or `(automatic, <system>)` when its system is recorded. */
+function matrixStepText(r, L) {
+  const step = cell([...r.path, r.name].join(' / '));
+  if (r.automatic !== true) return step;
+  return `${step} (${r.system ? `${L.automatic}, ${cell(r.system.name)}` : L.automatic})`;
 }
 
 function dataKindLine(column, L) {
@@ -193,7 +207,7 @@ export function formatTablesMarkdown(tables) {
     if (p.matrix.columns.length === 0) {
       blocks.push(L.noAssignments);
     } else {
-      blocks.push(tableLines(L.step, p.matrix.columns, p.matrix.rows, (keys) => keys.join(', ')).join('\n'));
+      blocks.push(tableLines(L.step, p.matrix.columns, p.matrix.rows, (keys) => keys.join(', '), (r) => matrixStepText(r, L)).join('\n'));
       blocks.push(`${L.scheme} ${cell(tables.scheme.name)}: ${tables.scheme.types.map((t) => `${cell(t.key)} = ${cell(t.label)}`).join(', ')}`);
     }
     if (p.dataAccess) {

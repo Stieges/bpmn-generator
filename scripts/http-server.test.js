@@ -1375,6 +1375,22 @@ describe('POST /api/v1/generate returns the tables of a 2.x model on request', (
     expect(validate(data) ? [] : validate.errors).toEqual([]);
   });
 
+  test('an automatic step with its system: the marked row fits GenerateResponse', async () => {
+    const m = { ...v2('bestellung.json'), $schemaVersion: '2.1' };
+    const zahlen = m.nodes.find((n) => n.id === 'zahlen');
+    Object.assign(zahlen, { type: 'serviceTask', system: 's_pay' });
+    delete zahlen.assignments;
+    const catalog = { ...v2('bestellung-catalog.json'), systems: [{ id: 's_pay', name: 'Zahlungssystem' }] };
+    const res = await post({ logicCore: m, catalog, view: rollen(), correlationId: 'auto', tables: {} });
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    const row = data.tables.processes[0].matrix.rows.find((r) => r.id === 'zahlen');
+    expect(row).toMatchObject({ automatic: true, system: { id: 's_pay', name: 'Zahlungssystem' } });
+    expect(data.tables.markdown).toContain('| Zahlung anweisen (automatic, Zahlungssystem) |');
+    const validate = await generateResponseSchema();
+    expect(validate(data) ? [] : validate.errors).toEqual([]);
+  });
+
   test("tables: { by: 'unit' } gives the unit level", async () => {
     const data = await (await post(daten({ tables: { by: 'unit' } }))).json();
     expect(data.tables.by).toBe('unit');
