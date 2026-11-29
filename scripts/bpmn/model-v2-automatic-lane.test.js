@@ -140,8 +140,8 @@ describe('the views as shipped', () => {
     expect(r.validation.hints.filter((h) => h.code === 'H03')).toHaveLength(2);
   });
 
-  test('none of the seven shipped views carries the automatic key', () => {
-    const names = ['aligned-ports', 'default', 'einheiten', 'explicit-joins', 'organigramm', 'rollen', 'systeme'];
+  test('none of the eight shipped views carries the automatic key', () => {
+    const names = ['aligned-ports', 'default', 'einheiten', 'explicit-joins', 'organigramm', 'rollen', 'systeme', 'ueberblick'];
     expect(readdirSync(resolve(root, 'views')).filter((f) => f.endsWith('-view.json')).map((f) => f.replace(/-view\.json$/, '')).sort()).toEqual(names);
     for (const n of names) {
       const v = loadNamedView(n);

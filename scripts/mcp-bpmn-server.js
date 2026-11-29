@@ -23,7 +23,7 @@ import { runPipeline, generateDiagramSet } from './bpmn/pipeline.js';
 import { validateModel } from './bpmn/validate.js';
 import { profileForMode } from './bpmn/rules.js';
 import { loadNamedRuleProfile, ProfileRejectedError } from './shared/rule-profile.js';
-import { loadNamedView, ViewRejectedError, resolveViewOptions } from './shared/view.js';
+import { loadNamedView, assertView, ViewRejectedError, resolveViewOptions } from './shared/view.js';
 import { rulesDirPath } from './shared/resource-paths.js';
 import { isMainModule } from './shared/entry-point.js';
 import { PACKAGE_VERSION } from './shared/version.js';
@@ -58,8 +58,8 @@ const NODE_LABELS_AVOID_FLOWS_PARAM = {
 };
 
 const VIEW_PARAM = {
-  type: 'string',
-  description: "A view NAME from the repository's views/ directory, e.g. \"explicit-joins\" (a name only, no file and no inline object). The view decides the rule profile, layout switches and derivations for this call; an option given explicitly wins over the view. Derived elements come back as hints (validation.hints). Needs a repository checkout",
+  oneOf: [{ type: 'string' }, { type: 'object' }],
+  description: "A view NAME from the repository's views/ directory, e.g. \"explicit-joins\" (a name only, no file), or an inline view object (the view file's fields; it may not name a ruleProfile, give that in ruleProfile). The view decides the rule profile, layout switches and derivations for this call; an option given explicitly wins over the view. Derived elements come back as hints (validation.hints). A view name needs a repository checkout",
 };
 
 const FOREIGN_SHAPE_REPAIR_PARAM = {
@@ -199,12 +199,22 @@ function ruleProfileOf(args) {
   return loadNamedRuleProfile(name, rulesDirPath());
 }
 
-/** The view a tool call names (a name inside views/ only); null when none, including `view: null`. */
+/**
+ * The view a tool call gives: a name inside views/, or an inline view object checked by the same
+ * gate as over HTTP; null when none, including `view: null`.
+ */
 function viewOf(args) {
   const name = args.view;
   if (name === undefined || name === null) return null;
+  if (typeof name === 'object' && !Array.isArray(name)) {
+    assertView(name);
+    if (name.ruleProfile !== undefined) {
+      throw new ViewRejectedError('an inline view may not name a ruleProfile over MCP; give the profile in the tool argument ruleProfile instead');
+    }
+    return name;
+  }
   if (typeof name !== 'string') {
-    throw new ViewRejectedError('view must be a view name such as "explicit-joins"');
+    throw new ViewRejectedError('view must be a view name such as "explicit-joins", or an inline view object');
   }
   return loadNamedView(name);
 }
