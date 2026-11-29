@@ -21,7 +21,7 @@ export const MESSAGE_CODES = Object.freeze({
   C05: entry('catalogue', 'an assignment type not allowed on this kind of node'),
   C06: entry('catalogue', 'the responsibility scheme is unknown or malformed, or a count rule names an unknown type, itself, or lets the performer occur twice'),
   C07: entry('catalogue', 'units nest in a cycle: partOf leads back to the unit it started from'),
-  C09: entry('catalogue', 'a node\'s assignments break a count rule of the responsibility scheme (more of a type than its max, or a type without one of the types it requires); information, never an error'),
+  C09: entry('catalogue', 'a step\'s assignments break a count rule of the responsibility scheme (more of a type than its max, or a type without one of the types it requires); information, never an error'),
   C10: entry('catalogue', 'a lane id collides with another id of the model'),
   C11: entry('catalogue', 'the catalogue cannot be read: missing, not a regular file, too large, not JSON, or an empty path'),
   C12: entry('catalogue', 'the catalogue content is refused: bounds or catalogue schema, also model-carried actors'),

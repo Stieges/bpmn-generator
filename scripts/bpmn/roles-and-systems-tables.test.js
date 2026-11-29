@@ -114,7 +114,7 @@ describe('docs/roles-and-systems.md section 8: the scheme raci and C09', () => {
     m.pools[0].nodes.find((n) => n.id === 'approve').assignments = [{ type: 'A', actor: 'r_lead' }];
     return m;
   };
-  const LINE = '[C09] node "approve": type "A" needs "R" on the same node (scheme "raci")';
+  const LINE = '[C09] step "Approve order" (approve): type "A" needs "R" on the same step (scheme "raci")';
 
   test('the catalogue names the scheme raci; the shown line is the C09 line', () => {
     expect(JSON.parse(shownCatalog.replace(/\/\*[\s\S]*?\*\//g, ''))).toEqual({ scheme: 'raci', actors: [] });

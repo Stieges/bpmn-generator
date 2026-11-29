@@ -589,9 +589,9 @@ distinct keys: a node with an assignment of the type has at least one assignment
 types). C06 refuses a `requires` that names a key the scheme does not have or the type itself, and
 `max` above 1 on the performs type (at most one performer, C04). A node that breaks a rule is not an
 error: it gives the information C09,
-`[C09] node "<id>": type "<k>" occurs <n> times; scheme "<name>" allows at most <max>` or
-`[C09] node "<id>": type "<k>" needs "<r>" on the same node (scheme "<name>")` (several keys:
-`needs one of "<r1>", "<r2>"`). C09 checks activities only (an event or gateway carries at most the
+`[C09] step "<name>" (<id>): type "<k>" occurs <n> times; scheme "<scheme>" allows at most <max>` or
+`[C09] step "<name>" (<id>): type "<k>" needs "<r>" on the same step (scheme "<scheme>")` (several keys:
+`needs one of "<r1>", "<r2>"`; a step without a name or with a blank one reads `step "<id>"`). C09 checks activities only (an event or gateway carries at most the
 performer, C05), per node in model order, per type in scheme order, `max` before `requires`. A generate result with a diagram lists the lines first in `validation.infos` and
 as `INFO` findings after the others; `validateModel` (and so `validate_bpmn`, `/api/v1/validate` and
 the orchestrator's `compliance`) lists them first in `infos` and `findings`, also beside rule errors;

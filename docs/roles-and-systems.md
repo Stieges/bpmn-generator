@@ -497,7 +497,7 @@ the CLI prints this line among its other lines (it also prints `ℹ [H02]` lines
 
 <!-- raci-output -->
 ```text
-ℹ [C09] node "approve": type "A" needs "R" on the same node (scheme "raci")
+ℹ [C09] step "Approve order" (approve): type "A" needs "R" on the same step (scheme "raci")
 ```
 
 The same line is in `validation.infos` and, as an `INFO` finding, in `validation.findings`, and with

@@ -76,8 +76,8 @@ const modelC = () => {
   return m;
 };
 const C09_LINES = [
-  '[C09] node "rueck": type "C" needs "R" on the same node (scheme "raci")',
-  '[C09] node "zahlen": type "A" occurs 2 times; scheme "raci" allows at most 1',
+  '[C09] step "Lieferant klären" (rueck): type "C" needs "R" on the same step (scheme "raci")',
+  '[C09] step "Zahlung anweisen" (zahlen): type "A" occurs 2 times; scheme "raci" allows at most 1',
 ];
 const infoFindings = (lines) => lines.map((message) => ({ code: 'C09', severity: 'INFO', message }));
 /** A copy whose first container gains an edge to a node that does not exist: the rule S03 blocks it. */
@@ -121,7 +121,17 @@ describe('responsibilityNotes (C09)', () => {
     setAssignments(m, 'pruefen', [{ type: 'R', actor: 'sb_einkauf' }]);
     setAssignments(m, 'rueck', [{ type: 'C', actor: 'leitung' }]);
     setAssignments(m, 'zahlen', [{ type: 'A', actor: 'leitung' }, { type: 'C', actor: 'zahlung' }]);
-    expect(notesOf(m, catalog)).toEqual(['[C09] node "rueck": type "C" needs one of "R", "A" on the same node (scheme "own")']);
+    expect(notesOf(m, catalog)).toEqual(['[C09] step "Lieferant klären" (rueck): type "C" needs one of "R", "A" on the same step (scheme "own")']);
+  });
+
+  test('the line names the step and its id; a missing or blank name gives the id alone', () => {
+    const m = modelC();
+    m.nodes.find((n) => n.id === 'rueck').name = '  ';
+    delete m.nodes.find((n) => n.id === 'zahlen').name;
+    expect(notesOf(m)).toEqual([
+      '[C09] step "rueck": type "C" needs "R" on the same step (scheme "raci")',
+      '[C09] step "zahlen": type "A" occurs 2 times; scheme "raci" allows at most 1',
+    ]);
   });
 
   test('activities only: R requires A, a start event carrying R gives no C09 and the scheme has no C06', () => {
@@ -134,7 +144,7 @@ describe('responsibilityNotes (C09)', () => {
     setAssignments(m, 'pruefen', [{ type: 'R', actor: 'sb_einkauf' }, { type: 'A', actor: 'leitung' }]);
     setAssignments(m, 'rueck', [{ type: 'R', actor: 'leitung' }]);
     setAssignments(m, 'zahlen', [{ type: 'R', actor: 'zahlung' }, { type: 'A', actor: 'leitung' }]);
-    expect(notesOf(m, catalog)).toEqual(['[C09] node "rueck": type "R" needs "A" on the same node (scheme "own")']);
+    expect(notesOf(m, catalog)).toEqual(['[C09] step "Lieferant klären" (rueck): type "R" needs "A" on the same step (scheme "own")']);
   });
 });
 
@@ -167,11 +177,11 @@ describe('responsibilityNotes on a collaboration', () => {
     const { lc, resolved, errors } = resolveFields(m, { catalog: copy(CATALOG) });
     expect(errors).toEqual([]);
     expect(responsibilityNotes(lc, resolved)).toEqual([
-      '[C09] node "sub": type "A" needs "R" on the same node (scheme "raci")',
-      '[C09] node "deep": type "A" occurs 2 times; scheme "raci" allows at most 1',
-      '[C09] node "deep": type "A" needs "R" on the same node (scheme "raci")',
-      '[C09] node "deep": type "C" needs "R" on the same node (scheme "raci")',
-      '[C09] node "t2": type "C" needs "R" on the same node (scheme "raci")',
+      '[C09] step "Auftrag bearbeiten" (sub): type "A" needs "R" on the same step (scheme "raci")',
+      '[C09] step "Detail pruefen" (deep): type "A" occurs 2 times; scheme "raci" allows at most 1',
+      '[C09] step "Detail pruefen" (deep): type "A" needs "R" on the same step (scheme "raci")',
+      '[C09] step "Detail pruefen" (deep): type "C" needs "R" on the same step (scheme "raci")',
+      '[C09] step "Zahlung anweisen" (t2): type "C" needs "R" on the same step (scheme "raci")',
     ]);
   });
 });

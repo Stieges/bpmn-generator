@@ -545,16 +545,17 @@ export function responsibilityNotes(lc, resolved) {
   for (const node of allNodes(lc)) {
     if (!isActivity(node.type)) continue;
     const list = node._assignments ?? [];
+    const step = typeof node.name === 'string' && node.name.trim() ? `"${q(node.name)}" (${q(node.id)})` : `"${q(node.id)}"`;
     for (const t of types) {
       const n = list.filter((a) => a.type === t.key).length;
       if (n === 0) continue;
       if (t.max !== undefined && n > t.max) {
-        notes.push(`[C09] node "${q(node.id)}": type "${q(t.key)}" occurs ${n} times; scheme "${name}" allows at most ${t.max}`);
+        notes.push(`[C09] step ${step}: type "${q(t.key)}" occurs ${n} times; scheme "${name}" allows at most ${t.max}`);
       }
       if (t.requires !== undefined && !list.some((a) => t.requires.includes(a.type))) {
         const keys = t.requires.map((r) => `"${q(r)}"`);
         const needs = keys.length === 1 ? `needs ${keys[0]}` : `needs one of ${keys.join(', ')}`;
-        notes.push(`[C09] node "${q(node.id)}": type "${q(t.key)}" ${needs} on the same node (scheme "${name}")`);
+        notes.push(`[C09] step ${step}: type "${q(t.key)}" ${needs} on the same step (scheme "${name}")`);
       }
     }
   }
