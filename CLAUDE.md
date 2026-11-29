@@ -24,7 +24,7 @@ Used as a Claude Code Skill (SKILL.md) — the LLM extracts Logic-Core JSON from
 
 ## Architecture
 
-7 top-level scripts (standalone tooling) + 42 bpmn-pipeline + 20 dmn (growing) + 14 shared + 2 cross-notation + 7 agent +
+7 top-level scripts (standalone tooling) + 42 bpmn-pipeline + 20 dmn (growing) + 16 shared + 2 cross-notation + 7 agent +
 11 robustness + 6 scenarios (growing) modules under `scripts/`. Verify current inventory with
 `find scripts -name '*.js' -not -path '*/node_modules/*' -not -name '*.test.js' | wc -l`.
 
@@ -146,6 +146,9 @@ scripts/shared/ — format-independent core (used by both bpmn/ and dmn/)
                                line breaking, the one text measurement of both notations; bpmn/coordinates.js
                                edgeLabelLayout wraps it, the DMN renderers call it; its `cuts` are the words
                                cut inside — svg.js `onCut` hands them to runPipeline's hint H16)
+  hyphenate.js               (no deps — hyphenationPoints(word, 'de'|'en'): the indices where a word may break, from a
+                               small rule set plus a list of vowel-initial compound stems, not a dictionary; a soft
+                               hyphen set by an author wins)
   geometry.js                (straight-segment clip maths: clipStraight, clipToRect — shared by
                                bpmn/coordinates.js and dmn/coordinates.js; the orthogonal clip
                                helpers stay in bpmn/ — see dmn-integration plan's Stage 3 note)
