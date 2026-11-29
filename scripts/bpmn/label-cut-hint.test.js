@@ -1,7 +1,8 @@
 /**
- * H16: a label the SVG (and bpmn.io, which breaks text the same way) cuts inside a word, because
- * the word is wider than the line and has no blank, hyphen or soft hyphen to break at. The breaking
- * itself is bpmn.io's and is not under test here beyond what the soft hyphen (U+00AD) does to it.
+ * H16: a label the SVG cuts inside a word, because the word is wider than the line and has no
+ * blank, hyphen, soft hyphen or hyphenation point to break at. The line breaking is not under test
+ * here beyond what the soft hyphen (U+00AD) does to it. Without a language of 'de' or 'en' the
+ * hint also says the language can be declared.
  */
 
 import { describe, test, expect, beforeAll } from '@jest/globals';
@@ -63,11 +64,24 @@ describe('H16 from runPipeline', () => {
 
   test('one hint per label, naming the element and every cut word, in drawing order', () => {
     expect(h16(r).map((h) => [h.elements, h.message])).toEqual([
-      [['a'], 'The text of "a" is broken inside the word "Auftragsbestätigung": it is wider than the line and has no place to break. Put a soft hyphen (U+00AD) in the name where the word may break, or shorten the word.'],
-      [['b'], 'The text of "b" is broken inside the word "Zahlungsfreigabeverfahren": it is wider than the line and has no place to break. Put a soft hyphen (U+00AD) in the name where the word may break, or shorten the word.'],
-      [['c'], 'The text of "c" is broken inside the words "Auftragsbestätigungsprüfung", "Zahlungsfreigabeverfahren": they are wider than the line and have no place to break. Put a soft hyphen (U+00AD) in the name where the word may break, or shorten the word.'],
+      [['a'], 'The text of "a" is broken inside the word "Auftragsbestätigung": it is wider than the line and has no place to break. Put a soft hyphen (U+00AD) in the name where the word may break, declare the model\'s language ("de" or "en") so the generator can hyphenate it, or shorten the word.'],
+      [['b'], 'The text of "b" is broken inside the word "Zahlungsfreigabeverfahren": it is wider than the line and has no place to break. Put a soft hyphen (U+00AD) in the name where the word may break, declare the model\'s language ("de" or "en") so the generator can hyphenate it, or shorten the word.'],
+      [['c'], 'The text of "c" is broken inside the words "Auftragsbestätigungsprüfung", "Zahlungsfreigabeverfahren": they are wider than the line and have no place to break. Put a soft hyphen (U+00AD) in the name where the word may break, declare the model\'s language ("de" or "en") so the generator can hyphenate it, or shorten the word.'],
     ]);
   });
+
+  test('a model with a supported language gets the text without the language clause', async () => {
+    for (const language of ['de', 'en-GB']) {
+      const m = model([task('b', 'Zahlungsfreigabeverfahren anfordern')], { language });
+      const hint = h16(await runPipeline(m)).find((h) => h.elements[0] === 'b');
+      // hyphenation breaks this word, so no hint: use a word without break points instead
+      expect(hint).toBeUndefined();
+    }
+    const m = model([task('b', 'Xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx anfordern')], { language: 'de' });
+    const hint = h16(await runPipeline(m)).find((h) => h.elements[0] === 'b');
+    expect(hint.message).toBe('The text of "b" is broken inside the word "Xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": it is wider than the line and has no place to break. Put a soft hyphen (U+00AD) in the name where the word may break, or shorten the word.');
+    expect(hint.message).not.toContain('declare');
+  }, 60000);
 
   test('H16 is the last hint, never a warning and not an error', () => {
     expect(r.validation.hints.at(-1).code).toBe('H16');

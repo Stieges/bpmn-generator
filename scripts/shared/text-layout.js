@@ -14,7 +14,8 @@
  * hyphen is laid out again by a greedy breaker that keeps words whole where they fit; the second
  * result is taken only when it cuts fewer words (see layoutText). Moved here from
  * `bpmn/coordinates.js` (which keeps its `edgeLabelLayout` as a thin wrapper) so `dmn/` can lay out
- * text the same way without depending on `bpmn/`. Format-independent: no CFG, no notation.
+ * text the same way without depending on `bpmn/`. Format-independent: no CFG, no notation. A soft
+ * hyphen (U+00AD) measures zero width, for DMN text as well.
  */
 
 /**

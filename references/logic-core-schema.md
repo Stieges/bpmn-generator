@@ -93,8 +93,12 @@ a lowercase primary subtag: it matches `^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$` (`"de"
 `"en-GB"`). The generated XML carries it as `bg:language="<tag>"` on `bpmn:definitions` (with
 `xmlns:bg`), and both importers read it back as the top-level `language` of the result; it is no
 origin marker, so it raises no import notice. Drill-down child diagrams carry the language of their
-parent. A model without the field, or with a value that is no such tag, gives the output it gave
-before the field existed: nothing is written. Node keys that start with `_` (`_marker` among them)
+parent. A model without the field, or with a value that is no such tag, gives the XML it gave
+before the field existed: nothing is written. The primary subtag `de` or `en` also selects the
+hyphenation of labels in the SVG and PNG: a word that cannot fit its box gets break points from a
+small German or English rule set and shows a hyphen where it breaks; the names in the `.bpmn` stay
+as written. Any other language, or none, breaks words only at blanks, hyphens and soft hyphens
+(U+00AD). Node keys that start with `_` (`_marker` among them)
 are reserved for the pipeline; on input they are ignored or removed. The language-aware marker is
 resolved by `runPipeline` on its own copy of the model: `generateBpmnXml` and `generateSvg` called
 directly on a model with `language` write the legacy markers.
