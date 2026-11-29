@@ -395,6 +395,19 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 
 ### Fixed
 
+- **A link-event pair passes `--strict`** (1.x too). A link throw event and a link catch event with the
+  same link name on the same level (process or subprocess) are an off-page connector: the catch event
+  continues where the throw event left off, with no sequence flow between them. S04 used to call the
+  catch event dead (`has no incoming flow`) and S07 said of the throw event `has no outgoing flow`, so
+  a correct model could not pass `--strict`. S04, S07 and S08 now treat a matched pair as connected
+  (several throw events may lead to one catch event); the link name is `linkName`, else `name`, as in
+  the written `LinkEventDefinition`. A link event without a partner is still reported under the same
+  code, and the message names the missing partner: `Link catch event "<id>" (<name>) has no incoming
+  flow and no link throw event with link name "<link>" on its level — …` (S04) and `Link throw event
+  "<id>" has no outgoing flow and no link catch event with link name "<link>" on its level — path may
+  not terminate.` (S07). The XML writes no sequence flow between the pair, and both importers read the
+  link name back. The opt-in `workflow_net` layer does not translate the pair yet (WF01 still reports
+  the catch event as dead there). No golden and no output hash changes.
 - **A join gateway is no longer drawn under the task after it** (1.x too, every view). An exclusive
   gateway with three or more outgoing flows has its targets aligned in one column and their
   successors in a second one (coordinates.js, fan-out alignment). When one flow went straight to the
