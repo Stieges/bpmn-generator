@@ -24,7 +24,7 @@ Used as a Claude Code Skill (SKILL.md) — the LLM extracts Logic-Core JSON from
 
 ## Architecture
 
-7 top-level scripts (standalone tooling) + 41 bpmn-pipeline + 20 dmn (growing) + 14 shared + 2 cross-notation + 7 agent +
+7 top-level scripts (standalone tooling) + 42 bpmn-pipeline + 20 dmn (growing) + 14 shared + 2 cross-notation + 7 agent +
 11 robustness + 6 scenarios (growing) modules under `scripts/`. Verify current inventory with
 `find scripts -name '*.js' -not -path '*/node_modules/*' -not -name '*.test.js' | wc -l`.
 
@@ -70,6 +70,7 @@ scripts/bpmn/ — Core Pipeline (run on every generate call)
     ├── pathmap.js           (no deps — bpmn-js 18.6.2 PathMap glyph templates + getScaledPath)
     ├── dot.js               ← types.js, topology.js
     ├── model-v2.js          ← schema-gate.js, types.js, topology.js, rules.js, ../shared/catalog.js, ../shared/safe-text.js, ../shared/utils.js (resolveFields: format-2.x check and translation, rules C01–C07 and C10–C17 on the effective catalogue, which the model's own actors, systems and data may replace (H09) or extend, hint H21, and the derivation of data references from `dataAccess`; formLanes: lanes by the inheritance rule, C10, hints H02–H08 and H20; responsibilityNotes: C09, the count rules `max`/`requires` of the scheme as information, activities only; called by runPipeline for format 2.0 models only, responsibilityNotes also by validate.js and tables.js)
+    ├── view-reduce.js       ← model-v2.js, types.js (reduceView: hides the steps a view's `hide` names in the intermediate form after formLanes, bridges their flows, moves their message flows to the pool, prunes empty lanes, hints H22–H24; checkReduction: the reduced flow keeps reachability among drawn nodes; pure, not yet called by runPipeline)
     ├── tables.js            ← model-v2.js, schema-gate.js, topology.js, types.js, ../shared/utils.js, ../shared/safe-text.js, ../dmn/table-text.js (buildTables: the responsibility matrix and the data access table of a 2.x model, read-only, per call and independent of the view; formatTablesMarkdown; tablesResponse for MCP and HTTP; not on the generate path)
     ├── schema-gate.js       ← ../shared/resource-paths.js, ../shared/safe-text.js, visual-refinement.js (ajv draft-2020-12 strict gate;
     │                          visual-refinement.js supplies VISUAL_REFINEMENT_OPTION_SCHEMA, which pulls coordinates.js into the gate)
