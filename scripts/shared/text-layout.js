@@ -9,9 +9,12 @@
  *
  * bpmn.io (bpmn-js, dmn-js) lays text out with diagram-js's `Text.js`, measuring each candidate line
  * in the DOM. We cannot measure, so `lineWidth` sums Arial advance widths instead, and `layoutText`
- * breaks lines by Text.js's own rule. Moved here from `bpmn/coordinates.js` (which keeps its
- * `edgeLabelLayout` as a thin wrapper) so `dmn/` can lay out text the same way without depending on
- * `bpmn/`. Format-independent: no CFG, no notation.
+ * breaks lines by Text.js's own rule. With the style key `wordBreaks` (set by BPMN's
+ * `edgeLabelLayout`, never by `dmn/`), a text Text.js would cut inside a word or break at a soft
+ * hyphen is laid out again by a greedy breaker that keeps words whole where they fit; the second
+ * result is taken only when it cuts fewer words (see layoutText). Moved here from
+ * `bpmn/coordinates.js` (which keeps its `edgeLabelLayout` as a thin wrapper) so `dmn/` can lay out
+ * text the same way without depending on `bpmn/`. Format-independent: no CFG, no notation.
  */
 
 /**
@@ -39,16 +42,21 @@ function arialCharWidth(ch) {
   return 1000;
 }
 
-/** Rendered width of one line, px. Leading/trailing blanks collapse in SVG and do not count. */
+const SHY = '\u00AD';
+
+/**
+ * Rendered width of one line, px. Leading/trailing blanks collapse in SVG and do not count; a soft
+ * hyphen (U+00AD) is invisible inside a line and has no width.
+ */
 export function lineWidth(text, fontSize) {
   let w = 0;
-  for (const ch of String(text).trim()) w += arialCharWidth(ch);
+  for (const ch of String(text).trim()) if (ch !== SHY) w += arialCharWidth(ch);
   return (w * fontSize) / 1000;
 }
 
 /** bpmn-js Text.js `semanticShorten`: cut a line at a blank, hyphen or soft hyphen. */
 function semanticShorten(line, maxLength) {
-  const parts = line.split(/(\s|-|­)/g);
+  const parts = line.split(/(\s|-|\u00AD)/g);
   const kept = [];
   let length = 0;
   if (parts.length > 1) {
@@ -58,33 +66,25 @@ function semanticShorten(line, maxLength) {
         kept.push(part);
         length += part.length;
       } else {
-        if (part === '-' || part === '­') kept.pop();
+        if (part === '-' || part === SHY) kept.pop();
         break;
       }
     }
   }
-  if (kept[kept.length - 1] === '­') kept[kept.length - 1] = '-';
+  if (kept[kept.length - 1] === SHY) kept[kept.length - 1] = '-';
   return kept.join('');
 }
 
 /**
- * Text.js `layoutNext` over the whole text: its lines, broken exactly as diagram-js breaks them
- * (Arial widths instead of a DOM measurement), and the box they need, `w` × `h` px.
- *
- * `cuts` lists every word the breaking had to cut inside — a run of characters with no blank,
- * hyphen or soft hyphen in it that is wider than the line (the hard cut, last line of Text.js
- * `layoutNext`'s fallback) — each once, in text order, as typed (a word cut over several lines is
- * one entry). Nothing else about the layout depends on it.
- *
- * @param {string} text
- * @param {{ fontSize: number, lineHeight: number, wrapWidth: number }} style
- * @returns {{ lines: string[], w: number, h: number, cuts: string[] }}
+ * Text.js `layoutNext` over the whole text, plus `softHyphenBreak`: whether a line ends at a soft
+ * hyphen that `semanticShorten` drew as "-".
  */
-export function layoutText(text, { fontSize, lineHeight, wrapWidth }) {
+function textJsLayout(text, { fontSize, lineHeight, wrapWidth }) {
   const pending = String(text ?? '').split(/\u00AD?\r?\n/);
   const lines = [];
   const cuts = [];
   let w = 0;
+  let softHyphenBreak = false;
   // The entry of `cuts` whose word goes on in the line `pending` holds next (a cut inside a word).
   let open = null;
   while (pending.length) {
@@ -98,6 +98,8 @@ export function layoutText(text, { fontSize, lineHeight, wrapWidth }) {
       const fw = fit ? lineWidth(fit, fontSize) : 0;
       if (fit === ' ' || fit === '' || fw < Math.round(wrapWidth) || fit.length < 2) {
         if (fit.length < original.length) pending.unshift(original.slice(fit.length).trim());
+        // `fit` is a prefix of `original`, except that semanticShorten draws a final U+00AD as "-".
+        if (fit.endsWith('-') && original[fit.length - 1] === SHY) softHyphenBreak = true;
         lines.push(fit.trim());
         w = Math.max(w, fw);
         if (cutHere && fit.length < original.length) open = cutHere;
@@ -115,5 +117,107 @@ export function layoutText(text, { fontSize, lineHeight, wrapWidth }) {
       fit = fit.slice(0, cutAt);
     }
   }
-  return { lines, w, h: Math.ceil(lines.length * fontSize * lineHeight), cuts: [...new Set(cuts.map(c => c.word))] };
+  const h = Math.ceil(lines.length * fontSize * lineHeight);
+  return { lines, w, h, cuts: [...new Set(cuts.map(c => c.word.replaceAll(SHY, '')))], softHyphenBreak };
+}
+
+/**
+ * The text of a line made of `segs` (see greedyLayout): every soft hyphen removed, except one that
+ * ends the line, which is drawn as "-"; outer blanks trimmed.
+ */
+function drawnLine(segs) {
+  const text = segs.join('');
+  const end = text.endsWith(SHY) ? '-' : '';
+  return (text.replaceAll(SHY, '') + end).trim();
+}
+
+/**
+ * The second breaker: greedy, pixel-exact with Text.js's fit test (`lineWidth < round(wrapWidth)`
+ * or fewer than 2 characters). A line may break after a run of blanks (dropped), after "-", after
+ * "/" and at a soft hyphen (drawn "-" when taken, removed otherwise). Words come first: a word
+ * that does not fit the rest of the line starts the next one; only a word too wide for a line of
+ * its own is broken inside, at its latest break point that fits; failing that, its first fragment
+ * is cut after its longest prefix that fits (the hard cut, named in `cuts` without U+00AD and
+ * without the break character that ends it).
+ */
+function greedyLayout(text, { fontSize, lineHeight, wrapWidth }) {
+  const limit = Math.round(wrapWidth);
+  const fits = (s) => s.length < 2 || lineWidth(s, fontSize) < limit;
+  const lines = [];
+  const cuts = [];
+  for (const para of String(text ?? '').split(/\u00AD?\r?\n/)) {
+    // Segments: each ends at a break opportunity (or the paragraph's end); words: runs of segments
+    // that end at a blank.
+    const segs = para.match(/[^\s\-/\u00AD]*(?:\s+|[-/\u00AD]|$)/g).filter(Boolean);
+    const paraWords = [];
+    let word = [];
+    for (const seg of segs) {
+      word.push(seg);
+      if (/\s$/.test(seg)) { paraWords.push(word); word = []; }
+    }
+    if (word.length) paraWords.push(word);
+
+    const first = lines.length;
+    let line = [];
+    for (const wd of paraWords) {
+      if (line.length && fits(drawnLine([...line, ...wd]))) { line.push(...wd); continue; }
+      if (line.length) lines.push(drawnLine(line));
+      let rest = wd;
+      // The fragment `rest[0]` is the rest of, once it has been cut (named once, whole).
+      let cutWord = null;
+      while (!fits(drawnLine(rest))) {
+        let k = rest.length - 1;
+        while (k > 0 && !fits(drawnLine(rest.slice(0, k)))) k--;
+        if (k > 0) {
+          lines.push(drawnLine(rest.slice(0, k)));
+          rest = rest.slice(k);
+          cutWord = null;
+          continue;
+        }
+        // No break point fits: cut the first fragment inside, after its longest prefix that fits.
+        const seg = rest[0];
+        const core = seg.replace(/(?:\s+|[-/\u00AD])$/, '');
+        let n = Math.max(core.length - 1, 1);
+        while (n > 1 && !fits(core.slice(0, n))) n--;
+        if (cutWord === null) {
+          cutWord = core;
+          if (!cuts.includes(core)) cuts.push(core);
+        }
+        lines.push(core.slice(0, n).trim());
+        rest = [seg.slice(n), ...rest.slice(1)];
+      }
+      line = rest;
+    }
+    if (line.length || lines.length === first) lines.push(drawnLine(line));
+  }
+  const w = Math.max(0, ...lines.map((l) => lineWidth(l, fontSize)));
+  return { lines, w, h: Math.ceil(lines.length * fontSize * lineHeight), cuts };
+}
+
+/**
+ * Text.js `layoutNext` over the whole text: its lines, broken exactly as diagram-js breaks them
+ * (Arial widths instead of a DOM measurement), and the box they need, `w` × `h` px.
+ *
+ * `cuts` lists every word the breaking had to cut inside — a run of characters with no blank,
+ * hyphen or soft hyphen in it that is wider than the line (the hard cut, last line of Text.js
+ * `layoutNext`'s fallback) — each once, in text order, as typed but without U+00AD (a word cut over
+ * several lines is one entry). Nothing else about the layout depends on it.
+ *
+ * `wordBreaks` (BPMN sets it, DMN does not): where Text.js cuts a word or breaks a line at a soft
+ * hyphen, a second, greedy breaker lays the text out again (see greedyLayout); its result replaces
+ * Text.js's only if it cuts fewer words, or neither cuts any. So a word that fits its line is no
+ * longer cut by Text.js's character-count estimate, and an unavoidable cut stays exactly where
+ * Text.js puts it. Without `wordBreaks` the result is Text.js's.
+ *
+ * @param {string} text
+ * @param {{ fontSize: number, lineHeight: number, wrapWidth: number, wordBreaks?: boolean }} style
+ * @returns {{ lines: string[], w: number, h: number, cuts: string[] }}
+ */
+export function layoutText(text, { fontSize, lineHeight, wrapWidth, wordBreaks = false }) {
+  const style = { fontSize, lineHeight, wrapWidth };
+  const { softHyphenBreak, ...port } = textJsLayout(text, style);
+  if (!wordBreaks || (!port.cuts.length && !softHyphenBreak)) return port;
+  const greedy = greedyLayout(text, style);
+  if (greedy.cuts.length < port.cuts.length || (!port.cuts.length && !greedy.cuts.length)) return greedy;
+  return port;
 }

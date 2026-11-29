@@ -705,13 +705,14 @@ function edgeLabelTextStyle() {
 }
 
 /**
- * An edge label's text layout: its lines (broken exactly as bpmn-js Text.js `layoutNext` breaks
- * them, with Arial widths instead of a DOM measurement) and the box they need, `w` × `h` px.
- * `style` defaults to the edge-label style; artifactSize passes a text annotation's.
- * See layoutText in ../shared/text-layout.js.
+ * An edge label's text layout: its lines (broken as bpmn-js Text.js `layoutNext` breaks them, with
+ * Arial widths instead of a DOM measurement, and with `wordBreaks`: where Text.js would cut a word
+ * or break at a soft hyphen, between words first and at soft hyphens second) and the box they
+ * need, `w` × `h` px. `style` defaults to the edge-label style; artifactSize passes a text
+ * annotation's. Every BPMN text is laid out here. See layoutText in ../shared/text-layout.js.
  */
 function edgeLabelLayout(text, style = edgeLabelTextStyle()) {
-  return layoutText(text, style);
+  return layoutText(text, { ...style, wordBreaks: true });
 }
 
 // ─────────────────────────────────────────────────────────────────────
