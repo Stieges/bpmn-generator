@@ -357,7 +357,7 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 ### Changed
 
 - **MCP `view` takes a name or an object.** A value that is neither a string nor an object is refused
-  with a new text. The tool's list of shipped view names gains `ueberblick`.
+  with a new text. `ueberblick` loads by name like every shipped view, and the error for an unknown view name lists it among the available views.
 - **A view with `hide` on a format 1.x model is refused** (`view_error`): hiding needs the format 2.x facts.
 - **A view with `hide` was a `view_error` on every surface**; a format 2.x model now accepts it.
   `validate_bpmn` and HTTP `/validate` check the view and derive nothing from it, as for every view.

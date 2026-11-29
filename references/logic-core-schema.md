@@ -965,7 +965,9 @@ associated only with the dropped leaving flow of a hidden step. It is not re-poi
 
 **Lanes.** Lanes are formed from the full model first. A lane with no drawn node then goes, and so
 does a parent lane whose lanes all go; text annotations and data references are placed again. The lane
-hints H02, H03, H04, H08 and H19 whose first element is not drawn are dropped.
+hints H02, H03, H04, H08, H19 and H20 about a step that is not drawn are dropped, and so is H05 about a
+lane that was removed. The event-marker hints H10 and H11 of a step that is not drawn are dropped too,
+while the naming hints H12 to H14 judge the full model.
 
 **Hints.** In `validation.hints`: H22 per step that stays (model order), then H22 per unknown id
 (view order), then H23, then H24, after the lane hints. A hide that cannot be honoured still gives a

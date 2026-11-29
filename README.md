@@ -248,7 +248,7 @@ bpmn-generator/
 │   ├── omg-spec/                         Normative DMN 1.3 XSDs
 │   └── review-set/                       Third-party fixtures for visual review (sources and licenses in its README)
 ├── rules/                                Rule profiles (default, strict, DMN default/best-practice; custom/)
-├── views/                                Views (default, explicit-joins, aligned-ports, rollen, einheiten): named processing settings outside the model
+├── views/                                Views (default, explicit-joins, aligned-ports, rollen, einheiten, organigramm, systeme, ueberblick): named processing settings outside the model
 ├── scripts/                              Pipeline modules (see above)
 ├── docs/                                 Screenshots and guides
 └── tests/
@@ -343,7 +343,7 @@ is `scripts/shared/view.js`.
 
 The format: `view` (the name), `version` (`"1.0"`), and the optional `description`, `ruleProfile`
 (a rule-profile *name*), `layout` (`bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair`, `alignParticipantPorts`,
-`visualRefinement`, `poolOrder`, `elkWrapping`) and `derivations` (`joinGateways`). Unknown keys are
+`visualRefinement`, `poolOrder`, `elkWrapping`), `lanes` (format 2.x models), `derivations` (`joinGateways`) and `hide` (`automatic`, `types`, `steps`; format 2.x models, see `references/logic-core-schema.md`, "Hiding steps"). Unknown keys are
 rejected at every level.
 
 Eight views ship. `aligned-ports` sets `layout.alignParticipantPorts` (a message flow to or from a participant docks level with its other end; the default stays `false`), and `rollen`, `einheiten`, `organigramm` (units nested along `partOf`) and `systeme` (one lane per system of the task, format 2.1) form the lanes of a format 2.x model. `ueberblick` forms role lanes and hides the automatic steps (an automatic task without a performer): the diagram is an overview, the model, the rule verdict and the tables stay complete, and the flows are bridged around what is left out. A view of your own can hide steps by type or by id (`hide`, see `references/logic-core-schema.md`, "Hiding steps"); the diagram of such a view is read-only, so save it as `<process>.<view>.bpmn`. `default` derives nothing, and its output is byte-identical to a call without a
