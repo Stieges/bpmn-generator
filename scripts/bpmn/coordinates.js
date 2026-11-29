@@ -686,9 +686,9 @@ function buildCoordinateMap(elkResult, lc) {
 // ─────────────────────────────────────────────────────────────────────
 //
 // An edge label's whole box lives in coordMap.edgeLabels[id] = { text, x, y, w, h, lines, side }:
-// (x, y) is the box centre, `lines` the text broken the way bpmn-js breaks it, `side` where the box
+// (x, y) is the box centre, `lines` the text broken like bpmn-js Text.js but between words first (a cut word differs), `side` where the box
 // sits relative to the segment it labels. bpmn-xml.js writes the box as the BPMNLabel bounds;
-// svg.js draws `lines` into it the way bpmn-js does. Neither computes a label position.
+// svg.js draws `lines` into it. Neither computes a label position.
 //
 // Why the text layout copies bpmn-js: on import bpmn-js keeps a BPMNLabel's horizontal centre and
 // its top, and re-sizes the box to its own text layout (Arial 11 px, line height 1.2, wrapped at
@@ -696,8 +696,8 @@ function buildCoordinateMap(elkResult, lc) {
 // that wraps there but not here hangs down across the very flow it names.
 
 // The Arial advance widths, `lineWidth` and the bpmn-js line breaking live in
-// ../shared/text-layout.js since the DMN renderers lay out text the same way; dmn/ must not
-// depend on bpmn/.
+// ../shared/text-layout.js since the DMN renderers measure text the same way (DMN keeps Text.js's
+// own breaking, without `wordBreaks`); dmn/ must not depend on bpmn/.
 
 function edgeLabelTextStyle() {
   const t = CFG.layout?.edgeLabelText ?? {};
@@ -705,9 +705,10 @@ function edgeLabelTextStyle() {
 }
 
 /**
- * An edge label's text layout: its lines (broken as bpmn-js Text.js `layoutNext` breaks them, with
- * Arial widths instead of a DOM measurement, and with `wordBreaks`: where Text.js would cut a word
- * or break at a soft hyphen, between words first and at soft hyphens second) and the box they
+ * An edge label's text layout: its lines (Text.js `layoutNext`'s rule with Arial widths instead of
+ * a DOM measurement, and with `wordBreaks`: where Text.js would cut a word or break at a soft
+ * hyphen, between words first and at soft hyphens second, so the lines of a cut word differ from
+ * bpmn-js's; the box sizes follow bpmn-js) and the box they
  * need, `w` × `h` px. `style` defaults to the edge-label style; artifactSize passes a text
  * annotation's. Every BPMN text is laid out here. See layoutText in ../shared/text-layout.js.
  */
@@ -735,8 +736,8 @@ function textAnnotationTextStyle() {
  * function, so the reserved band and the placed shapes cannot disagree.
  *
  * Every artifact type has the fixed size of `config.json → shape[type]`, except a text annotation:
- * its box grows to fit its text. The text is laid out the way bpmn-js lays out a TextAnnotation
- * (edgeLabelLayout's bpmn-js line breaking, at `layout.textAnnotationText`: Arial 12 px, line height
+ * its box grows to fit its text. The text is laid out for the box bpmn-js gives a TextAnnotation
+ * (edgeLabelLayout's line breaking, at `layout.textAnnotationText`: Arial 12 px, line height
  * 1.2, 7 px padding — BpmnRenderer's values), so the DI bounds are a box bpmn.io's own text fits
  * into, and svg.js draws `lines` without measuring anything. Width: the configured shape width as
  * a floor, so a short annotation keeps today's 100 × 30; wider up to `maxWidth` when the text needs
@@ -780,7 +781,7 @@ function edgeLabelBox(label) {
 
 /**
  * The external label box of one node at `c`, or null when it has none. Laid out like an edge label
- * (edgeLabelLayout: bpmn-js's own text layout, Arial 11 px, line height 1.2, wrapped at 90 px),
+ * (edgeLabelLayout: the box size of bpmn-js's text layout, Arial 11 px, line height 1.2, wrapped at 90 px),
  * because bpmn-js treats both the same on import: it keeps a BPMNLabel's centre-x and top and
  * re-sizes the box to its text. So the box is centred below the shape, its top `layout.labelDistance`
  * px under an event or a gateway and `layout.dataLabelDistance` px under a data object or store.

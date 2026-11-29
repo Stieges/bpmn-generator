@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Hyphenation of labels by the model's language, in the SVG and PNG.** A model with `language`
+  `de` or `en` (any region, `de-AT`) gives each word that cannot fit its box break points from a
+  small German or English rule set (not a dictionary: some compound joints before a vowel are
+  wrong; on neutral compound lists 8 of 203 German and 6 of 69 English words have at least one
+  wrong point) and draws a hyphen where the word breaks. A label keeps its authored text, drawn
+  as without a language, when the break points would not cut fewer words or would leave an added
+  soft hyphen inside a drawn line. The names in the `.bpmn` stay exactly as written (no soft hyphen
+  is added) and H17 quotes the original names. An author's soft hyphen still wins, with or without
+  a language. See `references/modeling-guide.md`, "Long compound names".
+
 - **Hiding steps in a view (format 2.x).** A view may carry `hide`, which leaves steps out of the
   diagram without changing the model, its rule verdict or its tables. Three selectors, a union:
   `automatic: true` (every automatic task without a performer, the steps of H03), `types` (a list of
@@ -223,8 +233,8 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   naming data failure that `orchestrate` survives (an LLM amendment, the compliance gate) puts only
   that fixed text into `history` and `compliance.errors`; the detail goes to stderr.
 - **Hint `H16`: a label broken inside a word.** A word wider than its line, with no blank, hyphen
-  or soft hyphen to break at, is cut mid-word, in the SVG and in bpmn.io alike (the breaking
-  reproduces bpmn.io's and is unchanged). One hint per label (task and subprocess text, event,
+  or soft hyphen to break at, is cut mid-word in the SVG (see Changed for how lines break now).
+  One hint per label (task and subprocess text, event,
   gateway, data object, data store and group labels, sequence and message flow labels, text annotations,
   participant, collapsed pool and lane names) names the element and every such word, and says that
   a soft hyphen (U+00AD) in the name sets where the word may break. Any format; after H15 in
@@ -356,6 +366,26 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 
 ### Changed
 
+- **A word that fits its line is no longer cut inside, in every BPMN model.** Every BPMN text (task
+  and subprocess text, event, gateway, data object, data store and group labels, sequence and message
+  flow labels, text annotations, and lane, pool and subprocess titles) now breaks between words
+  first, with or without `language`: the event "Fernleihbestellung eingegangen" was drawn
+  "Fernleihbestellu | ng eingegangen" and is now "Fernleihbestellung | eingegangen". Only a label that
+  the old layout cut inside a word, or broke at a soft hyphen, can change; the box sizes still follow
+  bpmn-js. The `BPMNLabel` bounds of external and edge labels are the box the SVG draws into. bpmn.io and
+  the Camunda Modeler lay names out themselves on import and may still cut a word as before; a soft
+  hyphen (U+00AD) the author wrote helps there too.
+- **A soft hyphen counts as zero width in the text measurement.** It was measured as a full-width
+  character, so a label with a soft hyphen came out too wide. This is the shared measurement
+  (`scripts/shared/text-layout.js`): it also applies to DMN text, which uses neither the
+  word-boundary breaker nor the hyphenation; only a DMN text that contains U+00AD can be laid out
+  differently now.
+- **Hint `H16` reads differently.** It is raised only for a word the SVG still cuts (no blank, hyphen,
+  soft hyphen or hyphenation point fits the line) and quotes the names as written. In a model that
+  declares no `language` of `de` or `en` the text also says so: `… Put a soft hyphen (U+00AD) in the
+  name where the word may break, declare the model's language ("de" or "en") so the generator can
+  hyphenate it, or shorten the word.` With a supported language the text is unchanged. The summary
+  in the message-code registry changed with it.
 - **MCP `view` takes a name or an object.** A value that is neither a string nor an object is refused
   with a new text. `ueberblick` loads by name like every shipped view, and the error for an unknown view name lists it among the available views.
 - **A view with `hide` on a format 1.x model is refused** (`view_error`): hiding needs the format 2.x facts.
@@ -441,7 +471,9 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 - **A step without a name reads by its id in H22 and H24.** A gateway an importer read without a name
   (`name: ""`) gave `Step "" (<id>) stays visible: …`. A step whose name is missing, empty or blank now
   reads `Step "<id>" stays visible: …` and `Gateway "<id>" stays drawn: …`, as the C09 notes name one.
-
+- **A soft hyphen was measured as a full-width character.** A label with a soft hyphen (U+00AD) was
+  laid out wider than it is drawn, so it wrapped early. It now has zero width (see Changed for the
+  DMN text it also touches).
 - **Two labelled flows between the same pair of nodes no longer crash the layout.** When two sequence
   flows between the same two nodes of equal size (two gateways, two tasks or two events) both carry a
   label, ELK's post-compaction stopped with `Invalid hitboxes for scanline constraint calculation`. The

@@ -303,7 +303,7 @@ function drawParticipant(out, name, x, y, w, h, strip, owner = null) {
 }
 
 // ─────────────────────────────────────────────────────────────────────
-// TEXT — diagram-js Text.js `layoutText`, line breaks from coordinates.js `edgeLabelLayout`
+// TEXT — box sizes follow diagram-js Text.js, line breaks from coordinates.js `edgeLabelLayout` (words first)
 // ─────────────────────────────────────────────────────────────────────
 
 /** The lines `text` breaks into in a box `width` wide with `padding` on each side. */

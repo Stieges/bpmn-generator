@@ -168,8 +168,19 @@ Behaviours worth knowing:
 
 ## Long compound names
 
-A label breaks at a blank, at a hyphen or at a soft hyphen (U+00AD). A word wider than its line has
-none of these and is cut where the line ends, in the SVG and in bpmn.io alike; hint `H16` then names
-the label and the word. For a long compound (German `Unterlagenanforderung`) put a soft hyphen into
-the name where the word may break: `"Unterlagen\u00ADanforderung pr\u00FCfen"` in JSON. It is invisible
-while the word fits and shows as a hyphen where the word breaks. Shortening the word helps as well.
+A label breaks between words first: a word that fits its line is never cut inside, with or without
+a declared `language`. A word wider than its line is broken at a hyphen, at a soft hyphen (U+00AD)
+or, when the model declares `"language": "de"` or `"en"`, at a hyphenation point the generator finds
+(a small rule set, not a dictionary: it can be wrong at a compound joint, and then a soft hyphen of
+your own fixes that word). The break shows a hyphen in the SVG and PNG; the name in the `.bpmn` stays
+as you wrote it. So declare the language of the model first (`"language": "de"`).
+
+A soft hyphen in the name still wins: put one where the word may break, for a long compound (German
+`Unterlagenanforderung`) `"Unterlagen\u00ADanforderung pr\u00FCfen"` in JSON. It is invisible while
+the word fits, shows as a hyphen where the word breaks, and counts as zero width. Without a language
+and without a soft hyphen a word wider than its line is cut where the line ends, and hint `H16` names
+the label and the word; shortening the word helps as well.
+
+bpmn.io and the Camunda Modeler lay out a name themselves when they open the file, and may still cut
+a word there as before; a soft hyphen you wrote helps in them too, the hyphenation of the language
+does not (the generator keeps it out of the `.bpmn`).

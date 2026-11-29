@@ -51,7 +51,7 @@ export const MESSAGE_CODES = Object.freeze({
   H13: entry('hint', 'the task names follow the naming convention of another registered language than the declared one'),
   H14: entry('hint', 'task names pass the naming convention only because their first word is not on the verb list of the declared language'),
   H15: entry('hint', 'a message flow crosses an uninvolved participant in every order of the stacked participants; its DI05 does not fail --strict'),
-  H16: entry('hint', 'a label is broken inside a word that has no break point; a soft hyphen (U+00AD) in the name sets one'),
+  H16: entry('hint', 'a label is still broken inside a word: no blank, hyphen, soft hyphen or hyphenation point fits the line'),
   H17: entry('hint', 'a message start, catch or boundary event or a receive task has no incoming message flow in a model with more than one participant'),
   H18: entry('hint', 'a flow crosses a label, an edge label sits nearer to a foreign shape than to its own flow, or two labels overlap or nearly touch'),
   H19: entry('hint', 'an automatic step has no performer and is placed in the automatic lane (view option lanes.automatic "lane")'),
