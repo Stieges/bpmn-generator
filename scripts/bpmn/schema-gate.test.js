@@ -10,7 +10,8 @@ import { describe, test, expect } from '@jest/globals';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateLogicCoreSchema, formatSchemaErrors } from './schema-gate.js';
+import { validateLogicCoreSchema, formatSchemaErrors, assertViewFitsModel } from './schema-gate.js';
+import { ViewRejectedError } from '../shared/view.js';
 
 // An external partner modelled as a pool with no nodes, and a message flow named with `label`.
 const badCollaboration = () => ({
@@ -119,5 +120,28 @@ describe('language: the natural language of the labels (1.x)', () => {
       expect(valid).toBe(false);
       expect(errors.map((e) => e.message).join('\n')).toContain('must NOT have additional properties');
     }
+  });
+});
+
+describe('assertViewFitsModel — hide', () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+  const load = (file) => JSON.parse(readFileSync(resolve(root, file), 'utf8'));
+  const HIDE = { view: 't', version: '1.0', hide: { automatic: true } };
+  const TEXT = 'view "t" hides or merges steps; that applies to format 2.x models only — translate it with node bpmn/migrate.js';
+
+  test('a 1.x model refuses a view with hide, with exactly this text', () => {
+    let err;
+    try { assertViewFitsModel(load('tests/fixtures/simple-approval.json'), HIDE); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(ViewRejectedError);
+    expect(err.message).toBe(TEXT);
+  });
+
+  test('a 2.x model accepts it', () => {
+    expect(() => assertViewFitsModel(load('tests/fixtures-v2/bestellung.json'), HIDE)).not.toThrow();
+  });
+
+  test('the lanes message keeps priority when both apply', () => {
+    const call = () => assertViewFitsModel(load('tests/fixtures/simple-approval.json'), { ...HIDE, lanes: 'role' });
+    expect(call).toThrow(/forms lanes from assignments/);
   });
 });

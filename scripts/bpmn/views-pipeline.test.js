@@ -4,8 +4,10 @@
  * Each derived element is reported as a hint (`validation.hints`, code H01 for a join gateway).
  */
 import { describe, test, expect } from '@jest/globals';
-import { readFileSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
+import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runPipeline } from './pipeline.js';
 import { ViewRejectedError, resolveViewOptions } from '../shared/view.js';
@@ -102,5 +104,42 @@ describe('resolveViewOptions', () => {
     const resolved = resolveViewOptions({ view: 't', version: '1.0', ruleProfile: 'strict' }, {});
     expect(resolved.ruleProfile).toEqual(loadNamedRuleProfile('strict', rulesDirPath()));
     expect(resolveViewOptions(null, { bendRule: false })).toEqual({ bendRule: false, derivations: undefined });
+  });
+});
+
+describe('runPipeline — a view with hide', () => {
+  const HIDE_VIEW = { view: 't', version: '1.0', hide: { automatic: true } };
+  const HIDE_ON_1X = 'view "t" hides or merges steps; that applies to format 2.x models only — translate it with node bpmn/migrate.js';
+  const bestellung = () => JSON.parse(readFileSync(resolve(root, 'tests/fixtures-v2/bestellung.json'), 'utf8'));
+
+  test('a 1.x model rejects with ViewRejectedError and the exact text', async () => {
+    const err = await runPipeline(simpleApproval(), { view: HIDE_VIEW }).catch((e) => e);
+    expect(err).toBeInstanceOf(ViewRejectedError);
+    expect(err.message).toBe(HIDE_ON_1X);
+  });
+
+  test('the CLI exits 1 and prints the text', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hide-cli-'));
+    try {
+      const viewFile = join(dir, 't-view.json');
+      writeFileSync(viewFile, JSON.stringify(HIDE_VIEW));
+      let err;
+      try {
+        execFileSync(process.execPath, [resolve(root, 'scripts/bpmn/pipeline.js'), resolve(root, 'tests/fixtures/simple-approval.json'), join(dir, 'out'), `--view=${viewFile}`], { stdio: 'pipe' });
+      } catch (e) { err = e; }
+      expect(err?.status).toBe(1);
+      expect(err.stderr.toString()).toContain(`✗ ${HIDE_ON_1X}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('a 2.x model is not refused (hide is passed on, not used yet)', async () => {
+    const catalog = JSON.parse(readFileSync(resolve(root, 'tests/fixtures-v2/bestellung-catalog.json'), 'utf8'));
+    const plain = await runPipeline(bestellung(), { catalog });
+    const result = await runPipeline(bestellung(), { catalog, view: HIDE_VIEW });
+    expect(result.bpmnXml).not.toBeNull();
+    // only the view name in the marker differs: hide is not used yet
+    expect(result.bpmnXml.replace('bg:view="t"', 'bg:view="default"')).toBe(plain.bpmnXml);
   });
 });

@@ -122,6 +122,41 @@ describe('assertView', () => {
   });
 });
 
+describe('hide in a view', () => {
+  const V = (hide) => ({ view: 't', version: '1.0', hide });
+
+  test.each([
+    ['automatic', { automatic: true }],
+    ['types', { types: ['serviceTask'] }],
+    ['steps', { steps: ['rueck'] }],
+    ['all selectors together', { automatic: true, types: ['task', 'callActivity', 'intermediateCatchEvent'], steps: ['a', 'b'] }],
+  ])('accepts hide by %s', (_, hide) => {
+    expect(() => assertView(V(hide))).not.toThrow();
+  });
+
+  test.each([
+    ['an empty object', {}],
+    ['automatic: false', { automatic: false }],
+    ['a start event type', { types: ['startEvent'] }],
+    ['a gateway type', { types: ['exclusiveGateway'] }],
+    ['a subprocess type', { types: ['subProcess'] }],
+    ['a transaction type', { types: ['transaction'] }],
+    ['no steps', { steps: [] }],
+    ['a repeated step', { steps: ['a', 'a'] }],
+    ['an unknown key', { x: 1 }],
+  ])('refuses hide with %s', (_, hide) => {
+    const call = () => assertView(V(hide));
+    expect(call).toThrow(ViewRejectedError);
+    expect(call).toThrow(/^view "t" does not match the view schema:/);
+  });
+
+  test('resolveViewOptions passes hide on; without a view it is undefined', () => {
+    expect(resolveViewOptions({ view: 't', version: '1.0', hide: { automatic: true } }).hide).toEqual({ automatic: true });
+    expect(resolveViewOptions(null).hide).toBeUndefined();
+    expect(resolveViewOptions({ view: 't', version: '1.0' }).hide).toBeUndefined();
+  });
+});
+
 describe('layout.alignParticipantPorts in a view', () => {
   test('aligned-ports carries the key into the resolved options; the explicit option wins; others leave it absent', () => {
     expect(resolveViewOptions(loadNamedView('aligned-ports')).alignParticipantPorts).toBe(true);
