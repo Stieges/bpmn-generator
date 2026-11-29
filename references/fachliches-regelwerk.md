@@ -86,10 +86,10 @@ Wer eine Regel ändert, aktualisiert `description` und passt diese Zeile sinngem
 | S01 | Jeder Prozess hat mindestens ein Start-Event | OMG §10.4.2, 7PMG G3 | implementiert |
 | S02 | Jeder Prozess hat mindestens ein End-Event | OMG §10.4.2, 7PMG G3 | implementiert |
 | S03 | Kanten referenzieren nur existierende Nodes (source/target) | OMG §10.3.1 | implementiert |
-| S04 | Jeder Node wird von einer eingehenden Sequenzkante erreicht — keine isolierten und keine unerreichbaren Nodes (Severity WARNING) | van der Aalst (1997), WF-Netz-Zusammenhang (erschoepfend: WF01) — bewusst keine OMG-Stelle, siehe unten | implementiert |
+| S04 | Jeder Node wird von einer eingehenden Sequenzkante erreicht — keine isolierten und keine unerreichbaren Nodes; ein Link-Catch-Event erreicht ein Link-Throw-Event gleichen Link-Namens auf derselben Ebene (Severity WARNING) | van der Aalst (1997), WF-Netz-Zusammenhang (erschoepfend: WF01) — bewusst keine OMG-Stelle, siehe unten | implementiert |
 | S05 | Kein Deadlock: XOR-Split darf keinen AND-Join auf exklusiven Pfaden speisen | OMG §10.5, Silver Ch.5, 7PMG G4, CMOF: ExclusiveGateway/ParallelGateway superClass="Gateway"; Gateway.gatewayDirection : GatewayDirection {Unspecified, Converging, Diverging, Mixed} | implementiert |
 | S06 | Kein Deadlock: Inclusive-Split darf keinen AND-Join auf exklusiven Pfaden speisen | OMG §10.5, CMOF: InclusiveGateway superClass="Gateway" mit default : SequenceFlow | implementiert |
-| S07 | Jeder Pfad vom Start muss ein End-Event erreichen koennen — Nodes ohne ausgehende Kante (Severity WARNING) | 7PMG G1 | implementiert |
+| S07 | Jeder Pfad vom Start muss ein End-Event erreichen koennen — Nodes ohne ausgehende Kante; ein Link-Throw-Event setzt das Link-Catch-Event gleichen Link-Namens auf derselben Ebene fort (Severity WARNING) | 7PMG G1 | implementiert |
 | S08 | Boundary-Event-Pfade muessen in End-Event terminieren (Severity WARNING) | OMG §10.4.4, BEF4LLM | implementiert |
 | S09 | Message Flows nur zwischen verschiedenen Pools | OMG §9.4 | implementiert |
 | S10 | Message Flows: Endpunkte muessen existieren, und wo sie einen Knoten benennen, muss dieser ein InteractionNode sein | OMG §9.4, §7.6.2 Table 7.4, CMOF: MessageFlow.sourceRef/targetRef typed as InteractionNode; TextAnnotation/Group sind superClass="Artifact" (nicht einmal FlowNodes), DataObject-/DataStoreReference sind FlowElements | implementiert |
@@ -186,6 +186,26 @@ Ohne diese Einschränkung wäre jedes der beiden Flags ein universeller Ausstieg
 aktiven Regeln: `{ type: 'parallelGateway', isCompensation: true }` ganz ohne Kanten wäre in S04
 *und* S07 stumm, ein wirklich isoliertes Gateway also von nichts mehr gemeldet. Die Ausnahme ist
 deshalb so eng wie das OMG-Attribut, für das sie steht, und nicht so weit wie das Schema-Feld.
+
+**Zu S04, S07 und S08 — Link-Ereignisse.** Ein Paar aus Link-Throw-Event und Link-Catch-Event mit
+demselben Link-Namen ist ein Seitenverbinder (OMG §10.4.5, `LinkEventDefinition`): Das Catch-Event
+setzt fort, wo das Throw-Event den Pfad verlässt, ohne Sequenzkante dazwischen. Ein Throw-Event ohne
+ausgehende und ein Catch-Event ohne eingehende Kante ist also die richtige Form. Die drei Regeln
+behandeln ein solches Paar als verbunden (`linkPairs`, `scripts/bpmn/types.js`): S04 meldet das
+Catch-Event nicht, S07 nicht das Throw-Event, und S08 folgt einem Boundary-Pfad über das Paar bis zum
+End-Event. Mehrere Throw-Events dürfen zu einem Catch-Event führen. Gepaart wird nur innerhalb einer
+Ebene (Prozess oder Subprozess); der Link-Name ist `linkName`, sonst `name`, genau wie in der
+geschriebenen `LinkEventDefinition`. Ein Link-Ereignis ohne Partner meldet die Regel weiter und nennt
+den fehlenden Partner:
+
+- S04: `Link catch event "<id>" (<name>) has no incoming flow and no link throw event with link name
+  "<link>" on its level — nothing reaches it, so it and everything downstream of it is dead.`
+- S07: `Link throw event "<id>" has no outgoing flow and no link catch event with link name "<link>"
+  on its level — path may not terminate.`
+
+Fehlt der Link-Name ganz, heißt es statt des Partners `no link name, so no link throw event leads to
+it` bzw. `no link name, so no link catch event continues it`. Die opt-in-Schicht `workflow_net`
+übersetzt ein Link-Paar noch nicht ins Petri-Netz; WF01 nennt das Catch-Event dort weiterhin tot.
 
 **Zu S13:** `attachedToRef` ist im OMG-Schema Pflicht (1..1). Ohne diese Prüfung lief ein
 ins Leere zeigendes `attachedTo` bis in die Ausgabe durch und erzeugte ein `boundaryEvent`

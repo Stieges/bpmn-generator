@@ -19,7 +19,7 @@ import { loadRuleProfile, isRuleEnabled, getEffectiveSeverity, auditProfile, ass
 import { buildRuleCatalog, profileContext } from '../shared/rule-catalog.js';
 import {
   isEvent, isGateway, isBoundaryEvent, isArtifact, isContainerNode, CONTAINER_TYPES, TASK_TYPES,
-  isActivity, isInteractionNode, isSequenceFlowExempt,
+  isActivity, isInteractionNode, isSequenceFlowExempt, isLinkThrowEvent, isLinkCatchEvent, linkPairs,
   OMG_NODE_FIELD_SCOPE, isFieldOutOfScope, isFieldWrongType, resolveDefinitionRef,
   edgeFieldSpec, writesIsInterrupting,
 } from './types.js';
@@ -338,7 +338,8 @@ const SOUNDNESS_CHECKS = [
   {
     id: 'S04',
     description: 'Every node is reached by an incoming sequence flow — no isolated and no '
-      + 'unreachable nodes (Severity WARNING)',
+      + 'unreachable nodes; a link catch event is reached by a link throw event with its link name '
+      + 'on the same level (Severity WARNING)',
     // The old citation was `{ pmg: 'G2' }`, and it did not survive scrutiny. 7PMG G2 is
     // "minimize the routing paths per element" — a complexity guideline about how many arcs are
     // incident on an element, which says nothing about an element having none, and therefore did
@@ -376,6 +377,11 @@ const SOUNDNESS_CHECKS = [
       // flagged stops being flagged.
       const reached = new Set(edges.map(e => e.target));
       const hasOutgoing = new Set(edges.map(e => e.source));
+      // A link catch event is reached by the link throw events with its link name on the same
+      // level (`linkPairs`, types.js): the pair is an off-page connector, no sequence flow runs
+      // between them. One without a partner is reported, and the message names what is missing.
+      const links = linkPairs(proc.nodes);
+      for (const [catchId, throwIds] of links.sourcesOf) if (throwIds.length) reached.add(catchId);
       const msgs = [];
       for (const n of (proc.nodes || [])) {
         // `isSequenceFlowExempt` (types.js) instead of the hand-rolled startEvent/boundary/
@@ -387,6 +393,13 @@ const SOUNDNESS_CHECKS = [
         // Two messages, because the two cases are different mistakes. "Isolated" is simply
         // false about a node that has an outgoing flow — there the author wired the node up and
         // forgot only the way in, which is a different thing to go and look at.
+        if (isLinkCatchEvent(n)) {
+          const name = links.nameOf.get(n.id);
+          msgs.push(`Link catch event "${n.id}" (${n.name || ''}) has no incoming flow and `
+            + (name ? `no link throw event with link name "${name}" on its level` : 'no link name, so no link throw event leads to it')
+            + ' — nothing reaches it, so it and everything downstream of it is dead.');
+          continue;
+        }
         msgs.push(hasOutgoing.has(n.id)
           ? `Node "${n.id}" (${n.name || ''}) has no incoming flow — nothing reaches it, so it and everything downstream of it is dead.`
           : `Node "${n.id}" (${n.name || ''}) appears isolated.`);
@@ -442,16 +455,28 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S07',
-    description: 'Pfade terminieren — Nodes ohne ausgehende Kante (außer EndEvents)',
+    description: 'Pfade terminieren — Nodes ohne ausgehende Kante (außer EndEvents; ein '
+      + 'Link-Throw-Event wird vom Link-Catch-Event gleichen Namens auf derselben Ebene fortgesetzt)',
     ref: { omg: '§13.2', pmg: 'G3' },
     scope: 'process',
     check: (proc) => {
       const nodes = proc.nodes || [], edges = proc.edges || [];
       const outgoing = buildAdjacency(edges, 'source', 'target');
+      // A link throw event is continued by the link catch event with its link name on the same
+      // level (`linkPairs`, types.js) — no outgoing sequence flow is its correct shape.
+      const links = linkPairs(nodes);
       const msgs = [];
       for (const n of nodes) {
         if (n.type === 'endEvent') continue;
         if ((outgoing[n.id] || []).length > 0) continue;
+        if (isLinkThrowEvent(n)) {
+          if (links.targetsOf.get(n.id).length) continue;
+          const name = links.nameOf.get(n.id);
+          msgs.push(`Link throw event "${n.id}" has no outgoing flow and `
+            + (name ? `no link catch event with link name "${name}" on its level` : 'no link name, so no link catch event continues it')
+            + ' — path may not terminate.');
+          continue;
+        }
         // `isSequenceFlowExempt` (types.js) replaces the literal list this rule carried
         // (boundary event, dataObjectReference, dataStoreReference, textAnnotation, startEvent).
         // The list forgot `group` — an artifact like the other three — and knew nothing of a
@@ -478,6 +503,10 @@ const SOUNDNESS_CHECKS = [
     check: (proc) => {
       const nodes = proc.nodes || [], edges = proc.edges || [];
       const outgoing = buildAdjacency(edges, 'source', 'target');
+      // A path continues across a link pair: throw event → its catch events (`linkPairs`).
+      for (const [throwId, catchIds] of linkPairs(nodes).targetsOf) {
+        for (const c of catchIds) (outgoing[throwId] ||= []).push({ source: throwId, target: c });
+      }
       const msgs = [];
       for (const n of nodes) {
         if (!isBoundaryEvent(n)) continue;

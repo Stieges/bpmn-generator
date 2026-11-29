@@ -1030,6 +1030,44 @@ export function isSequenceFlowExempt(node) {
     || (node.type === 'subProcess' && !!node.isEventSubProcess);
 }
 
+/**
+ * Link events: the throw/catch pairs of one container level (OMG §10.4.5, LinkEventDefinition).
+ * A link pair is an off-page connector — the catch event continues where a throw event with the
+ * same link name left off, without any sequence flow between them. Several throw events may lead
+ * to one catch event. The pair is matched only among `nodes`, i.e. within one process or one
+ * subprocess level; a link never crosses a container boundary.
+ *
+ * The link name is `linkName`, else the node's `name` — the same fallback `buildEventDefinition`
+ * (bpmn-xml.js) uses when it writes the LinkEventDefinition, so the rules pair exactly the events
+ * the written file pairs. An event with neither has no link name and matches nothing.
+ *
+ * Returns the link name of every link event (`nameOf`), the catch events each throw event leads
+ * to (`targetsOf`, throw id → catch ids) and the throw events that reach each catch event
+ * (`sourcesOf`, catch id → throw ids). An unmatched event has an empty list.
+ */
+export function isLinkThrowEvent(node) {
+  return !!node && node.type === 'intermediateThrowEvent' && node.marker === 'link';
+}
+
+export function isLinkCatchEvent(node) {
+  return !!node && node.type === 'intermediateCatchEvent' && node.marker === 'link';
+}
+
+export function linkEventName(node) {
+  return node.linkName || node.name || '';
+}
+
+export function linkPairs(nodes) {
+  const throws = (nodes || []).filter(isLinkThrowEvent);
+  const catches = (nodes || []).filter(isLinkCatchEvent);
+  const nameOf = new Map([...throws, ...catches].map(n => [n.id, linkEventName(n)]));
+  const targetsOf = new Map(throws.map(t => [t.id,
+    catches.filter(c => nameOf.get(t.id) && nameOf.get(c.id) === nameOf.get(t.id)).map(c => c.id)]));
+  const sourcesOf = new Map(catches.map(c => [c.id,
+    throws.filter(t => nameOf.get(c.id) && nameOf.get(t.id) === nameOf.get(c.id)).map(t => t.id)]));
+  return { nameOf, targetsOf, sourcesOf };
+}
+
 export function isDataArtifact(type) {
   return isArtifact(type);
 }
