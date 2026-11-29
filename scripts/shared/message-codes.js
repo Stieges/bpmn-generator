@@ -58,7 +58,7 @@ export const MESSAGE_CODES = Object.freeze({
   H20: entry('hint', 'a task or other activity has no recorded system and is placed in the system-not-recorded lane (system view)'),
   H21: entry('hint', 'a data item used by a step has no recorded kind and is drawn as a data object'),
   H22: entry('hint', 'a step a view names to hide stays visible (its kind, its flows or its place keep it), or the view names a step the model does not have'),
-  H23: entry('hint', 'a message flow of a hidden step now ends at the step\'s pool, or a text annotation of hidden steps only is left out'),
+  H23: entry('hint', 'a message flow of a hidden step now starts or ends at the step\'s pool instead, or a text annotation that belonged only to hidden steps is left out'),
   H24: entry('hint', 'a gateway stays drawn although, after hiding, all its branches lead to one node'),
   MG01: entry('migrate', 'migrate refuses the input: not a valid 1.x model (a format 2.x model included), an id that occurs more than once in the document, a process or pool id outside the 2.0 pattern, a malformed catalogue, or a translation that fails the final self-check (the format 2.0 gate, the catalogue schema, the catalogue check including a derived data id that collides, or the lane formation of the lane comparison)'),
   MG02: entry('migrate', 'a field format 2.x cannot hold (a system off a task, a field of a data node other than name, isCollection, lane and role, a sequence or message flow touching a data node, an association linking one to anything but an activity); refused, or dropped and listed with dropUnsupported'),
