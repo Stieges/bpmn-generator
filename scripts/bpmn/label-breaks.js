@@ -27,21 +27,24 @@ import { assignEdgeIds } from './topology.js';
 import { hyphenationPoints } from '../shared/hyphenate.js';
 import { lineWidth } from '../shared/text-layout.js';
 
-const SHY = '­';
+const SHY = '\u00AD';
 // A word is split into fragments after each of these; the delimiter stays with its fragment.
-const FRAGMENT = /[^-/­]+[-/­]?|[-/­]/g;
+const FRAGMENT = /[^-/\u00AD]+[-/\u00AD]?|[-/\u00AD]/g;
 const isSupported = (language) => language === 'de' || language === 'en';
 
 /** Does `text` fit a line of `wrapWidth` px? The test of text-layout.js (`width < round(wrapWidth)`). */
 const fits = (text, fontSize, wrapWidth) => lineWidth(text, fontSize) < Math.round(wrapWidth);
 
-/** One word: U+00AD at the hyphenation points of each fragment that does not fit with a hyphen. */
+/** One word: U+00AD at the hyphenation points of each fragment that does not fit as drawn at a line end. */
 function breakableWord(word, { fontSize, wrapWidth }, language) {
   if (fits(word, fontSize, wrapWidth)) return word;
   return word.replace(FRAGMENT, (fragment) => {
-    const delimiter = /[-/­]$/.test(fragment) ? fragment.slice(-1) : '';
+    const delimiter = /[-/\u00AD]$/.test(fragment) ? fragment.slice(-1) : '';
     const core = delimiter ? fragment.slice(0, -1) : fragment;
-    if (fits(`${core}-`, fontSize, wrapWidth)) return fragment;
+    // The fragment as drawn at a line end: the last one as it is, one ending in '/' with the '/',
+    // one ending in '-' or U+00AD with a '-'.
+    const drawn = !delimiter ? core : delimiter === '/' ? fragment : `${core}-`;
+    if (fits(drawn, fontSize, wrapWidth)) return fragment;
     const points = hyphenationPoints(core, language);
     let out = '';
     for (let i = 0; i < core.length; i++) out += (points.includes(i) ? SHY : '') + core[i];
@@ -51,7 +54,7 @@ function breakableWord(word, { fontSize, wrapWidth }, language) {
 
 /**
  * `text` with U+00AD added: each word (a run without blank) that does not fit its line is split
- * at '-', '/' and an author's U+00AD; each fragment that does not fit even with a trailing hyphen
+ * at '-', '/' and an author's U+00AD; each fragment that does not fit as drawn at a line end
  * gets U+00AD at its hyphenation points. The same string (`===`) when nothing is added, and for
  * a language other than 'de' or 'en'.
  * @param {string} text
@@ -112,7 +115,11 @@ export function applyLabelBreaks(lc, language) {
   const originals = { nodes: new Map(), edges: new Map(), messageFlows: new Map() };
   if (!isSupported(language)) return originals;
   assignEdgeIds(lc);
+  // An id that occurs twice would get one restored text for two elements: such elements are left alone.
+  const seen = new Map();
+  for (const { kind, key } of labelTexts(lc)) seen.set(`${kind}:${key}`, (seen.get(`${kind}:${key}`) ?? 0) + 1);
   for (const { kind, key, owner, field, box } of labelTexts(lc)) {
+    if (seen.get(`${kind}:${key}`) > 1) continue;
     const text = breakableText(owner[field], box, language);
     if (text === owner[field]) continue;
     originals[kind].set(key, owner[field]);
