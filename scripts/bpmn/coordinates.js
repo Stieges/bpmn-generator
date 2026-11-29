@@ -2309,6 +2309,59 @@ function planMessageFlow(mf, srcCoord, tgtCoord, poolCoords, obstacles, movable,
   return { corridors: [c], points: [...head, { x: ex, corridor: c }, { x: ex, y: ey }] };
 }
 
+/**
+ * Where the message flows a view moved from a hidden step to its pool dock (view-reduce.js, H23;
+ * `lc._reduction.moved`): only a flow whose both ends are now participants (the hidden step's pool
+ * and a black box, or two pools) — one with a drawn shape at its other end docks level with that
+ * shape (routeMessageFlows). The port lies between the drawn neighbours the hidden step was bridged
+ * between (the centres of the leftmost and rightmost of them); the flows sharing those neighbours on
+ * one pool are spread evenly over that span, in lc.messageFlows order, or, when the span is too
+ * narrow, side by side around its middle one label width plus `layout.edgeLabelGap` on either side
+ * apart. Last, the columns of one pool are taken from left to right and each is pushed right until it
+ * keeps that distance from the one before, so two groups side by side do not run into each other.
+ * When both ends of a flow were moved, the source end's neighbours decide. Returns flow key → x,
+ * unclamped (routeMessageFlows keeps it inside each band). Empty when nothing was moved, so every
+ * other diagram is routed as before.
+ */
+function movedFlowColumns(lc, coords, isParticipant) {
+  const moved = lc._reduction?.moved;
+  const columns = new Map();
+  if (!(moved instanceof Map) || moved.size === 0) return columns;
+  const gap = CFG.layout?.edgeLabelGap ?? 4;
+  const groups = new Map();
+  for (const mf of (lc.messageFlows || [])) {
+    const ends = moved.get(mf.id);
+    if (!ends || !isParticipant(mf.source) || !isParticipant(mf.target)) continue;
+    const [pool, near] = ends.source ? [mf.source, ends.source] : [mf.target, ends.target];
+    const xs = near.filter((id) => coords[id]).map((id) => coords[id].x + coords[id].w / 2);
+    if (!xs.length) continue;
+    const lo = Math.min(...xs), hi = Math.max(...xs);
+    const key = `${pool}|${lo}|${hi}`;
+    if (!groups.has(key)) groups.set(key, { pool, lo, hi, flows: [] });
+    groups.get(key).flows.push(mf);
+  }
+  const perPool = new Map();
+  for (const { pool, lo, hi, flows } of groups.values()) {
+    const n = flows.length;
+    const width = Math.max(0, ...flows.map((mf) => (mf.name ? edgeLabelLayout(mf.name).w : 0)));
+    const minStep = Math.max(MF_AVOID.columnStep, width + 2 * gap);
+    const even = (hi - lo) / (n + 1);
+    if (!perPool.has(pool)) perPool.set(pool, []);
+    flows.forEach((mf, i) => {
+      const x = even >= minStep ? lo + (i + 1) * even : (lo + hi) / 2 + (i - (n - 1) / 2) * minStep;
+      perPool.get(pool).push({ key: messageFlowKey(mf), x, minStep });
+    });
+  }
+  for (const list of perPool.values()) {
+    list.sort((a, b) => a.x - b.x);   // stable: equal x keep lc.messageFlows order
+    list.forEach((c, i) => {
+      if (i > 0) c.x = Math.max(c.x, list[i - 1].x + list[i - 1].minStep);
+      columns.set(c.key, c.x);
+    });
+  }
+  return columns;
+}
+
 /** Drops repeated points and the middle one of three collinear points. */
 function withoutRedundantPoints(pts) {
   const same = (a, b) => Math.abs(a - b) < 1e-6;
@@ -2340,6 +2393,12 @@ function withoutRedundantPoints(pts) {
  * chain, so they belong at its end.
  *
  * It also keeps a flow out of the shapes of the participants it passes — see planMessageFlow.
+ *
+ * A message flow a view moved from a hidden step to its pool (`lc._reduction.moved`) does not dock
+ * at the middle of the pool: between two participants at the column movedFlowColumns gives it (on
+ * both ends, so the line runs straight), with a drawn shape at its other end level with that shape,
+ * as `layout.alignParticipantPorts` docks every such flow. Its ports keep `columnStep` from the
+ * other ports taken on the same band edge.
  */
 function routeMessageFlows(coordMap, lc, { alignParticipantPorts = CFG.layout?.alignParticipantPorts === true } = {}) {
   const { coords, poolCoords, edgeCoords, edgeLabels } = coordMap;
@@ -2378,13 +2437,40 @@ function routeMessageFlows(coordMap, lc, { alignParticipantPorts = CFG.layout?.a
   // fan-out spacing can shrink to fit instead of saturating. A detoured flow uses two corridors.
   const plans = new Map();
   const perCorridor = {};
+  const movedColumns = movedFlowColumns(lc, coords, isParticipant);
+  const movedFlows = lc._reduction?.moved instanceof Map ? lc._reduction.moved : new Map();
+  // A flow between two participants that was not moved docks at the middle of both bands: the
+  // moved ones keep off those ports too.
+  if (movedColumns.size > 0) {
+    for (const mf of (lc.messageFlows || [])) {
+      const [s, t] = shapes(mf);
+      if (!s || !t || movedColumns.has(messageFlowKey(mf)) || !isParticipant(mf.source) || !isParticipant(mf.target)) continue;
+      const { sx, sy, ex, ey } = messageFlowPorts(s, t);
+      for (const [k, x] of [[`${mf.source}|${sy}`, sx], [`${mf.target}|${ey}`, ex]]) taken.set(k, [...(taken.get(k) ?? []), x]);
+    }
+  }
   for (const mf of (lc.messageFlows || [])) {
     const [s, t] = shapes(mf);
     if (!s || !t) continue;
     const key = messageFlowKey(mf);
     const end = { source: isParticipant(mf.source), target: isParticipant(mf.target) };
+    if (movedColumns.has(key)) {
+      // A moved flow between two participants: both ports in its column, each kept in its band and
+      // off the ports taken on that band edge.
+      const { sy, ey } = messageFlowPorts(s, t);
+      const sKey = `${mf.source}|${sy}`, tKey = `${mf.target}|${ey}`;
+      const sx = freePort(movedColumns.get(key), s, taken.get(sKey) ?? []);
+      const ex = freePort(sx, t, taken.get(tKey) ?? []);
+      taken.set(sKey, [...(taken.get(sKey) ?? []), sx]);
+      taken.set(tKey, [...(taken.get(tKey) ?? []), ex]);
+      const plan = planMessageFlow(mf, { ...s, x: sx, w: 0 }, { ...t, x: ex, w: 0 }, poolCoords,
+        messageFlowObstacles(mf, coords, s, t, typeOf), { source: false, target: false });
+      plans.set(key, plan);
+      for (const c of plan.corridors) (perCorridor[Math.round(c)] ??= []).push(key);
+      continue;
+    }
     let align = null;
-    if (alignParticipantPorts && end.source !== end.target) {
+    if ((alignParticipantPorts || movedFlows.has(mf.id)) && end.source !== end.target) {
       const { sy, ey } = messageFlowPorts(s, t);
       const edgeKey = end.target ? `${mf.target}|${ey}` : `${mf.source}|${sy}`;
       const band = end.target ? t : s;

@@ -429,6 +429,19 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 
 ### Fixed
 
+- **Message flows a view moved to the pool are drawn apart.** When a view hid several steps with a
+  message flow, every moved flow (H23) docked at the middle of the pool: the lines fell onto one
+  another and their labels were printed on top of each other (H18). A moved flow between two
+  participants now docks between the drawn steps its hidden step lay between, the flows that share
+  those steps spread evenly over that span (or one label width apart when it is too narrow, and never
+  closer than that to the flows of the next span), in the same column on both participants, so each
+  runs straight (when both ends were moved, the source end's steps decide); a moved flow whose other
+  end is a drawn step docks level with that step,
+  as `layout.alignParticipantPorts` docks it. A diagram that hides nothing is not touched.
+- **A step without a name reads by its id in H22 and H24.** A gateway an importer read without a name
+  (`name: ""`) gave `Step "" (<id>) stays visible: …`. A step whose name is missing, empty or blank now
+  reads `Step "<id>" stays visible: …` and `Gateway "<id>" stays drawn: …`, as the C09 notes name one.
+
 - **Two labelled flows between the same pair of nodes no longer crash the layout.** When two sequence
   flows between the same two nodes of equal size (two gateways, two tasks or two events) both carry a
   label, ELK's post-compaction stopped with `Invalid hitboxes for scanline constraint calculation`. The

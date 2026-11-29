@@ -372,8 +372,9 @@ async function runPipeline(logicCore, callerOpts = {}) {
     ? namingHints(lc, marked)
     : namingHints(preReduction, marked).filter((h) => !((h.code === 'H10' || h.code === 'H11') && reduction.notDrawn.has(h.elements[0])));
   const hints = [...laneHints, ...derivationHints(derivation.derived, lc), ...naming];
-  // The steps hidden per pool, for the XML writer; set only when a step is hidden.
-  if (reduction !== null && reduction.hidden.size > 0) lc._reduction = { hidden: reduction.hidden };
+  // The steps hidden per pool, for the XML writer, and the message flows moved to a pool with the
+  // drawn neighbours of their hidden step, for routeMessageFlows; set only when a step is hidden.
+  if (reduction !== null && reduction.hidden.size > 0) lc._reduction = { hidden: reduction.hidden, moved: reduction.moved };
 
   const allProcesses = lc.pools ? lc.pools : [lc];
   for (const proc of allProcesses) {
