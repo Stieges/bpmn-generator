@@ -648,8 +648,8 @@ every surface.
   the nested organigram view it is a top-level lane after the tree. A process without any performer still
   gets no lanes (H06). The system view takes only its string form, so it never runs the move. The default,
   `"neighbour"`, is the behaviour described above. Known limit: the switch comes with a view file or an inline
-  view (CLI `--view <path>`, HTTP, `runPipeline`); the MCP tools take a view by name only and no shipped view
-  sets it, so MCP does not reach it yet.
+  view (CLI `--view <path>`, HTTP, `runPipeline`); the MCP tools take a shipped view name or an inline view
+  object, and no shipped view sets it, so over MCP you reach it with an inline view.
 
 **Data and lanes.** The data references of a step (see `dataAccess`) follow their step in every lanes
 view (`rollen`, `einheiten`, `organigramm`, `systeme`), and with lanes `none`. They are not flow nodes: they
@@ -902,6 +902,95 @@ XML (`<bg:derived>`); the model keeps its implicit join, and import removes the 
 onward flow again unless someone edited them in a modeler. Each derivation is reported as hint
 `H01` with `elements: [gatewayId, targetId, flowId]`. Format: `references/view-schema.json`;
 see the README section [Views](../README.md#views).
+
+### Hiding steps
+
+A view of a format 2.x model may carry `hide`, which leaves steps out of the diagram. The model, the
+rule verdict and the tables are not changed. Three selectors, a union:
+
+- `automatic: true`: every automatic task without a performer (an automatic task type, as for hint
+  H03). A service task that has a performer stays visible.
+- `types`: activity and intermediate event types (`task`, `userTask`, `serviceTask`, `scriptTask`,
+  `sendTask`, `receiveTask`, `manualTask`, `businessRuleTask`, `callActivity`,
+  `intermediateCatchEvent`, `intermediateThrowEvent`).
+- `steps`: ids of flow nodes.
+
+A property selector (`automatic`, `types`) looks at the top level of each process and at the children
+of expanded subprocesses at any depth, event subprocesses included, never inside a collapsed
+subprocess. An id can name any flow node.
+
+**Never hidden.** A start event, an end event, a boundary event, a gateway, a subprocess, a
+transaction (event subprocesses are subprocesses), a compensation activity and a link event. A
+property selector skips them without a word; an id that names one gets hint H22 with the reason
+`a start event is never hidden`, `an end event is never hidden`, `a boundary event is never hidden`,
+`a gateway is never hidden`, `a subprocess is never hidden`, `a transaction is never hidden`,
+`a compensation activity is never hidden` or `a link event is never hidden`. These kind reasons are
+checked before the table below.
+
+**Stays visible, with H22.** For a property selector and an id alike, a step stays when one of these
+applies on the current flows. The first that applies is the one reason in the hint, checked in this
+order (`Step "<name>" (<id>) stays visible: <reason>.`, with the prefix `[<pool name>] ` in a
+collaboration):
+
+| Reason in the hint | When |
+|---|---|
+| `it is inside the collapsed subprocess "<sp>"` | the id names a step inside a collapsed subprocess (only an id reaches it) |
+| `a boundary event is attached to it` | its exception path would lose its source |
+| `no sequence flow enters it` | |
+| `no sequence flow leaves it` | |
+| `<n> sequence flows leave it` | more than one leaves it: bridging would change how the flow splits |
+| `its leaving flow "<f>" has a label, a condition or a default mark` | the flow would take those facts away with it |
+| `it follows the event-based gateway "<g>"` | a flow entering it comes from an event-based gateway |
+| `hiding it would make a flow from "<x>" to itself` | a flow entering it comes from its successor |
+| `hiding it would lead <n> flows into the <kind> gateway "<g>"` | more than one flow enters it and its successor is a parallel, inclusive or complex gateway (`<kind>` says which) |
+
+An id the model does not have gives `The view names step "<id>" to hide; the model has
+no such step.`
+
+**Bridging.** The candidates are hidden one by one in model order on the current flows, so a run of
+hidden steps bridges through. Every flow entering a hidden step keeps its id, label, condition and
+default mark and now ends at the step's successor; it is marked `<bg:derived>bridgedFlow</bg:derived>`
+in the XML. The flow leaving the hidden step is dropped, so it loses its own `isHappyPath`, which is
+only a layout hint. A gateway branch may become empty: two flows then run from the gateway to one
+step, labels kept. Such a gateway stays drawn, as a decision with no visible effect, and gets hint
+H24: `Gateway "<name>" (<id>) stays drawn: after hiding, all its branches lead to "<x>".`
+
+**Message flows, data and annotations.** In a collaboration, a message flow of a hidden step moves to
+the step's own pool, with the same id (hint H23: `Message flow "<id>" of step "<step>", which is not
+drawn, now starts at "<pool>".`, or `ends at`). The step's data references and their access
+associations go, and a data item no remaining reference needs is not written. An association to the
+hidden step goes; a text annotation left with no association goes too (H23: `Text annotation "<id>"
+belonged only to step "<step>", which is not drawn; it is left out.`), and so does one that was
+associated only with the dropped leaving flow of a hidden step. It is not re-pointed.
+
+**Lanes.** Lanes are formed from the full model first. A lane with no drawn node then goes, and so
+does a parent lane whose lanes all go; text annotations and data references are placed again. The lane
+hints H02, H03, H04, H08 and H19 whose first element is not drawn are dropped.
+
+**Hints.** In `validation.hints`: H22 per step that stays (model order), then H22 per unknown id
+(view order), then H23, then H24, after the lane hints. A hide that cannot be honoured still gives a
+diagram. Hints never fail a request, `--strict` included.
+
+**The verdict is the full model's.** Rules, naming hints and `--strict` judge the model as written,
+so they read the same under every view. The tables list every step, and `--doc` is the full model;
+only the diagram is reduced. Reachability among the steps that are drawn equals that of the full
+model, and an internal check stops the run if it did not.
+
+**Markers.** A diagram of a view that hid at least one step carries `bg:reduced="true"` on
+`bpmn:definitions`, a `<bg:hidden ref="<id>"/>` per hidden step in the `extensionElements` of the
+process it belonged to (model order, any depth), and `bridgedFlow` on the bridged flows. A view that
+names steps but hides none writes no marker, and its XML and SVG are byte-identical to those of the
+view without `hide`.
+
+**A reduced diagram is read-only.** An import of it lacks the hidden steps and reports notice N02 (the
+import still succeeds; it is a warning, not a refusal). Do not edit it in a modeler and import it back
+as the source of the process. Save it as `<process>.<view>.bpmn` (for example
+`order.ueberblick.bpmn`), so it is never taken for the source file `<process>.bpmn`.
+
+**1.x.** A view with `hide` on a format 1.x model is refused (`view_error`). The shipped view
+`ueberblick` (lanes by role, `hide: { automatic: true }`) on a 1.x model is refused with the message
+about lanes formed from assignments, the same as `rollen`.
+Over MCP a view that hides by id is passed as an inline view object; see the MCP table in the README.
 
 ## Common Anti-Patterns (Reviewer checklist)
 

@@ -346,7 +346,7 @@ The format: `view` (the name), `version` (`"1.0"`), and the optional `descriptio
 `visualRefinement`, `poolOrder`, `elkWrapping`) and `derivations` (`joinGateways`). Unknown keys are
 rejected at every level.
 
-Seven views ship. `aligned-ports` sets `layout.alignParticipantPorts` (a message flow to or from a participant docks level with its other end; the default stays `false`), and `rollen`, `einheiten`, `organigramm` (units nested along `partOf`) and `systeme` (one lane per system of the task, format 2.1) form the lanes of a format 2.x model. `default` derives nothing, and its output is byte-identical to a call without a
+Eight views ship. `aligned-ports` sets `layout.alignParticipantPorts` (a message flow to or from a participant docks level with its other end; the default stays `false`), and `rollen`, `einheiten`, `organigramm` (units nested along `partOf`) and `systeme` (one lane per system of the task, format 2.1) form the lanes of a format 2.x model. `ueberblick` forms role lanes and hides the automatic steps (an automatic task without a performer): the diagram is an overview, the model, the rule verdict and the tables stay complete, and the flows are bridged around what is left out. A view of your own can hide steps by type or by id (`hide`, see `references/logic-core-schema.md`, "Hiding steps"); the diagram of such a view is read-only, so save it as `<process>.<view>.bpmn`. `default` derives nothing, and its output is byte-identical to a call without a
 view. `explicit-joins` switches on the join-gateway derivation and names no rule profile. Like the
 `rules/` profiles, the `views/` files are part of a repository checkout and live outside the npm
 package: in an npm install, view names are refused and view files are read by path.
@@ -358,7 +358,7 @@ Precedence: an explicit option of the call wins over the view's value, which win
 |---|---|
 | CLI | `--view=<name\|path>` or `--view <name\|path>`: a value that looks like a view name is looked up in `views/`, anything else is read as a file |
 | Library | `runPipeline(lc, { view })` with a path or an inline object |
-| MCP | `view` as a name on `generate_bpmn`, `validate_bpmn` and `orchestrate_bpmn` |
+| MCP | `view` as a shipped view name or an inline view object on `generate_bpmn`, `validate_bpmn` and `orchestrate_bpmn`; an inline object must not carry `ruleProfile` (give the tool argument `ruleProfile`) |
 | HTTP | `view` as an inline object on `/api/v1/generate`, `/api/v1/validate` and `/api/v1/orchestrate`; it must not carry `ruleProfile` (the request's own `ruleProfile` field applies). A rejected view answers `400` with status `view_error` |
 
 ### The join-gateway derivation

@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Hiding steps in a view (format 2.x).** A view may carry `hide`, which leaves steps out of the
+  diagram without changing the model, its rule verdict or its tables. Three selectors, a union:
+  `automatic: true` (every automatic task without a performer, the steps of H03), `types` (a list of
+  activity or intermediate event types) and `steps` (ids). A hidden step is bridged: the flows entering
+  it keep their id, label and condition and now end at its successor, and the flow leaving it is
+  dropped. A step the flow cannot do without (a start, end, boundary or link event, a gateway, a
+  subprocess, a step with several leaving flows, and the other cases listed in
+  `references/logic-core-schema.md`, "Hiding steps") stays visible with hint **H22**; a message flow
+  of a hidden step moves to its pool and a text annotation left with no step is left out, both with
+  hint **H23**; a gateway whose branches all lead to one step after hiding stays drawn with hint
+  **H24**. The registry has 58 codes and the hint pattern of `references/api-schema.json` is
+  `^H(0[1-9]|1[0-9]|2[0-4])$`.
+- **The shipped view `ueberblick`**: lanes per performer (as `rollen`) with the automatic steps hidden.
+  Eight views ship now (`aligned-ports`, `default`, `einheiten`, `explicit-joins`, `organigramm`,
+  `rollen`, `systeme`, `ueberblick`).
+- **A reduced diagram says so.** `bpmn:definitions` carries `bg:reduced="true"` when a view hid
+  steps, each hidden step is named by `<bg:hidden ref="<id>"/>` in the `extensionElements` of its
+  process, and each flow that skips hidden steps carries `<bg:derived>bridgedFlow</bg:derived>`. An
+  import of such a diagram gives notice **N02** after N01 on every surface (CLI stderr, MCP second
+  text block, HTTP `notices`); the import still succeeds. Treat the diagram as read-only and save it as
+  `<process>.<view>.bpmn`, so it is never taken for the process's source file.
+- **MCP takes inline view objects.** `view` on `generate_bpmn`, `validate_bpmn` and
+  `orchestrate_bpmn` is a shipped view name or a view object (a `ruleProfile` inside it is refused;
+  give the profile in the tool argument), so a view that hides steps by id can be written for one model.
+
 - **Responsibility matrix and data access table (format 2.x).** A format 2.x model and its catalogue give
   two read-only tables beside the diagram: the responsibility matrix (steps by actors at the level
   `role` or `unit`, each cell the assignment types of the scheme) and the data access table (steps by
@@ -331,6 +356,15 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 
 ### Changed
 
+- **MCP `view` takes a name or an object.** A value that is neither a string nor an object is refused
+  with a new text. The tool's list of shipped view names gains `ueberblick`.
+- **A view with `hide` on a format 1.x model is refused** (`view_error`): hiding needs the format 2.x facts.
+- **A view with `hide` was a `view_error` on every surface**; a format 2.x model now accepts it.
+  `validate_bpmn` and HTTP `/validate` check the view and derive nothing from it, as for every view.
+  Output of views without `hide` is byte-identical to before.
+- **`ueberblick` on a format 1.x model** is refused with the text about lanes formed from assignments
+  (a 1.x model carries its own lanes), the same as `rollen`, not with the text about hiding.
+
 - **The C06 text for an unknown responsibility scheme** names both shipped schemes:
   `[C06] responsibility scheme "<name>" is unknown (shipped: demi, raci)` (was `(shipped: demi)`), and
   `"scheme": "raci"`, refused before, is accepted.
@@ -394,6 +428,13 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   `ioSpecification` input, is skipped. Regenerating the file writes plain directed associations.
 
 ### Fixed
+
+- **Two labelled flows between the same pair of nodes no longer crash the layout.** When two sequence
+  flows between the same two nodes of equal size (two gateways, two tasks or two events) both carry a
+  label, ELK's post-compaction stopped with `Invalid hitboxes for scanline constraint calculation`. The
+  layout is now retried once, only after that error, with the labels of the extra parallel flows at
+  their source end. A diagram that laid out before is not touched. Hiding a step between an exclusive
+  split and its merge reaches this shape.
 
 - **A link-event pair passes `--strict`** (1.x too). A link throw event and a link catch event with the
   same link name on the same level (process or subprocess) are an off-page connector: the catch event

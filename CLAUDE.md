@@ -70,7 +70,7 @@ scripts/bpmn/ — Core Pipeline (run on every generate call)
     ├── pathmap.js           (no deps — bpmn-js 18.6.2 PathMap glyph templates + getScaledPath)
     ├── dot.js               ← types.js, topology.js
     ├── model-v2.js          ← schema-gate.js, types.js, topology.js, rules.js, ../shared/catalog.js, ../shared/safe-text.js, ../shared/utils.js (resolveFields: format-2.x check and translation, rules C01–C07 and C10–C17 on the effective catalogue, which the model's own actors, systems and data may replace (H09) or extend, hint H21, and the derivation of data references from `dataAccess`; formLanes: lanes by the inheritance rule, C10, hints H02–H08 and H20; responsibilityNotes: C09, the count rules `max`/`requires` of the scheme as information, activities only; called by runPipeline for format 2.0 models only, responsibilityNotes also by validate.js and tables.js)
-    ├── view-reduce.js       ← model-v2.js, types.js (reduceView: hides the steps a view's `hide` names in the intermediate form after formLanes, bridges their flows, moves their message flows to the pool, prunes empty lanes, hints H22–H24; checkReduction: the reduced flow keeps reachability among drawn nodes; pure, not yet called by runPipeline)
+    ├── view-reduce.js       ← model-v2.js, types.js (reduceView: hides the steps a view's `hide` names in the intermediate form after formLanes, bridges their flows, moves their message flows to the pool, prunes empty lanes, hints H22–H24; checkReduction: the reduced flow keeps reachability among drawn nodes; pure; `runPipeline` calls it for a format 2.x model when the view has `hide`)
     ├── tables.js            ← model-v2.js, schema-gate.js, topology.js, types.js, ../shared/utils.js, ../shared/safe-text.js, ../dmn/table-text.js (buildTables: the responsibility matrix and the data access table of a 2.x model, read-only, per call and independent of the view; formatTablesMarkdown; tablesResponse for MCP and HTTP; not on the generate path)
     ├── schema-gate.js       ← ../shared/resource-paths.js, ../shared/safe-text.js, visual-refinement.js (ajv draft-2020-12 strict gate;
     │                          visual-refinement.js supplies VISUAL_REFINEMENT_OPTION_SCHEMA, which pulls coordinates.js into the gate)
@@ -465,7 +465,7 @@ membership instead of coordinates.
 | `references/omg-compliance.md` | OMG BPMN 2.0.2 → code mapping |
 | `rules/default-profile.json` | Default rule profile (all layers active) |
 | `rules/strict-profile.json` | Strict profile (style warnings → errors) |
-| `views/default-view.json`, `views/explicit-joins-view.json`, `views/aligned-ports-view.json`, `views/rollen-view.json`, `views/einheiten-view.json`, `views/organigramm-view.json`, `views/systeme-view.json` | Shipped views (`default`, `explicit-joins`, `aligned-ports` switches `layout.alignParticipantPorts` on; `rollen` and `einheiten` set `lanes` and apply to format 2.0 models only; `organigramm` sets `lanes` to the object form `{ by: 'unit', nested: true }`, nested along `partOf`, format 2.0 models only; `systeme` sets `lanes` to `system`, one lane per system of the task, `(System nicht erhoben)` for a task without one, format 2.x models only); validated by `references/view-schema.json`, loaded by `scripts/shared/view.js` |
+| `views/default-view.json`, `views/explicit-joins-view.json`, `views/aligned-ports-view.json`, `views/rollen-view.json`, `views/einheiten-view.json`, `views/organigramm-view.json`, `views/systeme-view.json`, `views/ueberblick-view.json` | Shipped views (`default`, `explicit-joins`, `aligned-ports` switches `layout.alignParticipantPorts` on; `rollen` and `einheiten` set `lanes` and apply to format 2.0 models only; `organigramm` sets `lanes` to the object form `{ by: 'unit', nested: true }`, nested along `partOf`, format 2.0 models only; `systeme` sets `lanes` to `system`, one lane per system of the task, `(System nicht erhoben)` for a task without one, format 2.x models only; `ueberblick` sets `lanes` to `role` and `hide` to `{ automatic: true }`, so the automatic steps are left out of the diagram, format 2.x models only); validated by `references/view-schema.json`, loaded by `scripts/shared/view.js` |
 
 ## Development
 
@@ -735,7 +735,7 @@ Workflows that come up repeatedly in this codebase. Each lists the file(s) to op
 
 1. A view is a named file in `views/` (`references/view-schema.json`), outside the model. Choose one
    per call: CLI `--view=explicit-joins` (a value that is not a view name is read as a path), MCP
-   `"view"` on `generate_bpmn`/`validate_bpmn`/`orchestrate_bpmn` (a name only), library
+   `"view"` on `generate_bpmn`/`validate_bpmn`/`orchestrate_bpmn` (a shipped name or an inline object without `ruleProfile`), library
    `runPipeline(lc, { view })` with a path (resolved against the working directory, e.g. from
    `scripts/`: `'../views/explicit-joins-view.json'`) or an inline object, not a bare name, and HTTP
    `"view"` as an inline object (no `ruleProfile` in it; the request's own field applies). Precedence:
