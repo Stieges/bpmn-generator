@@ -510,7 +510,8 @@ carries `bg:modelVersion` with the declared version. In messages, "format 2.0" m
   lanes without an edit.
 - An activity, event or gateway may carry `assignments`: `[ { "type": "D", "actor": "sb_einkauf" } ]`.
   `type` is a key of the responsibility scheme, `actor` an id of the catalogue. At most one
-  performer per node. Events and gateways carry only the performer type.
+  performer per node. A gateway carries only the performer type (else error C05); an event takes
+  every type of the scheme, so a step that informs or consults someone when it happens can say so.
 - Actors come from a catalogue: `{ "actors": [ { "id", "name", "kind"?, "unit"?, "partOf"? } ] }`,
   with `kind` `role` or `unit` (omitted: not recorded), `unit` naming the unit a role works in and
   `partOf` naming the parent unit of a unit (the organigram). The schema is

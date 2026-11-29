@@ -329,6 +329,12 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 - **The C06 text for an unknown responsibility scheme** names both shipped schemes:
   `[C06] responsibility scheme "<name>" is unknown (shipped: demi, raci)` (was `(shipped: demi)`), and
   `"scheme": "raci"`, refused before, is accepted.
+- **An event may inform or consult (format 2.x).** An event now takes every assignment type of the
+  scheme, so an end event can name who is informed when it is reached (`{ "type": "I", "actor": … }`).
+  Such an assignment was error C05 before and blocked the run. The performer rules are unchanged: at
+  most one performer per node (C04), and the performer decides the lane. An event with assignments
+  gets a row in the responsibility matrix; C09 still checks activities only. A gateway still carries
+  only the performer type: `[C05] gateway "<id>": only the performer type "<p>" is allowed, not "<k>"`.
 - **A 1.x model that asks for tables is refused.** Over MCP, `generate_bpmn` with `include: ['tables']`
   and a 1.x model used to return `{}` (no part was selected); it now returns a
   `schema_error` with one entry at `/include` (`tables apply to format 2.x models only`). Over HTTP, a

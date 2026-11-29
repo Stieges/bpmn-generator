@@ -223,7 +223,7 @@ describe('resolveFields', () => {
       const model = withNodes([
         task('two', [{ type: 'D', actor: 'a' }, { type: 'D', actor: 'b' }]),
         task('odd', [{ type: 'X', actor: 'a' }]),
-        { id: 'ev', type: 'startEvent', name: 'ev', assignments: [{ type: 'I', actor: 'a' }] },
+        { id: 'gw', type: 'exclusiveGateway', name: 'gw?', assignments: [{ type: 'I', actor: 'a' }] },
       ]);
       delete model.catalog;
       const { errors } = resolveFields(model);
@@ -231,7 +231,7 @@ describe('resolveFields', () => {
       expect(errors.some((e) => /not in the catalogue/.test(e))).toBe(false);
       expect(errors).toContain('[C04] node "two" has 2 performers; at most one');
       expect(errors.some((e) => e.startsWith('[C04] node "odd": type "X"'))).toBe(true);
-      expect(errors.some((e) => e.startsWith('[C05] event "ev"'))).toBe(true);
+      expect(errors.some((e) => e.startsWith('[C05] gateway "gw"'))).toBe(true);
       // the same scheme-only lines appear with a catalogue
       const withCat = resolveFields(model, { catalog: { actors: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }] } }).errors;
       expect(errors.slice(1)).toEqual(withCat);
@@ -277,25 +277,36 @@ describe('resolveFields', () => {
     expect(run(withNodes([task('t', [{ type: 'D', actor: 'leitung' }, { type: 'D', actor: 'zahlung' }])])).errors).toEqual(['[C04] node "t" has 2 performers; at most one']);
   });
 
-  test('C05 non-performer type on an event or a gateway', () => {
+  test('C05 non-performer type on a gateway; an event takes every type of the scheme', () => {
     const nodes = [
       { id: 'e', type: 'startEvent', name: 'e', assignments: [{ type: 'I', actor: 'leitung' }] },
       { id: 'g', type: 'exclusiveGateway', name: 'g?', assignments: [{ type: 'E', actor: 'leitung' }] },
     ];
     expect(run(withNodes(nodes)).errors).toEqual([
-      '[C05] event "e": only the performer type "D" is allowed, not "I"',
       '[C05] gateway "g": only the performer type "D" is allowed, not "E"',
+    ]);
+  });
+
+  test('an event: the performer beside other types is fine, two performers stay C04, an unknown type C04', () => {
+    const nodes = [
+      { id: 'e1', type: 'endEvent', name: 'e1', assignments: [{ type: 'D', actor: 'leitung' }, { type: 'I', actor: 'zahlung' }, { type: 'M', actor: 'sb_einkauf' }] },
+      { id: 'e2', type: 'intermediateThrowEvent', name: 'e2', assignments: [{ type: 'D', actor: 'leitung' }, { type: 'D', actor: 'zahlung' }] },
+      { id: 'e3', type: 'startEvent', name: 'e3', assignments: [{ type: 'X', actor: 'leitung' }] },
+    ];
+    expect(run(withNodes(nodes)).errors).toEqual([
+      '[C04] node "e2" has 2 performers; at most one',
+      '[C04] node "e3": type "X" is not in scheme "demi"',
     ]);
   });
 
   test('C04 and C05 are found inside a subprocess', () => {
     const sub = { id: 'sp', type: 'subProcess', name: 'sp', isExpanded: true, edges: [], nodes: [
       task('inner', [{ type: 'X', actor: 'leitung' }]),
-      { id: 'ie', type: 'startEvent', name: 'ie', assignments: [{ type: 'I', actor: 'leitung' }] },
+      { id: 'ig', type: 'parallelGateway', name: 'ig', assignments: [{ type: 'I', actor: 'leitung' }] },
     ] };
     expect(run(withNodes([sub])).errors).toEqual([
       '[C04] node "inner": type "X" is not in scheme "demi"',
-      '[C05] event "ie": only the performer type "D" is allowed, not "I"',
+      '[C05] gateway "ig": only the performer type "D" is allowed, not "I"',
     ]);
   });
 
