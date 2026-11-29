@@ -44,6 +44,22 @@ const BESTELLUNG_DATEN = join(FIX, 'bestellung-daten.json');
 const DATEN_CATALOG = join(FIX, 'bestellung-daten-catalog.json');
 
 describe('CLI --tables', () => {
+  test('a model with language de: the file is in German', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tables-cli-de-'));
+    try {
+      const model = { ...JSON.parse(readFileSync(BESTELLUNG_DATEN, 'utf8')), language: 'de' };
+      delete model.catalog;
+      writeFileSync(join(dir, 'model.json'), JSON.stringify(model));
+      const res = await run([join(dir, 'model.json'), '<out>', '--view=rollen', '--strict', '--tables', `--catalog=${DATEN_CATALOG}`]);
+      expect(res.status).toBe(0);
+      expect(res.tables).toBe(formatTablesMarkdown(buildTables(model, { catalog: loadCatalog(DATEN_CATALOG) }).tables));
+      expect(res.tables).toContain('\n## Datenzugriff\n');
+      expect(res.tables).toContain('\nL = lesen, S = schreiben, ? = Zugriff nicht erhoben\n');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   test('--view=rollen --tables on the data fixture writes the Markdown beside the diagram', async () => {
     const res = await run([BESTELLUNG_DATEN, '<out>', '--view=rollen', '--strict', '--tables', `--catalog=${DATEN_CATALOG}`]);
     expect(res.status).toBe(0);

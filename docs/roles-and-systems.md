@@ -459,8 +459,12 @@ Rules the tables follow:
 
 - **Rows.** Every activity at any depth, also one inside a collapsed subprocess, and every event or
   gateway that carries an assignment (the start event above). Collapsed pools have no rows. A
-  collaboration gets one section per modelled pool; a model without a name or an id is titled
-  `Collaboration`.
+  collaboration gets one section per modelled pool; it has no name of its own, so it is titled
+  `Collaboration` (`Kollaboration` in German).
+- **Language.** The words follow the model's `language`. The quick start says `"language": "en"`, so
+  its tables are English; a model with `"language": "de"` gets German words (`Verantwortungsmatrix`,
+  `Schritt`, `Datenzugriff`), and its data access letters are `L` lesen and `S` schreiben. A model
+  without `language` is written in English.
 - **Order.** The topological order of the sequence flows, the order of the diagram from left to right:
   a back edge (a loop) is ignored, steps that do not depend on each other keep their order in the
   model, a boundary event comes after its host and the children of a subprocess directly after it. It

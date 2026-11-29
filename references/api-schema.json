@@ -235,10 +235,11 @@
     "Tables": {
       "type": "object",
       "description": "Format 2.x models only: the responsibility matrix and the data access table (scripts/bpmn/tables.js buildTables) plus their Markdown (formatTablesMarkdown). The key `tables` of POST /api/v1/generate (body `tables`, $defs/TablesOption) and of the MCP tool generate_bpmn (include 'tables', matrixBy): present only when asked and bpmnXml is set (over HTTP also with status diagram_error), always the last key. Names fall back to the id when blank.",
-      "required": ["title", "by", "collaboration", "scheme", "processes", "notes", "markdown"],
+      "required": ["title", "by", "locale", "collaboration", "scheme", "processes", "notes", "markdown"],
       "properties": {
-        "title": { "type": "string" },
+        "title": { "type": "string", "description": "The model's name, else its id; a collaboration (which has neither) the word of the locale, `Collaboration` or `Kollaboration`." },
         "by": { "enum": ["role", "unit"] },
+        "locale": { "type": "string", "description": "The language of the Markdown's words: `de` when the model's `language` is `de` or a regional `de-…` tag, else the configured default (`scripts/config.json` `tables.locale`, as shipped `en`)." },
         "collaboration": { "type": "boolean", "description": "true when the model has pools: each process is a pool, and the Markdown puts it under its own heading." },
         "scheme": {
           "type": "object",

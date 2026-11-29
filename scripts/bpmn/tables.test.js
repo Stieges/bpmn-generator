@@ -8,7 +8,7 @@ import { describe, test, expect } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildTables, normalizeMatrixBy, formatTablesMarkdown, tablesLabels } from './tables.js';
+import { buildTables, normalizeMatrixBy, formatTablesMarkdown, tablesLabels, tablesLocaleOf } from './tables.js';
 import { CFG } from '../shared/utils.js';
 import { resolveFields, formLanes, unitKeyOf, UNIT_UNKNOWN } from './model-v2.js';
 import { topologicalFlowOrder } from './topology.js';
@@ -61,7 +61,8 @@ describe('buildTables — the responsibility matrix', () => {
       ],
     });
     expect(t.notes).toEqual([]);
-    expect(Object.keys(t)).toEqual(['title', 'by', 'collaboration', 'scheme', 'processes', 'notes']);
+    expect(t.locale).toBe('en');
+    expect(Object.keys(t)).toEqual(['title', 'by', 'locale', 'collaboration', 'scheme', 'processes', 'notes']);
   });
 
   test('bestellung, by unit: the keys of one unit merge in scheme order', () => {
@@ -586,6 +587,8 @@ describe('formatTablesMarkdown', () => {
   test('tablesLabels: the table of a locale, an unknown one throws', () => {
     expect(tablesLabels()).toBe(CFG.tables.en);
     expect(tablesLabels('en').matrixTitle).toBe('Responsibility matrix');
+    expect(tablesLabels('de').matrixTitle).toBe('Verantwortungsmatrix');
+    expect(Object.keys(tablesLabels('de')).sort()).toEqual(Object.keys(tablesLabels('en')).sort());
     expect(() => tablesLabels('xx')).toThrow('config.json tables has no locale "xx"');
     expect(() => tablesLabels('locale')).toThrow('config.json tables has no locale "locale"');
   });
@@ -688,5 +691,89 @@ describe('formatTablesMarkdown', () => {
     expect(formatTablesMarkdown(t)).not.toContain('Checks');
     const withNotes = formatTablesMarkdown({ ...t, notes: ['[C09] one', 'two | three'] });
     expect(withNotes.endsWith('\n\n## Checks\n\n- [C09] one\n- two \\| three\n')).toBe(true);
+  });
+});
+
+describe('the language of the tables follows the model', () => {
+  const daten = (language) => {
+    const m = readModel('bestellung-daten.json');
+    if (language !== undefined) m.language = language;
+    return m;
+  };
+  const DATEN_CAT = () => loadCatalog(fixture('bestellung-daten-catalog.json'));
+
+  test('tablesLocaleOf: de and its regional tags give de, anything else en', () => {
+    expect(['de', 'de-AT', 'de-CH'].map(tablesLocaleOf)).toEqual(['de', 'de', 'de']);
+    expect(['en', 'en-GB', 'fr', 'deu', 'dex', undefined, null, 42].map(tablesLocaleOf)).toEqual(Array(8).fill('en'));
+  });
+
+  test('language de: German words and the letters L and S', () => {
+    const t = ok(daten('de'), { catalog: DATEN_CAT() });
+    expect(t.locale).toBe('de');
+    expect(formatTablesMarkdown(t)).toBe([
+      '# Bestellung abwickeln',
+      '',
+      '## Verantwortungsmatrix (nach Rolle)',
+      '',
+      '| Schritt | Sachbearbeitung Einkauf | Abteilungsleitung | Zahlungsverkehr |',
+      '|---|---|---|---|',
+      '| Auftrag prüfen | D |  |  |',
+      '| Lieferant klären | I | D |  |',
+      '| Zahlung anweisen |  |  | D |',
+      '',
+      'Schema demi: D = Durchführung, E = Ergebnisverantwortung, M = Mitarbeit, I = Information',
+      '',
+      '## Datenzugriff',
+      '',
+      '| Schritt | Bestellung | Rechnungen | Bestellregister |',
+      '|---|---|---|---|',
+      '| Auftrag prüfen | L |  | S |',
+      '| Lieferant klären | ? |  |  |',
+      '| Zahlung anweisen | L | L, S |  |',
+      '',
+      '- Bestellung: Datenobjekt, fachlich',
+      '- Rechnungen: Datenobjekt, Sammlung',
+      '- Bestellregister: Datenspeicher, technisch',
+      '',
+      'L = lesen, S = schreiben, ? = Zugriff nicht erhoben',
+      '',
+    ].join('\n'));
+  });
+
+  test('language de: unit level, no assignments, an automatic step, a collaboration title and the checks', () => {
+    expect(formatTablesMarkdown(ok(daten('de-CH'), { catalog: DATEN_CAT(), by: 'unit' }))).toContain('## Verantwortungsmatrix (nach Einheit)\n');
+    const bare = daten('de');
+    for (const n of bare.nodes) delete n.assignments;
+    const md = formatTablesMarkdown(ok(bare, { catalog: DATEN_CAT() }));
+    expect(md).toContain('\n\nKeine Zuordnungen erfasst.\n\n');
+    const collab = {
+      $schemaVersion: '2.0', language: 'de',
+      pools: [{ id: 'P', name: 'Raumbuchung', nodes: [
+        { id: 'a', type: 'userTask', name: 'Raum prüfen', assignments: [{ type: 'D', actor: 'sb_einkauf' }] },
+        { id: 'b', type: 'serviceTask', name: 'Raum reservieren' },
+      ], edges: [{ source: 'a', target: 'b' }] }],
+    };
+    const t = ok(collab, { catalog: BESTELLUNG_CAT });
+    expect(t.title).toBe('Kollaboration');
+    const out = formatTablesMarkdown({ ...t, notes: ['[C09] x'] });
+    expect(out.startsWith('# Kollaboration\n\n## Raumbuchung\n\n### Verantwortungsmatrix (nach Rolle)\n')).toBe(true);
+    expect(out).toContain('| Raum reservieren (automatisch) |  |');
+    expect(out.endsWith('\n\n## Hinweise\n\n- [C09] x\n')).toBe(true);
+  });
+
+  test('without language, or with any other, the bytes of before', () => {
+    const before = formatTablesMarkdown(ok(daten(), { catalog: DATEN_CAT() }));
+    expect(before).toContain('R = read, W = write, ? = access not recorded');
+    for (const language of ['en', 'fr', 'en-GB']) {
+      const t = ok(daten(language), { catalog: DATEN_CAT() });
+      expect(t.locale).toBe('en');
+      expect(formatTablesMarkdown(t)).toBe(before);
+    }
+  });
+
+  test('a structure without locale (built elsewhere) is written in the configured default', () => {
+    const { locale, ...rest } = ok(daten('de'), { catalog: DATEN_CAT() });
+    expect(locale).toBe('de');
+    expect(formatTablesMarkdown(rest)).toContain('## Responsibility matrix (by role)');
   });
 });

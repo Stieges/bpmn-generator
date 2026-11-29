@@ -446,7 +446,7 @@
     "automaticName": "(automatisch)"
   },
   "tables": {
-    "_comment": "tables.js formatTablesMarkdown: the words of the responsibility matrix and the data access table of a 2.x model, keyed by locale like dmn.labels",
+    "_comment": "tables.js formatTablesMarkdown: the words of the responsibility matrix and the data access table of a 2.x model, keyed by locale like dmn.labels; a model whose language is de (de-AT, de-CH, ...) gets de, every other model the locale named here",
     "locale": "en",
     "en": {
       "matrixTitle": "Responsibility matrix",
@@ -467,7 +467,34 @@
       "kindUnknown": "kind not recorded",
       "collection": "collection",
       "checks": "Checks",
-      "automatic": "automatic"
+      "automatic": "automatic",
+      "collaboration": "Collaboration",
+      "layerBusiness": "business",
+      "layerTechnical": "technical"
+    },
+    "de": {
+      "matrixTitle": "Verantwortungsmatrix",
+      "byRole": "nach Rolle",
+      "byUnit": "nach Einheit",
+      "step": "Schritt",
+      "scheme": "Schema",
+      "noAssignments": "Keine Zuordnungen erfasst.",
+      "dataTitle": "Datenzugriff",
+      "read": "L",
+      "write": "S",
+      "unrecorded": "?",
+      "readName": "lesen",
+      "writeName": "schreiben",
+      "unrecordedName": "Zugriff nicht erhoben",
+      "dataObject": "Datenobjekt",
+      "dataStore": "Datenspeicher",
+      "kindUnknown": "Art nicht erhoben",
+      "collection": "Sammlung",
+      "checks": "Hinweise",
+      "automatic": "automatisch",
+      "collaboration": "Kollaboration",
+      "layerBusiness": "fachlich",
+      "layerTechnical": "technisch"
     }
   },
   "diagnostics": {

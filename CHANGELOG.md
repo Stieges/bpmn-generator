@@ -20,8 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exists (HTTP: also with status `diagram_error`). The tables are never read back, never written into the XML and never edited; a call
   that does not ask for them returns the same bytes as before. Rows follow the topological order of the
   sequence flows (the diagram from left to right), see `references/logic-core-schema.md` (Tables) and
-  `docs/roles-and-systems.md` section 8. The words of the Markdown are English and come from
-  `scripts/config.json` under `tables`. An automatic task without a performer (the steps of H03) is
+  `docs/roles-and-systems.md` section 8. The words of the Markdown come from
+  `scripts/config.json` under `tables` and follow the model's `language`: `de` (and every `de-…` tag)
+  gives German, with the data access letters `L` (lesen) and `S` (schreiben); anything else or no
+  `language` gives English. The structure names the choice as `locale`. An automatic task without a performer (the steps of H03) is
   marked: `automatic: true` on its matrix row (with `system` when the task records one) and
   `Step (automatic)` or `Step (automatic, System)` in the Markdown, so it is told apart from a missing
   performer.
