@@ -134,6 +134,34 @@ describe('responsibilityNotes (C09)', () => {
     ]);
   });
 
+  test('an automatic step (no performer) skips a requires that only the performer meets; max still applies', () => {
+    const m = modelC();
+    m.nodes.find((n) => n.id === 'rueck').type = 'serviceTask';
+    const zahlen = m.nodes.find((n) => n.id === 'zahlen');
+    zahlen.type = 'sendTask';
+    zahlen.assignments = [{ type: 'A', actor: 'leitung' }, { type: 'A', actor: 'abt_buchhaltung' }, { type: 'C', actor: 'zahlung' }];
+    expect(notesOf(m)).toEqual(['[C09] step "Zahlung anweisen" (zahlen): type "A" occurs 2 times; scheme "raci" allows at most 1']);
+  });
+
+  test('an automatic step keeps a requires that another type can meet; a user task keeps every requires', () => {
+    const catalog = {
+      ...JSON.parse(read('bestellung-catalog.json')),
+      scheme: { scheme: 'own', types: [
+        { key: 'R', label: 'R', performs: true }, { key: 'A', label: 'A', requires: ['R'] }, { key: 'C', label: 'C', requires: ['R', 'A'] },
+      ] },
+    };
+    const m = copy(MODEL);
+    setAssignments(m, 'pruefen', [{ type: 'C', actor: 'sb_einkauf' }, { type: 'A', actor: 'leitung' }]);
+    m.nodes.find((n) => n.id === 'pruefen').type = 'scriptTask';
+    setAssignments(m, 'rueck', [{ type: 'C', actor: 'leitung' }]);
+    m.nodes.find((n) => n.id === 'rueck').type = 'receiveTask';
+    setAssignments(m, 'zahlen', [{ type: 'A', actor: 'leitung' }]);
+    expect(notesOf(m, catalog)).toEqual([
+      '[C09] step "Lieferant klären" (rueck): type "C" needs one of "R", "A" on the same step (scheme "own")',
+      '[C09] step "Zahlung anweisen" (zahlen): type "A" needs "R" on the same step (scheme "own")',
+    ]);
+  });
+
   test('activities only: R requires A, a start event carrying R gives no C09 and the scheme has no C06', () => {
     const catalog = {
       ...JSON.parse(read('bestellung-catalog.json')),

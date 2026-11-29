@@ -591,11 +591,14 @@ types). C06 refuses a `requires` that names a key the scheme does not have or th
 error: it gives the information C09,
 `[C09] step "<name>" (<id>): type "<k>" occurs <n> times; scheme "<scheme>" allows at most <max>` or
 `[C09] step "<name>" (<id>): type "<k>" needs "<r>" on the same step (scheme "<scheme>")` (several keys:
-`needs one of "<r1>", "<r2>"`; a step without a name or with a blank one reads `step "<id>"`). C09 checks activities only (an event or gateway carries at most the
-performer, C05), per node in model order, per type in scheme order, `max` before `requires`. A generate result with a diagram lists the lines first in `validation.infos` and
+`needs one of "<r1>", "<r2>"`; a step without a name or with a blank one reads `step "<id>"`). C09 checks activities only, per node in model order, per type in scheme order, `max` before `requires`. A generate result with a diagram lists the lines first in `validation.infos` and
 as `INFO` findings after the others; `validateModel` (and so `validate_bpmn`, `/api/v1/validate` and
 the orchestrator's `compliance`) lists them first in `infos` and `findings`, also beside rule errors;
 a result blocked by errors has none; the tables list them under `Checks`. C09 never fails `--strict`.
+An automatic step (a `serviceTask`, `scriptTask`, `businessRuleTask`, `sendTask` or `receiveTask`
+without a performer, the steps of H03) never carries the performer, so a `requires` that only the
+performs type meets (`A` and `C` of `raci`) is not reported there; `max` and every other `requires`
+still are.
 
 **Lanes by view.** The view's `lanes` (`role`, `unit`, `system`, `none`, or the object form
 `{ "by": "role" | "unit", "level"?: 1–16, "nested"?: boolean, "automatic"?: "neighbour" | "lane",
