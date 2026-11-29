@@ -134,12 +134,12 @@ describe('runPipeline — a view with hide', () => {
     }
   });
 
-  test('a 2.x model is not refused (hide is passed on, not used yet)', async () => {
+  test('a 2.x model is not refused (a hide that matches no automatic step changes only the view name)', async () => {
     const catalog = JSON.parse(readFileSync(resolve(root, 'tests/fixtures-v2/bestellung-catalog.json'), 'utf8'));
     const plain = await runPipeline(bestellung(), { catalog });
     const result = await runPipeline(bestellung(), { catalog, view: HIDE_VIEW });
     expect(result.bpmnXml).not.toBeNull();
-    // only the view name in the marker differs: hide is not used yet
+    // the model has no automatic step, so only the view name in the marker differs
     expect(result.bpmnXml.replace('bg:view="t"', 'bg:view="default"')).toBe(plain.bpmnXml);
   });
 });

@@ -448,8 +448,8 @@ function placeParallelLabelsAtTail(node) {
  *
  * MULTI_EDGE wrapping can throw inside elkjs on some models (more than 20 nodes plus a back
  * edge). When it does, the layout is retried once without any wrapping property, and the result
- * carries `layoutInfos` naming the fallback so a caller sees that wrapping was skipped. An error
- * with no wrapping property to remove is re-thrown unchanged.
+ * carries `layoutInfos` naming the fallback so a caller sees that wrapping was skipped. When no
+ * retry applies or every retry fails, the last error is thrown (the first one if no retry ran).
  *
  * ELK's post-compaction throws HITBOX_ERROR when two flows between the same two nodes both carry
  * a label and the nodes are of the same size (two gateways, two tasks, two events): the centred
