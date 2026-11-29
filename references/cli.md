@@ -66,7 +66,7 @@ model's `"catalog"` field (relative to the model file; on standard input only `-
 The lanes come from the view: `--view=rollen` gives lanes per performer, `--view=einheiten` lanes per
 unit of the performer, `--view=organigramm` lanes per unit nested along the organigram (`partOf`), `--view=systeme` lanes per system
 of the task (format 2.1: the catalogue's `systems` and `system` on a task; a task without system goes to
-`(System nicht erhoben)`), and without a lanes view a 2.0 model gets role lanes. A lanes view on a 1.x model is an error. A view file of your own can set `"lanes": { "by": "role", "automatic": "lane" }` (`--view <path>`): automatic tasks without performer then get the lane `(automatisch)` (H19) instead of their neighbour's. The model's
+`(System nicht erhoben)`), and without a lanes view a 2.0 model gets role lanes. `--view=ueberblick` gives the role lanes and leaves the automatic steps out of the diagram (the rule check and `--tables` still judge the full model). A lanes view on a 1.x model is an error. A view file of your own can set `"lanes": { "by": "role", "automatic": "lane" }` (`--view <path>`): automatic tasks without performer then get the lane `(automatisch)` (H19) instead of their neighbour's. The model's
 own `actors` beside a catalogue (`--catalog` or the `catalog` field) replace entries of it by id or
 add new ids (hint H09 per replaced entry); a `scheme` there is C13. A unit cycle in `partOf` is C07.
 
