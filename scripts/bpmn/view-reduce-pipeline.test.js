@@ -71,6 +71,27 @@ const withRegisterName = (name) => {
 const AUTO_UNNAMED = withRegisterName(undefined);
 const AUTO_NOUN = withRegisterName('Order');
 
+/** Order handling where gift wrapping is an optional step between an exclusive split and merge. */
+const GIFT_WRAP = {
+  $schemaVersion: '2.0', catalog: 'gift-wrap-catalog.json', language: 'en', id: 'Process_Order', name: 'Handle order',
+  nodes: [
+    { id: 'start', type: 'startEvent', name: 'Order received' },
+    { id: 'g', type: 'exclusiveGateway', name: 'Gift wrap wanted?' },
+    { id: 'wrap', type: 'userTask', name: 'Wrap parcel', assignments: [{ type: 'D', actor: 'clerk' }] },
+    { id: 'j', type: 'exclusiveGateway' },
+    { id: 'ship', type: 'userTask', name: 'Ship parcel', assignments: [{ type: 'D', actor: 'clerk' }] },
+    { id: 'end', type: 'endEvent', name: 'Order shipped' },
+  ],
+  edges: [
+    { source: 'start', target: 'g' },
+    { source: 'g', target: 'wrap', label: 'yes' }, { source: 'g', target: 'j', label: 'no' },
+    { source: 'wrap', target: 'j' }, { source: 'j', target: 'ship' }, { source: 'ship', target: 'end' },
+  ],
+};
+const GIFT_WRAP_CAT = { scheme: 'demi', actors: [{ id: 'clerk', name: 'Clerk', kind: 'role' }] };
+/** Hiding `wrap` leaves two labelled flows from the split straight into the merge. */
+const NO_WRAP = { view: 'no-wrap', version: '1.0', lanes: 'role', hide: { steps: ['wrap'] } };
+
 const pairModel = (name) => JSON.parse(readFileSync(join(FIXTURES_V2_DIR, name), 'utf8'));
 const pairCatalog = (model) => JSON.parse(readFileSync(join(FIXTURES_V2_DIR, model.catalog), 'utf8'));
 
@@ -101,6 +122,8 @@ const CASES = [
   ['automatic-steps, long lane name, its steps hidden', AUTO, LONG_LANE_CAT, { ...loadNamedView('rollen'), hide: { steps: ['approve', 'send'] } }],
   ['automatic-steps with a payment event × rollen', withPaymentEvent(), AUTO_CAT, loadNamedView('rollen')],
   ['automatic-steps with a payment event, the event hidden', withPaymentEvent(), AUTO_CAT, { ...loadNamedView('rollen'), hide: { steps: ['paid'] } }],
+  ['gift wrap, wrap hidden', GIFT_WRAP, GIFT_WRAP_CAT, NO_WRAP],
+  ['bestellung × explicit-joins, rueck hidden', BEST, BEST_CAT, { ...loadNamedView('explicit-joins'), lanes: 'role', hide: { steps: ['rueck'] } }],
 ];
 const CASE = new Map(CASES.map(([name, ...rest]) => [name, rest]));
 
@@ -308,6 +331,50 @@ describe('hints about what is not drawn', () => {
     const naming = ['H12', 'H13', 'H14'];
     expect(hintsWith(await run(`${file} × ${viewName}, automatic steps hidden`), naming))
       .toEqual(hintsWith(await run(`${file} × ${viewName}`), naming));
+  });
+});
+
+describe('two labelled flows left between the same two gateways', () => {
+  test('gift wrap with wrap hidden: both labelled flows run from the split into the merge, no finding', async () => {
+    const r = await run('gift wrap, wrap hidden');
+    expect(r.validation.errors).toEqual([]);
+    expect(r.validation.warnings).toEqual([]);
+    expect(codes(r)).toEqual(['H24', 'H14']);
+    expect(r.diagnostics.issues).toEqual([]);
+    expect(r.netDiagnostics.issues).toEqual([]);
+    expect(r.bpmnXml).not.toContain('id="wrap"');
+    expect(r.bpmnXml).toContain('<bpmn:sequenceFlow id="flow_g_wrap" name="yes" sourceRef="g" targetRef="j"');
+    expect(r.bpmnXml).toContain('<bpmn:sequenceFlow id="flow_g_j" name="no" sourceRef="g" targetRef="j"');
+  });
+
+  test('bestellung × explicit-joins with rueck hidden: the derived join takes both labelled flows', async () => {
+    const r = await run('bestellung × explicit-joins, rueck hidden');
+    expect(r.validation.errors).toEqual([]);
+    expect(r.validation.warnings).toEqual([]);
+    expect(codes(r)).toEqual(['H24', 'H01']);
+    expect(hintsWith(r, ['H01']).map((h) => h.elements)).toEqual([['gw_join_zahlen', 'zahlen', 'flow_gw_join_zahlen_zahlen']]);
+    expect(r.diagnostics.issues).toEqual([]);
+    expect(r.netDiagnostics.issues).toEqual([]);
+    expect(r.bpmnXml).not.toContain('id="rueck"');
+    expect(r.bpmnXml).toContain('<bpmn:sequenceFlow id="flow_gw_rueck" name="ja" sourceRef="gw" targetRef="gw_join_zahlen"');
+    expect(r.bpmnXml).toContain('<bpmn:sequenceFlow id="flow_gw_zahlen" name="nein" sourceRef="gw" targetRef="gw_join_zahlen"');
+  });
+
+  test('the command line with --strict exits 0 and writes .bpmn and .svg for gift wrap with wrap hidden', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'view-reduce-gift-wrap-'));
+    try {
+      writeFileSync(join(dir, 'gift-wrap.json'), JSON.stringify(GIFT_WRAP));
+      writeFileSync(join(dir, 'gift-wrap-catalog.json'), JSON.stringify(GIFT_WRAP_CAT));
+      writeFileSync(join(dir, 'no-wrap-view.json'), JSON.stringify(NO_WRAP));
+      const r = spawnSync(process.execPath, ['bpmn/pipeline.js', join(dir, 'gift-wrap.json'), join(dir, 'o'), `--view=${join(dir, 'no-wrap-view.json')}`, '--strict'],
+        { cwd: join(root, 'scripts'), encoding: 'utf8' });
+      expect(r.stderr).toBe('');
+      expect(r.status).toBe(0);
+      expect(existsSync(join(dir, 'o.svg'))).toBe(true);
+      expect(readFileSync(join(dir, 'o.bpmn'), 'utf8')).not.toContain('id="wrap"');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
