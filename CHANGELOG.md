@@ -320,7 +320,7 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   `--strict`. Closed DI enum in `references/api-schema.json` and the table in
   `references/api-reference.md` extended. Behaviour: new entries in `diagnostics.issues` (CLI, MCP,
   HTTP); `diagnostics.ok` is unchanged (WARNING), and the CLI prints them under "Diagram diagnostics"
-  and aborts on them under `--strict` like DI08–DI11. No committed fixture reports one.
+  and aborts on them under `--strict` like DI08–DI11. No committed fixture reports one; the overlap it was written for is fixed (see Fixed).
 
 ### Changed
 
@@ -379,6 +379,16 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 
 ### Fixed
 
+- **A join gateway is no longer drawn under the task after it** (1.x too, every view). An exclusive
+  gateway with three or more outgoing flows has its targets aligned in one column and their
+  successors in a second one (coordinates.js, fan-out alignment). When one flow went straight to the
+  join of a split whose branches have different lengths (optional step, else skip; or cancel), the
+  join counted as a branch: the task on the other branch moved to the join's column, and the join,
+  as that task's successor, to the column of the task after it, hidden inside it (DI12). The flow from
+  the moved task back to the join also ran through its own source (DI09). Now only the branch heads
+  are aligned, the targets no other target leads to; a join keeps the place ELK gave it, and no target
+  of the gateway moves into the successor column. No committed fixture has this shape, so no golden
+  and no output hash changes.
 - **An association whose two ends are nested is written** (1.x too). An association between two
   elements inside a subprocess (an annotation and a task in an expanded subprocess, say) was silently
   dropped from the XML, while its BPMNEdge was written with `bpmnElement="undefined"` and
