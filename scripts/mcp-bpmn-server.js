@@ -30,7 +30,7 @@ import { PACKAGE_VERSION } from './shared/version.js';
 import { validateModelSchema, v2RequestErrors, catalogOptionFor, validateLayoutOptions, boundSchemaErrors, layoutOptionsOf, LAYOUT_SWITCH_OPTION_SCHEMA, assertViewFitsModel, tablesRequestErrors, TABLES_OPTION_SCHEMA } from './bpmn/schema-gate.js';
 import { tablesResponse } from './bpmn/tables.js';
 import { VISUAL_REFINEMENT_OPTION_SCHEMA } from './bpmn/visual-refinement.js';
-import { bpmnToLogicCore, readModelMarker, MODEL_V2_IMPORT_NOTICE, MODEL_V2_IMPORT_NOTICE_CODE } from './bpmn/import.js';
+import { bpmnToLogicCore, importNotices } from './bpmn/import.js';
 import { orchestrate } from './orchestrator.js';
 import { checkNamingOverlay, NamingDataError, namingDataErrorOf } from './bpmn/naming/index.js';
 
@@ -298,9 +298,8 @@ async function dispatchToolCall(request) {
   if (name === 'import_bpmn') {
     const logicCore = await bpmnToLogicCore(args.bpmnXml);
     const content = [{ type: 'text', text: JSON.stringify(logicCore, null, 2) }];
-    if (readModelMarker(args.bpmnXml)) {
-      content.push({ type: 'text', text: JSON.stringify({ notices: [{ code: MODEL_V2_IMPORT_NOTICE_CODE, message: MODEL_V2_IMPORT_NOTICE }] }) });
-    }
+    const notices = importNotices(args.bpmnXml);
+    if (notices.length > 0) content.push({ type: 'text', text: JSON.stringify({ notices }) });
     return { content };
   }
 
