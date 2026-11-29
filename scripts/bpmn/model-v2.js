@@ -611,7 +611,7 @@ export function unitKeyOf(resolved, actorId) {
 }
 
 /** The modelled processes of an intermediate form: the document itself, or each expanded pool. */
-function processesOf(lc) {
+export function processesOf(lc) {
   if (Array.isArray(lc.pools)) {
     return lc.pools.filter((p) => isPlainObject(p) && Array.isArray(p.nodes))
       .map((p) => ({ container: p, id: p.id, label: p.name || p.id, prefix: `[${p.name || p.id}] ` }));
@@ -619,7 +619,7 @@ function processesOf(lc) {
   return [{ container: lc, id: lc.id, label: lc.name || lc.id, prefix: '' }];
 }
 
-const isFlowNode = (n) => isPlainObject(n) && FLOW_NODE_TYPES.has(n.type);
+export const isFlowNode = (n) => isPlainObject(n) && FLOW_NODE_TYPES.has(n.type);
 const nodeLabel = (n) => `"${n.name ?? n.id}" (${n.id})`;
 
 /**
@@ -795,7 +795,7 @@ export function normalizeLanesOption(lanes) {
 const isPlaceholder = (key) => key === UNASSIGNED || key === UNIT_UNKNOWN || key === SYSTEM_UNKNOWN || key === AUTOMATIC;
 
 /** Every lane of a lane tree, depth-first in declaration order. */
-function allLanes(laneList, out = []) {
+export function allLanes(laneList, out = []) {
   for (const l of laneList) { out.push(l); if (l.children) allLanes(l.children, out); }
   return out;
 }
@@ -849,6 +849,35 @@ function laneTree(processId, keys, resolved, automaticName = null) {
     laneOf.set(k, l);
   }
   return { laneList, laneOf };
+}
+
+/**
+ * Sets the lane of every top-level artefact of a process (every node of `top` that is no flow
+ * node: annotations, groups, data references): the lane of the first association, in
+ * `associations` order, whose other end is a top-level flow node of `flowLane` (id → lane) or a
+ * node inside one, else `fallbackLane`. `formLanes` places the artefacts so, and `reduceView`
+ * places them again on what is drawn. Changes `top` in place, never `flowLane`.
+ */
+export function placeArtefacts(top, associations, flowLane, fallbackLane) {
+  const laneOf = new Map(flowLane);
+  // a node inside a subprocess counts as its top-level subprocess
+  const collectNested = (sp, id) => {
+    for (const c of sp.nodes ?? []) {
+      if (!isPlainObject(c)) continue;
+      if (c.id !== undefined) laneOf.set(c.id, laneOf.get(id));
+      collectNested(c, id);
+    }
+  };
+  for (const n of top) if (isPlainObject(n) && laneOf.has(n.id)) collectNested(n, n.id);
+  for (const n of top) {
+    if (!isPlainObject(n) || isFlowNode(n)) continue;
+    let laneId;
+    for (const a of associations) {
+      const other = a.source === n.id ? a.target : a.target === n.id ? a.source : undefined;
+      if (other !== undefined && laneOf.has(other)) { laneId = laneOf.get(other); break; }
+    }
+    n.lane = laneId ?? fallbackLane;
+  }
 }
 
 /**
@@ -908,25 +937,7 @@ export function formLanes(lc, resolved, { lanes: lanesOption } = {}) {
     const firstLeaf = allLanes(laneList).find((l) => !l.children);
 
     // artefacts: the lane of the node an association connects them to, else the first lane
-    const flowLane = new Map(top.filter((n) => key.has(n.id)).map((n) => [n.id, n.lane]));
-    // a node inside a subprocess counts as its top-level subprocess
-    const collectNested = (sp, id) => {
-      for (const c of sp.nodes ?? []) {
-        if (!isPlainObject(c)) continue;
-        if (c.id !== undefined) flowLane.set(c.id, flowLane.get(id));
-        collectNested(c, id);
-      }
-    };
-    for (const n of top) if (isPlainObject(n) && flowLane.has(n.id)) collectNested(n, n.id);
-    for (const n of top) {
-      if (!isPlainObject(n) || isFlowNode(n)) continue;
-      let laneId;
-      for (const a of out.associations ?? []) {
-        const other = a.source === n.id ? a.target : a.target === n.id ? a.source : undefined;
-        if (other !== undefined && flowLane.has(other)) { laneId = flowLane.get(other); break; }
-      }
-      n.lane = laneId ?? firstLeaf.id;
-    }
+    placeArtefacts(top, out.associations ?? [], new Map(top.filter((n) => key.has(n.id)).map((n) => [n.id, n.lane])), firstLeaf.id);
 
     for (const n of inherited) {
       const l = laneOf.get(key.get(n.id));
