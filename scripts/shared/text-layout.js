@@ -1,5 +1,5 @@
 /*
- * layoutText and semanticShorten port diagram-js 15.3.0 `lib/util/Text.js` (`layoutNext`,
+ * textJsLayout and semanticShorten port diagram-js 15.3.0 `lib/util/Text.js` (`layoutNext`,
  * `semanticShorten`). Copyright (c) 2014-present Camunda Services GmbH, MIT license — see
  * THIRD_PARTY_NOTICES.md.
  */
@@ -77,7 +77,8 @@ function semanticShorten(line, maxLength) {
 
 /**
  * Text.js `layoutNext` over the whole text, plus `softHyphenBreak`: whether a line ends at a soft
- * hyphen that `semanticShorten` drew as "-".
+ * hyphen that `semanticShorten` drew as "-". Its `cuts` carry no U+00AD by construction: a word
+ * ends at the first blank, hyphen or soft hyphen.
  */
 function textJsLayout(text, { fontSize, lineHeight, wrapWidth }) {
   const pending = String(text ?? '').split(/\u00AD?\r?\n/);
@@ -96,7 +97,9 @@ function textJsLayout(text, { fontSize, lineHeight, wrapWidth }) {
     let fit = original;
     for (;;) {
       const fw = fit ? lineWidth(fit, fontSize) : 0;
-      if (fit === ' ' || fit === '' || fw < Math.round(wrapWidth) || fit.length < 2) {
+      // A line of blanks and soft hyphens only (fw === 0) is accepted: in a box under 0.5 px wide
+      // it could never fit, and the loop would not end.
+      if (fit === ' ' || fit === '' || fw === 0 || fw < Math.round(wrapWidth) || fit.length < 2) {
         if (fit.length < original.length) pending.unshift(original.slice(fit.length).trim());
         // `fit` is a prefix of `original`, except that semanticShorten draws a final U+00AD as "-".
         if (fit.endsWith('-') && original[fit.length - 1] === SHY) softHyphenBreak = true;
@@ -118,7 +121,7 @@ function textJsLayout(text, { fontSize, lineHeight, wrapWidth }) {
     }
   }
   const h = Math.ceil(lines.length * fontSize * lineHeight);
-  return { lines, w, h, cuts: [...new Set(cuts.map(c => c.word.replaceAll(SHY, '')))], softHyphenBreak };
+  return { lines, w, h, cuts: [...new Set(cuts.map(c => c.word))], softHyphenBreak };
 }
 
 /**
@@ -137,8 +140,8 @@ function drawnLine(segs) {
  * "/" and at a soft hyphen (drawn "-" when taken, removed otherwise). Words come first: a word
  * that does not fit the rest of the line starts the next one; only a word too wide for a line of
  * its own is broken inside, at its latest break point that fits; failing that, its first fragment
- * is cut after its longest prefix that fits (the hard cut, named in `cuts` without U+00AD and
- * without the break character that ends it).
+ * is cut after its longest proper prefix that fits, as Text.js's last resort (the hard cut, named
+ * in `cuts` without U+00AD and without the break character that ends it).
  */
 function greedyLayout(text, { fontSize, lineHeight, wrapWidth }) {
   const limit = Math.round(wrapWidth);
@@ -174,7 +177,8 @@ function greedyLayout(text, { fontSize, lineHeight, wrapWidth }) {
           cutWord = null;
           continue;
         }
-        // No break point fits: cut the first fragment inside, after its longest prefix that fits.
+        // No break point fits: cut the first fragment inside, after its longest proper prefix that
+        // fits (as Text.js's last resort).
         const seg = rest[0];
         const core = seg.replace(/(?:\s+|[-/\u00AD])$/, '');
         let n = Math.max(core.length - 1, 1);
