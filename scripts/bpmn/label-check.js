@@ -21,13 +21,14 @@
 import { edgeLabelBox } from './coordinates.js';
 import { isEvent, isGateway } from './types.js';
 import { rn } from '../shared/utils.js';
+import { LABEL_CROSS_DEPTH_PX, segmentEntersBox } from '../shared/geometry.js';
 
 /**
- * (a) A route has to reach this far into a label box, on both axes, to cross it. A route that only
- * grazes the outline (touching, or one pixel in) is no crossing: the text is centred in the box and
- * its first and last pixel rows are blank.
+ * (a) A route has to reach LABEL_CROSS_DEPTH_PX (2) into a label box, on both axes, to cross it
+ * (`segmentEntersBox`). Both live in ../shared/geometry.js, shared with the node label placement
+ * (coordinates.js, placeNodeLabelsAvoidingFlows), and are re-exported here.
  */
-export const LABEL_CROSS_DEPTH_PX = 2;
+export { LABEL_CROSS_DEPTH_PX, segmentEntersBox };
 
 /**
  * (b) A label this close to its own route sits beside it, whatever else is near
@@ -79,30 +80,6 @@ function pointSegmentDistance(c, p, q) {
   const len2 = vx * vx + vy * vy;
   const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((c.x - p.x) * vx + (c.y - p.y) * vy) / len2));
   return Math.hypot(p.x + t * vx - c.x, p.y + t * vy - c.y);
-}
-
-/**
- * Does the segment p–q pass through the box shrunk by `depth` on every side? Strictly inside: a
- * segment along the shrunk outline does not count. Liang–Barsky clipping, so diagonal segments too.
- */
-export function segmentEntersBox(p, q, box, depth = LABEL_CROSS_DEPTH_PX) {
-  const x0 = box.x + depth, x1 = box.x + box.w - depth;
-  const y0 = box.y + depth, y1 = box.y + box.h - depth;
-  if (!(x0 < x1 && y0 < y1)) return false;
-  const dx = q.x - p.x, dy = q.y - p.y;
-  let t0 = 0, t1 = 1;
-  const clip = (den, num) => {
-    // p + t·d on the inner side of one boundary: den·t ≤ num
-    if (den === 0) return num > 0;
-    const t = num / den;
-    if (den > 0) { if (t < t1) t1 = t; } else if (t > t0) t0 = t;
-    return t0 <= t1;
-  };
-  if (!clip(-dx, p.x - x0) || !clip(dx, x1 - p.x) || !clip(-dy, p.y - y0) || !clip(dy, y1 - p.y)) return false;
-  if (t1 - t0 > 1e-9) return true;
-  // A single point (a degenerate segment, or a corner touch): strictly inside only.
-  const x = p.x + t0 * dx, y = p.y + t0 * dy;
-  return x > x0 && x < x1 && y > y0 && y < y1;
 }
 
 function routeDistance(box, route) {
