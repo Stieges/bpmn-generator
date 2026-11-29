@@ -48,6 +48,7 @@ import { isMainModule } from '../shared/entry-point.js';
 import { buildTables, formatTablesMarkdown } from './tables.js';
 import { loadView, loadNamedView, isViewName, ViewRejectedError, resolveViewOptions } from '../shared/view.js';
 import { applyDerivations } from './derivations.js';
+import { reduceView } from './view-reduce.js';
 import { languageTag, resolveEventMarkers, namingHints } from './naming/index.js';
 import { messageCatcherHints } from './message-catcher-hint.js';
 import { labelHints } from './label-check.js';
@@ -134,6 +135,13 @@ function derivationHints(derived, lc) {
   }));
 }
 
+/**
+ * The lane hints about one node (formLanes: `elements[0]` is the node). Under a view that hides
+ * steps they are dropped for a node that is not drawn; H05, about a lane, is dropped for a lane
+ * the reduction removed.
+ */
+const DRAWN_NODE_HINTS = new Set(['H02', 'H03', 'H04', 'H08', 'H19', 'H20']);
+
 /** H15 names at most this many flows in its message, like H14; `elements` keeps them all. */
 const H15_MAX_FLOWS = 10;
 
@@ -215,7 +223,10 @@ function errorFindings(errors, code = null) {
  *   from gateway directions on sees the derived one. An invalid view rejects with ViewRejectedError.
  *   A view's `lanes` (`role`, `unit`, `system`, `none`, or the object form, see `normalizeLanesOption`) forms the lanes of a format 2.x model from its
  *   assignments or systems (absent: `role`); on a 1.x model, which carries its own lanes, such a view rejects
- *   with ViewRejectedError, whose text names the translator `node bpmn/migrate.js`
+ *   with ViewRejectedError, whose text names the translator `node bpmn/migrate.js`. A view's `hide`
+ *   (`{ automatic?, types?, steps? }`) leaves those steps of a format 2.x model out of the diagram
+ *   (view-reduce.js reduceView, after the lanes and before the derivations); the rules, the tables
+ *   and `--doc` still see the full model. On a 1.x model such a view rejects the same way
  * @param {object} [opts.catalog] - the catalogue `{ actors, systems?, data?, scheme? }` of a format 2.x model, as an
  *   object (shared/catalog.js loadCatalog reads a file); a string throws a TypeError, and so does a
  *   catalogue with a 1.x model. A 2.x model first passes resolveFields (format schema, catalogue,
@@ -238,11 +249,15 @@ function errorFindings(errors, code = null) {
  *                findings?: Array<{code: string, severity: string, message: string}>}
  *     `hints` (always present, empty on an early return): first H09 per catalogue entry the process file
  *     replaces and H21 per used data item without a recorded kind (resolveFields, `elements: [id]`), then the lane hints of a format 2.0
- *     model (formLanes: H02–H06, H08), then one entry per element the view derived — H01 a join
+ *     model (formLanes: H02–H06, H08, H19, H20; under a view with `hide` without those about a step that
+ *     is not drawn or a lane that was removed), then the hints of that view's reduction (reduceView:
+ *     H22 a step that stays visible or an unknown id, H23 a moved message flow or a dropped text
+ *     annotation, H24 a gateway whose branches all lead to one node), then one entry per element the view derived — H01 a join
  *     gateway and its onward flow, `elements: [gatewayId, targetId, flowId]` —, then, for a model
  *     with a supported `language`, H10 per event marker inferred from the name and H11 per event
  *     whose name gave a marker before a language was declared and gives none or another one now
- *     (naming/index.js namingHints), `elements: [eventId]`
+ *     (naming/index.js namingHints), `elements: [eventId]`; under a view with `hide` they judge the
+ *     model before the reduction, without the H10 and H11 of a step that is not drawn
  *     `findings` (format 2.x runs only, absent on 1.x): Array<{code, severity, message}>, each
  *     `message` the very string in `errors`, `warnings` or `infos` — errors first, then warnings, then
  *     on a success result the C09 information (responsibilityNotes, the scheme's count rules, also
@@ -331,11 +346,34 @@ async function runPipeline(logicCore, callerOpts = {}) {
     laneHints = [...resolveHints, ...formed.hints];
   }
 
+  // A view's hidden steps leave the drawn form here (view-reduce.js), after the lanes and before
+  // the derivations, so a step that gains a second entering flow gets its join like any other.
+  // The rules above judged the full model, so the verdict is the same under every view. Only a
+  // view with `hide` on a 2.x model gets here; every other call runs exactly as before.
+  let reduction = null;
+  let preReduction = null;
+  if (v2 && opts.hide !== undefined) {
+    preReduction = lc;
+    reduction = reduceView(lc, resolved, { hide: opts.hide });
+    lc = reduction.lc;
+    const { notDrawn, prunedLanes } = reduction;
+    const kept = (h) => !(DRAWN_NODE_HINTS.has(h.code) && notDrawn.has(h.elements[0]))
+      && !(h.code === 'H05' && prunedLanes.has(h.elements[0]));
+    laneHints = [...laneHints.filter(kept), ...reduction.hints];
+  }
+
   // Derivations AFTER validation: the rules (and the schema gate before runPipeline) judge the
   // author's model; the derived one carries `_derived` nodes and edges the input schema does not know.
   const derivation = applyDerivations(lc, opts.derivations);
   lc = derivation.lc;
-  const hints = [...laneHints, ...derivationHints(derivation.derived, lc), ...namingHints(lc, marked)];
+  // The naming hints of a reduced run judge the form before the reduction, so H12–H14 are the same
+  // under every view; an H10 or H11 of a step that is not drawn is dropped.
+  const naming = reduction === null
+    ? namingHints(lc, marked)
+    : namingHints(preReduction, marked).filter((h) => !((h.code === 'H10' || h.code === 'H11') && reduction.notDrawn.has(h.elements[0])));
+  const hints = [...laneHints, ...derivationHints(derivation.derived, lc), ...naming];
+  // The steps hidden per pool, for the XML writer; set only when a step is hidden.
+  if (reduction !== null && reduction.hidden.size > 0) lc._reduction = { hidden: reduction.hidden };
 
   const allProcesses = lc.pools ? lc.pools : [lc];
   for (const proc of allProcesses) {
