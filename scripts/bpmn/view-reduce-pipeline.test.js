@@ -71,6 +71,14 @@ const withRegisterName = (name) => {
 const AUTO_UNNAMED = withRegisterName(undefined);
 const AUTO_NOUN = withRegisterName('Order');
 
+/** `automatic-steps` with every task named in German while the model declares English. */
+const AUTO_GERMAN = (() => {
+  const model = copy(AUTO);
+  const names = { register: 'Bestellung erfassen', check: 'Bestellung prüfen', approve: 'Bestellung freigeben', send: 'Bestätigung senden', file: 'Bestellung ablegen' };
+  for (const n of model.nodes) if (names[n.id]) n.name = names[n.id];
+  return model;
+})();
+
 /** Order handling where gift wrapping is an optional step between an exclusive split and merge. */
 const GIFT_WRAP = {
   $schemaVersion: '2.0', catalog: 'gift-wrap-catalog.json', language: 'en', id: 'Process_Order', name: 'Handle order',
@@ -122,6 +130,8 @@ const CASES = [
   ['automatic-steps, long lane name, its steps hidden', AUTO, LONG_LANE_CAT, { ...loadNamedView('rollen'), hide: { steps: ['approve', 'send'] } }],
   ['automatic-steps with a payment event × rollen', withPaymentEvent(), AUTO_CAT, loadNamedView('rollen')],
   ['automatic-steps with a payment event, the event hidden', withPaymentEvent(), AUTO_CAT, { ...loadNamedView('rollen'), hide: { steps: ['paid'] } }],
+  ['automatic-steps, German names × rollen', AUTO_GERMAN, AUTO_CAT, loadNamedView('rollen')],
+  ['automatic-steps, German names, approve hidden', AUTO_GERMAN, AUTO_CAT, { ...loadNamedView('rollen'), hide: { steps: ['approve'] } }],
   ['gift wrap, wrap hidden', GIFT_WRAP, GIFT_WRAP_CAT, NO_WRAP],
   ['bestellung × explicit-joins, rueck hidden', BEST, BEST_CAT, { ...loadNamedView('explicit-joins'), lanes: 'role', hide: { steps: ['rueck'] } }],
 ];
@@ -325,6 +335,19 @@ describe('hints about what is not drawn', () => {
     }]);
     expect(reduced.bpmnXml).not.toContain('id="paid"');
     expect(hintsWith(reduced, ['H10', 'H11'])).toEqual([]);
+  });
+
+  test('H13 counts every task of the model, the hidden one included', async () => {
+    const full = await run('automatic-steps, German names × rollen');
+    const reduced = await run('automatic-steps, German names, approve hidden');
+    const h13 = {
+      code: 'H13',
+      message: 'The task names look like "de" but the model declares "en": 5 of 5 fail the English convention, 5 pass the German one.',
+      elements: [],
+    };
+    expect(hintsWith(full, ['H12', 'H13', 'H14'])).toEqual([h13]);
+    expect(hintsWith(reduced, ['H12', 'H13', 'H14'])).toEqual([h13]);
+    expect(reduced.bpmnXml).not.toContain('id="approve"');
   });
 
   test.each(V2_PAIRS)('%s × %s: H12–H14 are the same with the automatic steps hidden', async (file, viewName) => {
