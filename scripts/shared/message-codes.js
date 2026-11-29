@@ -71,6 +71,7 @@ export const MESSAGE_CODES = Object.freeze({
   MG09: entry('migrate', 'a data node became a data item of the catalogue supplement (once per item; data nodes of the same name and kind become one item)'),
   MG10: entry('migrate', 'a data node is linked to no activity: its data item stays in the catalogue and is not drawn, unless another data node of that item is linked'),
   N01: entry('notice', 'a format 2.0 import notice'),
+  N02: entry('notice', 'a reduced-view import notice'),
 });
 
 const CODE_PREFIX = /^\[([A-Z]{1,2}\d{2})\] /;

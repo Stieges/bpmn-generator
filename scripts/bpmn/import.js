@@ -765,6 +765,25 @@ export const MODEL_V2_IMPORT_NOTICE = 'Diagram generated from a format 2.0 model
 /** The code of the import notice in `shared/message-codes.js`. */
 export const MODEL_V2_IMPORT_NOTICE_CODE = 'N01';
 
+/** Reported after N01 when the diagram is one of a view that hides or merges steps (`reduced: true`). */
+export const MODEL_V2_REDUCED_NOTICE = 'Diagram of a view that hides or merges steps. '
+  + 'An import lacks the hidden steps and reads merged steps as a subprocess.';
+
+/** The code of the reduced-diagram notice in `shared/message-codes.js`. */
+export const MODEL_V2_REDUCED_NOTICE_CODE = 'N02';
+
+/**
+ * The notices of an import, in order: N01 for a diagram with the origin marker, then N02 when that
+ * marker says `reduced`. An empty list when there is no marker. Shared by every import surface.
+ */
+export function importNotices(xml) {
+  const marker = readModelMarker(xml);
+  if (!marker) return [];
+  const notices = [{ code: MODEL_V2_IMPORT_NOTICE_CODE, message: MODEL_V2_IMPORT_NOTICE }];
+  if (marker.reduced) notices.push({ code: MODEL_V2_REDUCED_NOTICE_CODE, message: MODEL_V2_REDUCED_NOTICE });
+  return notices;
+}
+
 /**
  * The origin attributes a format 2.0 model leaves on `bpmn:definitions` (`modelVersion`, `view`,
  * `catalog` in the namespace `EXTENSION_NS`), or `null` when there are none or the text cannot be
@@ -779,11 +798,14 @@ export function readModelMarker(xml) {
   for (const prefix of prefixes) {
     const modelVersion = attrs[`${prefix}:modelVersion`];
     if (typeof modelVersion !== 'string') continue;
-    return {
+    const marker = {
       modelVersion,
       view: attrs[`${prefix}:view`] ?? null,
       catalog: attrs[`${prefix}:catalog`] ?? null,
     };
+    // Only a diagram a view reduced says so; every other marker keeps its three keys.
+    if (attrs[`${prefix}:reduced`] === 'true') marker.reduced = true;
+    return marker;
   }
   return null;
 }
@@ -865,7 +887,7 @@ async function main() {
   if (logicCore.collapsedPools?.length) console.log(`  Black-Box:  ${logicCore.collapsedPools.length}`);
   console.log(`  Nodes:      ${totalNodes}`);
   console.log(`  Edges:      ${totalEdges}`);
-  if (readModelMarker(xmlInput)) console.error(`[${MODEL_V2_IMPORT_NOTICE_CODE}] ${MODEL_V2_IMPORT_NOTICE}`);
+  for (const n of importNotices(xmlInput)) console.error(`[${n.code}] ${n.message}`);
 }
 
 export { bpmnToLogicCore, bpmnToLogicCoreLegacy, parseXml };

@@ -1185,6 +1185,13 @@ async function generateBpmnXml(lc, coordMap) {
     inferGatewayDirections(proc.nodes || [], proc.edges || []);
     const defaultFlowMap = buildDefaultFlowMap(proc);
     const { process: processEl, flowNodeMap, categories } = buildProcess(proc, defaultFlowMap, topLevelDefsMap, associations);
+    // The steps a view hid from this process, in model order (any depth): `<bg:hidden ref="…"/>`.
+    const hiddenIds = lc._reduction?.hidden?.get(proc.id) ?? [];
+    if (hiddenIds.length > 0) {
+      processEl.extensionElements = create('bpmn:ExtensionElements', {
+        values: hiddenIds.map((ref) => moddle.createAny(`${EXTENSION_PREFIX}:hidden`, EXTENSION_NS, { ref })),
+      });
+    }
     processElements.push(processEl);
     processFlowNodeMaps.push(flowNodeMap);
     categoryElements.push(...categories);
@@ -1308,6 +1315,10 @@ async function generateBpmnXml(lc, coordMap) {
   // attribute is no origin marker.
   // `bg:marker="none"` on an event needs the declaration too; without such an event nothing is added.
   const language = languageTag(lc);
+  // A view hid steps: the diagram lacks them (`bg:reduced`; the `bg:hidden` elements name them).
+  const reduced = (lc._reduction?.hidden?.size ?? 0) > 0;
+  if (reduced && !(`xmlns:${EXTENSION_PREFIX}` in definitions.$attrs)) definitions.$attrs[`xmlns:${EXTENSION_PREFIX}`] = EXTENSION_NS;
+  if (reduced) definitions.$attrs[`${EXTENSION_PREFIX}:reduced`] = 'true';
   const xmlnsBg = `xmlns:${EXTENSION_PREFIX}`;
   if ((language !== null || anyMarkerNone(processes)) && !(xmlnsBg in definitions.$attrs)) {
     definitions.$attrs[xmlnsBg] = EXTENSION_NS;
