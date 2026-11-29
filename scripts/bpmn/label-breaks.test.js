@@ -371,3 +371,45 @@ describe('withOriginalText', () => {
     expect(withOriginalText(lc, originals).nodes.map((n) => n.id)).toEqual(lc.nodes.map((n) => n.id));
   });
 });
+
+describe('applyLabelBreaks, a cut the break points cannot remove', () => {
+  // The run of W has no break point; with it in the label the layout keeps its Text.js result,
+  // which would draw the added U+00AD and move the cut of the other word.
+  const STUCK = 'WWWWWWWWWWWWWW-Bestätigungsschreiben';
+  const MIXED = 'Reservierungsbestätigung WWWWWWWWWWWWWWWW';
+  const model = () => ({
+    language: 'de',
+    nodes: [
+      { id: 't_stuck', type: 'task', name: STUCK },
+      { id: 's_stuck', type: 'startEvent', name: STUCK },
+      { id: 't_mixed', type: 'task', name: MIXED },
+      { id: 't_ok', type: 'task', name: 'Reservierungsbestätigung versenden' },
+    ],
+    edges: [],
+  });
+
+  test('the hyphenated text would cut fewer words but draw the added soft hyphens', () => {
+    for (const box of [TASK_BOX, EXT_BOX]) {
+      const style = { ...box, lineHeight: 1.2, wordBreaks: true };
+      const after = layoutText(breakableText(STUCK, box, 'de'), style);
+      expect(after.cuts.length).toBeLessThan(layoutText(STUCK, style).cuts.length);
+      expect(after.lines.join('')).toContain(SHY);
+    }
+  });
+
+  test('such a label keeps its text, in a task box and in an external label box', () => {
+    const lc = model();
+    const originals = applyLabelBreaks(lc, 'de');
+    const byId = Object.fromEntries(lc.nodes.map((n) => [n.id, n.name]));
+    expect(byId.t_stuck).toBe(STUCK);
+    expect(byId.s_stuck).toBe(STUCK);
+    expect(originals.nodes.has('t_stuck')).toBe(false);
+    expect(originals.nodes.has('s_stuck')).toBe(false);
+    // One word could be hyphenated, the other is still cut: drawn as written, too.
+    expect(byId.t_mixed).toBe(MIXED);
+    expect(originals.nodes.has('t_mixed')).toBe(false);
+    // A label whose every cut goes away is hyphenated as before.
+    expect(byId.t_ok).toBe(`${hyphenated('Reservierungsbestätigung')} versenden`);
+    expect([...originals.nodes.keys()]).toEqual(['t_ok']);
+  });
+});
