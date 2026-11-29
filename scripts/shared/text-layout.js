@@ -200,8 +200,8 @@ function greedyLayout(text, { fontSize, lineHeight, wrapWidth }) {
 }
 
 /**
- * Text.js `layoutNext` over the whole text: its lines, broken exactly as diagram-js breaks them
- * (Arial widths instead of a DOM measurement), and the box they need, `w` × `h` px.
+ * Text.js `layoutNext` over the whole text: its lines (Text.js's rule, or with `wordBreaks` the word-first
+ * breaker below), Arial widths instead of a DOM measurement, and the box they need, `w` × `h` px.
  *
  * `cuts` lists every word the breaking had to cut inside — a run of characters with no blank,
  * hyphen or soft hyphen in it that is wider than the line (the hard cut, last line of Text.js
