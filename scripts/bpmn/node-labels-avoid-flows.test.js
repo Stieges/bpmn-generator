@@ -15,6 +15,7 @@ import { placeNodeLabels, placeNodeLabelsAvoidingFlows, nodeLabelCandidates, edg
 import { runPipeline } from './pipeline.js';
 import { CFG } from '../shared/utils.js';
 import { generateSvg } from './svg.js';
+import { loadNamedView } from '../shared/view.js';
 
 const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'tests', 'fixtures');
 const FIXTURES = readdirSync(fixturesDir).filter((f) => f.endsWith('.json')).sort();
@@ -116,10 +117,14 @@ describe('placeNodeLabelsAvoidingFlows — on hand-built geometry', () => {
     expect(placeNodeLabelsAvoidingFlows(cm, lc)).toBe(cm.nodeLabels);
   });
 
-  test('no flow at the bottom: a label stays even where a foreign route crosses it', () => {
+  test('no flow at the bottom, but a foreign route crosses the label: it moves; a route grazing it does not', () => {
     const { lc, cm } = sf3();
     cm.edgeCoords.yes = [P(50, 125), P(75, 125), P(75, 290), P(100, 290)];
-    cm.edgeCoords.other = [P(-50, 167), P(80, 167)];
+    const L = cm.nodeLabels.g;
+    lc.edges.push({ id: 'other', source: 'u', target: 't' });                // a flow of two other nodes
+    cm.edgeCoords.other = [P(-50, L.y + L.h / 2), P(80, L.y + L.h / 2)];
+    expect(sideOf(lc, cm, 'g', placeNodeLabelsAvoidingFlows(cm, lc).g)).toBe('above');
+    cm.edgeCoords.other = [P(-50, L.y + 1), P(80, L.y + 1)];                  // 1 px inside: no crossing
     expect(placeNodeLabelsAvoidingFlows(cm, lc)).toBe(cm.nodeLabels);
   });
 
@@ -134,7 +139,80 @@ describe('placeNodeLabelsAvoidingFlows — on hand-built geometry', () => {
       edgeCoords: { m: [P(118, 116), P(118, 300)] },
     }, lc);
     expect(sideOf(lc, cm, 'e', placeNodeLabelsAvoidingFlows(cm, lc).e)).toBe('above');
-    expect(placeNodeLabelsAvoidingFlows(cm, { ...lc, messageFlows: [] })).toBe(cm.nodeLabels);
+    // Without the message flow and its route (a route left behind would cross the label).
+    expect(placeNodeLabelsAvoidingFlows({ ...cm, edgeCoords: {} }, { ...lc, messageFlows: [] })).toBe(cm.nodeLabels);
+  });
+
+  // A lending process: the end event "Medium ausgeliehen" with its own flow entering from the left,
+  // and a route of two other steps running past it. No own flow docks at its bottom.
+  const lending = () => {
+    const lc = { id: 'P', nodes: [
+      { id: 'lend', type: 'task', name: 'Medium ausleihen' }, { id: 'done', type: 'endEvent', name: 'Medium ausgeliehen' },
+      { id: 'a', type: 'task', name: 'Medium vormerken' }, { id: 'b', type: 'task', name: 'Vormerkung melden' }],
+    edges: [{ id: 'in', source: 'lend', target: 'done' }, { id: 'ab', source: 'a', target: 'b' }] };
+    const cm = withLabels({
+      coords: { lend: { x: 100, y: 78, w: 100, h: 80 }, done: { x: 300, y: 100, w: 36, h: 36 },
+        a: { x: 100, y: 300, w: 100, h: 80 }, b: { x: 500, y: 300, w: 100, h: 80 } },
+      edgeCoords: { in: [P(200, 118), P(300, 118)] },
+    }, lc);
+    return { lc, cm };
+  };
+  const through = (L, dy) => [P(150, 300), P(150, L.y + dy), P(550, L.y + dy), P(550, 300)];
+
+  test('a foreign sequence flow through the label of an end event moves it above', () => {
+    const { lc, cm } = lending();
+    const L = cm.nodeLabels.done;
+    cm.edgeCoords.ab = through(L, L.h / 2);
+    const out = placeNodeLabelsAvoidingFlows(cm, lc);
+    expect(sideOf(lc, cm, 'done', out.done)).toBe('above');
+    expect(Object.values(cm.edgeCoords).some(pts => labelHitsRoute(out.done, pts))).toBe(false);
+  });
+
+  test('the same flow only 1 px (or exactly 2 px) inside the label: nothing moves', () => {
+    const { lc, cm } = lending();
+    const L = cm.nodeLabels.done;
+    cm.edgeCoords.ab = through(L, 1);
+    expect(placeNodeLabelsAvoidingFlows(cm, lc)).toBe(cm.nodeLabels);
+    cm.edgeCoords.ab = through(L, 2);
+    expect(placeNodeLabelsAvoidingFlows(cm, lc)).toBe(cm.nodeLabels);
+    cm.edgeCoords.ab = through(L, 2.5);
+    expect(placeNodeLabelsAvoidingFlows(cm, lc)).not.toBe(cm.nodeLabels);
+  });
+
+  test('a foreign task lying 5 x 5 px on a gateway label moves it; 2 px deep on one axis does not', () => {
+    const lc = { id: 'P', nodes: [
+      { id: 'avail', type: 'exclusiveGateway', name: 'Medium verfügbar?' }, { id: 'reserve', type: 'task', name: 'Medium vormerken' }],
+    edges: [] };
+    const cm = withLabels({ coords: { avail: { x: 300, y: 100, w: 50, h: 50 } }, edgeCoords: {} }, lc);
+    const L = cm.nodeLabels.avail;
+    cm.coords.reserve = { x: L.x + L.w - 5, y: L.y + L.h - 5, w: 100, h: 80 };
+    const out = placeNodeLabelsAvoidingFlows(cm, lc);
+    expect(sideOf(lc, cm, 'avail', out.avail)).toBe('above');
+    cm.coords.reserve = { x: L.x + L.w - 2, y: L.y + L.h - 20, w: 100, h: 80 };
+    expect(placeNodeLabelsAvoidingFlows(cm, lc)).toBe(cm.nodeLabels);
+  });
+
+  test('a label crossed by a foreign flow with every candidate blocked: the default box stays', () => {
+    const { lc, cm } = lending();
+    const L = cm.nodeLabels.done;
+    const c = cm.coords.done, d = CFG.layout.labelDistance;
+    cm.edgeCoords.ab = through(L, L.h / 2);                                                    // below
+    cm.edgeCoords.up = [P(c.x + c.w / 2 - 5, -50), P(c.x + c.w / 2 - 5, c.y - 1)];             // above
+    cm.coords.z = { x: c.x + c.w / 2 + d + 5, y: L.y - 5, w: 40, h: 20 };                    // right-below
+    cm.edgeLabels = { ab: { x: c.x + c.w / 2 - d - 30, y: L.y + 2, w: 20, h: 14, text: 'x', lines: ['x'] } }; // left-below
+    expect(placeNodeLabelsAvoidingFlows(cm, lc)).toBe(cm.nodeLabels);
+    // The trigger did fire: free above and the label goes there.
+    delete cm.edgeCoords.up;
+    expect(sideOf(lc, cm, 'done', placeNodeLabelsAvoidingFlows(cm, lc).done)).toBe('above');
+  });
+
+  test('an association through the label is no trigger (H18 does not count associations either)', () => {
+    const { lc, cm } = lending();
+    lc.nodes.push({ id: 'note', type: 'textAnnotation', text: 'Leihfrist vier Wochen' });
+    lc.associations = [{ id: 'as', source: 'note', target: 'done' }];
+    const L = cm.nodeLabels.done;
+    cm.edgeCoords.as = [P(L.x - 40, L.y + L.h / 2), P(L.x + L.w / 2, L.y + L.h / 2)];
+    expect(placeNodeLabelsAvoidingFlows(cm, lc)).toBe(cm.nodeLabels);
   });
 
   test('a candidate outside the participant\'s content area or across a lane separator is not free', () => {
@@ -244,6 +322,54 @@ describe('placeNodeLabelsAvoidingFlows — in the pipeline', () => {
       .filter(id => JSON.stringify(on.coordMap.nodeLabels[id]) !== JSON.stringify(off.coordMap.nodeLabels[id]));
     expect(movedIds.some(id => hit(off.coordMap, id) && !hit(on.coordMap, id))).toBe(true);
   });
+
+  // Never worse: the H18 findings of every top-level fixture with the shipped settings, as measured
+  // before the pass also moved labels a foreign flow crosses — per fixture the number of H18 hints
+  // and the labels a flow crossed. Absent: none. A fixture may only improve: no more H18 hints, and
+  // no label crossed that was not crossed before.
+  const BEFORE = {
+    default: {
+      'bpmn-generator-pipeline.json': [4, ['fo3', 'fo9', 'gw_maxiter', 'gw_ok']],
+      'example-bestellung-versand.json': [2, ['b_end2']],
+      'example-onboarding.json': [1, ['o_timer']],
+      'example-rechnungspruefung.json': [2, ['r_gw3', 'r_timer']],
+      'example-schadenmeldung.json': [1, ['sc_start']],
+      'example-urlaubsantrag.json': [1, ['u_timer']],
+    },
+    'explicit-joins': {
+      'example-bestellung-versand.json': [2, ['b_end2']],
+      'example-onboarding.json': [1, ['o_timer']],
+      'example-rechnungspruefung.json': [2, ['f413', 'r_gw2']],
+      'example-schadenmeldung.json': [1, ['sc_start']],
+      'example-urlaubsantrag.json': [1, ['u_timer']],
+    },
+  };
+  test('example-bestellung-versand: the end event label two flows crossed is free now', async () => {
+    const r = await runPipeline(load('example-bestellung-versand.json'));
+    const h18 = (r.validation.hints || []).filter(h => h.code === 'H18');
+    expect(h18.filter(h => h.elements.includes('b_end2'))).toEqual([]);
+    expect(r.coordMap.nodeLabels.b_end2).not.toEqual(placeNodeLabels(r.coordMap.coords, load('example-bestellung-versand.json')).b_end2);
+  });
+
+  for (const setting of Object.keys(BEFORE)) {
+    test(`every fixture (${setting}): no more H18 hints and no newly crossed label`, async () => {
+      const opts = setting === 'default' ? {} : { view: loadNamedView(setting) };
+      const seen = [];
+      for (const f of FIXTURES) {
+        const r = await runPipeline(load(f), { ...opts });
+        if (!r.coordMap) continue;
+        const h18 = (r.validation.hints || []).filter(h => h.code === 'H18');
+        const crossed = [...new Set(h18.filter(h => / crosses the label /.test(h.message)).map(h => h.elements[1]))].sort();
+        const [count, before] = BEFORE[setting][f] ?? [0, []];
+        seen.push(f);
+        expect(`${f}: ${h18.length <= count ? 'not more' : `${h18.length} > ${count}`}`).toBe(`${f}: not more`);
+        expect(`${f}: ${crossed.filter(id => !before.includes(id))}`).toBe(`${f}: `);
+        // Before, every H18 hint was a crossing: a moved label must not turn into a crowded one.
+        expect(`${f}: ${h18.filter(h => !/ crosses the label /.test(h.message)).map(h => h.message)}`).toBe(`${f}: `);
+      }
+      expect(seen.length).toBeGreaterThanOrEqual(27);
+    }, 120000);
+  }
 
   // Every top-level fixture, switch on alone (bend rule explicitly off — it is on by default) and
   // with the bend rule: a moved label is one of its candidates and free — no route through it, no

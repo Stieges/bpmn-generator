@@ -462,6 +462,19 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 
 ### Fixed
 
+- **An event or gateway label that another flow crosses moves off it.** With
+  `layout.nodeLabelsAvoidFlows` on (the default), an event's or a gateway's label left its place below
+  the node only when one of the node's own flows docked at the bottom or ran through the label. It now
+  also moves when any other sequence or message flow runs at least 2 px into the label box (the
+  crossing test of hint H18; associations do not count), or when a shape other than the node (an
+  expanded subprocess or a group excepted) lies on the box more than 2 px deep on both axes. The label goes to the first free candidate, as
+  before (above, right-below, left-below; right-above, left-above for a boundary event on its host's
+  top edge), where no route, shape or other label lies; with none free it stays where it was. Of the
+  top-level test fixtures one diagram changes with the default settings,
+  `example-bestellung-versand.json`: the label of the end event `b_end2`, crossed by a sequence flow
+  and a message flow, now sits to the right below the event (H18 crossings over the fixtures: 11 → 9). Output with
+  the switch off, the output hashes and the golden files are unchanged.
+
 - **Message flows a view moved to the pool are drawn apart.** When a view hid several steps with a
   message flow, every moved flow (H23) docked at the middle of the pool: the lines fell onto one
   another and their labels were printed on top of each other (H18). A moved flow between two
