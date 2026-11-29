@@ -491,7 +491,9 @@ catalogue can name the shipped scheme `raci` instead (`R` Responsible, the perfo
 ```
 
 Its types carry count rules: `A` occurs at most once on a step and, like `C`, needs an `R` on the same
-step. A step that breaks a rule is not an error; it gives the information C09. With the quick start's
+step. A step that breaks a rule is not an error; it gives the information C09. An automatic task
+without a performer (section 6, H03) never carries an `R`, so an `A` or `C` there gives no C09; two `A`
+still do. With the quick start's
 `D` written as `R` and the step `Approve order` assigned only `{ "type": "A", "actor": "r_lead" }`,
 the CLI prints this line among its other lines (it also prints `ℹ [H02]` lines), and `--strict` still passes:
 

@@ -32,7 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **C09, a broken count rule as information.** A node whose assignments break `max` or `requires` gives
   `[C09] step "<name>" (<id>): type "<k>" occurs <n> times; scheme "<scheme>" allows at most <max>` or
   `[C09] step "<name>" (<id>): type "<k>" needs "<r>" on the same step (scheme "<scheme>")` (several keys:
-  `needs one of "<r1>", "<r2>"`; a step without a name reads `step "<id>"`). Activities only, in model order. It is never an error and never
+  `needs one of "<r1>", "<r2>"`; a step without a name reads `step "<id>"`). Activities only, in model order.
+  An automatic step without a performer (the steps of H03) does not report a `requires` that only the
+  performer type meets, such as `C` needs `R` under `raci`; `max` still applies. It is never an error and never
   fails `--strict`: a generate result that has a diagram lists the lines first in `validation.infos`
   and last in `validation.findings` (severity `INFO`); `validateModel`, `validate_bpmn`,
   `/api/v1/validate` and the orchestrator's `compliance` list them first in `infos` and `findings`,

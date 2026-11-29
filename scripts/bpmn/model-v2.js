@@ -532,9 +532,11 @@ function deriveData(lc, steps, dataById) {
 /**
  * C09: the count rules of the responsibility scheme (`max`, `requires`) a node breaks, as
  * information, never an error. Reads `_assignments` of the intermediate form `lc` of resolveFields.
- * Activities only: an event or gateway carries at most the one performer (C05), so neither rule adds
- * anything there. Per node in model order (allNodes), per type in scheme order, `max` before
- * `requires`. `[]` when no type of the scheme has `max` or `requires`.
+ * Activities only: an event or gateway is no step the rules are written for. On an automatic step
+ * (isAutomaticStep) a `requires` that only the performs type meets is skipped, since such a step never
+ * carries the performer; `max` and every other `requires` still apply. Per node in model order
+ * (allNodes), per type in scheme order, `max` before `requires`. `[]` when no type of the scheme has
+ * `max` or `requires`.
  * @returns {string[]}
  */
 export function responsibilityNotes(lc, resolved) {
@@ -546,13 +548,16 @@ export function responsibilityNotes(lc, resolved) {
     if (!isActivity(node.type)) continue;
     const list = node._assignments ?? [];
     const step = typeof node.name === 'string' && node.name.trim() ? `"${q(node.name)}" (${q(node.id)})` : `"${q(node.id)}"`;
+    // an automatic step without performer can never meet a rule that only the performer meets
+    const automatic = isAutomaticStep(node.type, list, resolved.performsType);
     for (const t of types) {
       const n = list.filter((a) => a.type === t.key).length;
       if (n === 0) continue;
       if (t.max !== undefined && n > t.max) {
         notes.push(`[C09] step ${step}: type "${q(t.key)}" occurs ${n} times; scheme "${name}" allows at most ${t.max}`);
       }
-      if (t.requires !== undefined && !list.some((a) => t.requires.includes(a.type))) {
+      const onlyPerformer = t.requires !== undefined && t.requires.every((r) => r === resolved.performsType);
+      if (t.requires !== undefined && !(automatic && onlyPerformer) && !list.some((a) => t.requires.includes(a.type))) {
         const keys = t.requires.map((r) => `"${q(r)}"`);
         const needs = keys.length === 1 ? `needs ${keys[0]}` : `needs one of ${keys.join(', ')}`;
         notes.push(`[C09] step ${step}: type "${q(t.key)}" ${needs} on the same step (scheme "${name}")`);
@@ -575,6 +580,14 @@ export const AUTOMATIC = '_automatic';
 
 /** The automatic activities of design 7.2 step 5: without performer they inherit instead of taking the placeholder. */
 export const AUTOMATIC_ACTIVITY_TYPES = new Set(['serviceTask', 'scriptTask', 'businessRuleTask', 'sendTask', 'receiveTask']);
+
+/**
+ * An automatic step (design 7.2 step 5, as H03 and `lanes.automatic` see it): an automatic activity
+ * type whose `assignments` name no performer. `assignments` is the list as written (or `_assignments`).
+ */
+export function isAutomaticStep(type, assignments, performsType) {
+  return AUTOMATIC_ACTIVITY_TYPES.has(type) && !(assignments ?? []).some((a) => a.type === performsType);
+}
 
 export function laneIdFor(processId, key) {
   return `L.${processId}.${key}`;
