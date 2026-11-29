@@ -12,6 +12,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bpmnXsdStatus, xsdDir } from '../../.github/scripts/fetch-bpmn-xsd.mjs';
 import { runPipeline } from './pipeline.js';
+import { edgeLabelBox } from './coordinates.js';
 import { resolveFields, formLanes } from './model-v2.js';
 import { normalizeEdgeIds } from './topology.js';
 import { reduceView } from './view-reduce.js';
@@ -395,6 +396,226 @@ describe('two labelled flows left between the same two gateways', () => {
       expect(r.status).toBe(0);
       expect(existsSync(join(dir, 'o.svg'))).toBe(true);
       expect(readFileSync(join(dir, 'o.bpmn'), 'utf8')).not.toContain('id="wrap"');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('message flows a view moved to the pool', () => {
+  // room booking: the clerk sends three messages to the guest between checking and preparing
+  const clerk = (id, name, type = 'userTask') => ({ id, type, name, assignments: [{ type: 'D', actor: 'clerk' }] });
+  const ROOM_CAT = { scheme: 'demi', actors: [{ id: 'clerk', name: 'Clerk', kind: 'role' }] };
+  const hideSteps = (steps, extra = {}) => ({ view: 'hide-steps', version: '1.0', lanes: 'role', hide: { steps }, ...extra });
+  const roomPool = (sends) => ({
+    id: 'Pool_Room', name: 'Room booking',
+    nodes: [
+      { id: 'start', type: 'startEvent', name: 'Request received' },
+      clerk('check', 'Check request'),
+      ...sends.map(([id, name, type]) => ({ id, type, name })),
+      clerk('prep', 'Prepare room'),
+      { id: 'end', type: 'endEvent', name: 'Room ready' },
+    ],
+    edges: flows(['start', 'check', ...sends.map(([id]) => id), 'prep', 'end']),
+  });
+  const flows = (ids) => ids.slice(1).map((target, i) => ({ source: ids[i], target }));
+  /** Three send tasks to the guest, all hidden: the case whose three flows fell onto one line. */
+  const THREE_SENDS = {
+    $schemaVersion: '2.0', language: 'en',
+    pools: [roomPool([['conf', 'Send confirmation', 'sendTask'], ['inv', 'Send invoice', 'sendTask'], ['key', 'Send key code', 'sendTask']])],
+    collapsedPools: [{ id: 'P_Guest', name: 'Guest' }],
+    messageFlows: [
+      { id: 'm_conf', name: 'Confirmation', source: 'conf', target: 'P_Guest' },
+      { id: 'm_inv', name: 'Invoice', source: 'inv', target: 'P_Guest' },
+      { id: 'm_key', name: 'Key code', source: 'key', target: 'P_Guest' },
+    ],
+  };
+  /** Both directions and a pool on either side: the guest and the cleaning service. */
+  const TWO_SIDES = {
+    $schemaVersion: '2.0', language: 'en',
+    pools: [roomPool([
+      ['conf', 'Send confirmation', 'sendTask'], ['pay', 'Receive payment', 'receiveTask'],
+      ['clean', 'Order cleaning', 'sendTask'], ['done', 'Receive cleaning report', 'receiveTask'],
+    ])],
+    collapsedPools: [{ id: 'P_Guest', name: 'Guest' }, { id: 'P_Cleaning', name: 'Cleaning service' }],
+    messageFlows: [
+      { id: 'm_conf', name: 'Confirmation', source: 'conf', target: 'P_Guest' },
+      { id: 'm_pay', name: 'Payment', source: 'P_Guest', target: 'pay' },
+      { id: 'm_clean', name: 'Cleaning order', source: 'clean', target: 'P_Cleaning' },
+      { id: 'm_done', name: 'Cleaning report', source: 'P_Cleaning', target: 'done' },
+    ],
+  };
+  /** The guest as an expanded pool: a moved flow meets a step that stays drawn. */
+  const GUEST_POOL = {
+    $schemaVersion: '2.0', language: 'en',
+    pools: [
+      roomPool([['conf', 'Send confirmation', 'sendTask'], ['inv', 'Send invoice', 'sendTask']]),
+      {
+        id: 'Pool_Guest', name: 'Guest',
+        nodes: [
+          { id: 'gs', type: 'startEvent', name: 'Room requested' },
+          { id: 'gconf', type: 'receiveTask', name: 'Receive confirmation', assignments: [{ type: 'D', actor: 'clerk' }] },
+          { id: 'ginv', type: 'receiveTask', name: 'Receive invoice', assignments: [{ type: 'D', actor: 'clerk' }] },
+          { id: 'ge', type: 'endEvent', name: 'Stay booked' },
+        ],
+        edges: flows(['gs', 'gconf', 'ginv', 'ge']),
+      },
+    ],
+    messageFlows: [
+      { id: 'm_conf', name: 'Confirmation', source: 'conf', target: 'gconf' },
+      { id: 'm_inv', name: 'Invoice', source: 'inv', target: 'ginv' },
+    ],
+  };
+
+  const generate = (model, view, opts = {}) => runPipeline(copy(model), { catalog: copy(ROOM_CAT), view: copy(view), ...opts });
+  const boxesOverlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const centreX = (b) => b.x + b.w / 2;
+  /** The point where a flow meets the pool `id`, and the pool's box. */
+  const dockOn = (r, flowId, id) => {
+    const pts = r.coordMap.edgeCoords[flowId];
+    const mf = r.coordMap.poolCoords[id];
+    const p = [pts[0], pts[pts.length - 1]].find((q) => Math.abs(q.y - mf.y) < 1e-6 || Math.abs(q.y - (mf.y + mf.h)) < 1e-6);
+    return { p, box: mf };
+  };
+  /** Every moved flow docks on its pool's outline inside it, the docks on one outline keep apart. */
+  function expectSpread(r, flowIds, pool) {
+    const docks = flowIds.map((id) => dockOn(r, id, pool));
+    for (const { p, box } of docks) {
+      expect(p).toBeDefined();
+      expect(p.x).toBeGreaterThan(box.x);
+      expect(p.x).toBeLessThan(box.x + box.w);
+    }
+    for (let i = 0; i < docks.length; i++) {
+      for (let j = i + 1; j < docks.length; j++) {
+        if (docks[i].p.y !== docks[j].p.y) continue;
+        expect(Math.abs(docks[i].p.x - docks[j].p.x)).toBeGreaterThanOrEqual(10);
+      }
+    }
+    return docks.map(({ p }) => p.x);
+  }
+  /** No two labels of these flows overlap, and no H18. */
+  function expectReadableLabels(r, flowIds) {
+    const boxes = flowIds.map((id) => edgeLabelBox(r.coordMap.edgeLabels[id]));
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) expect(boxesOverlap(boxes[i], boxes[j])).toBe(false);
+    expect(codes(r)).not.toContain('H18');
+  }
+
+  test('three hidden send tasks: three straight lines between the bridged neighbours, labels apart', async () => {
+    const r = await generate(THREE_SENDS, hideSteps(['conf', 'inv', 'key']));
+    expect(r.validation.errors).toEqual([]);
+    expect(r.validation.warnings).toEqual([]);
+    expect(r.diagnostics.issues).toEqual([]);
+    expect(codes(r)).toEqual(['H23', 'H23', 'H23']);
+    const ids = ['m_conf', 'm_inv', 'm_key'];
+    const xs = expectSpread(r, ids, 'Pool_Room');
+    expect(xs).toEqual([...xs].sort((a, b) => a - b));
+    const { coords } = r.coordMap;
+    for (const id of ids) {
+      const pts = r.coordMap.edgeCoords[id];
+      expect(pts).toHaveLength(2);
+      expect(pts[0].x).toBe(pts[1].x);
+      expect(pts[0].x).toBeGreaterThan(centreX(coords.check));
+      expect(pts[0].x).toBeLessThan(centreX(coords.prep));
+    }
+    expectReadableLabels(r, ids);
+  });
+
+  test('both directions, a pool above and one below', async () => {
+    const r = await generate(TWO_SIDES, hideSteps(['conf', 'pay', 'clean', 'done']));
+    expect(r.validation.errors).toEqual([]);
+    expect(r.validation.warnings).toEqual([]);
+    expect(r.diagnostics.issues).toEqual([]);
+    const { poolCoords } = r.coordMap;
+    // the two black boxes lie on either side of the room pool
+    const sides = ['P_Guest', 'P_Cleaning'].map((id) => Math.sign(poolCoords[id].y - poolCoords.Pool_Room.y));
+    expect(sides.sort()).toEqual([-1, 1]);
+    expectSpread(r, ['m_conf', 'm_pay', 'm_clean', 'm_done'], 'Pool_Room');
+    for (const [id, other] of [['m_conf', 'P_Guest'], ['m_pay', 'P_Guest'], ['m_clean', 'P_Cleaning'], ['m_done', 'P_Cleaning']]) {
+      const pts = r.coordMap.edgeCoords[id];
+      expect(pts).toHaveLength(2);
+      expect(pts[0].x).toBe(pts[1].x);
+      expect(dockOn(r, id, other).p).toBeDefined();
+    }
+    expectReadableLabels(r, ['m_conf', 'm_pay', 'm_clean', 'm_done']);
+  });
+
+  test('the other end a drawn step: the pool end docks level with it', async () => {
+    const r = await generate(GUEST_POOL, hideSteps(['conf', 'inv']));
+    expect(r.validation.errors).toEqual([]);
+    expect(r.diagnostics.issues).toEqual([]);
+    const { coords } = r.coordMap;
+    for (const [id, step] of [['m_conf', 'gconf'], ['m_inv', 'ginv']]) {
+      const pts = r.coordMap.edgeCoords[id];
+      expect(pts).toHaveLength(2);
+      expect(pts[0].x).toBeCloseTo(centreX(coords[step]), 6);
+      expect(pts[1].x).toBeCloseTo(centreX(coords[step]), 6);
+    }
+    expectSpread(r, ['m_conf', 'm_inv'], 'Pool_Room');
+    expectReadableLabels(r, ['m_conf', 'm_inv']);
+  });
+
+  test('two groups side by side keep a label width apart', async () => {
+    const sends = (ids) => ids.map(([id, name]) => ({ id, type: 'sendTask', name }));
+    const groups = [['s1', 'Send booking confirmation'], ['s2', 'Send invoice with tax'], ['s3', 'Send arrival details'], ['s4', 'Send key code']];
+    const later = [['s5', 'Send breakfast menu'], ['s6', 'Send parking permit']];
+    const model = {
+      $schemaVersion: '2.0', language: 'en',
+      pools: [{
+        id: 'Pool_Room', name: 'Room booking',
+        nodes: [
+          { id: 'start', type: 'startEvent', name: 'Request received' }, clerk('check', 'Check request'),
+          ...sends(groups), clerk('prep', 'Prepare room'), ...sends(later), clerk('greet', 'Greet guest'),
+          { id: 'end', type: 'endEvent', name: 'Guest arrived' },
+        ],
+        edges: flows(['start', 'check', 's1', 's2', 's3', 's4', 'prep', 's5', 's6', 'greet', 'end']),
+      }],
+      collapsedPools: [{ id: 'P_Guest', name: 'Guest' }],
+      messageFlows: [...groups, ...later].map(([id, name]) => ({ id: `m_${id}`, name: name.replace('Send ', ''), source: id, target: 'P_Guest' })),
+    };
+    const ids = [...groups, ...later].map(([id]) => `m_${id}`);
+    const r = await generate(model, hideSteps([...groups, ...later].map(([id]) => id)));
+    expect(r.validation.errors).toEqual([]);
+    const xs = expectSpread(r, ids, 'Pool_Room');
+    for (let i = 1; i < xs.length; i++) {
+      const w = edgeLabelBox(r.coordMap.edgeLabels[ids[i - 1]]).w;
+      expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(w);
+    }
+    expectReadableLabels(r, ids);
+  });
+
+  test('both ends moved: one straight line between the two pools, at the source end\'s neighbours', async () => {
+    const r = await generate(GUEST_POOL, hideSteps(['conf', 'gconf']));
+    expect(r.validation.errors).toEqual([]);
+    expect(r.diagnostics.issues).toEqual([]);
+    expect(codes(r).filter((c) => c === 'H23')).toHaveLength(2);
+    const pts = r.coordMap.edgeCoords.m_conf;
+    expect(pts).toHaveLength(2);
+    expect(pts[0].x).toBe(pts[1].x);
+    expect(dockOn(r, 'm_conf', 'Pool_Room').p).toBeDefined();
+    expect(dockOn(r, 'm_conf', 'Pool_Guest').p).toBeDefined();
+    const { coords } = r.coordMap;
+    expect(pts[0].x).toBeGreaterThan(centreX(coords.check));
+    expect(pts[0].x).toBeLessThan(centreX(coords.inv));
+  });
+
+  test('with aligned ports the moved flows are spread the same way', async () => {
+    const plain = await generate(THREE_SENDS, hideSteps(['conf', 'inv', 'key']));
+    const aligned = await generate(THREE_SENDS, hideSteps(['conf', 'inv', 'key'], { layout: { alignParticipantPorts: true } }));
+    for (const id of ['m_conf', 'm_inv', 'm_key']) expect(aligned.coordMap.edgeCoords[id]).toEqual(plain.coordMap.edgeCoords[id]);
+    expectReadableLabels(aligned, ['m_conf', 'm_inv', 'm_key']);
+  });
+
+  test('the command line with --strict exits 0 for the three hidden send tasks', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'view-reduce-moved-'));
+    try {
+      const model = join(dir, 'room.json');
+      writeFileSync(model, JSON.stringify({ ...THREE_SENDS, catalog: 'room-catalog.json' }));
+      writeFileSync(join(dir, 'room-catalog.json'), JSON.stringify(ROOM_CAT));
+      writeFileSync(join(dir, 'view.json'), JSON.stringify(hideSteps(['conf', 'inv', 'key'])));
+      const res = spawnSync(process.execPath, [join(__dirname, 'pipeline.js'), model, join(dir, 'out'), '--strict', `--view=${join(dir, 'view.json')}`], { encoding: 'utf8' });
+      expect({ status: res.status, stderr: res.stderr }).toEqual({ status: 0, stderr: '' });
+      expect(res.stdout).not.toContain('[H18]');
+      expect(existsSync(join(dir, 'out.bpmn'))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

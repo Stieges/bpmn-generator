@@ -957,7 +957,10 @@ H24: `Gateway "<name>" (<id>) stays drawn: after hiding, all its branches lead t
 
 **Message flows, data and annotations.** In a collaboration, a message flow of a hidden step moves to
 the step's own pool, with the same id (hint H23: `Message flow "<id>" of step "<step>", which is not
-drawn, now starts at "<pool>".`, or `ends at`). The step's data references and their access
+drawn, now starts at "<pool>".`, or `ends at`). It docks between the drawn steps the hidden step lay
+between, in the same column on the other participant (when both ends were moved, the source end
+decides); several such flows are spread over that span, a label width apart at least, and a flow whose
+other end is a drawn step docks level with that step. The step's data references and their access
 associations go, and a data item no remaining reference needs is not written. An association to the
 hidden step goes; a text annotation left with no association goes too (H23: `Text annotation "<id>"
 belonged only to step "<step>", which is not drawn; it is left out.`), and so does one that was
@@ -970,7 +973,8 @@ lane that was removed. The event-marker hints H10 and H11 of a step that is not 
 while the naming hints H12 to H14 judge the full model.
 
 **Hints.** In `validation.hints`: H22 per step that stays (model order), then H22 per unknown id
-(view order), then H23, then H24, after the lane hints. A hide that cannot be honoured still gives a
+(view order), then H23, then H24, after the lane hints. A step without a name (missing, empty or
+blank) reads by its id alone: `Step "<id>" stays visible: …`, `Gateway "<id>" stays drawn: …`. A hide that cannot be honoured still gives a
 diagram. Hints never fail a request, `--strict` included.
 
 **The verdict is the full model's.** Rules, naming hints and `--strict` judge the model as written,

@@ -135,6 +135,8 @@ describe('reduceView on the neutral fixtures', () => {
     expect(inLane('L.Pool_Desk.clerk')).toEqual(['s', 'a']);
     expect(inLane('L.Pool_Desk.reviewer')).toEqual(['d', 'e', 'z']);
     expect(r.hidden).toEqual(new Map([['Pool_Desk', ['b', 'c']]]));
+    // each moved end names the drawn neighbours the hidden step was bridged between
+    expect(r.moved).toEqual(new Map([['m2', { source: ['a', 'd'] }], ['m3', { target: ['a', 'd'] }]]));
   });
 
   test('bestellung-daten, rollen, hide pruefen: its data references and their associations go', () => {
@@ -176,6 +178,20 @@ describe('H22: the step stays visible', () => {
       { code: 'H22', message: 'The view names step "nope" to hide; the model has no such step.', elements: ['nope'] },
     ]);
     expect(r.notDrawn).toEqual(new Set());
+  });
+
+  test('an unnamed step reads by its id: no name, an empty name, a blank name (H22, H24)', () => {
+    for (const name of [undefined, '', '  ']) {
+      const m = bestellung({ edit: (x) => {
+        const gw = x.nodes.find((n) => n.id === 'gw');
+        if (name === undefined) delete gw.name; else gw.name = name;
+      } });
+      const r = reduce(m, BEST_CAT, { steps: ['gw', 'rueck'] });
+      expect(r.hints).toEqual([
+        h22('Step "gw" stays visible: a gateway is never hidden.', 'gw'),
+        { ...H24_GW, message: 'Gateway "gw" stays drawn: after hiding, all its branches lead to "zahlen".' },
+      ]);
+    }
   });
 
   test('kind reasons in model order when the view names start, gw, end, nope', () => {
@@ -352,6 +368,7 @@ describe('joins, event-based gateways, link events and containers', () => {
       { code: 'H23', message: '[Order desk] Message flow "m" of step "r", which is not drawn, now ends at "Pool_Order".', elements: ['m', 'r', 'Pool_Order'] },
     ]);
     expect(r.hidden).toEqual(new Map([['Pool_Order', ['r']]]));
+    expect(r.moved).toEqual(new Map([['m', { target: ['cs', 'c2'] }]]));
     expect(edgesOf(r.lc.pools[0])).toEqual(edgesOf(r.full.pools[0]));
   });
 
@@ -481,6 +498,68 @@ describe('joins, event-based gateways, link events and containers', () => {
     expect(edgesOf(r.lc)).toContainEqual(['flow_w_v', 'w', 'q']);
     expect(bridged(r.lc)).toEqual(['flow_w_v']);
     expect(r.hints).toEqual([]);
+  });
+});
+
+describe('moved message flows: the drawn neighbours of the hidden step', () => {
+  // room booking: the guest is told twice, the second step listed before the first
+  const roomModel = () => ({
+    $schemaVersion: '2.0', language: 'en',
+    pools: [{
+      id: 'Pool_Room', name: 'Room booking',
+      nodes: [
+        { id: 'start', type: 'startEvent', name: 'Request received' },
+        task('check', 'Check request', 'clerk'),
+        { id: 'key', type: 'sendTask', name: 'Send key code' },
+        { id: 'conf', type: 'sendTask', name: 'Send confirmation' },
+        { id: 'pay', type: 'receiveTask', name: 'Receive payment' },
+        task('prep', 'Prepare room', 'clerk'),
+        { id: 'end', type: 'endEvent', name: 'Room ready' },
+      ],
+      edges: flows([['start', 'check'], ['check', 'conf'], ['conf', 'key'], ['key', 'pay'], ['pay', 'prep'], ['prep', 'end']]),
+    }],
+    collapsedPools: [{ id: 'P_Guest', name: 'Guest' }],
+    messageFlows: [
+      { id: 'm_conf', name: 'Confirmation', source: 'conf', target: 'P_Guest' },
+      { id: 'm_key', name: 'Key code', source: 'key', target: 'P_Guest' },
+      { id: 'm_pay', name: 'Payment', source: 'P_Guest', target: 'pay' },
+    ],
+  });
+
+  test('a chain of hidden steps: every moved end names the drawn predecessor and successor', () => {
+    const r = reduce(roomModel(), AUTO_CAT, { steps: ['key', 'conf', 'pay'] });
+    expect(r.notDrawn).toEqual(new Set(['key', 'conf', 'pay']));
+    expect(r.moved).toEqual(new Map([
+      ['m_conf', { source: ['check', 'prep'] }],
+      ['m_key', { source: ['check', 'prep'] }],
+      ['m_pay', { target: ['check', 'prep'] }],
+    ]));
+  });
+
+  test('the same with the hidden steps listed in flow order: a successor two hidden steps on', () => {
+    const m = roomModel();
+    const at = (id) => m.pools[0].nodes.findIndex((n) => n.id === id);
+    m.pools[0].nodes.splice(at('key'), 1);
+    m.pools[0].nodes.splice(at('conf') + 1, 0, { id: 'key', type: 'sendTask', name: 'Send key code' });
+    expect(m.pools[0].nodes.map((n) => n.id)).toEqual(['start', 'check', 'conf', 'key', 'pay', 'prep', 'end']);
+    const r = reduce(m, AUTO_CAT, { steps: ['key', 'conf', 'pay'] });
+    expect(r.moved).toEqual(new Map([
+      ['m_conf', { source: ['check', 'prep'] }],
+      ['m_key', { source: ['check', 'prep'] }],
+      ['m_pay', { target: ['check', 'prep'] }],
+    ]));
+  });
+
+  test('only the hidden step\'s flow moves; a flow of a drawn step keeps its step', () => {
+    const r = reduce(roomModel(), AUTO_CAT, { steps: ['pay'] });
+    expect(r.moved).toEqual(new Map([['m_pay', { target: ['key', 'prep'] }]]));
+    expect(r.lc.messageFlows.find((m) => m.id === 'm_key')).toMatchObject({ source: 'key', target: 'P_Guest' });
+  });
+
+  test('nothing hidden: no moved flow', () => {
+    expect(reduce(roomModel(), AUTO_CAT, { steps: ['nope'] }).moved).toEqual(new Map());
+    const { lc, resolved } = formed(roomModel(), AUTO_CAT);
+    expect(reduceView(lc, resolved).moved).toEqual(new Map());
   });
 });
 

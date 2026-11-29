@@ -20,8 +20,10 @@
  * The remaining candidates are hidden one by one in model order on the current flows: every
  * entering flow keeps its id and facts, ends at the successor and is marked
  * `_derived: 'bridgedFlow'`; the leaving flow is dropped. A message flow of a hidden step moves to
- * the step's pool (H23); its data references and their `_access` associations go; an association
- * to it goes, and a text annotation left with no association goes too (H23). A lane that holds no
+ * the step's pool (H23) and `moved` names, per end, the drawn neighbours the step was bridged
+ * between (its predecessors, then its successor, each followed past other hidden steps), so the
+ * layout can dock the flow there instead of at the middle of the pool; its data references and
+ * their `_access` associations go; an association to it goes, and a text annotation left with no association goes too (H23). A lane that holds no
  * drawn node goes (a parent lane only when all its leaf lanes go), and the artefacts are placed
  * again by `formLanes`' rule. A gateway whose branches all lead to one node only after hiding stays
  * drawn with H24.
@@ -32,7 +34,9 @@ import { isGateway, isBoundaryEvent, isLinkThrowEvent, isLinkCatchEvent, linkPai
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = (v) => JSON.parse(JSON.stringify(v));
-const nodeLabel = (n) => `"${n.name ?? n.id}" (${n.id})`;
+// A step without a name (none, empty as an importer reads an unnamed element, or blank) reads by its
+// id alone, as the C09 notes of model-v2.js name one.
+const nodeLabel = (n) => (typeof n.name === 'string' && n.name.trim() ? `"${n.name}" (${n.id})` : `"${n.id}"`);
 const isExpanded = (n) => n.isExpanded === true && Array.isArray(n.nodes) && n.nodes.length > 0;
 const JOIN_KIND = new Map([['parallelGateway', 'parallel'], ['inclusiveGateway', 'inclusive'], ['complexGateway', 'complex']]);
 
@@ -108,15 +112,17 @@ function removeNodes(lc, ids) {
  * Hides the steps a view's `hide` (`{ automatic?, types?, steps? }`) names in the intermediate form
  * `lc` after `formLanes`; `resolved` is the `resolveFields` result of the model. Neither argument
  * is changed.
- * @returns {{ lc: object, hints: object[], notDrawn: Set<string>, prunedLanes: Set<string>, hidden: Map<string, string[]> }}
+ * @returns {{ lc: object, hints: object[], notDrawn: Set<string>, prunedLanes: Set<string>, hidden: Map<string, string[]>, moved: Map<string, { source?: string[], target?: string[] }> }}
  *   `hints`: H22 per named step that stays (model order), H22 per unknown id (view order), H23 in
  *   the order they arise, H24 per gateway (model order). `notDrawn`: the hidden steps and their
  *   data references. `prunedLanes`: the lanes removed, parents included. `hidden`: the hidden
- *   step ids per process (pool) id, in model order.
+ *   step ids per process (pool) id, in model order. `moved`: per message flow moved to a pool (in
+ *   the order they arise), per moved end the drawn nodes the hidden step lay between — its drawn
+ *   predecessors in flow order, then its drawn successor; all on the hidden step's own level.
  */
 export function reduceView(lc, resolved, { hide } = {}) {
   const out = clone(lc);
-  const result = { lc: out, hints: [], notDrawn: new Set(), prunedLanes: new Set(), hidden: new Map() };
+  const result = { lc: out, hints: [], notDrawn: new Set(), prunedLanes: new Set(), hidden: new Map(), moved: new Map() };
   if (hide === undefined) return result;
 
   const named = new Set(hide.steps ?? []);
@@ -135,6 +141,8 @@ export function reduceView(lc, resolved, { hide } = {}) {
 
   const stays = [];
   const moved = [];
+  const bridges = new Map();   // hidden step id → { preds, succ } on the flows when it was hidden
+  const movedEnds = [];        // [flow id, end, hidden step id]
   const associations = () => (Array.isArray(out.associations) ? out.associations : []);
   for (const e of entries) {
     const n = e.node;
@@ -155,6 +163,7 @@ export function reduceView(lc, resolved, { hide } = {}) {
     // bridge: the entering flows end at the successor, the leaving flow goes
     const { container } = e;
     const leave = container.edges.find((f) => f.source === n.id);
+    bridges.set(n.id, { preds: container.edges.filter((f) => f.target === n.id).map((f) => f.source), succ: leave.target });
     for (const f of container.edges) {
       if (f.target !== n.id) continue;
       f.target = leave.target;
@@ -167,6 +176,7 @@ export function reduceView(lc, resolved, { hide } = {}) {
       for (const [end, verb] of [['source', 'starts at'], ['target', 'ends at']]) {
         if (m[end] !== n.id) continue;
         m[end] = e.proc.id;
+        movedEnds.push([m.id, end, n.id]);
         moved.push({ code: 'H23', message: `${prefix}Message flow "${m.id}" of step "${n.id}", which is not drawn, now ${verb} "${e.proc.id}".`, elements: [m.id, n.id, e.proc.id] });
       }
     }
@@ -215,6 +225,28 @@ export function reduceView(lc, resolved, { hide } = {}) {
     }
   }
   result.hints = [...stays, ...unknown, ...moved, ...merged];
+
+  // the drawn neighbours of each moved end: a neighbour hidden later stands for its own neighbours
+  const drawnPreds = (id, seen = new Set()) => bridges.get(id).preds.flatMap((p) => {
+    if (!bridges.has(p)) return [p];
+    if (seen.has(p)) return [];
+    seen.add(p);
+    return drawnPreds(p, seen);
+  });
+  const drawnSucc = (id) => {
+    const seen = new Set([id]);
+    let s = bridges.get(id).succ;
+    while (bridges.has(s) && !seen.has(s)) {
+      seen.add(s);
+      s = bridges.get(s).succ;
+    }
+    return s;
+  };
+  for (const [flowId, end, step] of movedEnds) {
+    const near = [...new Set([...drawnPreds(step), drawnSucc(step)])];
+    if (!result.moved.has(flowId)) result.moved.set(flowId, {});
+    result.moved.get(flowId)[end] = near;
+  }
 
   if (result.hidden.size > 0) {
     for (const proc of processesOf(out)) {
