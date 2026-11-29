@@ -178,7 +178,7 @@ describe('H22: the step stays visible', () => {
     expect(r.notDrawn).toEqual(new Set());
   });
 
-  test('the plan order start, gw, end, nope', () => {
+  test('kind reasons in model order when the view names start, gw, end, nope', () => {
     const r = reduce(BEST, BEST_CAT, { steps: ['start', 'gw', 'end', 'nope'] });
     expect(r.hints.map((h) => h.elements[0])).toEqual(['start', 'gw', 'end', 'nope']);
   });
@@ -231,9 +231,9 @@ describe('H22: the step stays visible', () => {
   });
 });
 
-describe('the cross-check cases', () => {
-  // CE1, order handling
-  const ce1 = (joinType) => v2('Process_Ship', 'Ship order', [
+describe('joins, event-based gateways, link events and containers', () => {
+  // order handling: a parallel split, an exclusive choice, a join
+  const parallelModel = (joinType) => v2('Process_Ship', 'Ship order', [
     { id: 'start', type: 'startEvent', name: 'Order paid' },
     { id: 'split', type: 'parallelGateway' },
     { id: 'gx', type: 'exclusiveGateway', name: 'Express order?' },
@@ -245,15 +245,15 @@ describe('the cross-check cases', () => {
     { id: 'end', type: 'endEvent', name: 'Order shipped' },
   ], [['start', 'split'], ['split', 'gx'], ['gx', 'a', { label: 'yes' }], ['gx', 'b', { label: 'no' }], ['a', 'v'], ['b', 'v'], ['v', 'j'], ['split', 'c'], ['c', 'j'], ['j', 'end']]);
 
-  test('CE1: hiding before a parallel join stays visible', () => {
-    const r = reduce(ce1('parallelGateway'), AUTO_CAT, { steps: ['v'] });
+  test('hiding before a parallel join: the step stays visible', () => {
+    const r = reduce(parallelModel('parallelGateway'), AUTO_CAT, { steps: ['v'] });
     expect(r.hints).toEqual([h22('Step "Print label" (v) stays visible: hiding it would lead 2 flows into the parallel gateway "j".', 'v')]);
     expect(r.lc.edges).toEqual(r.full.edges);
     expect(r.notDrawn).toEqual(new Set());
   });
 
-  test('CE1 with an exclusive merge: v is hidden', () => {
-    const r = reduce(ce1('exclusiveGateway'), AUTO_CAT, { steps: ['v'] });
+  test('hiding before an exclusive merge: the step is hidden', () => {
+    const r = reduce(parallelModel('exclusiveGateway'), AUTO_CAT, { steps: ['v'] });
     expect(r.hints).toEqual([]);
     expect(r.notDrawn).toEqual(new Set(['v']));
     expect(edgesOf(r.lc)).toContainEqual(['flow_a_v', 'a', 'j']);
@@ -261,8 +261,8 @@ describe('the cross-check cases', () => {
     expect(bridged(r.lc)).toEqual(['flow_a_v', 'flow_b_v']);
   });
 
-  // CE2, room booking
-  const ce2 = v2('Process_Booking', 'Book room', [
+  // room booking: an offer answered by acceptance or timeout
+  const bookingModel = v2('Process_Booking', 'Book room', [
     { id: 'start', type: 'startEvent', name: 'Request received' },
     { id: 'offer', type: 'sendTask', name: 'Send offer', assignments: [{ type: 'D', actor: 'clerk' }] },
     { id: 'eb', type: 'eventBasedGateway' },
@@ -274,16 +274,16 @@ describe('the cross-check cases', () => {
     { id: 'e2', type: 'endEvent', name: 'Room released' },
   ], [['start', 'offer'], ['offer', 'eb'], ['eb', 'acc'], ['acc', 'book'], ['book', 'e1'], ['eb', 'tm'], ['tm', 'rel'], ['rel', 'e2']]);
 
-  test('CE2: the targets of an event-based gateway stay', () => {
-    const a = reduce(ce2, AUTO_CAT, { automatic: true });
+  test('the targets of an event-based gateway stay', () => {
+    const a = reduce(bookingModel, AUTO_CAT, { automatic: true });
     expect(a.hints).toEqual([h22('Step "Receive acceptance" (acc) stays visible: it follows the event-based gateway "eb".', 'acc')]);
     expect(a.lc.edges).toEqual(a.full.edges);
-    const t = reduce(ce2, AUTO_CAT, { types: ['intermediateCatchEvent'] });
+    const t = reduce(bookingModel, AUTO_CAT, { types: ['intermediateCatchEvent'] });
     expect(t.hints).toEqual([h22('Step "Three days passed" (tm) stays visible: it follows the event-based gateway "eb".', 'tm')]);
   });
 
-  // CE3, library
-  const ce3 = v2('Process_Lending', 'Lend book', [
+  // library: a link event pair
+  const linkModel = v2('Process_Lending', 'Lend book', [
     { id: 'start', type: 'startEvent', name: 'Reader at desk' },
     task('chk', 'Check card', 'clerk'),
     { id: 'gw', type: 'exclusiveGateway', name: 'Card valid?' },
@@ -295,16 +295,16 @@ describe('the cross-check cases', () => {
     { id: 'e2', type: 'endEvent', name: 'Card renewed' },
   ], [['start', 'chk'], ['chk', 'gw'], ['gw', 'lend', { label: 'yes' }], ['lend', 'e1'], ['gw', 'lt', { label: 'no' }], ['lc', 'renew'], ['renew', 'e2']]);
 
-  test('CE3: a link event is never hidden; a property selector skips it silently', () => {
-    const byId = reduce(ce3, AUTO_CAT, { steps: ['lt'] });
+  test('link events: never hidden; a property selector skips them silently', () => {
+    const byId = reduce(linkModel, AUTO_CAT, { steps: ['lt'] });
     expect(byId.hints).toEqual([h22('Step "Renew card" (lt) stays visible: a link event is never hidden.', 'lt')]);
-    const byType = reduce(ce3, AUTO_CAT, { types: ['intermediateThrowEvent', 'intermediateCatchEvent'] });
+    const byType = reduce(linkModel, AUTO_CAT, { types: ['intermediateThrowEvent', 'intermediateCatchEvent'] });
     expect(byType.hints).toEqual([]);
     expect(byType.lc).toEqual(byType.full);
   });
 
-  test('CE3: checkReduction reads link pairs as edges', () => {
-    const { lc } = formed(ce3, AUTO_CAT);
+  test('link events: checkReduction reads link pairs as edges', () => {
+    const { lc } = formed(linkModel, AUTO_CAT);
     const lacking = copy(lc);
     lacking.edges = lacking.edges.filter((e) => e.id !== 'flow_lc_renew');
     expect(() => checkReduction(lc, lacking, new Set())).toThrow('reduceView internal error:');
@@ -315,8 +315,8 @@ describe('the cross-check cases', () => {
     expect(() => checkReduction(lc, copy(lc), new Set())).not.toThrow();
   });
 
-  // CE4, order handling
-  const ce4 = {
+  // order handling: a carrier pool sends a message into an expanded subprocess
+  const deliveryModel = {
     $schemaVersion: '2.0', language: 'en',
     pools: [{
       id: 'Pool_Order', name: 'Order desk',
@@ -340,11 +340,11 @@ describe('the cross-check cases', () => {
     messageFlows: [{ id: 'm', source: 'P_Carrier', target: 'r' }],
   };
 
-  test('CE4: a subprocess is never hidden; a step inside it is, and its message flow moves to the pool', () => {
-    const sp = reduce(ce4, AUTO_CAT, { steps: ['chkdel'] });
+  test('a subprocess is never hidden; a step inside it is, and its message flow moves to the pool', () => {
+    const sp = reduce(deliveryModel, AUTO_CAT, { steps: ['chkdel'] });
     expect(sp.hints).toEqual([h22('[Order desk] Step "Check delivery" (chkdel) stays visible: a subprocess is never hidden.', 'chkdel')]);
     expect(sp.lc).toEqual(sp.full);
-    const r = reduce(ce4, AUTO_CAT, { steps: ['r'] });
+    const r = reduce(deliveryModel, AUTO_CAT, { steps: ['r'] });
     const inner = r.lc.pools[0].nodes.find((n) => n.id === 'chkdel');
     expect(edgesOf(inner)).toEqual([['flow_cs_r', 'cs', 'c2'], ['flow_c2_ce', 'c2', 'ce']]);
     expect(r.lc.messageFlows).toEqual([{ id: 'm', source: 'P_Carrier', target: 'Pool_Order' }]);
@@ -417,6 +417,34 @@ describe('the cross-check cases', () => {
     expect(t.lc).toEqual(t.full);
   });
 
+  test('inside nested subprocesses: the nearest collapsed one is named', () => {
+    const nest = (outer, inner) => v2('Process_Store', 'Store goods', [
+      { id: 'start', type: 'startEvent', name: 'Goods arrived' },
+      {
+        id: 'A', type: 'subProcess', name: 'Store goods', assignments: [{ type: 'D', actor: 'clerk' }], ...outer,
+        nodes: [
+          { id: 'as', type: 'startEvent', name: 'Storing started' },
+          {
+            id: 'B', type: 'subProcess', name: 'Book stock', ...inner,
+            nodes: [
+              { id: 'bs', type: 'startEvent', name: 'Booking started' },
+              { id: 'x', type: 'serviceTask', name: 'Update stock' },
+              { id: 'be', type: 'endEvent', name: 'Stock booked' },
+            ],
+            edges: flows([['bs', 'x'], ['x', 'be']]),
+          },
+          { id: 'ae', type: 'endEvent', name: 'Goods stored' },
+        ],
+        edges: flows([['as', 'B'], ['B', 'ae']]),
+      },
+      { id: 'end', type: 'endEvent', name: 'Done' },
+    ], [['start', 'A'], ['A', 'end']]);
+    expect(reduce(nest({}, {}), AUTO_CAT, { steps: ['x'] }).hints)
+      .toEqual([h22('Step "Update stock" (x) stays visible: it is inside the collapsed subprocess "B".', 'x')]);
+    expect(reduce(nest({}, { isExpanded: true }), AUTO_CAT, { steps: ['x'] }).hints)
+      .toEqual([h22('Step "Update stock" (x) stays visible: it is inside the collapsed subprocess "A".', 'x')]);
+  });
+
   test('nested: an automatic step inside an expanded subprocess, the top level unchanged', () => {
     const m = v2('Process_Pick', 'Pick order', [
       { id: 'start', type: 'startEvent', name: 'Order released' },
@@ -468,7 +496,7 @@ describe('artefacts', () => {
     ]);
   });
 
-  test('CE5: an annotation of two steps keeps the drawn one and moves to its lane', () => {
+  test('an annotation of two steps keeps the drawn one and moves to its lane', () => {
     const m = bestellung({
       nodes: [{ id: 'note', type: 'textAnnotation', name: 'Rechnung prüfen' }],
       associations: [{ id: 'as_rueck', source: 'note', target: 'rueck' }, { id: 'as_zahlen', source: 'note', target: 'zahlen' }],

@@ -48,7 +48,7 @@ function flowNodeIndex(lc) {
       for (const n of container.nodes ?? []) {
         if (!isPlainObject(n)) continue;
         if (isFlowNode(n)) entries.push({ node: n, container, proc, collapsed });
-        if (Array.isArray(n.nodes) && n.nodes.length > 0) walk(n, collapsed ?? (isExpanded(n) ? null : n));
+        if (Array.isArray(n.nodes) && n.nodes.length > 0) walk(n, isExpanded(n) ? collapsed : n);
       }
     };
     walk(proc.container, null);
