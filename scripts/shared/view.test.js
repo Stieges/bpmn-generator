@@ -7,7 +7,7 @@ import { PROFILE_LIMITS } from './rule-profile.js';
 import { viewsDirFor, viewsDirPath } from './resource-paths.js';
 
 describe('shipped views', () => {
-  test.each(['aligned-ports', 'default', 'einheiten', 'explicit-joins', 'organigramm', 'rollen', 'systeme'])('%s loads by name and passes the gate', (name) => {
+  test.each(['aligned-ports', 'default', 'einheiten', 'explicit-joins', 'organigramm', 'rollen', 'systeme', 'ueberblick'])('%s loads by name and passes the gate', (name) => {
     const view = loadNamedView(name);
     expect(view.view).toBe(name);
     expect(() => assertView(view)).not.toThrow();

@@ -281,13 +281,31 @@ describe('view over MCP is a name inside views/, never a path or an object', () 
     });
 
     test(`${name} refuses an unknown name (listing the available ones) and a non-string`, async () => {
-      await expect(call(name, { logicCore: lc, view: 'no-such-view' })).rejects.toThrow(/unknown view "no-such-view" — available: aligned-ports, default, einheiten, explicit-joins, organigramm, rollen, systeme$/);
-      await expect(call(name, { logicCore: lc, view: { view: 'x', version: '1.0' } })).rejects.toThrow(/view name/);
+      await expect(call(name, { logicCore: lc, view: 'no-such-view' })).rejects.toThrow(/unknown view "no-such-view" — available: aligned-ports, default, einheiten, explicit-joins, organigramm, rollen, systeme, ueberblick$/);
+      await expect(call(name, { logicCore: lc, view: 7 })).rejects.toThrow(/view name/);
+      await expect(call(name, { logicCore: lc, view: ['rollen'] })).rejects.toThrow(/view name/);
     });
 
-    test(`${name} declares a view parameter that is a name`, () => {
+    test(`${name} accepts an inline view object`, async () => {
+      const r = await call(name, { logicCore: lc, view: { view: 'x', version: '1.0' } });
+      expect(r.content[0].text).toBeTruthy();
+    });
+
+    test(`${name} refuses an inline view that names a ruleProfile`, async () => {
+      await expect(call(name, { logicCore: lc, view: { view: 'x', version: '1.0', ruleProfile: 'strict' } }))
+        .rejects.toThrow('an inline view may not name a ruleProfile over MCP; give the profile in the tool argument ruleProfile instead');
+    });
+
+    test(`${name} refuses a malformed inline view with the schema text`, async () => {
+      let err;
+      try { await call(name, { logicCore: lc, view: { view: 'x', version: '1.0', bogus: 1 } }); } catch (e) { err = e; }
+      expect(err?.name).toBe('ViewRejectedError');
+      expect(err.message).toMatch(/^view "x" does not match the view schema: /);
+    });
+
+    test(`${name} declares a view parameter that is a name or an inline object`, () => {
       const v = tool(name).inputSchema.properties.view;
-      expect(v.type).toBe('string');
+      expect(v.oneOf.map((o) => o.type)).toEqual(['string', 'object']);
       expect(v.description).toMatch(/name/i);
       expect(v.description).not.toMatch(/path/i);
     });
@@ -637,5 +655,35 @@ describe('generate_bpmn returns the tables of a 2.x model on request', () => {
     expect(Object.keys(result)).toEqual(['parent', 'subProcesses', 'navigation']);
     expect(result.parent.bpmnXml).toBeNull();
     expect(JSON.stringify(result)).not.toContain('"tables"');
+  });
+});
+
+describe('hiding steps in a view over MCP', () => {
+  const v2 = (name) => JSON.parse(readFileSync(new URL(`../tests/fixtures-v2/${name}`, import.meta.url), 'utf8'));
+
+  test('generate_bpmn with the shipped view ueberblick leaves out an automatic step', async () => {
+    const r = parse(await call('generate_bpmn', { logicCore: v2('automatic-steps.json'), catalog: v2('automatic-steps-catalog.json'), view: 'ueberblick' }));
+    expect(r.bpmnXml).not.toContain('id="register"');
+  });
+
+  test('generate_bpmn with an inline view hides the step it names', async () => {
+    const args = { logicCore: v2('bestellung.json'), catalog: v2('bestellung-catalog.json') };
+    const full = parse(await call('generate_bpmn', args));
+    expect(full.bpmnXml).toContain('id="rueck"');
+    const r = parse(await call('generate_bpmn', { ...args, view: { view: 'x', version: '1.0', hide: { steps: ['rueck'] } } }));
+    expect(r.bpmnXml).not.toContain('id="rueck"');
+  });
+
+  test('validate_bpmn with an inline view runs', async () => {
+    const r = parse(await call('validate_bpmn', { logicCore: v2('bestellung.json'), catalog: v2('bestellung-catalog.json'), view: { view: 'x', version: '1.0', hide: { steps: ['rueck'] } } }));
+    expect(r.errors).toEqual([]);
+  });
+
+  test('a view that hides steps is refused on a 1.x model (the lanes text first when the view also forms lanes)', async () => {
+    const lc = fixture('simple-approval.json');
+    await expect(call('generate_bpmn', { logicCore: lc, view: 'ueberblick' }))
+      .rejects.toThrow('view "ueberblick" forms lanes from assignments; this model (format 1.x) carries its own lanes — translate it with node bpmn/migrate.js');
+    await expect(call('generate_bpmn', { logicCore: lc, view: { view: 't', version: '1.0', hide: { automatic: true } } }))
+      .rejects.toThrow('view "t" hides or merges steps; that applies to format 2.x models only — translate it with node bpmn/migrate.js');
   });
 });
