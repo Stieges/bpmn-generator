@@ -10,12 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Hyphenation of labels by the model's language, in the SVG and PNG.** A model with `language`
-  `de` or `en` (any region, `de-AT`) gives each word that cannot fit its box break points from a
+  `de` or `en` (any region, `de-AT`) gives each word that cannot fit its box break points (in task and collapsed
+  subprocess text, event, gateway, data object, data store, group, flow label and text annotation texts; lane, pool
+  and expanded subprocess titles break between words but get no hyphenation points) from a
   small German or English rule set (not a dictionary: some compound joints before a vowel are
   wrong; on neutral compound lists 8 of 203 German and 6 of 69 English words have at least one
   wrong point) and draws a hyphen where the word breaks. A label keeps its authored text, drawn
   as without a language, when the break points would not cut fewer words or would leave an added
-  soft hyphen inside a drawn line. The names in the `.bpmn` stay exactly as written (no soft hyphen
+  soft hyphen inside a drawn line; a word the break points cannot save is still cut, and H16 names
+  it. The names in the `.bpmn` stay exactly as written (no soft hyphen
   is added) and H17 quotes the original names. An author's soft hyphen still wins, with or without
   a language. See `references/modeling-guide.md`, "Long compound names".
 
@@ -233,7 +236,7 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   naming data failure that `orchestrate` survives (an LLM amendment, the compliance gate) puts only
   that fixed text into `history` and `compliance.errors`; the detail goes to stderr.
 - **Hint `H16`: a label broken inside a word.** A word wider than its line, with no blank, hyphen
-  or soft hyphen to break at, is cut mid-word in the SVG (see Changed for how lines break now).
+  soft hyphen or (under `de`/`en`) hyphenation point to break at, is cut mid-word in the SVG (see Changed for how lines break now).
   One hint per label (task and subprocess text, event,
   gateway, data object, data store and group labels, sequence and message flow labels, text annotations,
   participant, collapsed pool and lane names) names the element and every such word, and says that
@@ -371,7 +374,7 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   flow labels, text annotations, and lane, pool and subprocess titles) now breaks between words
   first, with or without `language`: the event "Fernleihbestellung eingegangen" was drawn
   "Fernleihbestellu | ng eingegangen" and is now "Fernleihbestellung | eingegangen". Only a label that
-  the old layout cut inside a word, or broke at a soft hyphen, can change; the box sizes still follow
+  the old layout cut inside a word, or broke at a soft hyphen, can change (and a label containing a soft hyphen, through its zero width); the box sizes still follow
   bpmn-js. The `BPMNLabel` bounds of external and edge labels are the box the SVG draws into. bpmn.io and
   the Camunda Modeler lay names out themselves on import and may still cut a word as before; a soft
   hyphen (U+00AD) the author wrote helps there too.

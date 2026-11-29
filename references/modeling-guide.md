@@ -171,9 +171,12 @@ Behaviours worth knowing:
 A label breaks between words first: a word that fits its line is never cut inside, with or without
 a declared `language`. A word wider than its line is broken at a hyphen, at a soft hyphen (U+00AD)
 or, when the model declares `"language": "de"` or `"en"`, at a hyphenation point the generator finds
-(a small rule set, not a dictionary: it can be wrong at a compound joint, and then a soft hyphen of
-your own fixes that word). The break shows a hyphen in the SVG and PNG; the name in the `.bpmn` stays
-as you wrote it. So declare the language of the model first (`"language": "de"`).
+in the text of a task, event, gateway, data object, data store, group, flow label or text annotation
+(lane, pool and expanded subprocess titles break between words but get no hyphenation points). The
+rule set is small, not a dictionary: it can be wrong at a compound joint, and then a soft hyphen of
+your own fixes that word. The break shows a hyphen in the SVG and PNG; the name in the `.bpmn` stays
+as you wrote it. A word the break points cannot save is still cut, and H16 names it; a label where
+a cut remains is drawn as without a language. So declare the language of the model first (`"language": "de"`).
 
 A soft hyphen in the name still wins: put one where the word may break, for a long compound (German
 `Unterlagenanforderung`) `"Unterlagen\u00ADanforderung pr\u00FCfen"` in JSON. It is invisible while
