@@ -107,6 +107,51 @@ describe('buildTables — the responsibility matrix', () => {
     ]);
   });
 
+  test('automatic-steps: an automatic step without performer is marked; every other row is not', () => {
+    const t = ok(readModel('automatic-steps.json'), { catalog: loadCatalog(fixture('automatic-steps-catalog.json')) });
+    const rows = t.processes[0].matrix.rows;
+    expect(rows.map((r) => [r.id, r.automatic])).toEqual([
+      ['register', true], ['check', false], ['approve', false], ['send', true], ['file', false],
+    ]);
+    expect(rows.some((r) => 'system' in r)).toBe(false);
+    expect(Object.keys(rows[0])).toEqual(['id', 'name', 'type', 'path', 'automatic', 'cells']);
+  });
+
+  test('automatic: a task with only non-performer assignments is automatic, one with a performer is not; the recorded system is named', () => {
+    const model = {
+      $schemaVersion: '2.1', id: 'Process_Room', name: 'Book a room', language: 'en',
+      nodes: [
+        { id: 'start', type: 'startEvent', name: 'Request received', assignments: [{ type: 'D', actor: 'desk' }] },
+        { id: 'find', type: 'serviceTask', name: 'Find a free room', system: 's_rooms', assignments: [{ type: 'I', actor: 'desk' }] },
+        { id: 'hold', type: 'scriptTask', name: 'Hold the room', system: 's_rooms', assignments: [{ type: 'D', actor: 'desk' }] },
+        { id: 'tell', type: 'sendTask', name: 'Send the booking' },
+        { id: 'note', type: 'userTask', name: 'Note the booking' },
+        { id: 'end', type: 'endEvent', name: 'Room booked' },
+      ],
+      edges: [
+        { source: 'start', target: 'find' }, { source: 'find', target: 'hold' }, { source: 'hold', target: 'tell' },
+        { source: 'tell', target: 'note' }, { source: 'note', target: 'end' },
+      ],
+    };
+    const catalog = { actors: [{ id: 'desk', name: 'Front desk', kind: 'role' }], systems: [{ id: 's_rooms', name: 'Room planner' }] };
+    const t = ok(model, { catalog });
+    const rows = t.processes[0].matrix.rows;
+    expect(rows.map((r) => [r.id, r.automatic, r.system])).toEqual([
+      ['start', false, undefined],
+      ['find', true, { id: 's_rooms', name: 'Room planner' }],
+      ['hold', false, undefined],
+      ['tell', true, undefined],
+      ['note', false, undefined],
+    ]);
+    expect(formatTablesMarkdown(t).split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Step'))).toEqual([
+      '| Request received | D |',
+      '| Find a free room (automatic, Room planner) | I |',
+      '| Hold the room | D |',
+      '| Send the booking (automatic) |  |',
+      '| Note the booking |  |',
+    ]);
+  });
+
   test('message-hub: a collaboration; events with assignments are rows', () => {
     const t = ok(readModel('message-hub.json'), { catalog: loadCatalog(fixture('message-hub-catalog.json')) });
     expect(t.title).toBe('Collaboration');

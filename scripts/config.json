@@ -466,7 +466,8 @@
       "dataStore": "data store",
       "kindUnknown": "kind not recorded",
       "collection": "collection",
-      "checks": "Checks"
+      "checks": "Checks",
+      "automatic": "automatic"
     }
   },
   "diagnostics": {

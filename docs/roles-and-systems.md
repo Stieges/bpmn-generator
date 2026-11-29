@@ -449,7 +449,9 @@ R = read, W = write, ? = access not recorded
 
 The first column is the step; a step inside a subprocess reads `Subprocess / Step`. A cell holds the
 assignment types of the scheme (here `D`, the performer); the step `Archive order` has no performer,
-so its row is empty, which shows the gap. The legend names the types of the scheme in use. In the
+so its row is empty, which shows the gap. An automatic task without a performer (a service, script,
+business rule, send or receive task, as for H03) is no gap: its step reads `Register order (automatic)`,
+or `Register order (automatic, Order system)` when the task names its `system`. The legend names the types of the scheme in use. In the
 data table only steps that record data appear, and the list below it gives the kind and layer of each
 item.
 

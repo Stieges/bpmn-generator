@@ -670,6 +670,11 @@ so hiding or merging steps in a view does not reach it. A model with resolve err
   without assignments (an empty row shows the gap), and every event or gateway with at least one
   assignment (a boundary event included). A collapsed pool has no rows. The data table has a row for
   every activity with a non-empty `dataAccess`; a process without one has `dataAccess: null`.
+- *Automatic steps.* A matrix row has `automatic: true` for an automatic task without a performer
+  (`serviceTask`, `scriptTask`, `businessRuleTask`, `sendTask`, `receiveTask`, the steps of H03), else
+  `false`; such a row also has `system: { id, name }` when the step records its `system`. The Markdown
+  writes `Step (automatic)` or `Step (automatic, System)`, so an automatic step is told apart from a
+  step whose performer is missing.
 - *Row order.* The topological order of the sequence flows of each container: back edges (the
   loop-backs of the lane rule) are ignored, among the steps that are ready the one that comes first in
   the model goes first, a boundary event counts as a successor of its host (so its row follows the
@@ -696,7 +701,8 @@ so hiding or merging steps in a view does not reach it. A model with resolve err
   scheme: { name, types }, processes: [{ id, name, matrix: { columns, rows }, dataAccess }], notes }`
   (`notes` lists the C09 lines of the scheme's count rules, see the responsibility scheme above, `[]`
   when the model keeps them or the scheme has none; the Markdown then ends with a `Checks` section); a row of either table is `{ id, name, type, path, cells }`
-  (`$defs/TableRow` in `references/api-schema.json`). `formatTablesMarkdown` returns the Markdown, English, with its words from
+  (`$defs/TableRow` in `references/api-schema.json`), and a matrix row also has `automatic` between
+  `path` and `cells` (`$defs/MatrixRow`). `formatTablesMarkdown` returns the Markdown, English, with its words from
   `scripts/config.json` under `tables` (keyed by locale, `en` only). Over MCP and HTTP the value is the
   structure plus the Markdown as `markdown`. A 1.x model has no tables: the library throws a
   `TypeError`, the CLI, MCP and HTTP refuse the request. A worked example is section 8 of
