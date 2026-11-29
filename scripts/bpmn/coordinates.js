@@ -7,7 +7,7 @@ import { isEvent, isGateway, isBoundaryEvent, isArtifact } from './types.js';
 import { SHAPE, LANE_HEADER_W, LANE_PADDING, LABEL_DISTANCE, EXTERNAL_LABEL_H, POOL_GAP, MESSAGE_FLOW_FAN, ARTIFACT_GAP } from './constants.js';
 import { CFG } from '../shared/utils.js';
 import { identifyHappyPathNodes, resolveLaneId, assignEdgeIds, flattenLanes, hasNestedLanes } from './topology.js';
-import { clipStraight } from '../shared/geometry.js';
+import { clipStraight, segmentEntersBox, boxOverlap, LABEL_CROSS_DEPTH_PX } from '../shared/geometry.js';
 import { layoutText, lineWidth } from '../shared/text-layout.js';
 
 /**
@@ -863,7 +863,11 @@ function boxesOverlap(a, b) {
 /**
  * Re-place the label of every event and gateway that one of its own sequence flows or message flows
  * leaves or enters through the bottom — the side the label sits on — or runs through on its way
- * out or in (a gateway's flow docked on a lower facet, turning down), at the first FREE candidate of
+ * out or in (a gateway's flow docked on a lower facet, turning down), or whose default box is
+ * crossed by any other sequence or message flow or lies on a foreign shape: a flow at least
+ * LABEL_CROSS_DEPTH_PX (2 px) inside the box (`segmentEntersBox`, the crossing test of hint H18 in
+ * label-check.js), or a shape other than the node and other than a container (expanded subprocess
+ * with children, group) overlapping it by more than 2 px on both axes. The label goes to the first FREE candidate of
  * nodeLabelCandidates: no route runs through it, it overlaps no shape and no other label (node or
  * edge label), it crosses no inner lane separator and stays inside its participant's content area.
  * A shape counts as in the way unless it is a container of the node (expanded subprocess, group)
@@ -885,12 +889,15 @@ function placeNodeLabelsAvoidingFlows(coordMap, lc) {
 
   // Which flows end on which node: sequence flows at every depth, message flows.
   const ends = {};                                    // nodeId -> [{ pts, at: 'start' | 'end' }]
-  const addEnd = (id, key, at) => { if (edgeCoords[key]) (ends[id] ??= []).push({ pts: edgeCoords[key], at }); };
+  const flowKeys = new Set();                         // sequence and message flows, not associations
+  const addEnd = (id, key, at) => {
+    if (edgeCoords[key]) { (ends[id] ??= []).push({ pts: edgeCoords[key], at }); flowKeys.add(key); }
+  };
   for (const proc of processes) {
     for (const e of flattenProcessEdges(proc)) { if (e.id) { addEnd(e.source, e.id, 'start'); addEnd(e.target, e.id, 'end'); } }
   }
   for (const mf of (lc.messageFlows || [])) { const k = messageFlowKey(mf); addEnd(mf.source, k, 'start'); addEnd(mf.target, k, 'end'); }
-  // The trigger: one of the node's own flows docks at its bottom, or runs through the label below
+  // The first trigger: one of the node's own flows docks at its bottom, or runs through the label below
   // it — ELK docks a gateway's second flow on the diamond's lower facet, not at its bottom vertex,
   // and that flow then turns down through the label just the same. With layout.gatewayTips on,
   // snapGatewayTips (edge-simplify.js) has moved such a flow onto the bottom vertex, where the first
@@ -918,9 +925,11 @@ function placeNodeLabelsAvoidingFlows(coordMap, lc) {
   // (layout.subProcessTitleBand, the top padding layout.js gives ELK) — a label above the child
   // would otherwise leave the subprocess or cover its title. Innermost container wins.
   const containerOf = {};
+  const containers = new Set();                       // never "a foreign shape" for the trigger
   const mapChildren = (nodes, parent) => {
     for (const n of nodes || []) {
       if (parent) containerOf[n.id] = parent;
+      if ((n.isExpanded && n.nodes) || n.type === 'group') containers.add(n.id);
       if (n.nodes?.length) mapChildren(n.nodes, n.isExpanded && coords[n.id] ? n.id : parent);
     }
   };
@@ -934,6 +943,20 @@ function placeNodeLabelsAvoidingFlows(coordMap, lc) {
     return { x, y, w: Math.min(region.x + region.w, inner.x + inner.w) - x, h: Math.min(region.y + region.h, inner.y + inner.h) - y };
   };
 
+  // The second trigger, on the default box: any sequence or message flow (the node's own included)
+  // crossing it 2 px deep — H18's crossing test, associations not counted as H18 does not count
+  // them — or a foreign non-container shape on it more than 2 px deep on both axes (H18's depth; no
+  // H18 case looks at shapes). A route that only grazes the box, or a shape that only touches it,
+  // moves nothing.
+  const flowRoutes = [...flowKeys].map(k => edgeCoords[k]).filter(pts => pts.length >= 2);
+  const crossedOrCovered = (id, box) =>
+    flowRoutes.some(pts => pts.some((p, k) => k > 0 && segmentEntersBox(pts[k - 1], p, box, LABEL_CROSS_DEPTH_PX)))
+    || shapes.some(([sid, s]) => {
+      if (sid === id || containers.has(sid)) return false;
+      const o = boxOverlap(s, box);
+      return !!o && o.w > LABEL_CROSS_DEPTH_PX && o.h > LABEL_CROSS_DEPTH_PX;
+    });
+
   let out = current;
   for (const proc of processes) {
     const procRegion = regionOf(proc);
@@ -944,7 +967,7 @@ function placeNodeLabelsAvoidingFlows(coordMap, lc) {
       const candidates = nodeLabelCandidates(node, c, hostC);
       if (!candidates.length || !current[node.id]) continue;
       const labelSideY = onHostTop(c, hostC) ? c.y : c.y + c.h;
-      if (!flowAtLabel(node.id, c, candidates[0].box, labelSideY)) continue;
+      if (!flowAtLabel(node.id, c, candidates[0].box, labelSideY) && !crossedOrCovered(node.id, candidates[0].box)) continue;
       const free = (box) =>
         (!region || boxWithin(region, box))
         && !boxCrossesLines(box, laneLines)
