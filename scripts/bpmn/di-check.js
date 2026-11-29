@@ -11,8 +11,9 @@
  * are: participants stacked on top of each other, pools overlapping, nodes
  * sitting outside the pool they belong to, a sequence-flow arrow that no
  * longer starts or ends on the shape it's attached to, a sequence flow
- * whose first or last segment lies on its own endpoint's outline, and a
- * message flow running through a shape that is not one of its endpoints.
+ * whose first or last segment lies on its own endpoint's outline, a
+ * message flow running through a shape that is not one of its endpoints,
+ * and two flow nodes drawn on top of each other.
  *
  * Findings are diagnostics, not rule violations — they are reported under
  * `diagnostics` in the pipeline result, separate from `validation`.
@@ -269,6 +270,40 @@ function checkDiagramIntegrity(coordMap, lc, opts = {}) {
           message: `Sequence flow "${edge.id}" runs through "${nodeId}"${note}, which is neither its source nor its target.`,
           elements: [edge.id, nodeId],
         });
+      }
+    }
+  }
+
+  // DI12 — two flow nodes of the same container on top of each other.
+  // WARNING, like DI08–DI11: the model is fine, but one shape hides (part of) the other — a join
+  // gateway drawn inside the task after it reads as three arrows ending on the task. Compared:
+  // the flow nodes of one container (a process or pool, or one expanded subprocess), by their
+  // bounds with the 1 px tolerance of DI02/DI04, so shapes that only abut are silent. Not counted:
+  // a boundary event on its own host (that is where it belongs), a node with the subprocess it
+  // lies in (different containers) and artifacts — data references, annotations and groups are
+  // placed next to or around flow nodes by design (coordinates.js placeArtifacts, a group is drawn
+  // to be overlapped), so their overlaps are a different question this check leaves open.
+  for (const proc of (lc.pools || [lc])) {
+    const containers = [proc.nodes || []];
+    for (const n of flattenNodes(proc.nodes)) if (n.nodes?.length) containers.push(n.nodes);
+    for (const members of containers) {
+      const shapes = members
+        .filter(n => !isArtifact(n.type) && coords[n.id] && Number.isFinite(coords[n.id].x))
+        .map(n => ({ id: n.id, host: n.attachedTo, ...coords[n.id] }));
+      for (let i = 0; i < shapes.length; i++) {
+        for (let j = i + 1; j < shapes.length; j++) {
+          const a = shapes[i], b = shapes[j];
+          if (a.host === b.id || b.host === a.id) continue;
+          if (overlapArea(a, b, tol) <= 0) continue;
+          const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+          const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+          issues.push({
+            code: 'DI12',
+            severity: 'WARNING',
+            message: `Flow nodes "${a.id}" and "${b.id}" overlap by ${Math.round(w)} × ${Math.round(h)} px; one hides the other.`,
+            elements: [a.id, b.id],
+          });
+        }
       }
     }
   }

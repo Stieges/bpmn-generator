@@ -88,7 +88,7 @@ User Text → [Phase 1] Intent Extraction (LLM → JSON Logic-Core)
 
 The LLM **never** handles coordinates. Layout is 100% algorithmic. Two integrity passes run on
 every generate call and report separately from the rule engine: the Petri-net translation check
-(NC01–NC06, `result.netDiagnostics`) and the post-layout diagram check (DI01–DI11,
+(NC01–NC06, `result.netDiagnostics`) and the post-layout diagram check (DI01–DI12,
 `result.diagnostics`) — a green rule engine says nothing about the drawing.
 
 ## Quick Start
@@ -185,7 +185,7 @@ scripts/
 │                 pipeline.js (runPipeline + CLI) · validate.js / rules.js (42 BPMN rules) ·
 │                 workflow-net.js + net-check.js (Petri net, NC01–NC06) · topology.js ·
 │                 layout.js (ElkJS) · coordinates.js · edge-simplify.js, orthogonal-router.js,
-│                 bend-rule.js (routing repair) · visual-refinement.js · di-check.js (DI01–DI11) ·
+│                 bend-rule.js (routing repair) · visual-refinement.js · di-check.js (DI01–DI12) ·
 │                 bpmn-xml.js · svg.js · icons.js · dot.js · import.js / moddle-import.js
 │                 (BPMN → Logic-Core) · schema-gate.js · types.js · constants.js ·
 │                 optimize.js (O01–O04, opt-in) · scenario-rules.js (SC01, SC06)
@@ -447,7 +447,7 @@ const result = await runPipeline(logicCore);
 // result.bpmnXml    — BPMN 2.0 XML string (or null on validation error)
 // result.svg        — SVG string
 // result.coordMap   — coordinate map
-// result.diagnostics — post-layout DI integrity, DI01–DI11 ({ ok, issues }) — separate from
+// result.diagnostics — post-layout DI integrity, DI01–DI12 ({ ok, issues }) — separate from
 //                       validation, since the rule engine never sees a coordinate
 // result.netDiagnostics — Petri-net translation integrity, NC01–NC06 ({ ok, issues }; null when
 //                       validation failed) — whether the net the WF rules judge is the model
@@ -495,7 +495,7 @@ const ontology = JSON.parse(readFileSync(path, 'utf8'));   // CommonJS: require.
 - **DOT format** (Graphviz export + import for visualization)
 - **Inline mode** (browser-side ElkJS rendering without Node.js)
 - **Configurable rule engine** (42 BPMN rules, 5 layers, JSON profiles)
-- **Integrity checks on every run** — Petri-net translation (NC01–NC06) and post-layout diagram geometry (DI01–DI11), reported apart from the rule engine
+- **Integrity checks on every run** — Petri-net translation (NC01–NC06) and post-layout diagram geometry (DI01–DI12), reported apart from the rule engine
 - **Routing repair** — fewest-bends rule, crossing repair with an obstacle-aware orthogonal router, re-routing of flows through foreign shapes, event and gateway labels kept off flows
 - **Ontology** — node types, markers and the rule catalog in one JSON-LD file ([`references/ontology.jsonld`](references/ontology.jsonld)), exported as `bpmn-generator/ontology`
 - **Redesign toolbox** (5 deterministic process transforms with preview/apply, no LLM — see [Redesign Toolbox](#redesign-toolbox-opt-in))

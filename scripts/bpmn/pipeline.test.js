@@ -4787,6 +4787,14 @@ describe('CLI enforcement (schema-gate + --strict)', () => {
     expect(r.bpmnExists).toBe(false);
   });
 
+  test('--strict counts DI12 (two flow nodes on top of each other): exit 1, no files', async () => {
+    const booking = JSON.parse(readFileSync(resolve(fixturesDir, 'overlap/branches-of-different-lengths.json'), 'utf8'));
+    const r = await runCli(booking, { strict: true });
+    expect(r.stderr).toContain('DI12 Flow nodes "join" and "confirm" overlap by 50 × 50 px; one hides the other.');
+    expect(r.status).toBe(1);
+    expect(r.bpmnExists).toBe(false);
+  });
+
   test('clean input passes --strict with exit 0', async () => {
     const r = await runCli(goodProcess, { strict: true });
     expect(r.status).toBe(0);
@@ -5891,6 +5899,54 @@ describe('DI integrity check', () => {
       }
       // realistic-collaboration's inf8 > in_gw left this set with #91's boundary-side placement.
       expect(found).toEqual([]);
+    }, 60000);
+  });
+
+  describe('DI12 — two flow nodes on top of each other', () => {
+    const lc = { pools: [{ id: 'P',
+      nodes: [
+        { id: 'j', type: 'exclusiveGateway' }, { id: 't', type: 'userTask' }, { id: 'u', type: 'userTask' },
+        { id: 'host', type: 'userTask' }, { id: 'bev', type: 'boundaryEvent', attachedTo: 'host' },
+        { id: 'note', type: 'textAnnotation' }, { id: 'data', type: 'dataObjectReference' }, { id: 'grp', type: 'group' },
+        { id: 'sub', type: 'subProcess', isExpanded: true, nodes: [{ id: 'c', type: 'userTask' }, { id: 'd', type: 'userTask' }] },
+      ] }] };
+    const coords = {
+      j: { x: 828, y: 26.5, w: 50, h: 50 }, t: { x: 828, y: 12, w: 100, h: 80 }, u: { x: 1000, y: 12, w: 100, h: 80 },
+      host: { x: 1200, y: 12, w: 100, h: 80 }, bev: { x: 1240, y: 74, w: 36, h: 36 },
+      note: { x: 1010, y: 20, w: 100, h: 40 }, data: { x: 1020, y: 30, w: 36, h: 50 }, grp: { x: 990, y: 0, w: 400, h: 200 },
+      sub: { x: 1500, y: 0, w: 400, h: 200 }, c: { x: 1520, y: 40, w: 100, h: 80 }, d: { x: 1660, y: 40, w: 100, h: 80 },
+    };
+    const di12 = (patch = {}) => checkDiagramIntegrity({ coords: { ...coords, ...patch }, poolCoords: {}, edgeCoords: {} }, lc)
+      .issues.filter(i => i.code === 'DI12');
+
+    test('a gateway under a task fires as a WARNING naming both nodes; ok stays true', () => {
+      const r = checkDiagramIntegrity({ coords, poolCoords: {}, edgeCoords: {} }, lc);
+      expect(r.issues.filter(i => i.code === 'DI12')).toEqual([{ code: 'DI12', severity: 'WARNING',
+        message: 'Flow nodes "j" and "t" overlap by 50 × 50 px; one hides the other.', elements: ['j', 't'] }]);
+      expect(r.ok).toBe(true);
+    });
+    test('shapes that only abut are silent', () => {
+      expect(di12({ j: { x: 778, y: 26.5, w: 50, h: 50 } })).toEqual([]);
+    });
+    test('a boundary event on its host, a child in its subprocess, and artifacts are not counted', () => {
+      expect(di12({ j: { x: 0, y: 0, w: 50, h: 50 } })).toEqual([]);
+    });
+    test('a boundary event on a node other than its host is counted', () => {
+      expect(di12({ j: { x: 0, y: 0, w: 50, h: 50 }, bev: { x: 1080, y: 74, w: 36, h: 36 } }).map(i => i.elements))
+        .toEqual([['u', 'bev']]);
+    });
+    test('two children of one subprocess are compared; a child is not compared with its container', () => {
+      expect(di12({ j: { x: 0, y: 0, w: 50, h: 50 }, d: { x: 1580, y: 40, w: 100, h: 80 } }).map(i => i.elements))
+        .toEqual([['c', 'd']]);
+    });
+
+    // A split whose branches have different lengths: one branch goes straight to the join, one
+    // passes a task first, a third ends on its own. coordinates.js §5.0d draws the join under
+    // "Confirm booking"; before DI12, --strict passed.
+    const booking = JSON.parse(readFileSync(resolve(fixturesDir, 'overlap/branches-of-different-lengths.json'), 'utf8'));
+    test('the join of a split with branches of different lengths is reported under the task after it', async () => {
+      const r = await runPipeline(structuredClone(booking), optionsFor('default'));
+      expect(r.diagnostics.issues.filter(i => i.code === 'DI12').map(i => i.elements)).toEqual([['join', 'confirm']]);
     }, 60000);
   });
 
