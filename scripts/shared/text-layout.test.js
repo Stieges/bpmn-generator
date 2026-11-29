@@ -119,3 +119,15 @@ describe('layoutText with wordBreaks', () => {
     expect(r.lines.join('').replaceAll('-', '')).toBe('FernleihbestellungLagerbestandsprüfungsverfahrensanweisungliste');
   });
 });
+
+describe('layoutText ends for a text of soft hyphens in a box narrower than 0.5 px', () => {
+  test.each([
+    ['\u00AD\u00AD\u00AD', 0], ['\u00AD\n\u00AD\u00AD', 0], ['\u00AD\n\u00AD\u00AD', 0.3],
+  ])('%j at %p px', (text, wrapWidth) => {
+    for (const wordBreaks of [false, true]) {
+      const r = layoutText(text, { fontSize: 12, lineHeight: 1.2, wrapWidth, wordBreaks });
+      expect(r.lines.length).toBeGreaterThan(0);
+      expect(r.cuts).toEqual([]);
+    }
+  });
+});
