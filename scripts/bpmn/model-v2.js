@@ -18,7 +18,7 @@
 
 import { validateModelSchema } from './schema-gate.js';
 import { coded } from '../shared/message-codes.js';
-import { isEvent, isGateway, isActivity, isBoundaryEvent, FLOW_NODE_TYPES, TASK_TYPES, ACTIVITY_TYPES } from './types.js';
+import { isGateway, isActivity, isBoundaryEvent, FLOW_NODE_TYPES, TASK_TYPES, ACTIVITY_TYPES } from './types.js';
 import { findBackEdges, collectDocumentIds } from './topology.js';
 import { LANE_NAME_LIMIT } from './rules.js';
 import { CFG } from '../shared/utils.js';
@@ -301,12 +301,12 @@ export function resolveFields(model, options) {
       const performers = list.filter((a) => a.type === performsType).length;
       if (performers > 1) errors.push(`[C04] node "${q(node.id)}" has ${performers} performers; at most one`);
     }
+    // C05: a gateway carries the performer only; an event may also be informed or consulted.
     for (const node of nodes) {
-      const kind = isEvent(node.type) ? 'event' : isGateway(node.type) ? 'gateway' : null;
-      if (!kind) continue;
+      if (!isGateway(node.type)) continue;
       for (const a of node.assignments ?? []) {
         if (known.has(a.type) && a.type !== performsType) {
-          errors.push(`[C05] ${kind} "${q(node.id)}": only the performer type "${q(performsType)}" is allowed, not "${q(a.type)}"`);
+          errors.push(`[C05] gateway "${q(node.id)}": only the performer type "${q(performsType)}" is allowed, not "${q(a.type)}"`);
         }
       }
     }

@@ -60,6 +60,27 @@ describe('scheme raci on the order model', () => {
     expect(out.validation.hints.map((h) => h.code)).not.toContain('H02');
   });
 
+  test('an end event that informs: no error, the lanes of the raci model, the assignment in the XML, a matrix row', async () => {
+    const m = raciModel();
+    m.nodes.find((n) => n.id === 'end').assignments = [{ type: 'I', actor: 'zahlung' }];
+    const out = await generate(m);
+    expect(out.validation.errors).toEqual([]);
+    expect(lanesOf(out.bpmnXml)).toEqual(lanesOf(read('bestellung.rollen.expected.bpmn')));
+    expect(out.bpmnXml).toMatch(/<bpmn:endEvent id="end"[\s\S]*?bg:assignment type="I" actor="zahlung"[\s\S]*?<\/bpmn:endEvent>/);
+    const { tables } = buildTables(m, { catalog: copy(CATALOG) });
+    const rows = tables.processes[0].matrix.rows;
+    expect(rows.map((r) => r.id)).toEqual(['pruefen', 'rueck', 'zahlen', 'end']);
+    expect(rows.at(-1).cells).toEqual([[], [], ['I']]);
+    expect(tables.notes).toEqual([]);
+  });
+
+  test('a gateway that informs is still C05', async () => {
+    const m = raciModel();
+    m.nodes.find((n) => n.id === 'gw').assignments = [{ type: 'I', actor: 'zahlung' }];
+    const out = await generate(m);
+    expect(out.validation.errors).toEqual(['[C05] gateway "gw": only the performer type "R" is allowed, not "I"']);
+  });
+
   test('two R on one node are C04', async () => {
     const m = setAssignments(raciModel(), 'pruefen', [{ type: 'R', actor: 'sb_einkauf' }, { type: 'R', actor: 'leitung' }]);
     const out = await generate(m);
