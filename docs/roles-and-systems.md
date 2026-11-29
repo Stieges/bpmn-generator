@@ -26,6 +26,7 @@ quick start in section 6 is run, command by command, by `scripts/bpmn/roles-and-
 | Lanes formed from a catalogue of actors and systems (format 2.x) | `assignments`, `system` + a lanes view | [6](#6-format-21-quick-start) |
 | Which data a step reads or writes (format 2.1) | `data` + `dataAccess` | [7](#7-data-objects-and-data-stores-format-21) |
 | Which steps each actor performs or is informed about, and which data they use (format 2.x) | `--tables` | [8](#8-responsibility-matrix-and-data-access-table) |
+| A diagram of the people's steps, without the automatic ones (format 2.x) | `--view=ueberblick` | [9](#9-an-overview-without-the-technical-steps) |
 
 ## 1. Responsibility lanes
 
@@ -344,7 +345,7 @@ With it, an automatic task without a performer lands in `(automatisch)` with hin
 automatic tasks without a performer (and their boundary events) move; events and gateways keep their
 lane. `automaticName` is optional (1-25 characters, not blank) and only valid with `"automatic": "lane"`; the view
 `systeme` does not take the switch. Known limit: you reach it with `--view <path>`, an inline view over
-HTTP or `runPipeline`; the MCP tools take a view by name only, and no shipped view sets it.
+HTTP or `runPipeline`; the MCP tools take a shipped view name or an inline view object, and no shipped view sets it.
 
 ## 7. Data objects and data stores (format 2.1)
 
@@ -512,3 +513,30 @@ The same line is in `validation.infos` and, as an `INFO` finding, in `validation
 `--tables` the tables end with a section `## Checks` that lists it. An own scheme can set the rules
 too: `max` (at most this many of the type on one step) and `requires` (one of these types on the same
 step) on a type; see `references/logic-core-schema.md` (the responsibility scheme).
+
+## 9. An overview without the technical steps
+
+Readers of a process often want the steps people do, not the ones a system does on its own. The
+shipped view `ueberblick` forms the role lanes of `rollen` and leaves the **automatic steps** out of
+the diagram: an automatic task (service, script, business rule, send or receive task) that has no
+performer, the steps of hint H03. A service task that has a performer stays. With the files of
+section 6, run from `scripts/`:
+
+```bash
+node bpmn/pipeline.js ../quickstart.json ../quickstart-ueberblick --strict --view=ueberblick --catalog ../catalog.json
+```
+
+The quick start has no automatic step, so nothing disappears from it. Change the type of
+`Archive order` to `serviceTask` and run the command again: the step is gone, its entering flow now ends
+at `Order completed`, and the lane `(nicht zugeordnet)` and the hint H02 go with it.
+
+What stays the same: the model, the rule check (`--strict` judges the full model, so it reads the same
+under every view), the tables (`--tables` lists every step) and `--doc`. Only the diagram is reduced.
+A step that cannot be left out without changing the flow (for example one that has two leaving flows)
+stays visible, with hint H22 that names the reason. The full rules are in
+[`references/logic-core-schema.md`](../references/logic-core-schema.md#hiding-steps); a view file of
+your own can hide by `types` or by step `id`.
+
+The diagram of a view that hides steps is **read-only**. It is marked `bg:reduced="true"`, and an
+import of it lacks the hidden steps and warns with notice N02. Save it as `<process>.<view>.bpmn`
+(here `quickstart.ueberblick.bpmn`), so it is never taken for the source file `<process>.bpmn`.

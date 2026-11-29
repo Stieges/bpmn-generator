@@ -141,8 +141,10 @@ the request's own `ruleProfile` field applies. On `/generate` and `/orchestrate`
 values (among them `poolOrder` and `elkWrapping`) and its `derivations` apply. `/validate` checks the
 view, but judges the model by the request's `ruleProfile` alone and derives nothing.
 
-The shipped views are `default`, `explicit-joins`, `aligned-ports` (sets `layout.alignParticipantPorts`), `rollen` and `einheiten`. The MCP tools are not described in this file: they take `view` as a view name (see the MCP table in
-the README). The library call `runPipeline(lc, { view })` takes a path or an object. The derivation
+A view may also carry `hide` (format 2.x models only), which leaves steps out of the diagram: `/generate` and `/orchestrate` apply it, `/validate` accepts it and derives nothing from it, and a 1.x model refuses it with `view_error`. Its hints are `H22`, `H23` and `H24`, and the import notice of such a diagram is `N02` (see "Message codes" and `references/logic-core-schema.md`, "Hiding steps").
+
+Eight views ship: `default`, `explicit-joins`, `aligned-ports` (sets `layout.alignParticipantPorts`), `rollen`, `einheiten`, `organigramm`, `systeme` and `ueberblick` (lanes per performer, automatic steps hidden; format 2.x models only). The MCP tools are not described in this file: they take `view` as a shipped view name or as an inline view object (a `ruleProfile` inside it is refused; give the profile in the tool argument `ruleProfile`), see the MCP table in
+the README. The library call `runPipeline(lc, { view })` takes a path or an object. The derivation
 and its hints: [README, Views](../README.md#views).
 
 ### Tables
