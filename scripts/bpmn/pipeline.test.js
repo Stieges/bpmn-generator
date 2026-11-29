@@ -4787,12 +4787,13 @@ describe('CLI enforcement (schema-gate + --strict)', () => {
     expect(r.bpmnExists).toBe(false);
   });
 
-  test('--strict counts DI12 (two flow nodes on top of each other): exit 1, no files', async () => {
+  test('a split whose branches have different lengths passes --strict: no DI12, files written', async () => {
+    // Before the fix of coordinates.js §5.0d: DI12 "join" under "confirm" (and DI09 on f5), exit 1.
     const booking = JSON.parse(readFileSync(resolve(fixturesDir, 'overlap/branches-of-different-lengths.json'), 'utf8'));
     const r = await runCli(booking, { strict: true });
-    expect(r.stderr).toContain('DI12 Flow nodes "join" and "confirm" overlap by 50 × 50 px; one hides the other.');
-    expect(r.status).toBe(1);
-    expect(r.bpmnExists).toBe(false);
+    expect(r.stderr).not.toContain('DI12');
+    expect(r.status).toBe(0);
+    expect(r.bpmnExists).toBe(true);
   });
 
   test('clean input passes --strict with exit 0', async () => {
@@ -5941,12 +5942,31 @@ describe('DI integrity check', () => {
     });
 
     // A split whose branches have different lengths: one branch goes straight to the join, one
-    // passes a task first, a third ends on its own. coordinates.js §5.0d draws the join under
-    // "Confirm booking"; before DI12, --strict passed.
+    // passes a task first, a third ends on its own. coordinates.js §5.0d used to align the join with
+    // the branch heads and then, as a head's successor, with "Confirm booking": the join was drawn
+    // under that task and --strict passed.
     const booking = JSON.parse(readFileSync(resolve(fixturesDir, 'overlap/branches-of-different-lengths.json'), 'utf8'));
-    test('the join of a split with branches of different lengths is reported under the task after it', async () => {
-      const r = await runPipeline(structuredClone(booking), optionsFor('default'));
-      expect(r.diagnostics.issues.filter(i => i.code === 'DI12').map(i => i.elements)).toEqual([['join', 'confirm']]);
+    test.each(['default', null, 'refine'])('the join of a split with branches of different lengths has its own column (%s)', async (mode) => {
+      const r = await runPipeline(structuredClone(booking), optionsFor(mode));
+      expect(r.diagnostics.issues).toEqual([]);
+      const { coords } = r.coordMap;
+      // Left to right: the branch heads, the join, the task after it.
+      expect(coords.clean.x + coords.clean.w).toBeLessThan(coords.join.x);
+      expect(coords.join.x + coords.join.w).toBeLessThan(coords.confirm.x);
+      // The heads still share a column (§5.0d's purpose).
+      expect(coords.decline.x).toBe(coords.clean.x);
+    }, 60000);
+    test('a join two steps down a branch keeps its place too', async () => {
+      // Before the fix: "join" under "clean" and "key" under "confirm" (DI12 twice).
+      const longer = structuredClone(booking);
+      longer.nodes.push({ id: 'key', type: 'userTask', name: 'Prepare room key' });
+      longer.edges = longer.edges.filter(e => e.id !== 'f5');
+      longer.edges.push({ id: 'f5', source: 'clean', target: 'key' }, { id: 'f10', source: 'key', target: 'join' });
+      const r = await runPipeline(longer, optionsFor('default'));
+      expect(r.diagnostics.issues).toEqual([]);
+      const { coords } = r.coordMap;
+      expect(coords.key.x + coords.key.w).toBeLessThan(coords.join.x);
+      expect(coords.join.x + coords.join.w).toBeLessThan(coords.confirm.x);
     }, 60000);
   });
 

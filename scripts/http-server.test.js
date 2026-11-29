@@ -1276,14 +1276,14 @@ describe('DI12 over HTTP', () => {
       message: 'Flow nodes "join" and "confirm" overlap by 50 × 50 px; one hides the other.', elements: ['join', 'confirm'] })).toBe(true);
   });
 
-  test('/api/v1/generate returns the DI12 findings of a model in diagnostics, and the response fits GenerateResponse', async () => {
+  test('/api/v1/generate: the join has its own place (no DI12), and the response fits GenerateResponse', async () => {
     const res = await realFetch(`${baseUrl}/api/v1/generate`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ logicCore: booking }),
     });
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.status).toBe('success');
-    expect(data.diagnostics.issues.filter((i) => i.code === 'DI12').map((i) => i.elements)).toEqual([['join', 'confirm']]);
+    expect(data.diagnostics.issues.filter((i) => i.code === 'DI12')).toEqual([]);
     expect((await schemaFor('GenerateResponse'))(data)).toBe(true);
   });
 });

@@ -149,13 +149,11 @@ describe('diagnostics reach the callers', () => {
     }
   });
 
-  test('DI12 (two flow nodes on top of each other) reaches generate_bpmn like every DI code', async () => {
-    // A split whose branches have different lengths, one ending on its own: the join used to be
-    // drawn under the task after it (coordinates.js §5.0d). Asserted over MCP as the field shape.
+  test('a split whose branches have different lengths: generate_bpmn returns diagnostics without DI12', async () => {
+    // The join used to be drawn under the task after it (coordinates.js §5.0d), reported as
+    // { code: 'DI12', severity: 'WARNING', message: 'Flow nodes "join" and "confirm" overlap by 50 × 50 px; one hides the other.', elements: ['join', 'confirm'] }.
     const r = parse(await call('generate_bpmn', { logicCore: BOOKING, include: ['diagnostics'] }));
-    for (const i of r.diagnostics.issues) expect(Object.keys(i)).toEqual(['code', 'severity', 'message', 'elements']);
-    expect(r.diagnostics.issues.filter((i) => i.code === 'DI12')).toEqual([{ code: 'DI12', severity: 'WARNING',
-      message: 'Flow nodes "join" and "confirm" overlap by 50 × 50 px; one hides the other.', elements: ['join', 'confirm'] }]);
+    expect(r.diagnostics).toEqual({ ok: true, issues: [] });
   });
 
   test("include without 'diagnostics' leaves them out", async () => {

@@ -389,23 +389,44 @@ function buildCoordinateMap(elkResult, lc) {
   //        snap those targets to the same x-column, and their direct successors
   //        (typically end events) to a second aligned x-column.
   //        This prevents ELK's slight horizontal offsets on parallel branches.
+  //        Only the branch HEADS are parallel: a target that another target leads to
+  //        (without passing the gateway again) lies further down that branch — the join
+  //        of a split whose branches have different lengths, with one flow straight from
+  //        the gateway. Aligning it with the heads moved a head onto the join's column and
+  //        the join, as the head's successor, onto the column of the task after it: the
+  //        join was drawn hidden under that task (DI12). Such a target keeps ELK's place,
+  //        and so does every node that is itself a target in the successor column.
   for (const proc of allProcesses) {
     const edges = proc.edges || [];
     const nodes = proc.nodes || [];
     const outgoing = {};
     for (const e of edges) (outgoing[e.source] ||= []).push(e.target);
+    // Is `to` reachable from `from` without passing `gateway`? (Loops back to the gateway are not branches.)
+    const reaches = (from, to, gateway) => {
+      const seen = new Set([gateway, from]);
+      const stack = [from];
+      while (stack.length) {
+        for (const next of outgoing[stack.pop()] || []) {
+          if (next === to) return true;
+          if (!seen.has(next)) { seen.add(next); stack.push(next); }
+        }
+      }
+      return false;
+    };
 
     for (const node of nodes) {
       if (node.type !== 'exclusiveGateway') continue;
-      const targets = (outgoing[node.id] || []).filter(id => coords[id]);
-      if (targets.length < 3) continue;
+      const all = (outgoing[node.id] || []).filter(id => coords[id]);
+      if (all.length < 3) continue;
+      const targets = all.filter(id => !all.some(other => other !== id && reaches(other, id, node.id)));
+      if (targets.length < 2) continue;
 
       // Align targets to rightmost x
       const maxX = Math.max(...targets.map(id => coords[id].x));
       for (const id of targets) coords[id].x = maxX;
 
       // Align their successors (end events) to a second column
-      const succs = targets.flatMap(id => (outgoing[id] || []).filter(s => coords[s]));
+      const succs = targets.flatMap(id => (outgoing[id] || []).filter(s => coords[s] && !all.includes(s)));
       if (succs.length >= 2) {
         const maxSX = Math.max(...succs.map(id => coords[id].x));
         for (const id of succs) coords[id].x = maxSX;
