@@ -717,7 +717,7 @@ describe('generateDiagramSet', () => {
     expect(set.navigation.subProcesses).toHaveLength(0);
   });
 
-  test('the language of the model reaches parent and child; nothing else changes (Review Focus 2)', async () => {
+  test('the language of the model reaches parent and child; only the task text of e_plan changes (Review Focus 2)', async () => {
     const plain = await generateDiagramSet(loadFixture('example-onboarding.json'));
     const tagged = await generateDiagramSet({ ...loadFixture('example-onboarding.json'), language: 'de' });
     const strip = (xml) => xml.replace(/<bpmn:definitions\b[^>]*>/, '<bpmn:definitions>');
@@ -725,13 +725,23 @@ describe('generateDiagramSet', () => {
     expect(Object.keys(tagged.subProcesses)).toEqual(Object.keys(plain.subProcesses));
     expect(Object.keys(plain.subProcesses).length).toBeGreaterThan(0);
     expect(tagged.navigation).toEqual(plain.navigation);
+    // German hyphenation breaks "Einarbeitungsplan" where the plain run cuts it; nothing else moves.
+    const hyphenated = (svg) => svg
+      .replace(/(<text [^>]*>)Einarbeitungspl(<\/text>)/, '$1Einarbeitungs-$2')
+      .replace(/(<text [^>]*>)an erstellen(<\/text>)/, '$1plan erstellen$2');
     const [p, t] = [results(plain), results(tagged)];
+    let changed = 0;
     for (let i = 0; i < p.length; i++) {
       expect(t[i].bpmnXml.match(/<bpmn:definitions\b[^>]*>/)[0]).toContain('bg:language="de"');
       expect(p[i].bpmnXml).not.toContain('bg:language');
       expect(strip(t[i].bpmnXml)).toBe(strip(p[i].bpmnXml));
-      expect(t[i].svg).toBe(p[i].svg);
+      expect(t[i].svg).toBe(hyphenated(p[i].svg));
+      if (t[i].svg !== p[i].svg) {
+        changed++;
+        expect(t[i].svg).toMatch(/<g data-element-id="e_plan">(?:(?!<\/g>)[^])*>Einarbeitungs-<\/text>/);
+      }
     }
+    expect(changed).toBe(1);
   });
 
   test('an invalid language changes no drill-down result', async () => {

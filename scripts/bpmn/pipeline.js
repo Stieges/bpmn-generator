@@ -34,7 +34,7 @@ import { resolveFields, formLanes, responsibilityNotes } from './model-v2.js';
 import { resolveRuleProfile } from './rules.js';
 import { inferGatewayDirections, sortNodesTopologically, orderLanesByFlow, preprocessLogicCore, identifyHappyPathNodes, normalizeEdgeIds } from './topology.js';
 import { logicCoreToElk, runElkLayout } from './layout.js';
-import { buildCoordinateMap, placeNodeLabels, placeNodeLabelsAvoidingFlows, enforceOrthogonal, clipOrthogonal, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, computeSequenceFlowLabel, flattenProcessEdges, flattenProcessNodes, edgeLabelBox, labelHitsRoute } from './coordinates.js';
+import { buildCoordinateMap, placeNodeLabels, placeNodeLabelsAvoidingFlows, enforceOrthogonal, clipOrthogonal, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, computeSequenceFlowLabel, flattenProcessEdges, flattenProcessNodes, edgeLabelBox, labelHitsRoute, messageFlowKey } from './coordinates.js';
 import { checkDiagramIntegrity, formatDiWarnings, classifyUnavoidableDi05 } from './di-check.js';
 import { checkNetIntegrity } from './net-check.js';
 import { bpmnToPN } from './workflow-net.js';
@@ -49,7 +49,8 @@ import { buildTables, formatTablesMarkdown } from './tables.js';
 import { loadView, loadNamedView, isViewName, ViewRejectedError, resolveViewOptions } from '../shared/view.js';
 import { applyDerivations } from './derivations.js';
 import { reduceView } from './view-reduce.js';
-import { languageTag, resolveEventMarkers, namingHints } from './naming/index.js';
+import { languageTag, modelLanguage, resolveEventMarkers, namingHints } from './naming/index.js';
+import { applyLabelBreaks, withOriginalText } from './label-breaks.js';
 import { messageCatcherHints } from './message-catcher-hint.js';
 import { labelHints } from './label-check.js';
 import { coded, codeOf } from '../shared/message-codes.js';
@@ -118,6 +119,20 @@ function refreshMovedLabels(coordMap, edges, beforeRoutes, laneLines = [], { avo
       : [];
     const label = computeSequenceFlowLabel(e, coordMap.edgeCoords[e.id], coordMap.coords, { laneLines, avoidRoutes });
     if (label) coordMap.edgeLabels[e.id] = label;
+  }
+}
+
+/**
+ * Put the original text (label-breaks.js `applyLabelBreaks`) back into the `text` of each edge
+ * label in `edgeLabels` whose flow's text the pass changed. `lines` and the box are left as drawn.
+ */
+function restoreEdgeLabelText(edgeLabels, lc, originals) {
+  for (const [id, text] of originals.edges) {
+    if (edgeLabels[id]) edgeLabels[id].text = text;
+  }
+  for (const [index, text] of originals.messageFlows) {
+    const key = messageFlowKey(lc.messageFlows[index]);
+    if (edgeLabels[key]) edgeLabels[key].text = text;
   }
 }
 
@@ -416,6 +431,13 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // poolOrder: 'auto' (default) orders participants so that the ones exchanging
   // messages sit next to each other; 'declared' keeps the input order.
   const poolOrder = opts.poolOrder ?? CFG.layout?.poolOrder ?? 'auto';
+
+  // Break points for the labels (label-breaks.js), immediately before layout: in a model whose
+  // language is German or English ('de-AT' counts as 'de'), each word that cannot fit its line gets
+  // U+00AD at its hyphenation points, in this internal copy only (`lc` is the deep clone made
+  // above, never the caller's object). The geometry, the SVG, H16 and H18 read these texts; the
+  // XML and H17 read `authored` below, the names as written. Any other language changes nothing.
+  const originals = applyLabelBreaks(lc, modelLanguage(lc));
   const elkGraph  = logicCoreToElk(lc, { elkWrapping: opts.elkWrapping, poolOrder });
   const elkResult = await runElkLayout(elkGraph);
   const layoutInfos = elkResult.layoutInfos ?? [];
@@ -611,7 +633,12 @@ async function runPipeline(logicCore, callerOpts = {}) {
     coordMap.nodeLabels = placeNodeLabelsAvoidingFlows(coordMap, lc);
   }
 
-  const bpmnXml   = await generateBpmnXml(lc, coordMap);
+  // The model with the author's names, for every output that is text rather than drawing. Taken
+  // AFTER layout, which sorts `proc.nodes` in place: a clone taken before would keep the input
+  // order and change the order of the elements in the XML. Without a changed name it is `lc`.
+  const changed = originals.nodes.size + originals.edges.size + originals.messageFlows.size > 0;
+  const authored = changed ? withOriginalText(lc, originals) : lc;
+  const bpmnXml   = await generateBpmnXml(authored, coordMap);
   const cutLabels = [];
   const svg       = generateSvg(lc, coordMap, { onCut: c => cutLabels.push(c) });
 
@@ -629,10 +656,12 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // H16, after H15: one per label the SVG cut inside a word, taken from the layout that drew it (any format).
   hints.push(...cutLabels.map(labelCutHint));
   // H17, after H16: one per message catcher without an incoming message flow (more than one participant).
-  hints.push(...messageCatcherHints(lc));
+  hints.push(...messageCatcherHints(authored));
   // H18, after H17, last: a label crossed, misplaced or crowded, read from the boxes and routes the
   // XML and SVG above were written from (label-check.js; any format; nothing moves).
   hints.push(...labelHints(lc, coordMap));
+  // The edge labels handed back carry the author's text too; their `lines` stay the drawn ones.
+  if (changed) restoreEdgeLabelText(coordMap.edgeLabels, lc, originals);
 
   return {
     bpmnXml, svg, coordMap, diagnostics, netDiagnostics,
