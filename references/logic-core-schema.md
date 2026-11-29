@@ -693,17 +693,25 @@ so hiding or merging steps in a view does not reach it. A model with resolve err
   items the rows name, in catalogue order, with `kind`, `layer` and `isCollection` when the catalogue
   has them.
 - *Names.* A process, step, actor or data item whose name is missing, empty or blank shows its id. The
-  title is the model's name, else its id, else `Collaboration`. `path` lists the names of the enclosing
+  title is the model's name, else its id; a collaboration has neither, so it is titled `Collaboration`
+  (in German `Kollaboration`). `path` lists the names of the enclosing
   subprocesses (outermost first); the Markdown writes `Subprocess / Step`.
 - *The `collaboration` key.* `true` when the model has `pools`: the Markdown then puts each process
   under its own `##` heading and the sections one level down (also for a single pool).
-- *Output.* `{ errors, tables }` from `buildTables`, where `tables` is `{ title, by, collaboration,
+- *Language.* The words of the Markdown follow the model's `language`: `de` (also `de-AT`, `de-CH`
+  and every other `de-…` tag) gives German, anything else or no `language` English, as before. The
+  structure says which as `locale` (`de` or `en`); its data cells stay `read`, `write`, `unrecorded`
+  and its scheme labels are those of the scheme. In German the data access letters are `L` (lesen) and
+  `S` (schreiben), and the layers read `fachlich` and `technisch`. The C09 lines under the checks
+  (`Hinweise`) are the message texts and stay English.
+- *Output.* `{ errors, tables }` from `buildTables`, where `tables` is `{ title, by, locale, collaboration,
   scheme: { name, types }, processes: [{ id, name, matrix: { columns, rows }, dataAccess }], notes }`
   (`notes` lists the C09 lines of the scheme's count rules, see the responsibility scheme above, `[]`
   when the model keeps them or the scheme has none; the Markdown then ends with a `Checks` section); a row of either table is `{ id, name, type, path, cells }`
   (`$defs/TableRow` in `references/api-schema.json`), and a matrix row also has `automatic` between
-  `path` and `cells` (`$defs/MatrixRow`). `formatTablesMarkdown` returns the Markdown, English, with its words from
-  `scripts/config.json` under `tables` (keyed by locale, `en` only). Over MCP and HTTP the value is the
+  `path` and `cells` (`$defs/MatrixRow`). `formatTablesMarkdown` returns the Markdown in the structure's `locale`, with its words from
+  `scripts/config.json` under `tables` (keyed by locale, `en` and `de`; a structure without `locale`
+  takes `tables.locale`). Over MCP and HTTP the value is the
   structure plus the Markdown as `markdown`. A 1.x model has no tables: the library throws a
   `TypeError`, the CLI, MCP and HTTP refuse the request. A worked example is section 8 of
   `docs/roles-and-systems.md`.

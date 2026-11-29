@@ -113,7 +113,8 @@ function dataAccessOf(entries, resolved) {
 
 /**
  * The responsibility matrix and the data access table of a 2.x model, per modelled process.
- * Returns `{ errors, tables }` (`tables.collaboration` tells the Markdown whether the processes are pools): with resolve findings `{ errors, tables: null }`. A 1.x model and an
+ * Returns `{ errors, tables }` (`tables.collaboration` tells the Markdown whether the processes are pools,
+ * `tables.locale` the language of its words, from the model's `language`, see tablesLocaleOf): with resolve findings `{ errors, tables: null }`. A 1.x model and an
  * unknown level throw a TypeError. Neither argument is changed.
  *
  * Matrix rows: every activity at any depth, plus every event or gateway with an assignment. Columns:
@@ -131,6 +132,7 @@ export function buildTables(model, { catalog, by = 'role' } = {}) {
   const { lc, resolved, errors } = resolveFields(model, { catalog });
   if (errors.length) return { errors, tables: null };
 
+  const locale = tablesLocaleOf(model.language);
   const types = resolved.scheme.types.map((t) => ({ key: t.key, label: t.label }));
   const typeRank = new Map(types.map((t, i) => [t.key, i]));
   const processes = processesOf(model).map(({ id, name, container }) => {
@@ -140,14 +142,23 @@ export function buildTables(model, { catalog, by = 'role' } = {}) {
   return {
     errors: [],
     tables: {
-      title: nameOf(model) || 'Collaboration',
+      title: nameOf(model) || tablesLabels(locale).collaboration,
       by: level,
+      locale,
       collaboration: Array.isArray(model.pools),
       scheme: { name: resolved.scheme.scheme, types },
       processes,
       notes: responsibilityNotes(lc, resolved),
     },
   };
+}
+
+/**
+ * The locale of the tables for a model's `language`: `de` for a tag whose primary subtag is `de`
+ * (`de`, `de-AT`, `de-CH`), else `config.json` `tables.locale` (as shipped `en`), also without a language.
+ */
+export function tablesLocaleOf(language) {
+  return typeof language === 'string' && language.split('-')[0] === 'de' ? 'de' : CFG.tables.locale;
 }
 
 /**
@@ -163,8 +174,8 @@ export function tablesLabels(locale = CFG.tables.locale) {
 /** A text for Markdown: soft hyphens (kept in names for the diagram's line breaks) dropped, then escaped as a table cell. */
 const cell = (text) => escapeMarkdownCell(String(text).replace(/\u00ad/g, ''));
 
-/** The labels of the current locale, each through the cell escape (once; the formatter uses them as they are). */
-const escapedLabels = () => Object.fromEntries(Object.entries(tablesLabels()).map(([k, v]) => [k, cell(v)]));
+/** The labels of `locale`, each through the cell escape (once; the formatter uses them as they are). */
+const escapedLabels = (locale) => Object.fromEntries(Object.entries(tablesLabels(locale)).map(([k, v]) => [k, cell(v)]));
 
 function tableLines(firstHeader, columns, rows, cellText, stepText = (r) => cell([...r.path, r.name].join(' / '))) {
   const head = [firstHeader, ...columns.map((c) => cell(c.name))];
@@ -185,7 +196,7 @@ function matrixStepText(r, L) {
 function dataKindLine(column, L) {
   const parts = [column.kind === 'object' ? L.dataObject : column.kind === 'store' ? L.dataStore : L.kindUnknown];
   if (column.isCollection) parts.push(L.collection);
-  if (column.layer) parts.push(cell(column.layer));
+  if (column.layer) parts.push({ business: L.layerBusiness, technical: L.layerTechnical }[column.layer] ?? cell(column.layer));
   return `- ${cell(column.name)}: ${parts.join(', ')}`;
 }
 
@@ -193,11 +204,12 @@ function dataKindLine(column, L) {
  * The tables of `buildTables` as one Markdown string: `# title`, per process the responsibility matrix
  * (with the scheme's legend) and, when recorded, the data access table; then a "Checks" section when
  * `tables.notes` is not empty. A collaboration puts each process under its own `##` heading and the
- * sections one level down. The words come from `config.json` `tables[locale]`; every text goes through
+ * sections one level down. The words come from `config.json` `tables[tables.locale]` (without it the
+ * configured default); every text goes through
  * the table-cell escape. Blocks are separated by one blank line; the string ends with one newline.
  */
 export function formatTablesMarkdown(tables) {
-  const L = escapedLabels();
+  const L = escapedLabels(tables.locale ?? CFG.tables.locale);
   const blocks = [`# ${cell(tables.title)}`];
   const collaboration = tables.collaboration === true;
   const h = '#'.repeat(collaboration ? 3 : 2);

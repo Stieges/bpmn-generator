@@ -564,7 +564,7 @@ describe('generate_bpmn returns the tables of a 2.x model on request', () => {
     const result = parse(await call('generate_bpmn', { logicCore: daten(), catalog: datenCatalog(), include: ['tables'] }));
     expect(Object.keys(result)).toEqual(['tables']);
     const { markdown, ...structure } = result.tables;
-    expect(Object.keys(result.tables)).toEqual(['title', 'by', 'collaboration', 'scheme', 'processes', 'notes', 'markdown']);
+    expect(Object.keys(result.tables)).toEqual(['title', 'by', 'locale', 'collaboration', 'scheme', 'processes', 'notes', 'markdown']);
     expect(markdown).toBe(DATEN_MD);
     expect(structure).toEqual(buildTables(daten(), { catalog: datenCatalog() }).tables);
     expect(result.tables.by).toBe('role');
@@ -588,6 +588,13 @@ describe('generate_bpmn returns the tables of a 2.x model on request', () => {
     expect(result.tables.by).toBe('unit');
     expect(result.tables.processes[0].matrix.columns).toEqual([{ id: 'abt_einkauf', name: 'Einkauf' }, { id: 'abt_buchhaltung', name: 'Buchhaltung' }]);
     expect(result.tables.markdown).toContain('## Responsibility matrix (by unit)\n');
+  });
+
+  test("a model with language 'de': the tables in German, locale de", async () => {
+    const result = parse(await call('generate_bpmn', { logicCore: { ...daten(), language: 'de' }, catalog: datenCatalog(), include: ['tables'] }));
+    expect(result.tables.locale).toBe('de');
+    expect(result.tables.markdown).toContain('## Verantwortungsmatrix (nach Rolle)\n');
+    expect(result.tables.markdown).toContain('| Auftrag prüfen | L |  | S |');
   });
 
   test("matrixBy: 'person' with 'tables' is a schema_error at /matrixBy", async () => {
