@@ -376,6 +376,23 @@ describe('formLanes — further behaviour', () => {
     expect(out.hints).toEqual([{ code: 'H06', message: 'No assignments in process "Ohne Zuständigkeit": no lanes.', elements: ['P'] }]);
   });
 
+  test('a process with assignments but no performer: H06 says there is no performer', () => {
+    const inform = { assignments: [{ type: 'I', actor: 'A' }] };
+    const out = form(proc(
+      [node('S', 'startEvent', undefined, inform), node('U', 'userTask', undefined, { assignments: [{ type: 'M', actor: 'B' }] }), node('E', 'endEvent')],
+      [['S', 'U'], ['U', 'E']],
+      { name: 'Nur Information' },
+    ));
+    expect(out.lc).not.toHaveProperty('lanes');
+    expect(out.hints).toEqual([{ code: 'H06', message: 'No performer in process "Nur Information": no lanes.', elements: ['P'] }]);
+  });
+
+  test('a pool whose only assignment sits in a subprocess: H06 says there is no performer, with the pool prefix', () => {
+    const sub = node('SP', 'subProcess', undefined, { isExpanded: true, nodes: [node('IN', 'userTask', undefined, { assignments: [{ type: 'I', actor: 'A' }] })], edges: [] });
+    const out = form({ $schemaVersion: '2.0', pools: [{ id: 'p1', nodes: [sub], edges: [] }] });
+    expect(out.hints).toEqual([{ code: 'H06', message: '[p1] No performer in process "p1": no lanes.', elements: ['p1'] }]);
+  });
+
   test('C10: actors x and x_di performing in one process', () => {
     const catalog = { actors: [{ id: 'x', name: 'X', kind: 'role' }, { id: 'x_di', name: 'X DI', kind: 'role' }] };
     const out = form(proc([node('T1', 'userTask', 'x'), node('T2', 'userTask', 'x_di')], [['T1', 'T2']]), { catalog });

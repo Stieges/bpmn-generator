@@ -880,7 +880,9 @@ export function formLanes(lc, resolved, { lanes: lanesOption } = {}) {
         continue;
       }
     } else if (!top.some((n) => isFlowNode(n) && !isBoundaryEvent(n) && performerOf(n))) {
-      hints.push({ code: 'H06', message: `${proc.prefix}No assignments in process "${proc.label}": no lanes.`, elements: [proc.id] });
+      // with assignments of other types only (an informed role, a step inside a subprocess) the text says so
+      const what = allNodes(proc.container).some((n) => (n._assignments ?? []).length > 0) ? 'No performer' : 'No assignments';
+      hints.push({ code: 'H06', message: `${proc.prefix}${what} in process "${proc.label}": no lanes.`, elements: [proc.id] });
       continue;
     }
     const { key, hints: found, inherited, moved } = inheritKeys(proc, resolved, lanes, level, performerOf, proc.prefix, automatic);

@@ -340,6 +340,9 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   most one performer per node (C04), and the performer decides the lane. An event with assignments
   gets a row in the responsibility matrix; C09 still checks activities only. A gateway still carries
   only the performer type: `[C05] gateway "<id>": only the performer type "<p>" is allowed, not "<k>"`.
+- **H06 names a missing performer.** A process whose assignments are all of other types (an informed
+  role, a consulted unit) used to get `No assignments in process "<name>": no lanes.`; it now gets
+  `No performer in process "<name>": no lanes.` A process without any assignment keeps the old text.
 - **A 1.x model that asks for tables is refused.** Over MCP, `generate_bpmn` with `include: ['tables']`
   and a 1.x model used to return `{}` (no part was selected); it now returns a
   `schema_error` with one entry at `/include` (`tables apply to format 2.x models only`). Over HTTP, a
