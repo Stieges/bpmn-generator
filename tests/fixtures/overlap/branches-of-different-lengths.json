@@ -1,0 +1,25 @@
+{
+  "id": "Process_Booking", "name": "Room booking", "language": "en",
+  "nodes": [
+    { "id": "start", "type": "startEvent", "name": "Booking request received" },
+    { "id": "check", "type": "userTask", "name": "Check room availability" },
+    { "id": "free", "type": "exclusiveGateway", "name": "Room free?" },
+    { "id": "clean", "type": "userTask", "name": "Order room cleaning" },
+    { "id": "join", "type": "exclusiveGateway" },
+    { "id": "confirm", "type": "userTask", "name": "Confirm booking" },
+    { "id": "decline", "type": "userTask", "name": "Decline booking" },
+    { "id": "booked", "type": "endEvent", "name": "Room booked" },
+    { "id": "declined", "type": "endEvent", "name": "Booking declined" }
+  ],
+  "edges": [
+    { "id": "f1", "source": "start", "target": "check" },
+    { "id": "f2", "source": "check", "target": "free" },
+    { "id": "f3", "source": "free", "target": "join", "label": "Yes", "isDefault": true },
+    { "id": "f4", "source": "free", "target": "clean", "label": "After cleaning", "condition": "After cleaning" },
+    { "id": "f5", "source": "clean", "target": "join" },
+    { "id": "f6", "source": "free", "target": "decline", "label": "No", "condition": "No" },
+    { "id": "f7", "source": "join", "target": "confirm" },
+    { "id": "f8", "source": "confirm", "target": "booked" },
+    { "id": "f9", "source": "decline", "target": "declined" }
+  ]
+}

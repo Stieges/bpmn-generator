@@ -312,6 +312,15 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   CLI (`--view <path>`), an inline view over HTTP and the library (`runPipeline`), but not by the MCP tools, which take a view
   by name only. Rules:
   `references/logic-core-schema.md`, section Lanes by view.
+- **DI12 — two flow nodes on top of each other (WARNING).** `checkDiagramIntegrity` now reports two
+  flow nodes of the same container (a process or pool, or one expanded subprocess) whose shapes
+  overlap: `Flow nodes "<a>" and "<b>" overlap by <w> × <h> px; one hides the other.` Not counted: a
+  boundary event on its own host, a node with the subprocess it lies in, and artifacts (data objects,
+  data stores, annotations, groups). Before, a join gateway drawn inside the task after it passed
+  `--strict`. Closed DI enum in `references/api-schema.json` and the table in
+  `references/api-reference.md` extended. Behaviour: new entries in `diagnostics.issues` (CLI, MCP,
+  HTTP); `diagnostics.ok` is unchanged (WARNING), and the CLI prints them under "Diagram diagnostics"
+  and aborts on them under `--strict` like DI08–DI11. No committed fixture reports one.
 
 ### Changed
 

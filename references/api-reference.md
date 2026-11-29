@@ -195,6 +195,7 @@ reported but do not flip `status` to `"diagram_error"`.
 | DI09 | WARNING | A sequence flow running through its own source or target shape |
 | DI10 | WARNING | A message flow running through a shape that is not one of its endpoints (groups and an endpoint's own subprocess excluded) |
 | DI11 | WARNING | A sequence flow running through a shape that is neither its source nor its target (artifacts, groups and a box containing an endpoint excluded; a boundary event of the flow's own source or target is reported, and the message says so) |
+| DI12 | WARNING | Two flow nodes of the same process, pool or expanded subprocess whose shapes overlap, so one hides the other; names both nodes (a boundary event on its own host, a node inside its own subprocess and artifacts excluded) |
 
 DI05 is a warning rather than an error because a communication cycle across three or
 more participants cannot be linearised into a single vertical stack — some crossings
@@ -206,6 +207,8 @@ ends with ` No order of the participants avoids every crossing.` and is named by
 The CLI prints more than `diagnostics.di05GroupThreshold` (config.json, default 5) DI05 findings grouped by the participant each flow leaves, with a histogram of bands crossed (when some of them are named by `H15`, the first line adds `(no order of the participants avoids them; see H15)`, or `… avoids <n> of them …`, only when a caller marks some findings itself; `runPipeline` marks all or none); `diagnostics.issues` in the JSON result always has one DI05 per flow.
 
 DI08 is a warning too: the flow is attached and the model is correct, but the line covers the shape's border and the arrowhead sits on it.
+
+DI12 is a warning as well: the model is correct, but one node is drawn on top of another (for example a join gateway inside the task after it). Message: `Flow nodes "<a>" and "<b>" overlap by <w> × <h> px; one hides the other.` Data objects, data stores, annotations and groups are not compared.
 
 **Example:**
 ```bash
@@ -230,7 +233,7 @@ today it is `runDmnPipeline(dc).diagnostics`, called directly or via the CLI
 | DD02 | ERROR | A shape outside the diagram's declared bounds |
 | DD03 | ERROR | A requirement-connection endpoint that does not sit on its shape's boundary |
 
-`diagnostics.ok` means "no ERROR-severity finding" — the same convention as BPMN's DI01–DI11 above.
+`diagnostics.ok` means "no ERROR-severity finding" — the same convention as BPMN's DI01–DI12 above.
 
 ---
 
@@ -257,7 +260,7 @@ id collapse into one before ELK, and a later check would be judging a graph the 
 left.
 
 It is a **separate key** from `diagnostics` rather than merged into it: `DiagnosticIssue.code` in
-`references/api-schema.json` is a closed `DI01`–`DI11` enum with `additionalProperties: false`.
+`references/api-schema.json` is a closed `DI01`–`DI12` enum with `additionalProperties: false`.
 For the same reason `netDiagnostics` is **not surfaced over HTTP or MCP** — `/generate`,
 `/orchestrate` and `generate_bpmn` assemble their payloads key by key and none of them carries it.
 The CLI gates on it much as it gates on DI: an NC ERROR is fatal with no files written, an NC
@@ -380,7 +383,7 @@ NC05 is disclosure, not a defect: van der Aalst's WF-nets require a single sourc
 normalising them onto one source place with several consumers is standard, not a translation bug.
 It stays INFO on purpose — a reader should be told, not warned.
 
-`ok` means "no ERROR-severity finding" — the same convention as BPMN's DI01–DI11 and DMN's
+`ok` means "no ERROR-severity finding" — the same convention as BPMN's DI01–DI12 and DMN's
 DD01–DD03 above.
 
 ---

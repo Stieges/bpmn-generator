@@ -21,6 +21,7 @@ const fixture = (name) =>
 const call = (name, args) => handleToolCall({ params: { name, arguments: args } });
 const parse = (r) => JSON.parse(r.content[0].text);
 const tool = (name) => TOOLS.find((t) => t.name === name);
+const BOOKING = fixture('overlap/branches-of-different-lengths.json');
 
 describe('validate_bpmn passes the full validation result through', () => {
   test('infos and metrics are not dropped', async () => {
@@ -146,6 +147,15 @@ describe('diagnostics reach the callers', () => {
     for (const sub of Object.values(r.subProcesses)) {
       expect(sub.diagnostics).toBeDefined();
     }
+  });
+
+  test('DI12 (two flow nodes on top of each other) reaches generate_bpmn like every DI code', async () => {
+    // A split whose branches have different lengths, one ending on its own: the join used to be
+    // drawn under the task after it (coordinates.js §5.0d). Asserted over MCP as the field shape.
+    const r = parse(await call('generate_bpmn', { logicCore: BOOKING, include: ['diagnostics'] }));
+    for (const i of r.diagnostics.issues) expect(Object.keys(i)).toEqual(['code', 'severity', 'message', 'elements']);
+    expect(r.diagnostics.issues.filter((i) => i.code === 'DI12')).toEqual([{ code: 'DI12', severity: 'WARNING',
+      message: 'Flow nodes "join" and "confirm" overlap by 50 × 50 px; one hides the other.', elements: ['join', 'confirm'] }]);
   });
 
   test("include without 'diagnostics' leaves them out", async () => {

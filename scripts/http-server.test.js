@@ -1255,6 +1255,39 @@ describe('POST /api/v1/import reports a diagram generated from a format 2.0 mode
   });
 });
 
+describe('DI12 over HTTP', () => {
+  // A split whose branches have different lengths, one ending on its own (coordinates.js §5.0d).
+  const booking = JSON.parse(readFileSync(new URL('../tests/fixtures/overlap/branches-of-different-lengths.json', import.meta.url), 'utf8'));
+  const schemaFor = async (def) => {
+    const { createRequire } = await import('node:module');
+    const require = createRequire(import.meta.url);
+    const Ajv2020 = require('ajv/dist/2020.js').default;
+    const ajv = new Ajv2020({ allErrors: true, strict: false });
+    require('ajv-formats').default(ajv);
+    const api = JSON.parse(readFileSync(new URL('../references/api-schema.json', import.meta.url), 'utf8'));
+    ajv.addSchema(api, api.$id);
+    return ajv.getSchema(`${api.$id}#/$defs/${def}`);
+  };
+  beforeEach(() => _resetRateLimit());
+
+  test('a DI12 finding fits the closed DiagnosticIssue enum', async () => {
+    const validate = await schemaFor('DiagnosticIssue');
+    expect(validate({ code: 'DI12', severity: 'WARNING',
+      message: 'Flow nodes "join" and "confirm" overlap by 50 × 50 px; one hides the other.', elements: ['join', 'confirm'] })).toBe(true);
+  });
+
+  test('/api/v1/generate returns the DI12 findings of a model in diagnostics, and the response fits GenerateResponse', async () => {
+    const res = await realFetch(`${baseUrl}/api/v1/generate`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ logicCore: booking }),
+    });
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.status).toBe('success');
+    expect(data.diagnostics.issues.filter((i) => i.code === 'DI12').map((i) => i.elements)).toEqual([['join', 'confirm']]);
+    expect((await schemaFor('GenerateResponse'))(data)).toBe(true);
+  });
+});
+
 describe('POST /api/v1/generate returns the tables of a 2.x model on request', () => {
   const v2 = (name) => JSON.parse(readFileSync(new URL(`../tests/fixtures-v2/${name}`, import.meta.url), 'utf8'));
   const rollen = () => JSON.parse(readFileSync(new URL('../views/rollen-view.json', import.meta.url), 'utf8'));
