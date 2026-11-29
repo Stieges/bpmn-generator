@@ -6,9 +6,9 @@
 import { describe, test, expect } from '@jest/globals';
 import { breakableText, applyLabelBreaks, withOriginalText } from './label-breaks.js';
 import { hyphenationPoints } from '../shared/hyphenate.js';
-import { lineWidth } from '../shared/text-layout.js';
+import { lineWidth, layoutText } from '../shared/text-layout.js';
 
-const SHY = '­';
+const SHY = '\u00AD';
 const TASK_BOX = { fontSize: 12, wrapWidth: 86 };
 const EXT_BOX = { fontSize: 11, wrapWidth: 90 };
 
@@ -81,8 +81,20 @@ describe('breakableText', () => {
   test('the fit test is the renderer\'s: width below round(wrapWidth) fits', () => {
     const word = 'Fernleihbestellung';
     const w = lineWidth(word, 12);
-    expect(breakableText(word, { fontSize: 12, wrapWidth: w + 0.4 }, 'de')).not.toBe(word);
-    expect(breakableText(word, { fontSize: 12, wrapWidth: w + 1 }, 'de')).toBe(word);
+    expect(breakableText(word, { fontSize: 12, wrapWidth: Math.round(w) }, 'de')).not.toBe(word);
+    expect(breakableText(word, { fontSize: 12, wrapWidth: Math.round(w) + 1 }, 'de')).toBe(word);
+  });
+
+  test.each(['E-Verlängerungen', 'E-Ausleihvorgang', 'E-Medienausgabe'])('%s: a last fragment that fits as drawn is not hyphenated', (word) => {
+    expect(breakableText(word, TASK_BOX, 'de')).toBe(word);
+    const style = { fontSize: 12, lineHeight: 1.2, wrapWidth: 86 };
+    expect(layoutText(word, { ...style, wordBreaks: true })).toEqual(layoutText(word, style));
+  });
+
+  test('a fragment ending in "/" is tested with the "/"', () => {
+    const word = 'Ausleihe/Rückgabe';
+    const wrapWidth = Math.round(lineWidth('Ausleihe/', 12)); // "Ausleihe/" does not fit, "Ausleihe" does
+    expect(breakableText(word, { fontSize: 12, wrapWidth }, 'de')).not.toBe(word);
   });
 
   test('a language other than de/en changes nothing', () => {
@@ -331,6 +343,17 @@ describe('withOriginalText', () => {
     expect(lc).toEqual(before);
     clone.pools[0].nodes[1].name = 'changed';
     expect(lc).toEqual(before);
+  });
+
+  test('an id that occurs twice: both elements are left untouched', () => {
+    const lc = lendingModel();
+    lc.edges[3].id = 'f5'; // f4 and f5 now share an id; f4 carries the long label
+    lc.nodes.push({ id: 't1', type: 'task', name: 'Fernleihbestellung prüfen' });
+    const originals = applyLabelBreaks(lc, 'de');
+    expect(lc.edges[3].label).toBe('Mahngebührenberechnung');
+    expect(lc.nodes.filter((n) => n.id === 't1').map((n) => n.name)).toEqual(['Fernleihbestellung prüfen', 'Fernleihbestellung prüfen']);
+    expect(originals.edges.has('f5')).toBe(false);
+    expect(originals.nodes.has('t1')).toBe(false);
   });
 
   test('no changes: an equal clone', () => {
