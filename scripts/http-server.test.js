@@ -1117,6 +1117,14 @@ describe('views over HTTP — inline objects only, gated, bounded', () => {
     expect(data.error).toBe('view "rollen" forms lanes from assignments; this model (format 1.x) carries its own lanes — translate it with node bpmn/migrate.js');
   });
 
+  test.each(['/api/v1/generate', '/api/v1/validate'])('%s: an inline hide view on a 1.x model is a view_error', async (path) => {
+    const res = await post(path, { logicCore: lc, view: { view: 't', version: '1.0', hide: { automatic: true } } });
+    const data = await res.json();
+    expect(res.status).toBe(400);
+    expect(data.status).toBe('view_error');
+    expect(data.error).toBe('view "t" hides or merges steps; that applies to format 2.x models only — translate it with node bpmn/migrate.js');
+  });
+
   test('/api/v1/generate: an inline view with alignParticipantPorts gives the aligned routes', async () => {
     const { runPipeline } = await import('./bpmn/pipeline.js');
     const ports = JSON.parse(readFileSync(new URL('../tests/fixtures/message-flow-participant-ports.json', import.meta.url), 'utf8'));

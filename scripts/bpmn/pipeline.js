@@ -282,7 +282,7 @@ async function runPipeline(logicCore, callerOpts = {}) {
     notes = responsibilityNotes(source, resolved);
   } else {
     if (opts.catalog != null) throw new TypeError('catalog applies to format 2.0 models only');
-    assertViewFitsModel(logicCore, { view: opts.viewName, lanes: opts.lanes });
+    assertViewFitsModel(logicCore, { view: opts.viewName, lanes: opts.lanes, hide: opts.hide });
   }
 
   // Deep clone (no mutation of the caller's object) that also gives every id-less edge its id,

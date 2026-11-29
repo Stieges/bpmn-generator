@@ -62,11 +62,16 @@ export const FORMAT_V2_VERSIONS = Object.freeze(['2.0', '2.1']);
  * Design 6: a view with `lanes` forms the lanes of a format 2.0 model from its assignments; a 1.x
  * model carries its own lanes, so that pair is a view error. One check for every surface that
  * resolves a view (runPipeline, MCP tools, HTTP endpoints, orchestrate), so the message lives here.
- * `view` is a loaded view object, or null/undefined for none. Throws ViewRejectedError.
+ * Likewise a view with `hide` names steps of a format 2.x model, so a 1.x model refuses it (the lanes
+ * message comes first when both apply). `view` is a loaded view object, or null/undefined for none.
+ * Throws ViewRejectedError.
  */
 export function assertViewFitsModel(model, view) {
   if (view?.lanes !== undefined && modelFormat(model) === '1') {
     throw new ViewRejectedError(`view ${quoteForMessage(view.view)} forms lanes from assignments; this model (format 1.x) carries its own lanes — translate it with node bpmn/migrate.js`);
+  }
+  if (view?.hide !== undefined && modelFormat(model) === '1') {
+    throw new ViewRejectedError(`view ${quoteForMessage(view.view)} hides or merges steps; that applies to format 2.x models only — translate it with node bpmn/migrate.js`);
   }
 }
 

@@ -399,6 +399,15 @@ describe('orchestrate — a lanes view on a 1.x model', () => {
   });
 });
 
+describe('orchestrate — a hide view on a 1.x model', () => {
+  test('rejects with the bare ViewRejectedError and the hide text', async () => {
+    let err;
+    try { await orchestrate(loadFixture('simple-approval.json'), { view: { view: 't', version: '1.0', hide: { automatic: true } } }); } catch (e) { err = e; }
+    expect(err?.name).toBe('ViewRejectedError');
+    expect(err.message).toBe('view "t" hides or merges steps; that applies to format 2.x models only — translate it with node bpmn/migrate.js');
+  });
+});
+
 describe('orchestrate — layout loop and rule profile', () => {
   const structuralFeedback = JSON.stringify({ feedback: [{ issue: 'Too long', suggestion: 'Split it', requiresLogicCoreChange: true }] });
   const renamed = (lc, name) => {
