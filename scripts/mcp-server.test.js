@@ -209,7 +209,7 @@ describe('rule profiles over MCP are names inside rules/, never paths', () => {
   }
 });
 
-describe('view over MCP is a name inside views/, never a path or an object', () => {
+describe('view over MCP is a name inside views/ or an inline object, never a path', () => {
   const lc = fixture('simple-approval.json');
   const styled = fixture('boundary-event-shapes.json');
   const VIEW_TOOLS = ['generate_bpmn', 'validate_bpmn', 'orchestrate_bpmn'];
