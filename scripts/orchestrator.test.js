@@ -873,8 +873,8 @@ describe('orchestrate — a format 2.0 model', () => {
     set('rueck', [{ type: 'C', actor: 'sb_einkauf' }, { type: 'I', actor: 'zahlung' }]);
     set('zahlen', [{ type: 'R', actor: 'zahlung' }, { type: 'A', actor: 'leitung' }, { type: 'A', actor: 'abt_buchhaltung' }]);
     const lines = [
-      '[C09] node "rueck": type "C" needs "R" on the same node (scheme "raci")',
-      '[C09] node "zahlen": type "A" occurs 2 times; scheme "raci" allows at most 1',
+      '[C09] step "Lieferant klären" (rueck): type "C" needs "R" on the same step (scheme "raci")',
+      '[C09] step "Zahlung anweisen" (zahlen): type "A" occurs 2 times; scheme "raci" allows at most 1',
     ];
     const result = await orchestrate(m, { catalog: { ...catalog(), scheme: 'raci' } });
     expect(result.compliance.isCompliant).toBe(true);

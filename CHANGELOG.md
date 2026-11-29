@@ -30,9 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   types). C06 refuses a rule that names an unknown type or the type itself, and `max` above 1 on the
   performs type.
 - **C09, a broken count rule as information.** A node whose assignments break `max` or `requires` gives
-  `[C09] node "<id>": type "<k>" occurs <n> times; scheme "<name>" allows at most <max>` or
-  `[C09] node "<id>": type "<k>" needs "<r>" on the same node (scheme "<name>")` (several keys:
-  `needs one of "<r1>", "<r2>"`). Activities only, in model order. It is never an error and never
+  `[C09] step "<name>" (<id>): type "<k>" occurs <n> times; scheme "<scheme>" allows at most <max>` or
+  `[C09] step "<name>" (<id>): type "<k>" needs "<r>" on the same step (scheme "<scheme>")` (several keys:
+  `needs one of "<r1>", "<r2>"`; a step without a name reads `step "<id>"`). Activities only, in model order. It is never an error and never
   fails `--strict`: a generate result that has a diagram lists the lines first in `validation.infos`
   and last in `validation.findings` (severity `INFO`); `validateModel`, `validate_bpmn`,
   `/api/v1/validate` and the orchestrator's `compliance` list them first in `infos` and `findings`,
