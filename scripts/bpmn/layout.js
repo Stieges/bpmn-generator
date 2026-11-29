@@ -485,7 +485,8 @@ async function runElkLayout(elkGraph) {
     if (layouted) break;
     if (retry.tail && !HITBOX_ERROR.test(String(lastError?.message ?? lastError))) continue;
     const graph = JSON.parse(pristine);
-    if (retry.strip) stripWrapping(graph);
+    // No wrapping property to remove: that retry would repeat the failed run, so skip it.
+    if (retry.strip && stripWrapping(graph) === 0) continue;
     if (retry.tail) placeParallelLabelsAtTail(graph);
     try {
       // A fresh instance: the one that threw may hold half-built state from the failed run.
