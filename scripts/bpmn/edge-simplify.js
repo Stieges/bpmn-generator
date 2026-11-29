@@ -896,6 +896,10 @@ function collinearOverlap(points, entry, entries) {
  *  - the router gets grid lines END_STUB_PX either side of both stubs (`endLines`), so a route can
  *    turn into a stub from just beyond it instead of hooking round the next obstacle line;
  *  - router candidates are judged with the router's own boundary rule (pathClearOfBoxesInclusive);
+ *  - a boundary event (a fixed endpoint named in `hostOf`) gets one more port: the midpoint of its
+ *    side facing away from the host. §5.2 leaves it on the side facing the target, which lies on
+ *    the host's outline, so every candidate from there touched the host and a boundary flow through
+ *    a foreign shape could not be repaired at all;
  *  - when the first sweep moved anything, a second one runs: an edge earlier in `edges` order may
  *    have been stuck only against a later edge's route through a shape.
  * Off, the pass is exactly the stuck-end pass above.
@@ -907,6 +911,7 @@ function collinearOverlap(points, entry, entries) {
  */
 export function reclipStuckEnds(edgeCoords, coords, edges, skipIds = new Set(), {
   shapeOf = () => 'rect', fixedEndpoints = new Set(), foreignShapes = false, isFlowNode = () => true,
+  hostOf = new Map(),
 } = {}) {
   const entries = [];
   for (const e of edges || []) {
@@ -936,10 +941,21 @@ export function reclipStuckEnds(edgeCoords, coords, edges, skipIds = new Set(), 
       const overlapNow = foreignShapes ? collinearOverlap(entry.points, entry, entries) : 0;
       const start = entry.points[0];
       const end = entry.points[entry.points.length - 1];
-      const ports = (box, point, fixed) => {
+      const ports = (box, point, fixed, id) => {
         const side = sideOf(point, box);
         const current = side ? [{ p: point, side, moved: false }] : [];
-        if (fixed) return current;
+        if (fixed) {
+          // A boundary event stays where placeBoundaryEvents put it, but with foreignShapes its flow
+          // may also leave on the side facing away from the host (below an event on the bottom
+          // edge). The current port is the side coordinates.js §5.2 chose towards the target; on a
+          // host's outline every route from it runs along the host, so through the box obstacle —
+          // and a flow through a foreign shape had no admissible candidate at all.
+          const host = foreignShapes ? coords[hostOf.get(id)] : null;
+          if (!host) return current;
+          const away = outwardSide(box, host);
+          if (current.some(c => c.side === away)) return current;
+          return [...current, { p: sideMidpoint(box, away), side: away, moved: true }];
+        }
         const mids = SIDES.map(s => ({ p: sideMidpoint(box, s), side: s, moved: true }))
           .filter(m => !current.some(c => c.p.x === m.p.x && c.p.y === m.p.y));
         return [...current, ...mids];
@@ -963,8 +979,8 @@ export function reclipStuckEnds(edgeCoords, coords, edges, skipIds = new Set(), 
       };
 
       let best = null;
-      for (const s of ports(srcBox, start, fixedEndpoints.has(entry.source))) {
-        for (const t of ports(tgtBox, end, fixedEndpoints.has(entry.target))) {
+      for (const s of ports(srcBox, start, fixedEndpoints.has(entry.source), entry.source)) {
+        for (const t of ports(tgtBox, end, fixedEndpoints.has(entry.target), entry.target)) {
           const out = OUTWARD[s.side];
           const inn = INWARD[t.side];
           const s1 = { x: s.p.x + out[0] * END_STUB_PX, y: s.p.y + out[1] * END_STUB_PX };
@@ -1013,15 +1029,32 @@ export function reclipStuckEnds(edgeCoords, coords, edges, skipIds = new Set(), 
 export function reclipOptionsFor(nodes) {
   const typeOf = {};
   const fixedEndpoints = new Set();
+  const hostOf = new Map();
   for (const n of nodes || []) {
     typeOf[n.id] = n.type;
-    if (n.attachedTo) fixedEndpoints.add(n.id);
+    if (n.attachedTo) { fixedEndpoints.add(n.id); hostOf.set(n.id, n.attachedTo); }
   }
   const shapeOf = (id) => (isEvent(typeOf[id]) ? 'circle' : isGateway(typeOf[id]) ? 'diamond' : 'rect');
   // A flow node, for foreignShapes: what DI11 counts — artifacts (data references, annotations,
   // groups) are not obstacles a sequence flow may not cross.
   const isFlowNode = (id) => id in typeOf && !isArtifact(typeOf[id]);
-  return { shapeOf, fixedEndpoints, isFlowNode };
+  return { shapeOf, fixedEndpoints, isFlowNode, hostOf };
+}
+
+/**
+ * The side of a boundary event's box that faces away from its host: the host side the event's
+ * centre lies nearest to (placeBoundaryEvents puts it on the bottom or the top edge).
+ */
+function outwardSide(evBox, hostBox) {
+  const cx = evBox.x + evBox.w / 2;
+  const cy = evBox.y + evBox.h / 2;
+  const dist = {
+    top: Math.abs(cy - hostBox.y),
+    bottom: Math.abs(cy - (hostBox.y + hostBox.h)),
+    left: Math.abs(cx - hostBox.x),
+    right: Math.abs(cx - (hostBox.x + hostBox.w)),
+  };
+  return Object.keys(dist).reduce((a, b) => (dist[b] < dist[a] ? b : a));
 }
 
 // ── Gateway tips ─────────────────────────────────────────────────────────

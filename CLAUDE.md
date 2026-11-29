@@ -663,7 +663,8 @@ Workflows that come up repeatedly in this codebase. Each lists the file(s) to op
    `layout.foreignShapeRepair: false` in a file named by `BPMN_CONFIG`. It widens `reclipStuckEnds`
    (`scripts/bpmn/edge-simplify.js`, see its doc comment): a flow through a foreign shape (the DI11
    measure) is re-routed too, one crossing per shape traversed may be traded, a shared in/out port is
-   given up. Off, the pass is the plain stuck-end pass.
+   given up, and a boundary event's flow may also leave on the side facing away from its host (the
+   event itself stays put). Off, the pass is the plain stuck-end pass.
 2. Verify: `cd scripts && npm test -- --testPathPatterns=edge-simplify` and the `#91` block in
    `scripts/bpmn/pipeline.test.js` (`example-rechnungspruefung` clean of DI08/DI09/DI11 in every mode).
 

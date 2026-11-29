@@ -408,6 +408,17 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   not terminate.` (S07). The XML writes no sequence flow between the pair, and both importers read the
   link name back. The opt-in `workflow_net` layer does not translate the pair yet (WF01 still reports
   the catch event as dead there). No golden and no output hash changes.
+- **A flow from a boundary event no longer runs through the shapes after its host** (1.x too). A
+  boundary event's flow to a node further along the row (a join, the end event) left the event on the
+  side facing the target, along the host's bottom edge, and ran straight through every shape in between
+  (DI11, so `--strict` refused the model; the only way out was a change to the model). The route comes
+  from coordinates.js §5.2, which builds it without an obstacle test; the repair of flows through a
+  foreign shape (`layout.foreignShapeRepair`) could not re-route it, because the event's port was
+  fixed and every route from it touched the host. That repair may now also leave the event on the side
+  facing away from its host, so the flow runs down, below the row and round the shapes. The event
+  stays where it was placed. Over 150 generated models with boundary events, DI11 fell from 206
+  findings in 80 models to 5 in one; no other diagnostic appeared. No committed fixture has this
+  shape, so no golden and no output hash changes (the hashes are taken with the repair off).
 - **A join gateway is no longer drawn under the task after it** (1.x too, every view). An exclusive
   gateway with three or more outgoing flows has its targets aligned in one column and their
   successors in a second one (coordinates.js, fan-out alignment). When one flow went straight to the
