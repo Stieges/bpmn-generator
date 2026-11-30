@@ -462,6 +462,22 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 
 ### Fixed
 
+- **A message-flow label that could name either of two dashed lines moves to its own.** A label
+  sits `layout.edgeLabelGap` (4) px beside its flow. Where two message flows run on one line (a
+  request and its reply at the same task, several flows to one black-box participant) or a fanned
+  neighbour passes just above it, another message flow was as near to the label as its own, and
+  the label repair judged it clear. `repairMessageFlowLabels` now has a second phase: a clear label
+  with another message flow's route nearer than `layout.messageFlowLabelForeignClearancePx` (new,
+  12; 0 switches the phase off) moves to the nearest clear spot beside one of its own segments
+  where no other message flow is that near — in practice the stretch only its own flow has. Labels
+  only: no route, shape or participant moves, and sequence flows do not count as foreign lines.
+  Changed label positions in the fixtures: `realistic-collaboration` (mf3, mf4),
+  `messageflow-to-subprocess` (mf_container), `bpmn-generator-pipeline` (mf7; with
+  `--view=aligned-ports` mf3 and mf4); every other output is byte-identical. What stays: a label
+  whose flow shares its whole route with another flow, or that has no such spot within
+  `layout.messageFlowLabelMaxMovePx` (`example-schadenmeldung` mf324), and a label between aligned
+  ports closer together than it is wide (#113). Nothing reports such a label.
+
 - **An event or gateway label that another flow crosses moves off it.** With
   `layout.nodeLabelsAvoidFlows` on (the default), an event's or a gateway's label left its place below
   the node only when one of the node's own flows docked at the bottom or ran through the label. It now
