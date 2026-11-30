@@ -67,6 +67,7 @@
   "devDependencies": {
     "@jest/globals": "^30.5.2",
     "bpmn-auto-layout": "^1.3.0",
+    "bpmnlint": "12.2.0",
     "jest": "^30.5.2"
   },
   "overrides": {

@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The generated fixtures are linted with bpmnlint in the test suite.** `scripts/bench/bpmnlint-fixtures.mjs`
+  generates every top-level fixture and every `tests/fixtures-v2` model and checks the XML with `bpmnlint`
+  (`bpmnlint:recommended`, no plugin; a new dev dependency pinned to exactly 12.2.0, not shipped), without a view
+  and under the view `explicit-joins`. The known findings are pinned per fixture, rule and element in
+  `tests/bench/bpmnlint-known-findings.json`, each with a reason and a class: `model` (the fixture models it that
+  way) or `generator` (caused by the generator, to be fixed). The test fails on a new finding and on a pinned
+  finding that no longer occurs. Start: 14 errors and 23 warnings without a view, 14 and 4 under `explicit-joins`;
+  all 14 errors sit in two fixtures about subprocesses (`subprocess-collapsed-children`, `subprocess-merge-fanout`).
+  No output changes. Idea from Jérôme Fenal (jfenal).
+
 - **Hyphenation of labels by the model's language, in the SVG and PNG.** A model with `language`
   `de` or `en` (any region, `de-AT`) gives each word that cannot fit its box break points (in task and collapsed
   subprocess text, event, gateway, data object, data store, group, flow label and text annotation texts; lane, pool

@@ -495,6 +495,7 @@ npm test                                          # Jest, ES Modules; verify cou
 npm run docs-gate                                 # the CI docs gate; add `-- --summary` to pass flags
 node bpmn/pipeline.js ../tests/fixtures/simple-approval.json /tmp/test   # Smoke Test
 node ../.github/scripts/fetch-bpmn-xsd.mjs          # once: OMG BPMN XSD for the conformance test (skips without it; CI fails)
+node bench/bpmnlint-fixtures.mjs                    # bpmnlint findings on every generated fixture, as JSON (add --view=explicit-joins)
 ```
 
 Everything runs from `scripts/` — that is where the only `package.json` lives. The docs gate
@@ -867,7 +868,7 @@ failing on.
 
 - ES Modules (`import`/`export`) — no CommonJS
 - Node `>=20` (declared in `package.json` `engines`; CI tests 20 and 22)
-- Runtime deps (6): `elkjs`, `bpmn-moddle`, `dmn-moddle`, `@modelcontextprotocol/sdk`, `ajv`, `ajv-formats`; plus one optional renderer, `@resvg/resvg-wasm`, loaded only with `--png`. Dev deps: `jest`, `@jest/globals`, `bpmn-auto-layout`. No new deps without prior discussion.
+- Runtime deps (6): `elkjs`, `bpmn-moddle`, `dmn-moddle`, `@modelcontextprotocol/sdk`, `ajv`, `ajv-formats`; plus one optional renderer, `@resvg/resvg-wasm`, loaded only with `--png`. Dev deps: `jest`, `@jest/globals`, `bpmn-auto-layout`, `bpmnlint` (pinned to exactly 12.2.0, no plugin; read only by `scripts/bench/bpmnlint-fixtures.mjs`). No new deps without prior discussion.
 - Config in `config.json`, not hardcoded
 - Functions are pure (no global state except `CFG`)
 - IDs in Logic-Core: `^[a-zA-Z_][a-zA-Z0-9_-]*$`
@@ -1060,6 +1061,17 @@ node scenarios/pipeline.js input.json --decisions table.dmn
   (no longer the output from before the bend rule: #91 moved `realistic-collaboration`'s boundary event, which no switch restores)
   (`tests/bench/default-output-hashes.json`, written by `node bench/output-hashes.mjs`, compared by
   `scripts/bench/output-hashes.test.js`); regenerate it only for an intended change of the default output
+- A second opinion on the generated XML: `scripts/bench/bpmnlint-fixtures.mjs` generates every top-level fixture and
+  every `tests/fixtures-v2` model in process and lints it with `bpmnlint` (`bpmnlint:recommended`, a fresh linter per
+  document), printing the findings as JSON (`node bench/bpmnlint-fixtures.mjs [--view=<name>] [<model> ...]`, a v2
+  model is named `v2/<basename>`). `scripts/bench/bpmnlint-fixtures.test.js` runs it in a child process without a view
+  and under `explicit-joins` and compares with `tests/bench/bpmnlint-known-findings.json`: one entry per
+  (fixture, rule, element id) with its settings, a one-line reason and a class — `model` (the fixture models it that
+  way; stays) or `generator` (should shrink). A new finding fails, and so does a pinned one that no longer occurs.
+  `deadlock-process` is blocked by the pipeline and listed as skipped. The child process is deliberate: bpmnlint is
+  CommonJS and loads an ES module with `require()`, which Node does from 20.19 and 22.12 on; on an older Node the
+  comparison is skipped, except with `CI` set, where it runs and fails. bpmnlint is stricter than the BPMN specification in places (several flows into a task, a
+  subprocess without start and end event), so a `model` entry is no defect
 - The DMN importer reads no DMNDI, so every diagram is reported as IM06 and **`report.lossless` is
   never true for a file this generator wrote** — the writer always emits a DMNDI tree (IM06) and
   generates `<variable>`/`<literalExpression>` ids (IM05). `--strict` on `dmn/import.js` and on
