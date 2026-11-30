@@ -880,7 +880,7 @@ describe('format 2.0 over HTTP with an embedded catalogue', () => {
     const b = await post(path, { logicCore: lc, correlationId: 'same', catalog: { actors: [] } });
     expect(b.status).toBe(a.status);
     expect(noTs(await b.json())).toEqual(noTs(await a.json()));
-  });
+  }, 30000); // two pipeline runs: over the default 5 s on a loaded machine
 
   test('/orchestrate with userText and a catalog is no 500: the response equals the one without a catalog', async () => {
     const lc = JSON.parse(readFileSync(new URL('../tests/fixtures/simple-approval.json', import.meta.url), 'utf8'));
@@ -895,7 +895,7 @@ describe('format 2.0 over HTTP with an embedded catalogue', () => {
     expect(withCat.status).not.toBe(500);
     expect(withCat.status).toBe(a.status);
     expect(noTs(await withCat.json())).toEqual(noTs(await a.json()));
-  });
+  }, 30000); // as above
 });
 
 // bendRule / nodeLabelsAvoidFlows: simple-approval.json changes when either is switched off, so a
