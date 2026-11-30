@@ -107,7 +107,8 @@ function carriesOnlyFlowMarker(flow) {
 /**
  * The `<bg:derived>` marker of `el` (its trimmed text), or `undefined` when there is none or when
  * the element or its one onward flow carries anything the writer does not write — an edited
- * derived element is the person's and comes back unmarked. The onward flow must carry the flow
+ * derived element is the person's and comes back unmarked — and so does one an association of
+ * the same container ends at (at it or at its onward flow). The onward flow must carry the flow
  * marker (`joinGatewayFlow`) as its only extension element; a flow's marker is never read into
  * the result, so no edge carries `_derived`.
  */
@@ -125,6 +126,13 @@ function readDerivedMarker(el) {
   if (onward.name || !noForeignAttrs(onward)) return undefined;
   if (!Object.keys(onward).every(key => WRITTEN_ONWARD_KEYS.has(key))) return undefined;
   if (!carriesOnlyFlowMarker(onward)) return undefined;
+  // An association in the same container that ends at the gateway or at its onward flow was drawn
+  // by a person. At process level removeDerivedElements sees it too; inside a subprocess, whose
+  // associations are not read into the model, this is the only place that can.
+  const own = new Set([el.id, onward.id]);
+  const endOf = (ref) => ref?.id ?? ref;
+  if ((el.$parent?.artifacts ?? []).some(a => a.$type === 'bpmn:Association'
+    && (own.has(endOf(a.sourceRef)) || own.has(endOf(a.targetRef))))) return undefined;
   return marker;
 }
 

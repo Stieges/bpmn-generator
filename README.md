@@ -365,7 +365,10 @@ Precedence: an explicit option of the call wins over the view's value, which win
 
 With `derivations.joinGateways: true`, the pipeline inserts an exclusive join gateway in front of
 every node that is not a gateway and has two or more incoming sequence flows, except an event an
-event-based gateway leads to (a join there would separate the gateway from the event it waits for). It works on its own
+event-based gateway leads to (a join there would separate the gateway from the event it waits for). This
+holds inside subprocesses too, expanded or collapsed, at every nesting level: the gateway and its
+onward flow become children of the subprocess that holds the node (in a collapsed subprocess they are in
+the XML only, like every child there: the picture shows none of them). It works on its own
 copy: the author's model is never changed, and validation and the rules judge that model. The new
 elements get the ids `gw_join_<target>` and `flow_<gateway>_<target>` (`_2`, `_3`, … on a
 collision), and both are marked in the XML: the gateway with `<bg:derived>joinGateway</bg:derived>`,
@@ -376,7 +379,7 @@ that nobody changed is removed again together with its onward flow, and its inco
 the original target. A gateway a person changed in a modeler stays a real gateway: a new name or
 type, a second outgoing flow, a label, condition or missing marker on its outgoing flow, that flow
 re-pointed at another element, no incoming flow left, documentation, an extra extension element, a
-foreign attribute, or an artefact attached to the gateway or to its outgoing flow. Removal only
+foreign attribute, or an artefact attached to the gateway or to its outgoing flow (also inside a subprocess). Removal only
 undoes what the derivation can produce: the onward flow ends at a node of the same process that is
 not a gateway, and at least one flow enters the gateway. Imported XML is not trusted, so anything
 else keeps the gateway and never changes what the process does.
@@ -386,10 +389,10 @@ where `elements` is `[gatewayId, targetId, flowId]`, `flowId` being its onward f
 it as `ℹ [H01] …`. Hints never fail `--strict`, and `validation.infos` is unchanged.
 
 For every example model, importing the diagram generated with `explicit-joins` gives the same model
-as importing the one generated with the default view. 10 of the 27 example models get at least one
-derived gateway (14 in total).
+as importing the one generated with the default view. 13 of the 27 example models get at least one
+derived gateway (17 in total, two of them inside a subprocess).
 
-Not covered yet: joins inside subprocesses, splitting mixed gateways, and layout parameters per view.
+Not covered yet: splitting mixed gateways, and layout parameters per view.
 
 ### Format 2.0: catalogue and lane views
 

@@ -40,11 +40,13 @@ const DERIVED_PER_FIXTURE = {
   'bpmn-generator-pipeline.json': 3,
   'example-bestellung-versand.json': 1,
   'example-kreditantrag.json': 1,
+  'example-onboarding.json': 1, // a child of an expanded subprocess
   'example-rechnungspruefung.json': 2,
   'example-schadenmeldung.json': 1,
   'example-urlaubsantrag.json': 1,
   'nested-lanes-role-system.json': 1,
   'simple-approval.json': 1,
+  'subprocess-child-fidelity.json': 1, // a child of an expanded subprocess
   'subprocess-merge-fanout.json': 1,
   'wrapping-back-edge.json': 1,
 };
@@ -104,7 +106,7 @@ describe('explicit-joins over every top-level fixture', () => {
   test('the view derives exactly the pinned gateways per fixture (the suite is not vacuous)', () => {
     const actual = Object.fromEntries(names.map((n) => [n, markerCount(results[n].joined.bpmnXml)]).filter(([, c]) => c > 0));
     expect(actual).toEqual(DERIVED_PER_FIXTURE);
-    expect(Object.values(actual).reduce((s, c) => s + c, 0)).toBe(15);
+    expect(Object.values(actual).reduce((s, c) => s + c, 0)).toBe(17);
   });
 
   describe.each(names)('%s', (n) => {

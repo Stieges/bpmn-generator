@@ -94,17 +94,7 @@
         "default"
       ],
       "class": "model",
-      "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN)"
-    },
-    {
-      "fixture": "example-onboarding",
-      "rule": "fake-join",
-      "id": "e_plan",
-      "settings": [
-        "explicit-joins"
-      ],
-      "class": "generator",
-      "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN); the join derivation does not reach subprocess children"
+      "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
     },
     {
       "fixture": "example-rechnungspruefung",
@@ -185,17 +175,7 @@
         "default"
       ],
       "class": "model",
-      "reason": "2 sequence flows enter this callActivity in the fixture (an uncontrolled merge, allowed by BPMN)"
-    },
-    {
-      "fixture": "subprocess-child-fidelity",
-      "rule": "fake-join",
-      "id": "c_call",
-      "settings": [
-        "explicit-joins"
-      ],
-      "class": "generator",
-      "reason": "2 sequence flows enter this callActivity in the fixture (an uncontrolled merge, allowed by BPMN); the join derivation does not reach subprocess children"
+      "reason": "2 sequence flows enter this callActivity in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
     },
     {
       "fixture": "subprocess-collapsed-children",

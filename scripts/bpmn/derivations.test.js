@@ -1,10 +1,10 @@
 /**
  * applyDerivations — elements a view adds to the output without changing the author's model.
  * v1 has one derivation, `joinGateways`: an explicit exclusive join in front of every
- * non-gateway node that two or more sequence flows enter.
+ * non-gateway node that two or more sequence flows enter, at the top level and inside subprocesses.
  */
 import { describe, test, expect } from '@jest/globals';
-import { applyDerivations } from './derivations.js';
+import { applyDerivations, removeDerivedElements } from './derivations.js';
 
 const n = (id, type = 'task', extra = {}) => ({ id, type, name: id, ...extra });
 const e = (id, source, target) => ({ id, source, target });
@@ -141,15 +141,160 @@ describe('applyDerivations — joinGateways', () => {
     expect(lc.messageFlows).toEqual(input.messageFlows);
   });
 
-  test('children of a subprocess are not touched, but their ids count for collisions', () => {
+  test('ids of subprocess children count for collisions at the top level', () => {
     const sub = n('sub', 'subProcess', {
-      nodes: [n('cs', 'startEvent'), n('ca'), n('cb'), n('ct'), n('gw_join_t')],
-      edges: [e('c1', 'cs', 'ca'), e('c2', 'cs', 'cb'), e('c3', 'ca', 'ct'), e('c4', 'cb', 'ct')],
+      nodes: [n('cs', 'startEvent'), n('ca'), n('gw_join_t')],
+      edges: [e('c1', 'cs', 'ca'), e('c2', 'ca', 'gw_join_t')],
     });
     const input = mergeModel();
     input.nodes.splice(5, 0, sub);
     const { lc, derived } = applyDerivations(input, ON);
     expect(derived.map(d => d.id)).toEqual(['gw_join_t_2']);
     expect(lc.nodes.find(x => x.id === 'sub')).toEqual(sub);
+  });
+});
+
+describe('applyDerivations — joinGateways inside subprocesses', () => {
+  /** cs → cx? → ca | cb → ct → ce: `ct` has two incoming flows (ka, kb). */
+  const mergeChildren = (p = '') => ({
+    nodes: [n(`${p}cs`, 'startEvent'), n(`${p}cx`, 'exclusiveGateway'), n(`${p}ca`), n(`${p}cb`), n(`${p}ct`), n(`${p}ce`, 'endEvent')],
+    edges: [e(`${p}k1`, `${p}cs`, `${p}cx`), e(`${p}k2`, `${p}cx`, `${p}ca`), e(`${p}k3`, `${p}cx`, `${p}cb`),
+      e(`${p}ka`, `${p}ca`, `${p}ct`), e(`${p}kb`, `${p}cb`, `${p}ct`), e(`${p}k4`, `${p}ct`, `${p}ce`)],
+  });
+  /** s → sub → end, the subprocess holding `children`. */
+  const around = (sub) => ({
+    id: 'p', name: 'P',
+    nodes: [n('s', 'startEvent'), sub, n('end', 'endEvent')],
+    edges: [e('f1', 's', 'sub'), e('f2', 'sub', 'end')],
+  });
+
+  test.each([['expanded', { isExpanded: true }], ['collapsed', {}]])(
+    'a child of an %s subprocess with two incoming flows gets a join gateway among the children', (_label, extra) => {
+      const input = around(n('sub', 'subProcess', { ...extra, ...mergeChildren() }));
+      const { lc, derived } = applyDerivations(input, ON);
+      expect(derived).toEqual([
+        { kind: 'joinGateway', id: 'gw_join_ct', target: 'ct', edge: 'flow_gw_join_ct_ct', process: null },
+      ]);
+      const sub = lc.nodes.find(x => x.id === 'sub');
+      expect(sub.nodes.map(x => x.id)).toEqual(['cs', 'cx', 'ca', 'cb', 'gw_join_ct', 'ct', 'ce']);
+      expect(sub.nodes.find(x => x.id === 'gw_join_ct'))
+        .toEqual({ id: 'gw_join_ct', type: 'exclusiveGateway', has_join: true, _derived: 'joinGateway' });
+      expect(incoming(sub, 'ct')).toEqual([{ ...e('flow_gw_join_ct_ct', 'gw_join_ct', 'ct'), _derived: 'joinGatewayFlow' }]);
+      expect(incoming(sub, 'gw_join_ct').map(x => x.id)).toEqual(['ka', 'kb']);
+      // Nothing of the subprocess lands at the top level.
+      expect(lc.nodes.map(x => x.id)).toEqual(['s', 'sub', 'end']);
+      expect(lc.edges).toEqual(input.edges);
+    });
+
+  test('every nesting level is reached, the outer container first', () => {
+    const inner = n('in_sub', 'subProcess', { isExpanded: true, ...mergeChildren('in_') });
+    const outer = mergeChildren();
+    outer.nodes.splice(2, 1, inner); // `ca` becomes the inner subprocess
+    for (const edge of outer.edges) {
+      if (edge.source === 'ca') edge.source = 'in_sub';
+      if (edge.target === 'ca') edge.target = 'in_sub';
+    }
+    const { lc, derived } = applyDerivations(around(n('sub', 'subProcess', outer)), ON);
+    expect(derived.map(d => [d.id, d.target])).toEqual([['gw_join_ct', 'ct'], ['gw_join_in_ct', 'in_ct']]);
+    const sub = lc.nodes.find(x => x.id === 'sub');
+    expect(sub.nodes.map(x => x.id)).toContain('gw_join_ct');
+    expect(sub.nodes.find(x => x.id === 'in_sub').nodes.map(x => x.id)).toContain('gw_join_in_ct');
+    expect(sub.nodes.map(x => x.id)).not.toContain('gw_join_in_ct');
+  });
+
+  test('the top level and a subprocess in one model: both get their join, ids never collide', () => {
+    const input = mergeModel();
+    // The id the child's gateway would get is already a top-level node's.
+    const children = mergeChildren();
+    input.nodes.splice(5, 0, n('sub', 'subProcess', children), n('gw_join_ct'));
+    const { lc, derived } = applyDerivations(input, ON);
+    expect(derived.map(d => [d.id, d.target, d.edge])).toEqual([
+      ['gw_join_t', 't', 'flow_gw_join_t_t'],
+      ['gw_join_ct_2', 'ct', 'flow_gw_join_ct_2_ct'],
+    ]);
+    expect(lc.nodes.find(x => x.id === 'sub').nodes.map(x => x.id)).toContain('gw_join_ct_2');
+  });
+
+  test('in a collaboration the entry names the pool that holds the subprocess', () => {
+    const input = { pools: [
+      { id: 'P1', name: 'A', nodes: [n('a1', 'startEvent'), n('a2', 'endEvent')], edges: [e('g1', 'a1', 'a2')] },
+      { ...around(n('sub', 'subProcess', mergeChildren())), id: 'P2', name: 'B' },
+    ] };
+    const { derived } = applyDerivations(input, ON);
+    expect(derived).toEqual([
+      { kind: 'joinGateway', id: 'gw_join_ct', target: 'ct', edge: 'flow_gw_join_ct_ct', process: 'P2' },
+    ]);
+  });
+
+  test('a child event that follows an event-based gateway gets no join', () => {
+    // cs → ebg → c1 | c2; c2 → r → c1 and r → ct, cs2 → ct: as at the top level, only `ct` gets one.
+    const sub = n('sub', 'subProcess', {
+      nodes: [n('cs', 'startEvent'), n('ebg', 'eventBasedGateway'), n('c1', 'intermediateCatchEvent'),
+        n('c2', 'intermediateCatchEvent'), n('r'), n('cs2', 'startEvent'), n('ct'), n('ce', 'endEvent'), n('ce2', 'endEvent')],
+      edges: [e('k1', 'cs', 'ebg'), e('k2', 'ebg', 'c1'), e('k3', 'ebg', 'c2'), e('k4', 'c2', 'r'),
+        e('k5', 'r', 'c1'), e('k6', 'c1', 'ce'), e('k7', 'r', 'ct'), e('k8', 'cs2', 'ct'), e('k9', 'ct', 'ce2')],
+    });
+    const { lc, derived } = applyDerivations(around(sub), ON);
+    expect(derived.map(d => d.target)).toEqual(['ct']);
+    expect(incoming(lc.nodes.find(x => x.id === 'sub'), 'c1').map(x => x.id)).toEqual(['k2', 'k5']);
+  });
+
+  test('a child gateway with two incoming flows is left alone', () => {
+    const children = mergeChildren();
+    children.nodes.find(x => x.id === 'ct').type = 'exclusiveGateway';
+    const input = around(n('sub', 'subProcess', children));
+    const { lc, derived } = applyDerivations(input, ON);
+    expect(derived).toEqual([]);
+    expect(lc).toEqual(input);
+  });
+
+  test('a subprocess that itself has two incoming flows gets its join outside, its children theirs inside', () => {
+    const input = mergeModel();
+    input.nodes[4] = n('t', 'subProcess', mergeChildren());
+    const { lc, derived } = applyDerivations(input, ON);
+    expect(derived.map(d => d.target)).toEqual(['t', 'ct']);
+    expect(lc.nodes.map(x => x.id)).toContain('gw_join_t');
+    expect(lc.nodes.find(x => x.id === 't').nodes.map(x => x.id)).toContain('gw_join_ct');
+  });
+
+  test('the gateway of a child takes no lane: lanes hold the subprocess, not its children', () => {
+    const input = around(n('sub', 'subProcess', mergeChildren()));
+    input.lanes = [{ id: 'L1', name: 'R1', nodeIds: ['s', 'sub', 'end'] }];
+    const { lc } = applyDerivations(input, ON);
+    expect(lc.lanes).toEqual(input.lanes);
+    expect(lc.nodes.find(x => x.id === 'sub').nodes.find(x => x.id === 'gw_join_ct')).not.toHaveProperty('lane');
+  });
+
+  test('the argument is not changed, at any level', () => {
+    const input = around(n('sub', 'subProcess', mergeChildren()));
+    const snapshot = JSON.stringify(input);
+    const { lc } = applyDerivations(input, ON);
+    expect(JSON.stringify(input)).toBe(snapshot);
+    expect(lc.nodes[1]).not.toBe(input.nodes[1]);
+    expect(lc.nodes[1].nodes).not.toBe(input.nodes[1].nodes);
+  });
+
+  test.each([[{ joinGateways: false }], [{}], [undefined]])('derivations %p derive nothing in a subprocess', (derivations) => {
+    const input = around(n('sub', 'subProcess', mergeChildren()));
+    const { lc, derived } = applyDerivations(input, derivations);
+    expect(derived).toEqual([]);
+    expect(JSON.stringify(lc)).toBe(JSON.stringify(input));
+  });
+
+  test('applying it to its own output derives nothing', () => {
+    const once = applyDerivations(around(n('sub', 'subProcess', mergeChildren())), ON).lc;
+    const twice = applyDerivations(once, ON);
+    expect(twice.derived).toEqual([]);
+    expect(twice.lc).toEqual(once);
+  });
+
+  test('removeDerivedElements undoes it', () => {
+    const inner = n('in_sub', 'subProcess', { isExpanded: true, ...mergeChildren('in_') });
+    const outer = mergeChildren();
+    outer.nodes.push(inner);
+    const input = around(n('sub', 'subProcess', outer));
+    const { lc, derived } = applyDerivations(input, ON);
+    expect(derived.length).toBe(2);
+    expect(removeDerivedElements(lc)).toEqual(input);
   });
 });

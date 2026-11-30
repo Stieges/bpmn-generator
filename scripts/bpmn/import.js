@@ -626,8 +626,9 @@ const WRITTEN_ONWARD_ATTRS = new Set(['id', 'sourceRef', 'targetRef', 'name']);
 /**
  * The `<bg:derived>` marker of `element` (its text, trimmed by `parseElement`), or `undefined`
  * when there is none or when the element or its one onward flow among `siblings` carries anything
- * the writer does not write. The onward flow must carry the flow marker (`joinGatewayFlow`) as
- * its only extension element; a flow's marker is never read into the result.
+ * the writer does not write, or an association among `siblings` ends at either. The onward flow
+ * must carry the flow marker (`joinGatewayFlow`) as its only extension element; a flow's marker
+ * is never read into the result.
  */
 function readDerivedMarkerFromDom(element, siblings = []) {
   const ext = findChild(element, 'extensionElements');
@@ -648,6 +649,11 @@ function readDerivedMarkerFromDom(element, siblings = []) {
   if (Object.keys(onwardExt.attrs).length > 0 || onwardExt.children.length !== 1) return undefined;
   const [flowMarker] = onwardExt.children;
   if (stripNs(flowMarker.tag) !== 'derived' || flowMarker.text !== DERIVED_JOIN_FLOW) return undefined;
+  // An association in the same container that ends at the gateway or at its onward flow was drawn
+  // by a person. At process level removeDerivedElements sees it too; inside a subprocess, whose
+  // associations are not read into the model, this is the only place that can.
+  const own = new Set([element.attrs.id, onward.attrs.id]);
+  if (siblings.some(c => stripNs(c.tag) === 'association' && (own.has(c.attrs.sourceRef) || own.has(c.attrs.targetRef)))) return undefined;
   return marker;
 }
 
