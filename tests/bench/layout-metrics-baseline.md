@@ -35,8 +35,18 @@ Counting these as misalignment is exactly the error the first version of this ha
 | Variant | Crossings | Bends | Edges <=1 bend | Diag | Area (w×h) | Aspect | Chain alignment | Excluded (not alignable) | Edge-through-node | Along outline | Lane gap max | MF through node | Labels own/L-L/L-N |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | ELK raw (pre-postprocess) | 0 | 2 | 4/5 | 0 | 542×215 (19422/node) | 2.52 | 3/3 (100%) | 1 hosts-boundary | 1 | — | — | — | — |
-| unrefined | 0 | 2 | 4/5 | 0 | 542×534 (26312/node) | 1.01 | 3/3 (100%) | 1 hosts-boundary, 1 boundary-src | 1 | 0 | 0 | 0 | 0/0/0 |
-| everything on (refine + wrap) | 0 | 2 | 4/5 | 0 | 542×534 (26312/node) | 1.01 | 3/3 (100%) | 1 hosts-boundary, 1 boundary-src | 1 | 0 | 0 | 0 | 0/0/0 |
+| unrefined | 0 | 2 | 4/5 | 0 | 542×370 (18231/node) | 1.46 | 3/3 (100%) | 1 hosts-boundary, 1 boundary-src | 1 | 0 | 0 | 0 | 0/0/0 |
+| everything on (refine + wrap) | 0 | 2 | 4/5 | 0 | 542×370 (18231/node) | 1.46 | 3/3 (100%) | 1 hosts-boundary, 1 boundary-src | 1 | 0 | 0 | 0 | 0/0/0 |
+
+Our post-processing introduces no crossings beyond ELK's own result.
+
+## artifacts-laneless-pool.json
+
+| Variant | Crossings | Bends | Edges <=1 bend | Diag | Area (w×h) | Aspect | Chain alignment | Excluded (not alignable) | Edge-through-node | Along outline | Lane gap max | MF through node | Labels own/L-L/L-N |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ELK raw (pre-postprocess) | 0 | 0 | 4/4 | 0 | 332×340 (18813/node) | 0.98 | 4/4 (100%) | — | 0 | — | — | — | — |
+| unrefined | 0 | 0 | 4/4 | 0 | 347×755 (23817/node) | 0.46 | 4/4 (100%) | — | 0 | 0 | 0 | 0 | 0/0/0 |
+| everything on (refine + wrap) | 0 | 0 | 4/4 | 0 | 347×755 (23817/node) | 0.46 | 4/4 (100%) | — | 0 | 0 | 0 | 0 | 0/0/0 |
 
 Our post-processing introduces no crossings beyond ELK's own result.
 
@@ -56,8 +66,8 @@ ELK routed around these; the routes we delete and rebuild do not.
 | Variant | Crossings | Bends | Edges <=1 bend | Diag | Area (w×h) | Aspect | Chain alignment | Excluded (not alignable) | Edge-through-node | Along outline | Lane gap max | MF through node | Labels own/L-L/L-N |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | ELK raw (pre-postprocess) | 0 | 18 | 15/24 | 0 | 2542×745 (86081/node) | 3.41 | 5/5 (100%) | 2 cross-lane, 5 branch | 0 | — | — | — | — |
-| unrefined | 0 | 17 | 20/24 | 0 | 2542×1433 (165519/node) | 1.77 | 5/5 (100%) | 2 cross-lane, 5 branch | 0 | 0 | 0 | 0 | 0/0/0 |
-| everything on (refine + wrap) | 0 | 25 | 17/24 | 0 | 2302×2460 (257353/node) | 0.94 | 4/4 (100%) | 2 cross-lane, 1 fold-back, 5 branch | 0 | 0 | 0 | 0 | 0/1/0 |
+| unrefined | 0 | 18 | 19/24 | 0 | 2542×1513 (174763/node) | 1.68 | 5/5 (100%) | 2 cross-lane, 5 branch | 0 | 0 | 0 | 0 | 0/0/0 |
+| everything on (refine + wrap) | 0 | 26 | 16/24 | 0 | 2302×2521 (263736/node) | 0.91 | 4/4 (100%) | 2 cross-lane, 1 fold-back, 5 branch | 0 | 0 | 0 | 0 | 0/0/0 |
 
 Our post-processing introduces no crossings beyond ELK's own result.
 
@@ -95,8 +105,8 @@ ELK routed around these; the routes we delete and rebuild do not.
 | Variant | Crossings | Bends | Edges <=1 bend | Diag | Area (w×h) | Aspect | Chain alignment | Excluded (not alignable) | Edge-through-node | Along outline | Lane gap max | MF through node | Labels own/L-L/L-N |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | ELK raw (pre-postprocess) | 0 | 12 | 16/22 | 0 | 1452×718 (47388/node) | 2.02 | 7/7 (100%) | 3 branch, 1 hosts-boundary | 1 | — | — | — | — |
-| unrefined | 1 | 9 | 21/22 | 0 | 1452×1373 (83036/node) | 1.06 | 7/7 (100%) | 3 branch, 1 hosts-boundary, 1 boundary-src | 0 | 0 | 0 | 0 | 0/0/0 |
-| everything on (refine + wrap) | 1 | 13 | 20/22 | 0 | 1272×1906 (101018/node) | 0.67 | 6/6 (100%) | 1 fold-back, 3 branch, 1 hosts-boundary, 1 boundary-src | 0 | 0 | 0 | 0 | 0/0/0 |
+| unrefined | 1 | 10 | 20/22 | 0 | 1452×1373 (83036/node) | 1.06 | 7/7 (100%) | 3 branch, 1 hosts-boundary, 1 boundary-src | 0 | 0 | 0 | 0 | 0/0/0 |
+| everything on (refine + wrap) | 1 | 14 | 19/22 | 0 | 1272×1906 (101018/node) | 0.67 | 6/6 (100%) | 1 fold-back, 3 branch, 1 hosts-boundary, 1 boundary-src | 0 | 0 | 0 | 0 | 0/0/0 |
 
 Crossings introduced by our own post-processing (unrefined row − ELK raw row; the pipeline with the default layout passes — bend rule, label avoidance, crossing repair — and visual refinement off): **+1** —
 ELK routed around these; the routes we delete and rebuild do not.
@@ -110,6 +120,17 @@ ELK routed around these; the routes we delete and rebuild do not.
 | everything on (refine + wrap) | 0 | 11 | 19/21 | 0 | 2079×1323 (124976/node) | 1.57 | 4/4 (100%) | 4 branch, 1 hosts-boundary, 1 boundary-src | 1 | 0 | 0 | 0 | 0/0/0 |
 
 Our post-processing introduces no crossings beyond ELK's own result.
+
+## example-rechnungspruefung.json
+
+| Variant | Crossings | Bends | Edges <=1 bend | Diag | Area (w×h) | Aspect | Chain alignment | Excluded (not alignable) | Edge-through-node | Along outline | Lane gap max | MF through node | Labels own/L-L/L-N |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ELK raw (pre-postprocess) | 0 | 12 | 9/15 | 0 | 1682×342 (41089/node) | 4.92 | 2/2 (100%) | 1 cross-lane, 2 branch, 1 hosts-boundary | 1 | — | — | — | — |
+| unrefined | 1 | 17 | 12/15 | 0 | 1682×1115 (117214/node) | 1.51 | 2/2 (100%) | 1 cross-lane, 2 branch, 1 hosts-boundary, 1 boundary-src | 0 | 0 | 0 | 0 | 0/0/0 |
+| everything on (refine + wrap) | 1 | 17 | 12/15 | 0 | 1682×920 (96715/node) | 1.83 | 2/2 (100%) | 1 cross-lane, 2 branch, 1 hosts-boundary, 1 boundary-src | 0 | 0 | 0 | 0 | 0/0/0 |
+
+Crossings introduced by our own post-processing (unrefined row − ELK raw row; the pipeline with the default layout passes — bend rule, label avoidance, crossing repair — and visual refinement off): **+1** —
+ELK routed around these; the routes we delete and rebuild do not.
 
 ## example-schadenmeldung.json
 
@@ -165,6 +186,16 @@ Our post-processing introduces no crossings beyond ELK's own result.
 
 Worst remaining alignable gap: 38.0 px (`Flow_6 Activity_s4->Activity_s5`).
 
+## message-flow-participant-ports.json
+
+| Variant | Crossings | Bends | Edges <=1 bend | Diag | Area (w×h) | Aspect | Chain alignment | Excluded (not alignable) | Edge-through-node | Along outline | Lane gap max | MF through node | Labels own/L-L/L-N |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ELK raw (pre-postprocess) | 0 | 0 | 5/5 | 0 | 872×80 (11627/node) | 10.90 | 5/5 (100%) | — | 0 | — | — | — | — |
+| unrefined | 0 | 0 | 5/5 | 0 | 872×80 (11627/node) | 10.90 | 5/5 (100%) | — | 0 | 0 | 0 | 0 | 0/0/0 |
+| everything on (refine + wrap) | 0 | 0 | 5/5 | 0 | 872×80 (11627/node) | 10.90 | 5/5 (100%) | — | 0 | 0 | 0 | 0 | 0/0/0 |
+
+Our post-processing introduces no crossings beyond ELK's own result.
+
 ## messageflow-to-subprocess.json
 
 | Variant | Crossings | Bends | Edges <=1 bend | Diag | Area (w×h) | Aspect | Chain alignment | Excluded (not alignable) | Edge-through-node | Along outline | Lane gap max | MF through node | Labels own/L-L/L-N |
@@ -185,6 +216,16 @@ Our post-processing introduces no crossings beyond ELK's own result.
 
 Our post-processing introduces no crossings beyond ELK's own result.
 
+## nested-lanes-role-system.json
+
+| Variant | Crossings | Bends | Edges <=1 bend | Diag | Area (w×h) | Aspect | Chain alignment | Excluded (not alignable) | Edge-through-node | Along outline | Lane gap max | MF through node | Labels own/L-L/L-N |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ELK raw (pre-postprocess) | 0 | 4 | 4/6 | 0 | 702×220 (25740/node) | 3.19 | 1/1 (100%) | 1 branch | 0 | — | — | — | — |
+| unrefined | 0 | 0 | 0/0 | 0 | 702×626 (73184/node) | 1.12 | 1/1 (100%) | 1 branch | 0 | 0 | 0 | 0 | 0/0/0 |
+| everything on (refine + wrap) | 0 | 0 | 0/0 | 0 | 702×626 (73184/node) | 1.12 | 1/1 (100%) | 1 branch | 0 | 0 | 0 | 0 | 0/0/0 |
+
+Our post-processing introduces no crossings beyond ELK's own result.
+
 ## parallel-split-join.json
 
 | Variant | Crossings | Bends | Edges <=1 bend | Diag | Area (w×h) | Aspect | Chain alignment | Excluded (not alignable) | Edge-through-node | Along outline | Lane gap max | MF through node | Labels own/L-L/L-N |
@@ -200,8 +241,8 @@ Our post-processing introduces no crossings beyond ELK's own result.
 | Variant | Crossings | Bends | Edges <=1 bend | Diag | Area (w×h) | Aspect | Chain alignment | Excluded (not alignable) | Edge-through-node | Along outline | Lane gap max | MF through node | Labels own/L-L/L-N |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | ELK raw (pre-postprocess) | 0 | 6 | 20/23 | 0 | 932×1358 (45202/node) | 0.69 | 15/15 (100%) | 4 cross-lane, 1 hosts-boundary | 1 | — | — | — | — |
-| unrefined | 0 | 10 | 20/23 | 0 | 932×2109 (67779/node) | 0.44 | 15/15 (100%) | 4 cross-lane, 1 hosts-boundary, 1 boundary-src | 1 | 0 | 0 | 0 | 0/1/0 |
-| everything on (refine + wrap) | 0 | 15 | 19/23 | 0 | 752×2644 (68562/node) | 0.28 | 14/14 (100%) | 4 cross-lane, 1 fold-back, 1 hosts-boundary, 1 boundary-src | 0 | 0 | 0 | 0 | 0/1/0 |
+| unrefined | 0 | 9 | 21/23 | 0 | 932×2144 (68904/node) | 0.43 | 15/15 (100%) | 4 cross-lane, 1 hosts-boundary, 1 boundary-src | 0 | 0 | 0 | 0 | 0/0/0 |
+| everything on (refine + wrap) | 0 | 9 | 21/23 | 0 | 752×2662 (69028/node) | 0.28 | 14/14 (100%) | 4 cross-lane, 1 fold-back, 1 hosts-boundary, 1 boundary-src | 0 | 0 | 0 | 0 | 0/0/0 |
 
 Our post-processing introduces no crossings beyond ELK's own result.
 

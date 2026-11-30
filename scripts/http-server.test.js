@@ -1125,14 +1125,17 @@ describe('views over HTTP — inline objects only, gated, bounded', () => {
     expect(data.error).toBe('view "t" hides or merges steps; that applies to format 2.x models only — translate it with node bpmn/migrate.js');
   });
 
-  test('/api/v1/generate: an inline view with alignParticipantPorts gives the aligned routes', async () => {
+  test('/api/v1/generate: an inline view with alignParticipantPorts decides the docking; without one the routes are aligned', async () => {
     const { runPipeline } = await import('./bpmn/pipeline.js');
     const ports = JSON.parse(readFileSync(new URL('../tests/fixtures/message-flow-participant-ports.json', import.meta.url), 'utf8'));
-    const view = { view: 'aligned-ports', version: '1.0', layout: { alignParticipantPorts: true } };
     const aligned = (await runPipeline(ports, { alignParticipantPorts: true })).bpmnXml;
-    expect(aligned).not.toBe((await runPipeline(ports, {})).bpmnXml);
-    const data = await (await post('/api/v1/generate', { logicCore: ports, view })).json();
-    expect(data.bpmnXml).toBe(aligned);
+    const centered = (await runPipeline(ports, { alignParticipantPorts: false })).bpmnXml;
+    expect(aligned).not.toBe(centered);
+    const on = { view: 'aligned-ports', version: '1.0', layout: { alignParticipantPorts: true } };
+    expect((await (await post('/api/v1/generate', { logicCore: ports, view: on })).json()).bpmnXml).toBe(aligned);
+    const off = { view: 'centered-ports', version: '1.0', layout: { alignParticipantPorts: false } };
+    expect((await (await post('/api/v1/generate', { logicCore: ports, view: off })).json()).bpmnXml).toBe(centered);
+    expect((await (await post('/api/v1/generate', { logicCore: ports })).json()).bpmnXml).toBe(aligned);
   });
 
   test('/api/v1/orchestrate forwards the inline view to the layout agent', async () => {

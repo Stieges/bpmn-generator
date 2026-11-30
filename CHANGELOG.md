@@ -390,6 +390,30 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 
 ### Changed
 
+- **A message flow to or from a participant docks level with its other end by default.**
+  `layout.alignParticipantPorts` is `true` now. Every model with a black-box pool (or an expanded pool named as the
+  endpoint of a message flow) changes: such a flow no longer runs to the middle of the pool's band, where all of
+  them met, but straight up or down from its task or event, clamped to the band. Pool-to-pool flows and flows
+  between two shapes are untouched. Measured on the fixtures in `tests/fixtures` with default options: 26 message
+  flows in nine fixtures touch a participant; 23 of them are one straight segment now (none before) and their bends
+  fall from 58 to 6 (all message flows: 88 to 36); the flows that lay on each other at the middle of a band no
+  longer do (`overlapLen` falls to 0 in `bpmn-generator-pipeline`, `example-kreditantrag`,
+  `example-schadenmeldung`, `loop-with-join`, `message-flow-participant-ports` and `realistic-collaboration`, and
+  by 23 px in `example-bestellung-versand` and `example-onboarding`). No fixture gains a DI diagnostic, and no
+  `--strict` verdict changes. The costs: where a port is already taken on a band edge, the next flow docks 10 px
+  (`columnStep`) beside it, so in `realistic-collaboration` the reply `mf4` enters `as_query` 10 px off the middle
+  of its edge, beside the request `mf3` (one more end off a side midpoint, 2 to 3); and in
+  `example-schadenmeldung` the ports of `mf321` and `mf324` on the black-box pool are 28 px apart, closer than the
+  label of `mf321` is wide, so `mf324` runs through that label and the model gets one more `H18` hint (2, before 1).
+  Three ways back to the docking at the middle of the band, with output byte-identical to the previous default
+  (under a named view the `.bpmn` of a format 2.x model records the view's name, as always):
+  `--view=centered-ports` (a new shipped view, `views/centered-ports-view.json`; nine views ship now),
+  `runPipeline(lc, { alignParticipantPorts: false })`, or `"alignParticipantPorts": false` under `layout` in
+  `scripts/config.json` or in a view of your own. The view `aligned-ports` stays as a compatibility alias: it names
+  the value that is the default now, so its diagram equals a call without a view.
+  `tests/bench/default-output-hashes.json` is unchanged: that fence switches the key off explicitly, like the other
+  layout switches.
+
 - **A model without `language` no longer gets a terminate end event from the word "beendet" in an event's name.**
   The legacy inference that reads an event's marker from its name took "beendet" for a terminate end event, so a
   plain end event such as "Auftrag beendet" was written and drawn as one. "terminat" in the name still gives
