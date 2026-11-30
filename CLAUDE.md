@@ -348,7 +348,9 @@ layout and rendering. Two rules make it hold:
       was). A second phase follows (`layout.messageFlowLabelForeignClearancePx`, 0 = off): a clear
       label that another message flow's route is nearer to than that many px — as near as its own
       line, so a reader cannot tell which dashed line it names — moves to the nearest clear spot
-      beside its own segments where none is; with no such spot it stays. Sequence flows do not
+      beside its own segments where none is (again at most `layout.messageFlowLabelMaxMovePx` from
+      where it is then, so twice that from the routed position when both phases move it); with no
+      such spot it stays. The two phases take turns until neither moves a label. Sequence flows do not
       count as foreign lines, and the phase moves no route and grows no gap. Only message-flow
       labels move; sequence-flow and node labels are obstacles. The
       sequence-flow label repair (`repairEdgeLabels`) runs before `routeMessageFlows` and never sees
