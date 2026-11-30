@@ -2624,6 +2624,13 @@ function participantOutlines(coordMap, lc) {
  * container wrapping the box whole excepted), participant header, lane separator and participant
  * outline, and off every node label and non-message-flow edge label. `clear(k, box, labels)`: that, and off every other message-flow label in
  * `labels`.
+ * `attributable(k, box)`: the route of every OTHER message flow (labelled or not; sequence flows and
+ * associations do not count — they are drawn solid or dotted, not dashed) keeps
+ * `layout.messageFlowLabelForeignClearancePx` from the box, by routeClearance. A label beside its own
+ * line sits `layout.edgeLabelGap` off it, so a box that is clear can still have a foreign dashed
+ * line as near as its own — beside a leg two flows share, or between two fanned legs — and then
+ * nothing tells the reader which line it names. Always true when the key is 0 or absent. It reads
+ * routes only, never a label: moving a label changes no other label's answer.
  */
 function messageFlowLabelJudge(coordMap, lc) {
   const { coords = {}, edgeCoords = {}, nodeLabels = {} } = coordMap;
@@ -2655,7 +2662,12 @@ function messageFlowLabelJudge(coordMap, lc) {
   };
   const clear = (k, box, labels) => staticClear(box)
     && !keys.some(o => o !== k && labels[o] && boxesOverlap(edgeLabelBox(labels[o]), box));
-  return { keys, staticClear, clear };
+  const foreign = CFG.layout?.messageFlowLabelForeignClearancePx ?? 0;
+  const flowRoutes = [...new Set((lc.messageFlows || []).map(messageFlowKey))]
+    .filter(k => edgeCoords[k]?.length >= 2).map(k => [k, edgeCoords[k]]);
+  const attributable = (k, box) => !(foreign > 0)
+    || !flowRoutes.some(([o, pts]) => o !== k && routeClearance(box, pts) < foreign - 1e-6);
+  return { keys, staticClear, clear, attributable };
 }
 
 /** Message-flow labels of `coordMap.edgeLabels` that are not clear (messageFlowLabelJudge), in order. */
@@ -2699,12 +2711,30 @@ function unclearMessageFlowLabels(coordMap, lc) {
  * A label with no clear candidate stays where it is — never worse than without the pass. A label
  * stuck in a participant gap too narrow for it is growParticipantGapsForLabels' case.
  *
+ * Second phase (`layout.messageFlowLabelForeignClearancePx`, 0 = off): a clear label must also be
+ * ATTRIBUTABLE (messageFlowLabelJudge) — no other message flow's route nearer than that many px.
+ * When no unclear label can move any more, the first label (in lc.messageFlows order) that is clear
+ * but not attributable and has a candidate that is clear AND attributable moves to the nearest such
+ * one — same candidates, same order, same bound as above; in practice from beside a leg it shares
+ * with another flow to the stretch only its own flow has, the fanned corridor leg. Then the first
+ * phase gets its turn again (the move may have freed the spot an unclear label was waiting for),
+ * and so on until neither phase moves anything. A label with no such candidate stays: one whose
+ * route lies on another flow's from end to end has none, and nothing reports it. No route and no
+ * participant moves for this, and unclearMessageFlowLabels does not ask for it, so
+ * growParticipantGapsForLabels grows no gap for it.
+ *
+ * Termination: a first-phase move adds a clear label and takes none away; a second-phase move keeps
+ * every label clear and adds one that is clear and attributable (attributability depends on routes
+ * only, so no other label loses it). Neither count ever falls, so there are at most two moves per
+ * label. Idempotent as before: at the end no unclear label has a clear candidate and no
+ * unattributable one an attributable candidate.
+ *
  * Pure: returns a new edgeLabels object when a label moved, `coordMap.edgeLabels` itself otherwise.
  */
 function repairMessageFlowLabels(coordMap, lc) {
   const { edgeCoords = {} } = coordMap;
   const current = coordMap.edgeLabels ?? {};
-  const { keys, staticClear, clear } = messageFlowLabelJudge(coordMap, lc);
+  const { keys, staticClear, clear, attributable } = messageFlowLabelJudge(coordMap, lc);
   if (!keys.length) return current;
 
   const gap = CFG.layout?.edgeLabelGap ?? 4;
@@ -2750,19 +2780,47 @@ function repairMessageFlowLabels(coordMap, lc) {
       .sort((p, q) => p.d - q.d || p.i - q.i).map(p => p.c);
   };
 
-  for (let moves = 0; moves < keys.length; moves++) {
+  const moveTo = (k, pick) => {
+    if (out === current) out = { ...current };
+    out[k] = { ...out[k], x: pick.x, y: pick.y, side: pick.side };
+  };
+  // First phase: the first unclear label with a clear candidate moves to it.
+  const clearOne = () => {
     const unclear = keys.filter(k => !clear(k, boxOf(k), out));
     const ordered = [...unclear.filter(k => !staticClear(boxOf(k))), ...unclear.filter(k => staticClear(boxOf(k)))];
-    let moved = false;
     for (const k of ordered) {
       const pick = candidates(k).find(c => clear(k, c.box, out));
       if (!pick) continue;
-      if (out === current) out = { ...current };
-      out[k] = { ...out[k], x: pick.x, y: pick.y, side: pick.side };
-      moved = true;
-      break;
+      moveTo(k, pick);
+      return true;
     }
-    if (!moved) break;
+    return false;
+  };
+  // Second phase: the first clear label a foreign message flow is too near to moves to its nearest
+  // clear candidate that none is. What can be said of a candidate without looking at the other
+  // labels (attributable, staticClear) is worked out once per label position, so a label that has
+  // nowhere to go costs one look per round, not a full search.
+  const spots = new Map();
+  const attributableSpots = (k) => {
+    const hit = spots.get(k);
+    if (hit?.at === out[k]) return hit.list;
+    const list = candidates(k).filter(c => attributable(k, c.box) && staticClear(c.box));
+    spots.set(k, { at: out[k], list });
+    return list;
+  };
+  const attributeOne = () => {
+    for (const k of keys) {
+      const box = boxOf(k);
+      if (attributable(k, box) || !clear(k, box, out)) continue;
+      const pick = attributableSpots(k).find(c => clear(k, c.box, out));
+      if (!pick) continue;
+      moveTo(k, pick);
+      return true;
+    }
+    return false;
+  };
+  for (let moves = 0; moves < 2 * keys.length; moves++) {
+    if (!clearOne() && !attributeOne()) break;
   }
   return out;
 }
