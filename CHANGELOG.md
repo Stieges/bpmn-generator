@@ -19,6 +19,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   all 14 errors sit in two fixtures about subprocesses (`subprocess-collapsed-children`, `subprocess-merge-fanout`).
   No output changes. Idea from Jérôme Fenal (jfenal).
 
+- **The view `explicit-joins` reaches into subprocesses.** `derivations.joinGateways` now also puts a join gateway in
+  front of a child of a subprocess that two or more sequence flows enter, in expanded and collapsed subprocesses at
+  every nesting level; the gateway and its onward flow become children of the same subprocess. Everything else is as
+  at the top level: both carry `<bg:derived>`, each gateway is reported as `H01`, both importers remove an untouched
+  one again (one a person changed or attached a text annotation to stays), an event behind an event-based gateway
+  gets none, and the caller's model is not changed. In a collapsed subprocess the gateway and its flow are in the
+  XML only, without a shape, like every child there. Without the
+  view the output is byte-identical. Of the fixtures, `example-onboarding` and `subprocess-child-fidelity` gain one
+  gateway each under the view (17 derived gateways over 13 fixtures, before 15 over 11), which removes the last two
+  bpmnlint `fake-join` warnings under `explicit-joins` (4 warnings before, 2 now). Idea from Jérôme Fenal (jfenal).
+
 - **Hyphenation of labels by the model's language, in the SVG and PNG.** A model with `language`
   `de` or `en` (any region, `de-AT`) gives each word that cannot fit its box break points (in task and collapsed
   subprocess text, event, gateway, data object, data store, group, flow label and text annotation texts; lane, pool

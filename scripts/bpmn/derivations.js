@@ -34,38 +34,45 @@ function laneListHolding(lanes, nodeId) {
 
 /**
  * An explicit exclusive join in front of every non-gateway node that two or more sequence flows
- * enter, per process (single process or each pool). The incoming flows keep their ids and now
- * end at the gateway; one new flow leads on to the node, on the happy path when one of the
- * gathered flows is (`isHappyPath`). Message flows do not count, a node an event-based gateway
- * leads to gets no join, and subprocess children are not touched in v1 (their ids still count for
- * collisions).
+ * enter, per container: each process (single process or each pool) and, inside it, every
+ * subprocess at any depth, expanded or collapsed — a child's gateway and onward flow are children
+ * of the same subprocess. The incoming flows keep their ids and now end at the gateway; one new
+ * flow leads on to the node, on the happy path when one of the gathered flows is (`isHappyPath`).
+ * Message flows do not count, and a node an event-based gateway leads to gets no join. Ids are
+ * unique across the document. Entries come per process, a container's own joins before those of
+ * the subprocesses it holds.
  */
 function deriveJoinGateways(lc, derived) {
   const used = collectDocumentIds(lc);
   const processes = lc.pools ? lc.pools.map(p => [p, p.id]) : [[lc, null]];
-  for (const [proc, processId] of processes) {
-    if (!Array.isArray(proc.nodes) || !Array.isArray(proc.edges)) continue;
+  for (const [proc, processId] of processes) deriveJoinsIn(proc, proc.lanes, processId, used, derived);
+}
+
+/** The joins of one container (`lanes`: the lane tree of its process), then of its subprocesses. */
+function deriveJoinsIn(container, lanes, processId, used, derived) {
+  if (!Array.isArray(container.nodes)) return;
+  if (Array.isArray(container.edges)) {
     const incoming = new Map();
-    for (const edge of proc.edges) incoming.set(edge.target, (incoming.get(edge.target) || 0) + 1);
+    for (const edge of container.edges) incoming.set(edge.target, (incoming.get(edge.target) || 0) + 1);
     // An event an event-based gateway leads to stays right behind that gateway: a join in between
     // would separate the gateway from the event it waits for.
-    const typeOf = new Map(proc.nodes.map(node => [node.id, node.type]));
-    const afterEventGateway = new Set(proc.edges
+    const typeOf = new Map(container.nodes.map(node => [node.id, node.type]));
+    const afterEventGateway = new Set(container.edges
       .filter(edge => typeOf.get(edge.source) === 'eventBasedGateway').map(edge => edge.target));
-    const targets = proc.nodes.filter(node => !isGateway(node.type) && (incoming.get(node.id) || 0) >= 2
+    const targets = container.nodes.filter(node => !isGateway(node.type) && (incoming.get(node.id) || 0) >= 2
       && !afterEventGateway.has(node.id));
 
     for (const target of targets) {
       const id = mintId(used, `gw_join_${target.id}`);
       const gateway = { id, type: 'exclusiveGateway' };
       if (target.lane) gateway.lane = target.lane;
-      else laneListHolding(proc.lanes, target.id)?.push(id);
+      else laneListHolding(lanes, target.id)?.push(id);
       gateway.has_join = true;
       gateway._derived = DERIVED_JOIN;
-      proc.nodes.splice(proc.nodes.indexOf(target), 0, gateway);
+      container.nodes.splice(container.nodes.indexOf(target), 0, gateway);
 
       let onHappyPath = false;
-      for (const edge of proc.edges) {
+      for (const edge of container.edges) {
         if (edge.target !== target.id) continue;
         edge.target = id;
         if (edge.isHappyPath === true) onHappyPath = true;
@@ -75,10 +82,11 @@ function deriveJoinGateways(lc, derived) {
       // The layout reads isHappyPath per flow: the path through the join stays the happy path.
       if (onHappyPath) onward.isHappyPath = true;
       onward._derived = DERIVED_JOIN_FLOW;
-      proc.edges.push(onward);
+      container.edges.push(onward);
       derived.push({ kind: 'joinGateway', id, target: target.id, edge: edgeId, process: processId });
     }
   }
+  for (const node of container.nodes) deriveJoinsIn(node, lanes, processId, used, derived);
 }
 
 const DERIVATIONS = { joinGateways: deriveJoinGateways };
