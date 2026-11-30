@@ -141,7 +141,8 @@ export function loadNamedView(name) {
  * `ruleProfile` and every `layout` key the explicit option wins when it is not `undefined`, then
  * the view's value; a key neither sets stays absent, so config.json's default applies unchanged.
  * `layout.alignParticipantPorts` is one such key (read from the schema like the rest): the view
- * `aligned-ports` switches it on, the explicit option still wins, config.json's `false` otherwise.
+ * `centered-ports` switches it off, the view `aligned-ports` names the default (on), the explicit
+ * option still wins, config.json's `true` otherwise.
  * A view names its rule profile, which resolves inside rules/ only (loadNamedRuleProfile); a
  * name that does not resolve rejects the view. The view's `derivations` and `lanes` (a string or the object form `{ by: 'role'|'unit', level?, nested?, automatic?, automaticName? }`), its `hide`
  * (`{ automatic?, types?, steps? }`, the steps to leave out of a format 2.x model) and its name

@@ -281,7 +281,7 @@ describe('view over MCP is a name inside views/ or an inline object, never a pat
     });
 
     test(`${name} refuses an unknown name (listing the available ones) and a non-string`, async () => {
-      await expect(call(name, { logicCore: lc, view: 'no-such-view' })).rejects.toThrow(/unknown view "no-such-view" — available: aligned-ports, default, einheiten, explicit-joins, organigramm, rollen, systeme, ueberblick$/);
+      await expect(call(name, { logicCore: lc, view: 'no-such-view' })).rejects.toThrow(/unknown view "no-such-view" — available: aligned-ports, centered-ports, default, einheiten, explicit-joins, organigramm, rollen, systeme, ueberblick$/);
       await expect(call(name, { logicCore: lc, view: 7 })).rejects.toThrow(/view name/);
       await expect(call(name, { logicCore: lc, view: ['rollen'] })).rejects.toThrow(/view name/);
     });

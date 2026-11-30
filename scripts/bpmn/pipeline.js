@@ -223,7 +223,7 @@ function errorFindings(errors, code = null) {
  * @param {object} [opts={}] - Pipeline options
  * @param {boolean|object} [opts.visualRefinement] - true/false switch every refinement pass; an object { laneCompaction?, edgeLabelCollisionRepair? } switches single passes; omitted -> config.json -> visualRefinement.<pass>
  * @param {boolean} [opts.bendRule] - the bend rule pass (bend-rule.js); default config.json -> layout.bendRule (true)
- * @param {boolean} [opts.alignParticipantPorts] - a message flow to or from a participant (black-box or expanded pool as endpoint) docks level with its other end, not at the middle of the band (routeMessageFlows); default config.json -> layout.alignParticipantPorts (false); a view can set it (views/aligned-ports-view.json)
+ * @param {boolean} [opts.alignParticipantPorts] - a message flow to or from a participant (black-box or expanded pool as endpoint) docks level with its other end, not at the middle of the band (routeMessageFlows); default config.json -> layout.alignParticipantPorts (true); `false` docks at the middle of the band, as before the default changed; a view can set it (views/centered-ports-view.json switches it off, views/aligned-ports-view.json names the default)
  * @param {boolean} [opts.messageFlowLabelRepair] - message-flow labels off routes, shapes, labels, headers and lane separators (repairMessageFlowLabels); default config.json -> layout.messageFlowLabelRepair (true)
  * @param {boolean} [opts.nodeLabelsAvoidFlows] - event and gateway labels off their flows (placeNodeLabelsAvoidingFlows); default config.json -> layout.nodeLabelsAvoidFlows (true)
  * @param {boolean} [opts.gatewayTips] - every sequence flow of a gateway docks on a vertex of the diamond (snapGatewayTips); default config.json -> layout.gatewayTips (true)
@@ -604,9 +604,10 @@ async function runPipeline(logicCore, callerOpts = {}) {
 
   // Message flows LAST: their horizontal leg has to sit in the gap between two
   // participants, so every pass that can still move a participant must be done.
-  // layout.alignParticipantPorts (off by default): a flow to or from a participant docks level with
-  // its other end instead of at the middle of the participant's band.
-  const routeOpts = { alignParticipantPorts: opts.alignParticipantPorts ?? (CFG.layout?.alignParticipantPorts === true) };
+  // layout.alignParticipantPorts (on by default): a flow to or from a participant docks level with
+  // its other end instead of at the middle of the participant's band; `false` (option, view
+  // `centered-ports` or config.json) gives the middle docking back.
+  const routeOpts = { alignParticipantPorts: opts.alignParticipantPorts ?? (CFG.layout?.alignParticipantPorts !== false) };
   routeMessageFlows(coordMap, lc, routeOpts);
 
   // Message-flow label repair (repairMessageFlowLabels, #88): routeMessageFlows placed each label
