@@ -1,0 +1,415 @@
+{
+  "_": "Known bpmnlint findings on the generated fixtures, compared by scripts/bench/bpmnlint-fixtures.test.js. One entry per (fixture, rule, element id) and the settings it occurs in: \"default\" (no view) and \"explicit-joins\" (that view). class \"model\": the fixture models it that way, the entry stays. class \"generator\": the generator causes it, the entry should go when the generator is fixed. A new finding and a pinned finding that no longer occurs both fail the test; edit this list by hand, with a reason per entry.",
+  "linter": "bpmnlint 12.2.0",
+  "skipped": [
+    "deadlock-process"
+  ],
+  "findings": [
+    {
+      "fixture": "all-element-classes",
+      "rule": "superfluous-gateway",
+      "id": "g",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "model",
+      "reason": "the fixture is an element inventory: this gateway has one incoming and one outgoing flow"
+    },
+    {
+      "fixture": "boundary-event-shapes",
+      "rule": "fake-join",
+      "id": "C",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this subProcess in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "boundary-event-shapes",
+      "rule": "fake-join",
+      "id": "j",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "bpmn-generator-pipeline",
+      "rule": "fake-join",
+      "id": "t_describe",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "bpmn-generator-pipeline",
+      "rule": "fake-join",
+      "id": "t_topo",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this serviceTask in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "bpmn-generator-pipeline",
+      "rule": "fake-join",
+      "id": "t_validate",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "3 sequence flows enter this serviceTask in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "example-bestellung-versand",
+      "rule": "fake-join",
+      "id": "b_sub",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this subProcess in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "example-kreditantrag",
+      "rule": "fake-join",
+      "id": "k_erfassen",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "example-onboarding",
+      "rule": "fake-join",
+      "id": "e_plan",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN)"
+    },
+    {
+      "fixture": "example-onboarding",
+      "rule": "fake-join",
+      "id": "e_plan",
+      "settings": [
+        "explicit-joins"
+      ],
+      "class": "generator",
+      "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN); the join derivation does not reach subprocess children"
+    },
+    {
+      "fixture": "example-rechnungspruefung",
+      "rule": "fake-join",
+      "id": "r_sachlich",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "example-rechnungspruefung",
+      "rule": "fake-join",
+      "id": "r_zahlung",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this serviceTask in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "example-schadenmeldung",
+      "rule": "fake-join",
+      "id": "sc_erfassen",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "example-schadenmeldung",
+      "rule": "superfluous-termination",
+      "id": "sp_end",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "generator",
+      "reason": "the fixture declares a plain end event; the legacy name inference reads \"beendet\" as terminate, on the only end event of the subprocess"
+    },
+    {
+      "fixture": "example-urlaubsantrag",
+      "rule": "fake-join",
+      "id": "u_form",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "nested-lanes-role-system",
+      "rule": "fake-join",
+      "id": "end",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this endEvent in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "simple-approval",
+      "rule": "fake-join",
+      "id": "task1",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "subprocess-child-fidelity",
+      "rule": "fake-join",
+      "id": "c_call",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this callActivity in the fixture (an uncontrolled merge, allowed by BPMN)"
+    },
+    {
+      "fixture": "subprocess-child-fidelity",
+      "rule": "fake-join",
+      "id": "c_call",
+      "settings": [
+        "explicit-joins"
+      ],
+      "class": "generator",
+      "reason": "2 sequence flows enter this callActivity in the fixture (an uncontrolled merge, allowed by BPMN); the join derivation does not reach subprocess children"
+    },
+    {
+      "fixture": "subprocess-collapsed-children",
+      "rule": "end-event-required",
+      "id": "B",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "model",
+      "reason": "the fixture gives this collapsed subprocess two tasks and one flow, no end event (optional in BPMN)"
+    },
+    {
+      "fixture": "subprocess-collapsed-children",
+      "rule": "no-bpmndi",
+      "id": "a_end",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "generator",
+      "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
+    },
+    {
+      "fixture": "subprocess-collapsed-children",
+      "rule": "no-bpmndi",
+      "id": "a_start",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "generator",
+      "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
+    },
+    {
+      "fixture": "subprocess-collapsed-children",
+      "rule": "no-bpmndi",
+      "id": "a_task",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "generator",
+      "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
+    },
+    {
+      "fixture": "subprocess-collapsed-children",
+      "rule": "no-bpmndi",
+      "id": "af1",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "generator",
+      "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
+    },
+    {
+      "fixture": "subprocess-collapsed-children",
+      "rule": "no-bpmndi",
+      "id": "af2",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "generator",
+      "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
+    },
+    {
+      "fixture": "subprocess-collapsed-children",
+      "rule": "no-bpmndi",
+      "id": "b_task1",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "generator",
+      "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
+    },
+    {
+      "fixture": "subprocess-collapsed-children",
+      "rule": "no-bpmndi",
+      "id": "b_task2",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "generator",
+      "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
+    },
+    {
+      "fixture": "subprocess-collapsed-children",
+      "rule": "no-bpmndi",
+      "id": "bf1",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "generator",
+      "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
+    },
+    {
+      "fixture": "subprocess-collapsed-children",
+      "rule": "no-implicit-end",
+      "id": "b_task2",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "model",
+      "reason": "last task of a subprocess the fixture models without an end event"
+    },
+    {
+      "fixture": "subprocess-collapsed-children",
+      "rule": "no-implicit-start",
+      "id": "b_task1",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "model",
+      "reason": "first task of a subprocess the fixture models without a start event"
+    },
+    {
+      "fixture": "subprocess-collapsed-children",
+      "rule": "start-event-required",
+      "id": "B",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "model",
+      "reason": "the fixture gives this collapsed subprocess two tasks and one flow, no start event (optional in BPMN)"
+    },
+    {
+      "fixture": "subprocess-merge-fanout",
+      "rule": "fake-join",
+      "id": "batch",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this subProcess in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "subprocess-merge-fanout",
+      "rule": "no-implicit-split",
+      "id": "batch",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "model",
+      "reason": "the fixture gives this subprocess two unconditional outgoing flows (a parallel split in BPMN)"
+    },
+    {
+      "fixture": "subprocess-merge-fanout",
+      "rule": "single-blank-start-event",
+      "id": "batch",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "model",
+      "reason": "the fixture gives this subprocess two plain start events"
+    },
+    {
+      "fixture": "v2/bestellung-daten",
+      "rule": "fake-join",
+      "id": "zahlen",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "v2/bestellung-systeme",
+      "rule": "fake-join",
+      "id": "zahlen",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "v2/bestellung",
+      "rule": "fake-join",
+      "id": "zahlen",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "v2/organigramm",
+      "rule": "fake-join",
+      "id": "zahlen",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "wrapping-back-edge",
+      "rule": "fake-join",
+      "id": "t3",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this task in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    }
+  ]
+}

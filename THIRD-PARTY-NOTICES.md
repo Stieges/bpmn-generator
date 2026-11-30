@@ -97,6 +97,14 @@ Dev dependencies are not distributed — they are listed for completeness and li
 - **Repository:** https://github.com/bpmn-io/bpmn-auto-layout
 - **Usage:** Comparison reference during layout development
 
+### bpmnlint — BPMN Linter
+
+- **Version:** 12.2.0
+- **License:** MIT
+- **Copyright:** Copyright (c) 2018-present bpmn.io Contributors
+- **Repository:** https://github.com/bpmn-io/bpmnlint
+- **Usage:** Lints the generated fixtures in a test (`scripts/bench/bpmnlint-fixtures.mjs`), rule set `bpmnlint:recommended`
+
 ---
 
 ## License Compatibility
@@ -114,6 +122,7 @@ Dev dependencies are not distributed — they are listed for completeness and li
 | jest | MIT | Yes | Dev-only, not distributed |
 | @jest/globals | MIT | Yes | Dev-only, not distributed |
 | bpmn-auto-layout | MIT | Yes | Dev-only, not distributed |
+| bpmnlint | MIT | Yes | Dev-only, not distributed |
 
 The EPL-2.0 (ElkJS) permits use alongside MIT-licensed code. ElkJS is consumed as
 an unmodified npm dependency — no EPL-2.0 code has been modified or redistributed
