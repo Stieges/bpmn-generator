@@ -40,7 +40,7 @@ const RULING_44 = ['agree', 'alert', 'assemble', 'attend', 'begin', 'bill', 'buy
 
 const LEGACY_EVENT_KEYWORDS = ['nachricht', 'message', 'mail', 'e-mail', 'timer', 'zeit', 'frist', 'warte', 'deadline',
   'fehler', 'error', 'exception', 'störung', 'signal', 'eskalation', 'escalation', 'kompensation', 'compensation',
-  'bedingung', 'conditional', 'condition', 'abbruch', 'cancel', 'abgebrochen', 'stornierung', 'terminat', 'beendet',
+  'bedingung', 'conditional', 'condition', 'abbruch', 'cancel', 'abgebrochen', 'stornierung', 'terminat',
   'sofortiger abbruch'];
 
 const raw = () => JSON.parse(readFileSync(namingEnPath(), 'utf8'));

@@ -127,17 +127,6 @@
       "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
     },
     {
-      "fixture": "example-schadenmeldung",
-      "rule": "superfluous-termination",
-      "id": "sp_end",
-      "settings": [
-        "default",
-        "explicit-joins"
-      ],
-      "class": "generator",
-      "reason": "the fixture declares a plain end event; the legacy name inference reads \"beendet\" as terminate, on the only end event of the subprocess"
-    },
-    {
       "fixture": "example-urlaubsantrag",
       "rule": "fake-join",
       "id": "u_form",

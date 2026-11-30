@@ -144,20 +144,20 @@
     "svg": "b7a96d1e0522e73e17f3fcf5bf6846f7340adab1b80eef08ba14081ea22b21b1"
   },
   "example-schadenmeldung.json × default": {
-    "xml": "5878453b47ad5d77be6194919b764cbe3ce7aeac50ca8cefbac766ae23a067a0",
-    "svg": "043524a18fda4e22bb199d19e2fd9f47e81d341a2125f3088c686b9530ef3d68"
+    "xml": "f353961093da0c35d3afa3a7bc75cf11e0f33e8d065c593718f9d90b65e45033",
+    "svg": "3580bc8b25bc1e95e8b62f8b5878f8dd3fa1d3943f5e2a47780a7b06aae05155"
   },
   "example-schadenmeldung.json × no-refine": {
-    "xml": "daaf07e8ec2c6654eb55319afb48dd82d772c33eaa733c57de54800bc0cacec9",
-    "svg": "6eace5775e6a2fe346a6d0d0f6198a3c100049fa9eee0836570eb0a645521e21"
+    "xml": "19d73549f4d13d9523094cebb72d4217930bb012047218499d9f1c725d8ee4ad",
+    "svg": "67eabfcbaf556c7fffa6e8f6c418c24c3496cfefa62210d9361b1338940fc7d3"
   },
   "example-schadenmeldung.json × refine": {
-    "xml": "5878453b47ad5d77be6194919b764cbe3ce7aeac50ca8cefbac766ae23a067a0",
-    "svg": "043524a18fda4e22bb199d19e2fd9f47e81d341a2125f3088c686b9530ef3d68"
+    "xml": "f353961093da0c35d3afa3a7bc75cf11e0f33e8d065c593718f9d90b65e45033",
+    "svg": "3580bc8b25bc1e95e8b62f8b5878f8dd3fa1d3943f5e2a47780a7b06aae05155"
   },
   "example-schadenmeldung.json × refine+wrap": {
-    "xml": "5878453b47ad5d77be6194919b764cbe3ce7aeac50ca8cefbac766ae23a067a0",
-    "svg": "043524a18fda4e22bb199d19e2fd9f47e81d341a2125f3088c686b9530ef3d68"
+    "xml": "f353961093da0c35d3afa3a7bc75cf11e0f33e8d065c593718f9d90b65e45033",
+    "svg": "3580bc8b25bc1e95e8b62f8b5878f8dd3fa1d3943f5e2a47780a7b06aae05155"
   },
   "example-urlaubsantrag.json × default": {
     "xml": "c2bd76c829e459cad28f44904f1c03a54abca7aebfe856f0f5f9e149f60db4e9",
