@@ -5,6 +5,9 @@
  *  - the pass on hand-built geometry: what moves, where to, and what never moves;
  *  - the pass in the pipeline: realistic-collaboration's mf2/mf5 ("Assessment request" /
  *    "Assessment report") no longer overlap, and every fixture is a fixed point of the pass.
+ * And its second phase (`layout.messageFlowLabelForeignClearancePx`): a clear label that a foreign
+ * message flow is as near to as its own flow moves to a stretch only its own flow has — on
+ * hand-built geometry, and over every fixture with a pinned list of the labels that stay.
  * The renderers' agreement with a moved box is fenced in pipeline.test.js ("geometry contract — the
  * two renderers agree": every edge label in the DI is coordMap's, the SVG draws its lines there).
  */
@@ -12,7 +15,7 @@ import { describe, test, expect } from '@jest/globals';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { repairMessageFlowLabels, growParticipantGapsForLabels, unclearMessageFlowLabels, routeMessageFlows, placeEdgeLabel, edgeLabelBox, labelHitsRoute, participantHeaders, participantOutlines } from './coordinates.js';
+import { repairMessageFlowLabels, growParticipantGapsForLabels, unclearMessageFlowLabels, routeMessageFlows, placeEdgeLabel, edgeLabelBox, labelHitsRoute, participantHeaders, participantOutlines, messageFlowKey } from './coordinates.js';
 import { runPipeline } from './pipeline.js';
 import { CFG } from '../shared/utils.js';
 import { clipStraight } from '../shared/geometry.js';
@@ -356,5 +359,243 @@ describe('repairMessageFlowLabels in the pipeline', () => {
         expect(`${mf.id}: ${hits.join(',')}`).toBe(`${mf.id}: `);
       }
     }, 30000);
+  }
+});
+
+// ── Second phase: a label must be attributable to its own flow ───────────────────────────────────
+// The smallest distance from a label box to a route (axis-parallel segments), measured here on its
+// own rather than with the pass's helper, so the fence does not share the code it fences.
+const routeDistance = (box, pts) => {
+  let d = Infinity;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [a, b] = [pts[i], pts[i + 1]];
+    const dx = Math.max(0, Math.min(a.x, b.x) - (box.x + box.w), box.x - Math.max(a.x, b.x));
+    const dy = Math.max(0, Math.min(a.y, b.y) - (box.y + box.h), box.y - Math.max(a.y, b.y));
+    d = Math.min(d, Math.hypot(dx, dy));
+  }
+  return d;
+};
+/** Distance from the label of message flow `k` to the nearest route of any other message flow. */
+const foreignDistance = (cm, lc, k, labels = cm.edgeLabels) => Math.min(Infinity, ...(lc.messageFlows || [])
+  .map(messageFlowKey).filter(o => o !== k && cm.edgeCoords[o]?.length >= 2)
+  .map(o => routeDistance(edgeLabelBox(labels[k]), cm.edgeCoords[o])));
+const foreignClearance = CFG.layout.messageFlowLabelForeignClearancePx;
+/** Run `fn` with the second phase's threshold set to `px`, and put the configured value back. */
+const withForeignClearance = async (px, fn) => {
+  const configured = CFG.layout.messageFlowLabelForeignClearancePx;
+  CFG.layout.messageFlowLabelForeignClearancePx = px;
+  try { return await fn(); } finally { CFG.layout.messageFlowLabelForeignClearancePx = configured; }
+};
+
+// "Room booking" asks "Calendar service" for free slots and gets them back at the same task: the
+// request leaves and the reply enters at the task's bottom centre, so both run on the vertical
+// x = 600 down to the corridor, where their legs are fanned 14 px apart (193 and 207). Both labels
+// sit right of the shared vertical, one above the other.
+const requestReply = () => {
+  const lc = {
+    pools: [
+      { id: 'booking', name: 'Room booking', nodes: [{ id: 'ask', type: 'task', name: 'Check availability' }], edges: [] },
+      { id: 'calendar', name: 'Calendar service', nodes: [{ id: 'look', type: 'task', name: 'Look up calendar' }, { id: 'answer', type: 'task', name: 'Return slots' }], edges: [] },
+    ],
+    messageFlows: [
+      { id: 'query', source: 'ask', target: 'look', name: 'Availability query' },
+      { id: 'slots', source: 'answer', target: 'ask', name: 'Free time slots' },
+    ],
+  };
+  const edgeCoords = {
+    query: [P(600, 80), P(600, 193), P(100, 193), P(100, 320)],
+    slots: [P(350, 320), P(350, 207), P(600, 207), P(600, 80)],
+  };
+  const shared = [P(600, 80), P(600, 193)];
+  const rightOfShared = (k, text, y) => ({ ...placeEdgeLabel(text, edgeCoords[k], { preferred: shared }), y });
+  const cm = {
+    coords: { ask: { x: 550, y: 0, w: 100, h: 80 }, look: { x: 50, y: 320, w: 100, h: 80 }, answer: { x: 300, y: 320, w: 100, h: 80 } },
+    poolCoords: { booking: { x: 0, y: -20, w: 800, h: 120, laneHeaderWidth: 30 }, calendar: { x: 0, y: 300, w: 800, h: 120, laneHeaderWidth: 30 } },
+    laneCoords: {},
+    edgeCoords,
+    edgeLabels: { query: rightOfShared('query', 'Availability query', 125), slots: rightOfShared('slots', 'Free time slots', 160) },
+    nodeLabels: {},
+  };
+  return { lc, cm };
+};
+
+// One labelled message flow with its label above the corridor leg at y = 150, and a second line
+// `off` px above the label's top edge: a message flow without a name when `foreign` is
+// 'messageFlow', a sequence flow of "Room booking" otherwise.
+const lineAboveLabel = (foreign, off = 10) => {
+  const lc = {
+    pools: [
+      { id: 'booking', name: 'Room booking', nodes: [{ id: 'ask', type: 'task' }, { id: 'p', type: 'task' }, { id: 'q', type: 'task' }],
+        edges: foreign === 'messageFlow' ? [] : [{ id: 'other', source: 'p', target: 'q' }] },
+      { id: 'calendar', name: 'Calendar service', nodes: [{ id: 'look', type: 'task' }], edges: [] },
+    ],
+    messageFlows: [{ id: 'query', source: 'ask', target: 'look', name: 'Availability query' },
+      ...(foreign === 'messageFlow' ? [{ id: 'other', source: 'p', target: 'q' }] : [])],
+  };
+  const route = [P(300, 100), P(300, 150), P(100, 150), P(100, 200)];
+  const L = placeEdgeLabel('Availability query', route, { preferred: [route[1], route[2]] });
+  const top = edgeLabelBox(L).y;
+  const cm = {
+    coords: { ask: { x: 250, y: 20, w: 100, h: 80 }, look: { x: 50, y: 200, w: 100, h: 80 } },
+    poolCoords: { booking: { x: 0, y: 0, w: 500, h: 100 }, calendar: { x: 0, y: 200, w: 500, h: 100 } },
+    laneCoords: {}, nodeLabels: {},
+    edgeCoords: { query: route, other: [P(150, top - off), P(260, top - off)] },
+    edgeLabels: { query: L },
+  };
+  return { lc, cm };
+};
+
+describe(`repairMessageFlowLabels, second phase: a foreign message flow keeps layout.messageFlowLabelForeignClearancePx (${foreignClearance} px) off a label`, () => {
+  test('the threshold is on, and wider than the gap a label keeps from its own line', () => {
+    expect(foreignClearance).toBeGreaterThan(gap);
+  });
+
+  test('the premise: a request and its reply share a vertical; both labels are clear, and the foreign flow is as near as the own', () => {
+    const { lc, cm } = requestReply();
+    expect(unclearMessageFlowLabels(cm, lc)).toEqual([]);
+    for (const k of ['query', 'slots']) {
+      expect(routeDistance(edgeLabelBox(cm.edgeLabels[k]), cm.edgeCoords[k])).toBe(gap);
+      expect(foreignDistance(cm, lc, k)).toBe(gap);
+    }
+  });
+
+  test('each label moves beside the fanned corridor leg only its own flow has', () => {
+    const { lc, cm } = requestReply();
+    const out = repairMessageFlowLabels(cm, lc);
+    expect(out).not.toBe(cm.edgeLabels);
+    for (const k of ['query', 'slots']) {
+      const box = edgeLabelBox(out[k]);
+      expect(foreignDistance(cm, lc, k, out)).toBeGreaterThanOrEqual(foreignClearance);
+      expect(routeDistance(box, cm.edgeCoords[k])).toBe(gap);     // still beside its own line
+      expect({ text: out[k].text, lines: out[k].lines, w: out[k].w, h: out[k].h })
+        .toEqual({ text: cm.edgeLabels[k].text, lines: cm.edgeLabels[k].lines, w: cm.edgeLabels[k].w, h: cm.edgeLabels[k].h });
+    }
+    const query = edgeLabelBox(out.query), slots = edgeLabelBox(out.slots);
+    expect(out.query.side).toBe('above');
+    expect(query.y + query.h).toBe(193 - gap);                    // above the request's corridor leg
+    expect(out.slots.side).toBe('below');
+    expect(slots.y).toBe(207 + gap);                              // below the reply's corridor leg
+    expect(overlap(query, slots)).toBe(false);
+    expect(unclearMessageFlowLabels({ ...cm, edgeLabels: out }, lc)).toEqual([]);
+  });
+
+  test('a one-line label between its own leg and a foreign leg 10 px off moves to the free side', () => {
+    const { lc, cm } = lineAboveLabel('messageFlow');
+    expect(unclearMessageFlowLabels(cm, lc)).toEqual([]);
+    expect(cm.edgeLabels.query.lines).toHaveLength(1);
+    expect(foreignDistance(cm, lc, 'query')).toBe(10);
+    const out = repairMessageFlowLabels(cm, lc);
+    const box = edgeLabelBox(out.query);
+    expect(out.query.side).toBe('below');
+    expect(box.y).toBe(150 + gap);
+    expect(foreignDistance(cm, lc, 'query', out)).toBeGreaterThanOrEqual(foreignClearance);
+    expect(Math.hypot(out.query.x - cm.edgeLabels.query.x, out.query.y - cm.edgeLabels.query.y))
+      .toBeLessThanOrEqual(CFG.layout.messageFlowLabelMaxMovePx);
+    expect(unclearMessageFlowLabels({ ...cm, edgeLabels: out }, lc)).toEqual([]);
+  });
+
+  test('a foreign message flow exactly the threshold away is fine', () => {
+    const { lc, cm } = lineAboveLabel('messageFlow', foreignClearance);
+    expect(repairMessageFlowLabels(cm, lc)).toBe(cm.edgeLabels);
+  });
+
+  test('a message flow without a name counts as foreign; a sequence flow at the same distance does not', () => {
+    const mf = lineAboveLabel('messageFlow');
+    expect(repairMessageFlowLabels(mf.cm, mf.lc).query).not.toBe(mf.cm.edgeLabels.query);
+    const sf = lineAboveLabel('sequenceFlow');
+    expect(sf.cm.edgeCoords).toEqual(mf.cm.edgeCoords);
+    expect(repairMessageFlowLabels(sf.cm, sf.lc)).toBe(sf.cm.edgeLabels);
+  });
+
+  test('no attributable spot — the own route lies wholly on a foreign one: nothing moves', () => {
+    // Request and reply between the same two tasks, straight down one line.
+    const lc = {
+      pools: [{ id: 'booking', name: 'Room booking', nodes: [{ id: 'ask', type: 'task' }], edges: [] },
+        { id: 'calendar', name: 'Calendar service', nodes: [{ id: 'look', type: 'task' }], edges: [] }],
+      messageFlows: [{ id: 'query', source: 'ask', target: 'look', name: 'Availability query' },
+        { id: 'slots', source: 'look', target: 'ask', name: 'Free time slots' }],
+    };
+    const edgeCoords = { query: [P(300, 100), P(300, 300)], slots: [P(300, 300), P(300, 100)] };
+    const right = placeEdgeLabel('Availability query', edgeCoords.query);
+    const left = placeEdgeLabel('Free time slots', edgeCoords.slots);
+    const cm = {
+      coords: { ask: { x: 250, y: 20, w: 100, h: 80 }, look: { x: 250, y: 300, w: 100, h: 80 } },
+      poolCoords: { booking: { x: 0, y: 0, w: 600, h: 110 }, calendar: { x: 0, y: 290, w: 600, h: 110 } },
+      laneCoords: {}, nodeLabels: {}, edgeCoords,
+      edgeLabels: { query: right, slots: { ...left, x: 300 - gap - left.w / 2, side: 'left' } },
+    };
+    expect(right.side).toBe('right');
+    expect(unclearMessageFlowLabels(cm, lc)).toEqual([]);
+    expect(foreignDistance(cm, lc, 'query')).toBe(gap);
+    expect(foreignDistance(cm, lc, 'slots')).toBe(gap);
+    expect(repairMessageFlowLabels(cm, lc)).toBe(cm.edgeLabels);
+  });
+
+  test('threshold 0 switches the phase off: the input comes back', async () => {
+    const { lc, cm } = requestReply();
+    expect(await withForeignClearance(0, () => repairMessageFlowLabels(cm, lc))).toBe(cm.edgeLabels);
+    const line = lineAboveLabel('messageFlow');
+    expect(await withForeignClearance(0, () => repairMessageFlowLabels(line.cm, line.lc))).toBe(line.cm.edgeLabels);
+  });
+
+  test('idempotent, deterministic and pure', () => {
+    const { lc, cm } = requestReply();
+    const before = JSON.stringify(cm);
+    const once = repairMessageFlowLabels(cm, lc);
+    expect(JSON.stringify(cm)).toBe(before);
+    expect(repairMessageFlowLabels({ ...cm, edgeLabels: once }, lc)).toBe(once);
+    const again = requestReply();
+    expect(repairMessageFlowLabels(again.cm, again.lc)).toEqual(once);
+  });
+});
+
+describe('repairMessageFlowLabels in the pipeline, second phase', () => {
+  const cases = [
+    ['realistic-collaboration.json', {}, ['mf3', 'mf4']],
+    ['messageflow-to-subprocess.json', {}, ['mf_container']],
+    ['bpmn-generator-pipeline.json', { alignParticipantPorts: true }, ['mf3', 'mf4']],
+  ];
+  for (const [name, opts, ids] of cases) {
+    test(`${name}${opts.alignParticipantPorts ? ' with aligned ports' : ''}: ${ids.join(', ')} keep every other message flow ${foreignClearance} px off`, async () => {
+      const lc = load(name);
+      const r = await runPipeline(lc, opts);
+      for (const id of ids) expect(foreignDistance(r.coordMap, lc, id)).toBeGreaterThanOrEqual(foreignClearance);
+      // With the phase off the other flow is as near as the own one: the phase is what moves them.
+      const off = await withForeignClearance(0, () => runPipeline(lc, opts));
+      expect(ids.filter(id => foreignDistance(off.coordMap, lc, id) < foreignClearance).length).toBeGreaterThan(0);
+    }, 30000);
+  }
+
+  // The labels the phase cannot help, pinned: a foreign message flow is still nearer than the
+  // threshold. example-schadenmeldung mf324 has no spot beside its own flow that far from the
+  // next one; with aligned ports mf321 lies between verticals closer together than it is wide (#113).
+  const LEFT = {
+    default: { 'example-schadenmeldung.json': ['mf324'] },
+    aligned: { 'example-schadenmeldung.json': ['mf321'] },
+  };
+  const MODES = { default: {}, aligned: { alignParticipantPorts: true } };
+  for (const [mode, opts] of Object.entries(MODES)) {
+    for (const name of FIXTURES) {
+      test(`${name} ${mode}: labels with a foreign message flow nearer than ${foreignClearance} px are the pinned ones; the phase moves labels of message flows only`, async () => {
+        const lc = load(name);
+        const r = await runPipeline(lc, opts);
+        if (!r.coordMap) return;      // blocked on purpose (deadlock-process)
+        const mfIds = (lc.messageFlows || []).map(messageFlowKey);
+        const near = mfIds.filter(id => r.coordMap.edgeLabels[id] && foreignDistance(r.coordMap, lc, id) < foreignClearance);
+        expect(near).toEqual(LEFT[mode][name] ?? []);
+        expect(repairMessageFlowLabels(r.coordMap, lc)).toBe(r.coordMap.edgeLabels);
+        // Phase off: every route, shape, participant, lane and every other label is the same, and
+        // the phase leaves no label unclear that was clear without it.
+        const off = await withForeignClearance(0, () => runPipeline(lc, opts));
+        expect(unclearMessageFlowLabels(r.coordMap, lc)).toEqual(unclearMessageFlowLabels(off.coordMap, lc));
+        expect(off.coordMap.edgeCoords).toEqual(r.coordMap.edgeCoords);
+        expect(off.coordMap.coords).toEqual(r.coordMap.coords);
+        expect(off.coordMap.poolCoords).toEqual(r.coordMap.poolCoords);
+        expect(off.coordMap.laneCoords).toEqual(r.coordMap.laneCoords);
+        expect(off.coordMap.nodeLabels).toEqual(r.coordMap.nodeLabels);
+        const mf = new Set(mfIds);
+        for (const [id, L] of Object.entries(r.coordMap.edgeLabels)) if (!mf.has(id)) expect(off.coordMap.edgeLabels[id]).toEqual(L);
+      }, 30000);
+    }
   }
 });
