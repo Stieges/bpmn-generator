@@ -115,7 +115,7 @@ function inferEventMarker(name) {
   if (n.includes('kompensation') || n.includes('compensation')) return 'compensation';
   if (n.includes('bedingung') || n.includes('conditional') || n.includes('condition')) return 'conditional';
   if (n.includes('abbruch') || n.includes('cancel') || n.includes('abgebrochen') || n.includes('stornierung')) return 'cancel';
-  if (n.includes('terminat') || n.includes('beendet') || n.includes('sofortiger abbruch')) return 'terminate';
+  if (n.includes('terminat') || n.includes('sofortiger abbruch')) return 'terminate';
   return null;
 }
 

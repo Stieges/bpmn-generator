@@ -150,13 +150,47 @@ describe('proof (c): without a language both helpers are the legacy expression',
   });
 });
 
+describe('"beendet" in a name is no terminate marker', () => {
+  const orderModel = (endName, extra = {}) => ({
+    id: 'Process_Order',
+    name: 'Bestellung bearbeiten',
+    nodes: [
+      { id: 'start', type: 'startEvent', name: 'Bestellung eingegangen' },
+      { id: 'bearbeiten', type: 'userTask', name: 'Bestellung bearbeiten' },
+      { id: 'ende', type: 'endEvent', name: endName, ...extra },
+    ],
+    edges: [
+      { id: 'f1', source: 'start', target: 'bearbeiten' },
+      { id: 'f2', source: 'bearbeiten', target: 'ende' },
+    ],
+  });
+
+  test('an end event "Auftrag beendet" without language and marker is a plain end', async () => {
+    expect(inferEventMarker('Auftrag beendet')).toBeNull();
+    const result = await runPipeline(orderModel('Auftrag beendet'));
+    expect(result.validation.errors).toEqual([]);
+    expect(result.bpmnXml).not.toContain('terminateEventDefinition');
+    expect(xmlElement(result.bpmnXml, 'ende')).not.toContain('EventDefinition');
+  }, 30000);
+
+  test('"terminated" in a name still gives a terminate end event', async () => {
+    expect(inferEventMarker('Vorgang terminated')).toBe('terminate');
+    const result = await runPipeline(orderModel('Vorgang terminated'));
+    expect(xmlElement(result.bpmnXml, 'ende')).toContain('terminateEventDefinition');
+  }, 30000);
+
+  test('an explicit marker "terminate" still gives a terminate end event', async () => {
+    const result = await runPipeline(orderModel('Auftrag beendet', { marker: 'terminate' }));
+    expect(xmlElement(result.bpmnXml, 'ende')).toContain('terminateEventDefinition');
+  }, 30000);
+});
+
 describe('proof (d): the marker differences under each fixture\'s true language', () => {
   const EXPECTED = [
-    { fixture: 'example-schadenmeldung', name: 'Prüfung beendet', type: 'endEvent', legacy: 'terminate', now: null },
     { fixture: 'subprocess-child-fidelity', name: 'Deadline missed', type: 'endEvent', legacy: 'timer', now: null },
   ];
 
-  test('markerOf differs from the legacy expression for exactly two events', () => {
+  test('markerOf differs from the legacy expression for exactly one event', () => {
     const differences = [];
     for (const [file, language] of Object.entries(LANGUAGES)) {
       for (const n of eventsOf(fixture(file))) {
@@ -168,7 +202,7 @@ describe('proof (d): the marker differences under each fixture\'s true language'
     expect(differences).toEqual(EXPECTED);
   });
 
-  test('runPipeline reports one H11 for each of the two and none elsewhere', async () => {
+  test('runPipeline reports one H11 for the one and none elsewhere', async () => {
     const h10 = {};
     const h11 = {};
     for (const [file, language] of Object.entries(LANGUAGES)) {
@@ -180,9 +214,6 @@ describe('proof (d): the marker differences under each fixture\'s true language'
       if (changed.length) h11[key] = changed.map((h) => h.message);
     }
     expect(h11).toEqual({
-      'example-schadenmeldung': [
-        '[Versicherung] Event "Prüfung beendet" (sp_end): its name gave marker "terminate" before a language was declared; under language "de" it gives no marker. Set "marker" to the symbol you want, or to "none" for a plain event.',
-      ],
       'subprocess-child-fidelity': [
         expect.stringMatching(/Event "Deadline missed" \(c_end2\): its name gave marker "timer" before a language was declared; under language "en" it gives no marker\. Set "marker" to the symbol you want, or to "none" for a plain event\.$/),
       ],
@@ -231,7 +262,7 @@ describe('resolveEventMarkers', () => {
           { id: 'e2', type: 'endEvent', name: 'Fehler gemeldet', marker: 'terminate', _marker: 'error' },
           { id: 't', type: 'userTask', name: 'Frist prüfen', _marker: 'timer' },
           { id: 's', type: 'subProcess', name: 'Prüfung', nodes: [
-            { id: 'e3', type: 'endEvent', name: 'Prüfung beendet' },
+            { id: 'e3', type: 'endEvent', name: 'Prüfung abgebrochen' },
             { id: 'e4', type: 'boundaryEvent', name: 'Fristablauf' },
             { id: 'e5', type: 'endEvent' },
           ] },
@@ -250,7 +281,7 @@ describe('resolveEventMarkers', () => {
       { id: 'e4', name: 'Fristablauf', type: 'boundaryEvent', marker: 'timer', legacy: 'timer', pool: 'Bank' },
     ]);
     expect(marked.changed).toEqual([
-      { id: 'e3', name: 'Prüfung beendet', type: 'endEvent', marker: null, legacy: 'terminate', pool: 'Bank' },
+      { id: 'e3', name: 'Prüfung abgebrochen', type: 'endEvent', marker: null, legacy: 'cancel', pool: 'Bank' },
     ]);
   });
 
@@ -330,12 +361,12 @@ describe('Review Focus 5: XML, SVG and rules agree under a declared language', (
 
   test('example-schadenmeldung + de: no terminate definition; an explicit marker wins and gives no hint', async () => {
     const plain = await runPipeline(fixture('example-schadenmeldung'));
-    expect(plain.bpmnXml).toContain('terminateEventDefinition');
+    expect(plain.bpmnXml).not.toContain('terminateEventDefinition');
 
     const german = await runPipeline(withLanguage(fixture('example-schadenmeldung'), 'de'));
     expect(german.validation.errors).toEqual([]);
     expect(german.bpmnXml).not.toContain('terminateEventDefinition');
-    expect(hintsOf(german, 'H11').map((h) => h.elements)).toEqual([['sp_end']]);
+    expect(hintsOf(german, 'H11')).toEqual([]);
 
     const explicit = withLanguage(fixture('example-schadenmeldung'), 'de');
     findNode(explicit, 'sp_end').marker = 'terminate';
@@ -400,8 +431,9 @@ describe('Review Focus 5: XML, SVG and rules agree under a declared language', (
   }, PIPELINE_TIMEOUT);
 
   test('validateLogicCore on a de model gives the S16/S17 findings of runPipeline', async () => {
-    // S16: under "de" the end event "Prüfung beendet" has no marker, so its errorRef is refused.
+    // S16: under "de" the end event "Prüfung abgebrochen" has no marker, so its errorRef is refused.
     const model = withLanguage(fixture('example-schadenmeldung'), 'de');
+    findNode(model, 'sp_end').name = 'Prüfung abgebrochen';
     model.definitions = [{ id: 'Err_1', type: 'error', name: 'Fehler' }];
     findNode(model, 'sp_end').errorRef = 'Err_1';
     const about = (list) => list.filter((m) => m.includes('"sp_end"'));
@@ -415,7 +447,7 @@ describe('Review Focus 5: XML, SVG and rules agree under a declared language', (
     const legacy = structuredClone(model);
     delete legacy.language;
     const plain = validateLogicCore(legacy);
-    expect(about([...plain.errors, ...plain.warnings]).some((m) => m.includes('its marker is "terminate", not "error"'))).toBe(true);
+    expect(about([...plain.errors, ...plain.warnings]).some((m) => m.includes('its marker is "cancel", not "error"'))).toBe(true);
   }, PIPELINE_TIMEOUT);
 });
 
@@ -424,14 +456,14 @@ describe('Review Focus 2: drill-down', () => {
     const plain = await generateDiagramSet(fixture('example-schadenmeldung'));
     const childId = Object.keys(plain.subProcesses).find((id) => plain.subProcesses[id].bpmnXml.includes('Prüfung beendet'));
     expect(childId).toBeDefined();
-    expect(plain.subProcesses[childId].bpmnXml).toContain('terminateEventDefinition');
+    expect(plain.subProcesses[childId].bpmnXml).not.toContain('terminateEventDefinition');
     expect(plain.subProcesses[childId].validation.hints.filter((h) => /^H1[01]$/.test(h.code))).toEqual([]);
 
     const german = await generateDiagramSet(withLanguage(fixture('example-schadenmeldung'), 'de'));
     const child = german.subProcesses[childId];
     expect(child.validation.errors).toEqual([]);
     expect(child.bpmnXml).not.toContain('terminateEventDefinition');
-    expect(hintsOf(child, 'H11').map((h) => h.elements)).toEqual([['sp_end']]);
+    expect(hintsOf(child, 'H11')).toEqual([]);
   }, PIPELINE_TIMEOUT);
 });
 

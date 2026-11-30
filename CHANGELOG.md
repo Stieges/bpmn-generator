@@ -390,6 +390,15 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 
 ### Changed
 
+- **A model without `language` no longer gets a terminate end event from the word "beendet" in an event's name.**
+  The legacy inference that reads an event's marker from its name took "beendet" for a terminate end event, so a
+  plain end event such as "Auftrag beendet" was written and drawn as one. "terminat" in the name still gives
+  terminate, and `"marker": "terminate"` always does; set it where a model relied on the word. Of the fixtures,
+  `example-schadenmeldung` changes: its subprocess end event `sp_end` ("Prüfung beendet") is a plain end now, as the
+  fixture declares it (four hash entries in `tests/bench/default-output-hashes.json`), which removes the pinned
+  bpmnlint `superfluous-termination` finding (one warning in each of the two runs). Models with `language` are
+  unaffected.
+
 - **A word that fits its line is no longer cut inside, in every BPMN model.** Every BPMN text (task
   and subprocess text, event, gateway, data object, data store and group labels, sequence and message
   flow labels, text annotations, and lane, pool and subprocess titles) now breaks between words
