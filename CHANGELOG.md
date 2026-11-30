@@ -469,7 +469,9 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   the label repair judged it clear. `repairMessageFlowLabels` now has a second phase: a clear label
   with another message flow's route nearer than `layout.messageFlowLabelForeignClearancePx` (new,
   12; 0 switches the phase off) moves to the nearest clear spot beside one of its own segments
-  where no other message flow is that near — in practice the stretch only its own flow has. Labels
+  where no other message flow is that near — in practice the stretch only its own flow has (at most
+  `layout.messageFlowLabelMaxMovePx` per move; a label both phases move can end up to twice that
+  from where routing put it). Labels
   only: no route, shape or participant moves, and sequence flows do not count as foreign lines.
   Changed label positions in the fixtures: `realistic-collaboration` (mf3, mf4),
   `messageflow-to-subprocess` (mf_container), `bpmn-generator-pipeline` (mf7; with
