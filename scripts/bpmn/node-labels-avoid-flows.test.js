@@ -327,20 +327,24 @@ describe('placeNodeLabelsAvoidingFlows — in the pipeline', () => {
   // before the pass also moved labels a foreign flow crosses — per fixture the number of H18 hints
   // and the labels a flow crossed. Absent: none. A fixture may only improve: no more H18 hints, and
   // no label crossed that was not crossed before.
+  // One row was raised, and not by this pass: example-schadenmeldung from [1, ['sc_start']] to
+  // [2, ['mf321', 'sc_start']] in both settings when layout.alignParticipantPorts became the default.
+  // mf321 and mf324 now dock on the black-box pool level with their other ends, 28 px apart, and
+  // mf324 crosses the label of mf321 beside it; with `alignParticipantPorts: false` the row is the old one.
   const BEFORE = {
     default: {
       'bpmn-generator-pipeline.json': [4, ['fo3', 'fo9', 'gw_maxiter', 'gw_ok']],
       'example-bestellung-versand.json': [2, ['b_end2']],
       'example-onboarding.json': [1, ['o_timer']],
       'example-rechnungspruefung.json': [2, ['r_gw3', 'r_timer']],
-      'example-schadenmeldung.json': [1, ['sc_start']],
+      'example-schadenmeldung.json': [2, ['mf321', 'sc_start']],
       'example-urlaubsantrag.json': [1, ['u_timer']],
     },
     'explicit-joins': {
       'example-bestellung-versand.json': [2, ['b_end2']],
       'example-onboarding.json': [1, ['o_timer']],
       'example-rechnungspruefung.json': [2, ['f413', 'r_gw2']],
-      'example-schadenmeldung.json': [1, ['sc_start']],
+      'example-schadenmeldung.json': [2, ['mf321', 'sc_start']],
       'example-urlaubsantrag.json': [1, ['u_timer']],
     },
   };
@@ -349,6 +353,12 @@ describe('placeNodeLabelsAvoidingFlows — in the pipeline', () => {
     const h18 = (r.validation.hints || []).filter(h => h.code === 'H18');
     expect(h18.filter(h => h.elements.includes('b_end2'))).toEqual([]);
     expect(r.coordMap.nodeLabels.b_end2).not.toEqual(placeNodeLabels(r.coordMap.coords, load('example-bestellung-versand.json')).b_end2);
+  });
+
+  test('example-schadenmeldung with alignParticipantPorts: false: one H18 hint, the label of sc_start, as before the default changed', async () => {
+    const r = await runPipeline(load('example-schadenmeldung.json'), { alignParticipantPorts: false });
+    const h18 = (r.validation.hints || []).filter(h => h.code === 'H18');
+    expect(h18.map(h => h.elements)).toEqual([['mf324', 'sc_start']]);
   });
 
   for (const setting of Object.keys(BEFORE)) {

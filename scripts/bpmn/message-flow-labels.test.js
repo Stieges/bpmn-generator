@@ -344,21 +344,29 @@ describe('repairMessageFlowLabels in the pipeline', () => {
   // Every top-level fixture is a fixed point: the pipeline's labels are what a second run returns.
   // And no node label sits on a message-flow label afterwards — node-label avoidance runs after the
   // repair and treats every edge label as an obstacle, so it cannot undo it.
-  for (const name of FIXTURES) {
-    test(`${name}: a fixed point of the pass, every message-flow label clear, no node label on one`, async () => {
-      const lc = load(name);
-      const r = await runPipeline(lc, {});
-      if (!r.coordMap) return;      // blocked on purpose (deadlock-process)
-      expect(repairMessageFlowLabels(r.coordMap, lc)).toBe(r.coordMap.edgeLabels);
-      // Measured over every fixture: no message-flow label is left unclear (#88).
-      expect(unclearMessageFlowLabels(r.coordMap, lc)).toEqual([]);
-      for (const mf of lc.messageFlows || []) {
-        const L = r.coordMap.edgeLabels[mf.id];
-        if (!L) continue;
-        const hits = Object.entries(r.coordMap.nodeLabels).filter(([, b]) => overlap(edgeLabelBox(L), b)).map(([id]) => id);
-        expect(`${mf.id}: ${hits.join(',')}`).toBe(`${mf.id}: `);
-      }
-    }, 30000);
+  // Both dockings on a participant: the default (layout.alignParticipantPorts on) and the docking at
+  // the middle of the band (off). With the middle docking no message-flow label is left unclear
+  // (#88). With the default one is, pinned here: the label of example-schadenmeldung mf321 lies
+  // beside its flow, and the port of mf324 on the same black-box pool is 28 px away, closer than the
+  // label is wide, so mf324 runs through it (hint H18).
+  const DOCKINGS = { default: {}, 'centred ports': { alignParticipantPorts: false } };
+  const UNCLEAR = { default: { 'example-schadenmeldung.json': ['mf321'] }, 'centred ports': {} };
+  for (const [docking, opts] of Object.entries(DOCKINGS)) {
+    for (const name of FIXTURES) {
+      test(`${name} (${docking}): a fixed point of the pass, every message-flow label clear but the pinned ones, no node label on one`, async () => {
+        const lc = load(name);
+        const r = await runPipeline(lc, opts);
+        if (!r.coordMap) return;      // blocked on purpose (deadlock-process)
+        expect(repairMessageFlowLabels(r.coordMap, lc)).toBe(r.coordMap.edgeLabels);
+        expect(unclearMessageFlowLabels(r.coordMap, lc)).toEqual(UNCLEAR[docking][name] ?? []);
+        for (const mf of lc.messageFlows || []) {
+          const L = r.coordMap.edgeLabels[mf.id];
+          if (!L) continue;
+          const hits = Object.entries(r.coordMap.nodeLabels).filter(([, b]) => overlap(edgeLabelBox(L), b)).map(([id]) => id);
+          expect(`${mf.id}: ${hits.join(',')}`).toBe(`${mf.id}: `);
+        }
+      }, 30000);
+    }
   }
 });
 
@@ -587,14 +595,18 @@ describe(`repairMessageFlowLabels, second phase: a foreign message flow keeps la
 });
 
 describe('repairMessageFlowLabels in the pipeline, second phase', () => {
+  // The first two cases need the docking at the middle of a participant's band (layout.
+  // alignParticipantPorts off), where a request and its reply share a route; the last two run with
+  // the default docking, level with the other end.
+  const CENTRED = { alignParticipantPorts: false };
   const cases = [
-    ['realistic-collaboration.json', {}, ['mf3', 'mf4']],
-    ['bpmn-generator-pipeline.json', {}, ['mf7']],
+    ['realistic-collaboration.json', CENTRED, ['mf3', 'mf4']],
+    ['bpmn-generator-pipeline.json', CENTRED, ['mf7']],
     ['messageflow-to-subprocess.json', {}, ['mf_container']],
-    ['bpmn-generator-pipeline.json', { alignParticipantPorts: true }, ['mf3', 'mf4']],
+    ['bpmn-generator-pipeline.json', {}, ['mf3', 'mf4']],
   ];
   for (const [name, opts, ids] of cases) {
-    test(`${name}${opts.alignParticipantPorts ? ' with aligned ports' : ''}: ${ids.join(', ')} keep every other message flow ${foreignClearance} px off`, async () => {
+    test(`${name}${opts === CENTRED ? ' with centred ports' : ''}: ${ids.join(', ')} keep every other message flow ${foreignClearance} px off`, async () => {
       const lc = load(name);
       const r = await runPipeline(lc, opts);
       for (const id of ids) expect(foreignDistance(r.coordMap, lc, id)).toBeGreaterThanOrEqual(foreignClearance);
@@ -605,13 +617,14 @@ describe('repairMessageFlowLabels in the pipeline, second phase', () => {
   }
 
   // The labels the phase cannot help, pinned: a foreign message flow is still nearer than the
-  // threshold. example-schadenmeldung mf324 has no spot beside its own flow that far from the
-  // next one; with aligned ports mf321 lies between verticals closer together than it is wide (#113).
+  // threshold. With the default docking (aligned ports) example-schadenmeldung mf321 lies between
+  // verticals closer together than it is wide (#113); with centred ports mf324 has no spot beside
+  // its own flow that far from the next one.
   const LEFT = {
-    default: { 'example-schadenmeldung.json': ['mf324'] },
-    aligned: { 'example-schadenmeldung.json': ['mf321'] },
+    default: { 'example-schadenmeldung.json': ['mf321'] },
+    centred: { 'example-schadenmeldung.json': ['mf324'] },
   };
-  const MODES = { default: {}, aligned: { alignParticipantPorts: true } };
+  const MODES = { default: {}, centred: { alignParticipantPorts: false } };
   for (const [mode, opts] of Object.entries(MODES)) {
     for (const name of FIXTURES) {
       test(`${name} ${mode}: labels with a foreign message flow nearer than ${foreignClearance} px are the pinned ones; the phase moves labels of message flows only`, async () => {

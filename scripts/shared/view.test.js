@@ -7,7 +7,7 @@ import { PROFILE_LIMITS } from './rule-profile.js';
 import { viewsDirFor, viewsDirPath } from './resource-paths.js';
 
 describe('shipped views', () => {
-  test.each(['aligned-ports', 'default', 'einheiten', 'explicit-joins', 'organigramm', 'rollen', 'systeme', 'ueberblick'])('%s loads by name and passes the gate', (name) => {
+  test.each(['aligned-ports', 'centered-ports', 'default', 'einheiten', 'explicit-joins', 'organigramm', 'rollen', 'systeme', 'ueberblick'])('%s loads by name and passes the gate', (name) => {
     const view = loadNamedView(name);
     expect(view.view).toBe(name);
     expect(() => assertView(view)).not.toThrow();
@@ -158,9 +158,11 @@ describe('hide in a view', () => {
 });
 
 describe('layout.alignParticipantPorts in a view', () => {
-  test('aligned-ports carries the key into the resolved options; the explicit option wins; others leave it absent', () => {
+  test('aligned-ports and centered-ports carry the key into the resolved options; the explicit option wins; others leave it absent', () => {
     expect(resolveViewOptions(loadNamedView('aligned-ports')).alignParticipantPorts).toBe(true);
     expect(resolveViewOptions(loadNamedView('aligned-ports'), { alignParticipantPorts: false }).alignParticipantPorts).toBe(false);
+    expect(resolveViewOptions(loadNamedView('centered-ports')).alignParticipantPorts).toBe(false);
+    expect(resolveViewOptions(loadNamedView('centered-ports'), { alignParticipantPorts: true }).alignParticipantPorts).toBe(true);
     expect('alignParticipantPorts' in resolveViewOptions(loadNamedView('default'))).toBe(false);
   });
 

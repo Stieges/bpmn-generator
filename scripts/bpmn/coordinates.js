@@ -2426,7 +2426,7 @@ function withoutRedundantPoints(pts) {
  * as `layout.alignParticipantPorts` docks every such flow. Its ports keep `columnStep` from the
  * other ports taken on the same band edge.
  */
-function routeMessageFlows(coordMap, lc, { alignParticipantPorts = CFG.layout?.alignParticipantPorts === true } = {}) {
+function routeMessageFlows(coordMap, lc, { alignParticipantPorts = CFG.layout?.alignParticipantPorts !== false } = {}) {
   const { coords, poolCoords, edgeCoords, edgeLabels } = coordMap;
 
   // Fall back to poolCoords: a message flow may end on a black-box participant,
