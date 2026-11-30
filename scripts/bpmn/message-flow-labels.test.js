@@ -387,6 +387,12 @@ const withForeignClearance = async (px, fn) => {
   try { return await fn(); } finally { CFG.layout.messageFlowLabelForeignClearancePx = configured; }
 };
 
+const withForeignClearanceSync = (px, fn) => {
+  const configured = CFG.layout.messageFlowLabelForeignClearancePx;
+  CFG.layout.messageFlowLabelForeignClearancePx = px;
+  try { return fn(); } finally { CFG.layout.messageFlowLabelForeignClearancePx = configured; }
+};
+
 // "Room booking" asks "Calendar service" for free slots and gets them back at the same task: the
 // request leaves and the reply enters at the task's bottom centre, so both run on the vertical
 // x = 600 down to the corridor, where their legs are fanned 14 px apart (193 and 207). Both labels
@@ -531,6 +537,37 @@ describe(`repairMessageFlowLabels, second phase: a foreign message flow keeps la
     expect(repairMessageFlowLabels(cm, lc)).toBe(cm.edgeLabels);
   });
 
+  test('the two phases take turns: a label that moves for attribution frees the spot an unclear one was waiting for', () => {
+    // "Free time slots" sits below its leg (y = 128), 4 px above the short leg of "Availability
+    // query" (y = 150) — clear, but the other flow is as near as its own. The query's label lies
+    // on a shape below its leg; every spot above the leg is under the other label.
+    const lc = {
+      pools: [{ id: 'booking', name: 'Room booking', nodes: [{ id: 'ask', type: 'task' }], edges: [] },
+        { id: 'calendar', name: 'Calendar service', nodes: [{ id: 'look', type: 'task' }], edges: [] }],
+      messageFlows: [{ id: 'query', source: 'ask', target: 'look', name: 'Availability query' },
+        { id: 'slots', source: 'look', target: 'ask', name: 'Free time slots' }],
+    };
+    const edgeCoords = { query: [P(100, 150), P(140, 150)], slots: [P(60, 128), P(400, 128)] };
+    const query = placeEdgeLabel('Availability query', edgeCoords.query);
+    const slots = placeEdgeLabel('Free time slots', edgeCoords.slots);
+    const cm = {
+      coords: { wall: { x: 0, y: 152, w: 300, h: 100 } },
+      poolCoords: { booking: { x: 0, y: 0, w: 600, h: 60 }, calendar: { x: 0, y: 300, w: 600, h: 60 } },
+      laneCoords: {}, nodeLabels: {}, edgeCoords,
+      edgeLabels: { query: { ...query, x: 120, y: 150 + gap + query.h / 2, side: 'below' },
+        slots: { ...slots, x: 120, y: 128 + gap + slots.h / 2, side: 'below' } },
+    };
+    expect(unclearMessageFlowLabels(cm, lc)).toEqual(['query']);
+    // Without the second phase the query's label has nowhere to go.
+    expect(withForeignClearanceSync(0, () => repairMessageFlowLabels(cm, lc))).toBe(cm.edgeLabels);
+    const out = repairMessageFlowLabels(cm, lc);
+    expect(out.slots.side).toBe('above');
+    expect(foreignDistance(cm, lc, 'slots', out)).toBeGreaterThanOrEqual(foreignClearance);
+    expect(out.query.side).toBe('above');
+    expect(unclearMessageFlowLabels({ ...cm, edgeLabels: out }, lc)).toEqual([]);
+    expect(repairMessageFlowLabels({ ...cm, edgeLabels: out }, lc)).toBe(out);
+  });
+
   test('threshold 0 switches the phase off: the input comes back', async () => {
     const { lc, cm } = requestReply();
     expect(await withForeignClearance(0, () => repairMessageFlowLabels(cm, lc))).toBe(cm.edgeLabels);
@@ -552,6 +589,7 @@ describe(`repairMessageFlowLabels, second phase: a foreign message flow keeps la
 describe('repairMessageFlowLabels in the pipeline, second phase', () => {
   const cases = [
     ['realistic-collaboration.json', {}, ['mf3', 'mf4']],
+    ['bpmn-generator-pipeline.json', {}, ['mf7']],
     ['messageflow-to-subprocess.json', {}, ['mf_container']],
     ['bpmn-generator-pipeline.json', { alignParticipantPorts: true }, ['mf3', 'mf4']],
   ];
@@ -562,7 +600,7 @@ describe('repairMessageFlowLabels in the pipeline, second phase', () => {
       for (const id of ids) expect(foreignDistance(r.coordMap, lc, id)).toBeGreaterThanOrEqual(foreignClearance);
       // With the phase off the other flow is as near as the own one: the phase is what moves them.
       const off = await withForeignClearance(0, () => runPipeline(lc, opts));
-      expect(ids.filter(id => foreignDistance(off.coordMap, lc, id) < foreignClearance).length).toBeGreaterThan(0);
+      expect(ids.filter(id => foreignDistance(off.coordMap, lc, id) < foreignClearance)).toEqual(ids);
     }, 30000);
   }
 
