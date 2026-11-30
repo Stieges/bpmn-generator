@@ -23,7 +23,9 @@ const load = (name) => JSON.parse(readFileSync(join(fixturesDir, name), 'utf8'))
 // layout.nodeLabelsAvoidFlows (both on since 4.0.0). plain / plain-on: default resp. on with both
 // switches explicitly off — what default and on were before the bend rule; their rows are the
 // former default and on rows, kept verbatim so the pre-switch geometry stays fenced.
-const PLAIN = { bendRule: false, nodeLabelsAvoidFlows: false, gatewayTips: false };
+// layout.alignParticipantPorts (on by default) is switched off there with the others: plain and
+// plain-on keep the docking at the middle of a participant's band; default / off / on run with it on.
+const PLAIN = { bendRule: false, nodeLabelsAvoidFlows: false, gatewayTips: false, alignParticipantPorts: false };
 const MODES = { default: {}, off: { visualRefinement: false }, on: { visualRefinement: true, elkWrapping: 'auto' },
   plain: PLAIN, 'plain-on': { ...PLAIN, visualRefinement: true, elkWrapping: 'auto' } };
 
@@ -373,30 +375,39 @@ const BUDGET_PLAIN = {
 // given a jog) and ends with more flows than vertices. bpmn-generator-pipeline overlapLen falls
 // 270 → 190 (default) and 255 → 175 (off): fo2 leaves its gateway's bottom vertex and no longer
 // shares 80 px of fo3's line. No count rises.
+// layout.alignParticipantPorts (on by default, in default / off / on; plain / plain-on switch it off
+// so their rows stay the pre-switch geometry): a message flow to or from a participant docks level
+// with its other end, so the flows that met at the middle of a black-box pool's band no longer lie
+// on each other. overlapLen falls in default / off / on: bpmn-generator-pipeline 190 / 175 / 232 → 0
+// (mfCrowd 2 → 0 in all three), example-bestellung-versand 197 / 262 / 197 → 174 / 239 / 174,
+// example-kreditantrag 62 → 0, example-onboarding 92 → 69, example-schadenmeldung 230 / 242 / 230
+// → 0, loop-with-join 23 → 0, message-flow-participant-ports 62 → 0 (mf_ack and mf_inv shared the
+// pool's centre column on their last leg), realistic-collaboration 226 / 356 / 586 → 0 / 0 / 570.
+// One count rises: realistic-collaboration offOver5 2 → 3 in default and off — the reply mf4 runs
+// straight beside its request mf3, columnStep (10 px) off the middle of as_query's bottom edge,
+// where both met on one line before. Its on row keeps 3.
 const BUDGET_DEFAULT = {
   'all-element-classes.json':           r({ bendsMax: 2, offOver5: 2 }),
   'artifacts-laneless-pool.json':       r({}),
   'boundary-event-shapes.json':         r({ crossings: 1, bendsMax: 2, offOver5: 9 }),
-  'bpmn-generator-pipeline.json':       r({ bendsMax: 4, mfCrowd: 2, offOver5: 11, overlapLen: 190 }),
+  'bpmn-generator-pipeline.json':       r({ bendsMax: 4, offOver5: 11 }),
   'deadlock-process.json':              null,
   'dense-edge-labels.json':             r({ bendsMax: 1, offOver5: 4 }),
-  'example-bestellung-versand.json':   r({ crossings: 2, bendsMax: 3, offOver5: 4, overlapLen: 197 }),
-  'example-kreditantrag.json':          r({ crossings: 1, bendsMax: 2, offOver5: 8, overlapLen: 62 }),
-  'example-onboarding.json':            r({ bendsMax: 2, offOver5: 7, overlapLen: 92 }),
+  'example-bestellung-versand.json':   r({ crossings: 2, bendsMax: 3, offOver5: 4, overlapLen: 174 }),
+  'example-kreditantrag.json':          r({ crossings: 1, bendsMax: 2, offOver5: 8 }),
+  'example-onboarding.json':            r({ bendsMax: 2, offOver5: 7, overlapLen: 69 }),
   'example-rechnungspruefung.json':     r({ crossings: 1, bendsMax: 6 }),
-  'example-schadenmeldung.json':        r({ bendsMax: 2, offOver5: 3, overlapLen: 230 }),
+  'example-schadenmeldung.json':        r({ bendsMax: 2, offOver5: 3 }),
   'example-urlaubsantrag.json':         r({ bendsMax: 2, offOver5: 4 }),
   'expanded-subprocess.json':           r(),
   'long-lane-names.json':               r({ bendsMax: 1 }),
-  'loop-with-join.json':                r({ bendsMax: 1, offOver5: 5, overlapLen: 23 }),
-  // overlapLen 62: mf_ack and mf_inv share the black-box pool's centre column on their last leg —
-  // the docking layout.alignParticipantPorts removes (off by default, so every mode keeps it).
-  'message-flow-participant-ports.json': r({ overlapLen: 62 }),
+  'loop-with-join.json':                r({ bendsMax: 1, offOver5: 5 }),
+  'message-flow-participant-ports.json': r(),
   'messageflow-to-subprocess.json':     r({ mfCrowd: 1, overlapLen: 83 }),
   'multi-pool-collaboration.json':      r({ bendsMax: 1, offOver5: 1 }),
   'nested-lanes-role-system.json':      r({}),
   'parallel-split-join.json':           r({ bendsMax: 1 }),
-  'realistic-collaboration.json':       r({ bendsMax: 2, offOver5: 2, overlapLen: 226 }),
+  'realistic-collaboration.json':       r({ bendsMax: 2, offOver5: 3 }),
   'simple-approval.json':               r({ bendsMax: 1, offOver5: 4 }),
   'sparse-lanes.json':                  r({ bendsMax: 1, offOver5: 4 }),
   'subprocess-child-fidelity.json':     r({ bendsMax: 2, offOver5: 3 }),
@@ -406,7 +417,7 @@ const BUDGET_DEFAULT = {
   'wrapping-back-edge.json':            r({ bendsMax: 2, offOver5: 2 }),
 };
 
-// off / on modes with the bend rule on: the default row, except in the five fixtures below. Measured
+// off / on modes with the bend rule on: the default row, except in the four fixtures below. Measured
 // 2026-10-11 when both switches became defaults. off (no compaction, no wrapping) leaves more or less
 // overlap than default because the rule judges different geometry: bpmn-generator-pipeline 255,
 // example-bestellung-versand 262, example-schadenmeldung 242, realistic-collaboration 356 (px).
@@ -415,6 +426,11 @@ const BUDGET_DEFAULT = {
 // offOver5 4, overlapLen 586. bpmn-generator-pipeline (172 / 112 when measured) and
 // example-schadenmeldung off (110) rose with #88's grown participant gaps — see the #88 note above
 // the plain rows.
+// With layout.alignParticipantPorts on by default (see the note above the default rows) the off rows
+// of bpmn-generator-pipeline, example-schadenmeldung and realistic-collaboration equal their default
+// rows, example-bestellung-versand off keeps 239, and the on rows lose the overlap of the flows that
+// met at a band's middle: bpmn-generator-pipeline 232 → 0 (mfCrowd 2 → 0), example-kreditantrag
+// 62 → 0, realistic-collaboration 586 → 570.
 // #91: realistic-collaboration's seqThrough 1 / crowd 2 (inf8 through in_gw) are gone in every mode
 // — the timer sits on its host's top edge, facing "Send reminder" in the lane above. Its plain-on
 // row would show inf2 through in_remind and the timer without layout.foreignShapeRepair.
@@ -424,17 +440,13 @@ const BUDGET_DEFAULT = {
 const BUDGET = Object.fromEntries(Object.entries(BUDGET_DEFAULT).map(([name, row]) => [name,
   { default: row, off: row, on: row, plain: BUDGET_PLAIN[name].default, 'plain-on': BUDGET_PLAIN[name].on }]));
 Object.assign(BUDGET['bpmn-generator-pipeline.json'], {
-  off: r({ bendsMax: 4, mfCrowd: 2, offOver5: 11, overlapLen: 175 }),
-  on: r({ bendsMax: 4, mfCrowd: 2, offOver5: 13, overlapLen: 232 }) });
+  on: r({ bendsMax: 4, offOver5: 13 }) });
 Object.assign(BUDGET['example-bestellung-versand.json'], {
-  off: r({ crossings: 2, bendsMax: 3, offOver5: 4, overlapLen: 262 }) });
+  off: r({ crossings: 2, bendsMax: 3, offOver5: 4, overlapLen: 239 }) });
 Object.assign(BUDGET['example-kreditantrag.json'], {
-  on: r({ crossings: 1, bendsMax: 4, offOver5: 9, overlapLen: 62 }) });
-Object.assign(BUDGET['example-schadenmeldung.json'], {
-  off: r({ bendsMax: 2, offOver5: 3, overlapLen: 242 }) });
+  on: r({ crossings: 1, bendsMax: 4, offOver5: 9 }) });
 Object.assign(BUDGET['realistic-collaboration.json'], {
-  off: r({ bendsMax: 2, offOver5: 2, overlapLen: 356 }),
-  on: r({ bendsMax: 4, mfCrowd: 6, offOver5: 3, overlapLen: 586 }) });
+  on: r({ bendsMax: 4, mfCrowd: 6, offOver5: 3, overlapLen: 570 }) });
 
 // Flow direction (bend-rule.js bendMetrics, through flow-metrics.mjs flowDirectionMetrics), every
 // mode: [avoidableBends, againstFlowEntries]. avoidableBends sums current − fewest admissible bends

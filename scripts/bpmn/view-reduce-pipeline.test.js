@@ -598,11 +598,16 @@ describe('message flows a view moved to the pool', () => {
     expect(pts[0].x).toBeLessThan(centreX(coords.inv));
   });
 
-  test('with aligned ports the moved flows are spread the same way', async () => {
+  test('with aligned ports (the default) and with centred ports the moved flows are spread the same way', async () => {
     const plain = await generate(THREE_SENDS, hideSteps(['conf', 'inv', 'key']));
     const aligned = await generate(THREE_SENDS, hideSteps(['conf', 'inv', 'key'], { layout: { alignParticipantPorts: true } }));
-    for (const id of ['m_conf', 'm_inv', 'm_key']) expect(aligned.coordMap.edgeCoords[id]).toEqual(plain.coordMap.edgeCoords[id]);
+    const centred = await generate(THREE_SENDS, hideSteps(['conf', 'inv', 'key'], { layout: { alignParticipantPorts: false } }));
+    for (const id of ['m_conf', 'm_inv', 'm_key']) {
+      expect(aligned.coordMap.edgeCoords[id]).toEqual(plain.coordMap.edgeCoords[id]);
+      expect(centred.coordMap.edgeCoords[id]).toEqual(plain.coordMap.edgeCoords[id]);
+    }
     expectReadableLabels(aligned, ['m_conf', 'm_inv', 'm_key']);
+    expectReadableLabels(centred, ['m_conf', 'm_inv', 'm_key']);
   });
 
   test('the command line with --strict exits 0 for the three hidden send tasks', () => {
