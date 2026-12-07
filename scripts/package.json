@@ -62,7 +62,7 @@
     "ajv-formats": "^3.0.1",
     "bpmn-moddle": "^10.3.1",
     "dmn-moddle": "^12.2.1",
-    "elkjs": "^0.12.1"
+    "elkjs": "^0.12.2"
   },
   "devDependencies": {
     "@jest/globals": "^30.5.2",
