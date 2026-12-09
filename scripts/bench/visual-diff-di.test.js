@@ -175,6 +175,9 @@ describe('SVG origin and alignment candidates', () => {
     // A rect of another size than the DI bounds is no anchor (a pool drawn with its header, say).
     expect(svgOrigin(svgOf([['a', 100, 100, 130]], { x: 0, y: 0 }), d)).toEqual({ x: -50, y: -50, source: 'bounds' });
     expect(svgOrigin('<svg/>', d).source).toBe('bounds');
+    // A node with documentation gets a <title> tooltip before its rect.
+    const titled = '<svg><g data-element-id="a">\n<title>Checks &amp; approves</title>\n<rect x="70" y="30" width="100" height="80"/></g></svg>';
+    expect(svgOrigin(titled, d)).toEqual({ x: -30, y: -70, source: 'anchor', anchors: 1 });
   });
 
   test('only the content bounds move: the origin difference is the real shift and is a candidate', () => {

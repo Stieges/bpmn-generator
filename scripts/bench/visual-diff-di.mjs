@@ -299,7 +299,8 @@ export function diBounds(di, { labels = false } = {}) {
  * by `SVG_PADDING - min(content)`, so two versions whose content bounds differ are drawn with
  * different origins even where nothing moved.
  *
- * Read from the SVG itself where possible: every `<g data-element-id="X"><rect …>` whose size equals
+ * Read from the SVG itself where possible: every `<g data-element-id="X"><rect …>` (a `<title>` tooltip from the node's
+ * documentation may come first) whose size equals
  * the DI bounds of X is an anchor, and the offset most anchors agree on wins (`source: 'anchor'`).
  * Without an anchor (an SVG from a checkout that predates the element ids, a diagram without a
  * rectangle) it is derived from the DI content bounds (`source: 'bounds'`), which svg.js computes
@@ -309,7 +310,7 @@ export function diBounds(di, { labels = false } = {}) {
  */
 export function svgOrigin(svg, di) {
   const counts = new Map();
-  for (const m of String(svg).matchAll(/<g data-element-id="([^"]+)">\s*<rect\b([^>]*)>/g)) {
+  for (const m of String(svg).matchAll(/<g data-element-id="([^"]+)">\s*(?:<title>[^<]*<\/title>\s*)?<rect\b([^>]*)>/g)) {
     const b = di.shapes.get(m[1])?.bounds;
     if (!b) continue;
     const a = attrs(m[2]);
