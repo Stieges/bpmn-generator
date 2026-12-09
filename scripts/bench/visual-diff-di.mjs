@@ -160,8 +160,9 @@ const round1 = (v) => Math.round(v * 10) / 10;
 
 /**
  * The offset most shapes share: the most frequent (dx, dy) of the shapes present in both versions,
- * rounded to whole px. Reported only when it is not (0, 0) and at least half of the common shapes
- * (and at least two) moved by exactly it — otherwise null.
+ * rounded to whole px. Reported only when it is not (0, 0) and a strict majority of the common
+ * shapes (and at least two) moved by exactly it — otherwise null, so a 50/50 split never picks an
+ * offset by element order.
  */
 export function globalTranslation(before, after) {
   const counts = new Map();
@@ -175,7 +176,7 @@ export function globalTranslation(before, after) {
   }
   let best = null;
   for (const [k, n] of counts) if (!best || n > best.n) best = { k, n };
-  if (!best || best.k === '0,0' || best.n < 2 || best.n * 2 < common) return null;
+  if (!best || best.k === '0,0' || best.n < 2 || best.n * 2 <= common) return null;
   const [dx, dy] = best.k.split(',').map(Number);
   return { dx, dy, share: round1(best.n / common), shapes: best.n, of: common };
 }
