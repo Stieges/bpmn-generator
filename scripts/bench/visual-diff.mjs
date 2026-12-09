@@ -427,19 +427,54 @@ export function renderHtml(s) {
 
 function run(cmd, args, opts = {}) {
   const r = spawnSync(cmd, args, { stdio: 'inherit', ...opts });
-  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (exit ${r.status ?? r.signal})`);
+  if (r.status !== 0) {
+    // A child stopped by Ctrl-C or a kill carries the signal, so the caller exits with 130 or 143.
+    throw Object.assign(new Error(`${cmd} ${args.join(' ')} failed (exit ${r.status ?? r.signal})`), { signal: r.signal ?? undefined });
+  }
 }
 
-/** Both phases for two refs of this repository, in temporary detached worktrees. */
+/** Exit code of a process stopped by `signal` (128 + its number), for the two this tool handles. */
+const SIGNAL_EXIT = { SIGINT: 130, SIGTERM: 143 };
+
+/**
+ * Both phases for two refs of this repository, in temporary detached worktrees.
+ *
+ * The worktrees are removed on success, on an error, and on SIGINT/SIGTERM: Node skips `finally`
+ * when a signal ends the process, so a handler runs the same cleanup and exits with 130/143. The
+ * children run synchronously and a signal handler only runs when the event loop turns, so the loop
+ * yields after every child. Cleanup ends with `git worktree prune`, which also drops the record of
+ * a worktree whose removal failed or whose `worktree add` was interrupted.
+ */
 export async function refs(baseRef, headRef, { out, work = tmpdir(), log = console.error } = {}) {
+  const ownLock = readFileSync(join(TOOL_ROOT, 'scripts', 'package-lock.json'));
   const tmp = mkdtempSync(join(resolve(work), 'visual-diff-'));
   const trees = [];
-  const ownLock = readFileSync(join(TOOL_ROOT, 'scripts', 'package-lock.json'));
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    for (const dir of trees) {
+      const nm = join(dir, 'scripts', 'node_modules');
+      try { if (lstatSync(nm).isSymbolicLink()) unlinkSync(nm); } catch { /* not there */ }
+      if (existsSync(dir)) spawnSync('git', ['-C', TOOL_ROOT, 'worktree', 'remove', '--force', dir], { stdio: 'inherit' });
+    }
+    rmSync(tmp, { recursive: true, force: true });
+    spawnSync('git', ['-C', TOOL_ROOT, 'worktree', 'prune'], { stdio: 'inherit' });
+  };
+  const onSignal = (signal) => {
+    log(`visual-diff: ${signal}, removing the temporary worktrees`);
+    cleanup();
+    process.exit(SIGNAL_EXIT[signal]);
+  };
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
+  const letSignalsIn = () => new Promise((r) => setImmediate(r));
   try {
     for (const [label, ref] of [['before', baseRef], ['after', headRef]]) {
       const dir = join(tmp, label);
-      run('git', ['-C', TOOL_ROOT, 'worktree', 'add', '--detach', dir, ref]);
       trees.push(dir);
+      run('git', ['-C', TOOL_ROOT, 'worktree', 'add', '--detach', dir, ref]);
+      await letSignalsIn();
       const scripts = join(dir, 'scripts');
       const lock = join(scripts, 'package-lock.json');
       if (existsSync(lock) && readFileSync(lock).equals(ownLock) && existsSync(join(TOOL_ROOT, 'scripts', 'node_modules'))) {
@@ -447,18 +482,17 @@ export async function refs(baseRef, headRef, { out, work = tmpdir(), log = conso
       } else {
         log(`visual-diff: ${ref} has its own lockfile, running npm ci`);
         run('npm', ['ci', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: scripts });
+        await letSignalsIn();
       }
       // A child process per ref: each checkout's modules load into a fresh module graph.
       run(process.execPath, [fileURLToPath(import.meta.url), 'emit', '--root', dir, '--out', join(out, label)]);
+      await letSignalsIn();
     }
     return await compare(join(out, 'before'), join(out, 'after'), { out, log, labels: { before: baseRef, after: headRef } });
   } finally {
-    for (const dir of trees) {
-      const nm = join(dir, 'scripts', 'node_modules');
-      try { if (lstatSync(nm).isSymbolicLink()) unlinkSync(nm); } catch { /* not there */ }
-      spawnSync('git', ['-C', TOOL_ROOT, 'worktree', 'remove', '--force', dir], { stdio: 'inherit' });
-    }
-    rmSync(tmp, { recursive: true, force: true });
+    cleanup();
+    process.off('SIGINT', onSignal);
+    process.off('SIGTERM', onSignal);
   }
 }
 
@@ -502,5 +536,8 @@ async function main(argv) {
 }
 
 if (isMainModule(import.meta.url, process.argv[1])) {
-  main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (err) => { console.error(err.stack || err); process.exitCode = 1; });
+  main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (err) => {
+    console.error(err.signal ? `visual-diff: stopped by ${err.signal}; the temporary worktrees are removed` : err.stack || err);
+    process.exitCode = SIGNAL_EXIT[err.signal] ?? 1;
+  });
 }
