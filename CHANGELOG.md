@@ -692,6 +692,25 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 
 ### Security
 
+- **The HTTP server listens on `127.0.0.1` by default** (move to "Changes from rc.2 to watch for"
+  at release). It called `server.listen(PORT)` without an address, so Node bound it to every
+  interface and a server started on a workstation was reachable from the network. Now it binds to
+  loopback unless the environment variable `HOST` names another address: `HOST=0.0.0.0` (every IPv4
+  interface) for a container behind a published port or a reverse proxy on another host. **A
+  deployment that reached the server from outside before needs `HOST` set now**, or clients get
+  "connection refused". The first log line names the bound address
+  (`BPMN Generator HTTP API listening on http://127.0.0.1:3000`).
+- **`/api/v1/chat` accepts only `user` and `assistant` turns** (#117, point 1). The chat agent puts
+  its own system prompt first, and the client's `messages` followed it unfiltered, so a client
+  could add `system` (or any other role) messages with that authority on the server's LLM key.
+  Each message must now be `{ role: "user" | "assistant", content: <string> }`, at most 50 messages
+  of at most 20 000 characters each; anything else is a `400 { error }` naming the first offending
+  message by index, before any LLM call. Other fields of a message are dropped, never forwarded.
+  `chatAgent` applies the same check for library callers. Its reply is also read strictly (#117,
+  point 3): `readyToGenerate` is `true` only for the boolean `true` (the string `"false"` was
+  `true`), and a `suggestedSummary` that is not a string is `null`, so it cannot travel on as an
+  object into `/api/v1/orchestrate`'s `userText`.
+
 - Lockfile refresh for two high advisories in transitive dependencies of the MCP SDK:
   `body-parser` 2.3.0 → 2.4.0 (GHSA-27r3-jxmh-p828) and `zod` 4.3.6 → 4.6.7 (GHSA-mrhx-c7xc-m3w5).
   Also lifts `fast-uri` to 3.1.9 and `hono` to 4.13.21 (moderate). No source change.

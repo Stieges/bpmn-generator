@@ -646,7 +646,12 @@ See [references/api-reference.md](references/api-reference.md) for full request/
 
 ```bash
 PORT=3000 node http-server.js        # from scripts/; BPMN_API_KEY is required when NODE_ENV=production
+HOST=0.0.0.0 PORT=3000 node http-server.js   # reachable from other hosts (e.g. in a container)
 ```
+
+The server binds to `127.0.0.1` by default, so only the same host reaches it. `HOST` names another
+address to listen on (`0.0.0.0` for every IPv4 interface, `::` for every interface). The first line
+it logs is the bound address, e.g. `BPMN Generator HTTP API listening on http://127.0.0.1:3000`.
 
 ### Request
 
@@ -669,6 +674,7 @@ subset; [references/api-reference.md](references/api-reference.md) lists them pe
 
 | Variable | Effect |
 |---|---|
+| `HOST` | Address to listen on; default `127.0.0.1` (this host only). `HOST=0.0.0.0` makes the server reachable from the network — set it only with `BPMN_API_KEY` and behind a reverse proxy |
 | `BPMN_API_KEY` | API key, sent as the `X-API-Key` header and compared in constant time. Required when `NODE_ENV=production` — the server refuses to start without it; optional in development |
 | `LLM_BASE_URL_ALLOWLIST` | Comma-separated origins a client may name as `llmConfig.baseUrl`; empty (default) refuses every client `baseUrl` with a `400`. Without one the server's `OPENAI_BASE_URL` / `OPENAI_API_KEY` / `OPENAI_MODEL` apply |
 | `LLM_EXTRA_BODY` | JSON object of extra request fields for the server's own LLM endpoint, e.g. `{"chat_template_kwargs":{"enable_thinking":false}}` to switch a thinking model off. Never taken from a client's `llmConfig`; a value that is not a JSON object fails the request |
@@ -678,7 +684,8 @@ subset; [references/api-reference.md](references/api-reference.md) lists them pe
 | `BPMN_CONFIG` | JSON file merged over `config.json` (see [Visual Refinement](#visual-refinement)) |
 | `BPMN_NAMING` | JSON file that adds words to, or removes words from, the naming word lists (see [Naming languages](#naming-languages)). Set by the operator, never taken from a request. The file is read once per process (the servers at start, the CLI and the library on first use); a change needs a restart. A file that is not usable stops the server at start; the `500` `naming data unavailable` is only a safeguard for a process that did not run that check (an embedding library caller) |
 
-Fixed limits: 10 MB request body, 30 requests per minute per client. Every Logic-Core input passes
+Fixed limits: 10 MB request body, 30 requests per minute per client; `/api/v1/chat` takes at most 50
+`user`/`assistant` messages of at most 20 000 characters each. Every Logic-Core input passes
 the JSON Schema gate; `callbackUrl` and an allowlisted `baseUrl` pass an SSRF guard (http/https
 only, no credentials, internal and special-purpose addresses refused, connection pinned to the
 checked address, redirects never followed). See [SECURITY.md](SECURITY.md) for the threat model.
