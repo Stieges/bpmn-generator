@@ -117,6 +117,15 @@ describe('diffDi', () => {
     expect(globalTranslation(parseDi(base), parseDi(after))).toBeNull();
   });
 
+  test('a 50/50 split is no translation, whichever half comes first', () => {
+    const base = doc([['p', shape('a', 0, 0) + shape('b', 200, 0) + shape('c', 400, 0) + shape('d', 600, 0)]]);
+    const moveFirst = doc([['p', shape('a', 10, 0) + shape('b', 210, 0) + shape('c', 400, 0) + shape('d', 600, 0)]]);
+    const moveLast = doc([['p', shape('a', 0, 0) + shape('b', 200, 0) + shape('c', 410, 0) + shape('d', 610, 0)]]);
+    expect(globalTranslation(parseDi(base), parseDi(moveFirst))).toBeNull();
+    expect(globalTranslation(parseDi(base), parseDi(moveLast))).toBeNull();
+    expect(diffDi(base, moveFirst).shapes.map((s) => [s.id, s.dx])).toEqual([['a', 10], ['b', 10]]);
+  });
+
   test('labels: moved, added, removed', () => {
     const after = doc([['p', shape('a', 100, 100, 100, 80) + shape('b', 300, 100, 100, 80, [300, 190]) + edge('f', [[200, 140], [300, 140]], [230, 100])]]);
     const d = diffDi(BASE, after);
