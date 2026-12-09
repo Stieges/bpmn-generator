@@ -4,7 +4,7 @@
  * and removed elements, and a second diagram plane.
  */
 import { describe, test, expect } from '@jest/globals';
-import { parseDi, diffDi, countBends, routeDisplacement, globalTranslation, describeDiChanges, diIsEmpty } from './visual-diff-di.mjs';
+import { parseDi, diffDi, countBends, routeDisplacement, globalTranslation, describeDiChanges, diIsEmpty, diBounds, svgOrigin, alignmentOffsets, SVG_PADDING } from './visual-diff-di.mjs';
 
 const shape = (id, x, y, w = 100, h = 80, label) => `
       <bpmndi:BPMNShape id="${id}_di" bpmnElement="${id}">
@@ -145,5 +145,48 @@ describe('diffDi', () => {
     expect(describeDiChanges(d, { limit: 2 })).toEqual([
       'shape s4: moved dx=0 dy=45', 'shape s3: moved dx=0 dy=35', '… 3 more',
     ]);
+  });
+});
+
+describe('SVG origin and alignment candidates', () => {
+  // bpmn/svg.js draws at `di - min(content) + 50`; an element id group carries the shape's rect.
+  const svgOf = (shapes, min) => `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300">${shapes.map(([id, x, y, w = 100, h = 80]) =>
+    `<g data-element-id="${id}">\n<rect x="${x - min.x + SVG_PADDING}" y="${y - min.y + SVG_PADDING}" width="${w}" height="${h}" rx="10"/>\n</g>`).join('')}</svg>`;
+
+  test('diBounds: shapes and waypoints, labels only on request', () => {
+    const d = parseDi(doc([['p', shape('a', 100, 100, 100, 80, [90, 30]) + edge('f', [[200, 140], [300, 60]])]]));
+    expect(diBounds(d)).toEqual({ minX: 100, minY: 60 });
+    expect(diBounds(d, { labels: true })).toEqual({ minX: 90, minY: 30 });
+    expect(diBounds(parseDi(doc([['p', '']])))).toBeNull();
+  });
+
+  test('svgOrigin reads the origin from rect anchors, else from the DI bounds', () => {
+    const d = parseDi(BASE);
+    expect(svgOrigin(svgOf([['a', 100, 100], ['b', 300, 100]], { x: 100, y: 100 }), d)).toEqual({ x: -50, y: -50, source: 'anchor', anchors: 2 });
+    // A rect of another size than the DI bounds is no anchor (a pool drawn with its header, say).
+    expect(svgOrigin(svgOf([['a', 100, 100, 130]], { x: 0, y: 0 }), d)).toEqual({ x: -50, y: -50, source: 'bounds' });
+    expect(svgOrigin('<svg/>', d).source).toBe('bounds');
+  });
+
+  test('only the content bounds move: the origin difference is the real shift and is a candidate', () => {
+    // After: the same two tasks, plus a new task further left and higher, which moves the content
+    // bounds by (-60, -40) — every unchanged element is drawn 60 px further right, 40 px lower.
+    const before = parseDi(BASE);
+    const afterXml = doc([['p', shape('a', 100, 100, 100, 80, [110, 190]) + shape('b', 300, 100) + shape('c', 40, 60) + edge('f', [[200, 140], [300, 140]], [230, 120])]]);
+    const after = parseDi(afterXml);
+    const d = diffDi(before, after);
+    expect(d.translation).toBeNull();
+    expect(d.shapes.map((s) => [s.id, s.change])).toEqual([['c', 'added']]);
+    const ob = svgOrigin(svgOf([['a', 100, 100], ['b', 300, 100]], { x: 100, y: 100 }), before);
+    const oa = svgOrigin(svgOf([['a', 100, 100], ['b', 300, 100], ['c', 40, 60]], { x: 40, y: 60 }), after);
+    expect([oa.x - ob.x, oa.y - ob.y]).toEqual([60, 40]);
+    const offsets = alignmentOffsets(d.translation, ob, oa, 2);
+    expect(offsets.map((o) => [o.x, o.y])).toEqual([[0, 0], [120, 80]]);
+    expect(offsets[1].why).toBe('origin');
+  });
+
+  test('a translation together with an origin change gives their sum as a candidate', () => {
+    const offsets = alignmentOffsets({ dx: 10, dy: 0 }, { x: 0, y: 0 }, { x: -10, y: 5 }, 1);
+    expect(offsets.map((o) => [o.why, o.x, o.y])).toEqual([['none', 0, 0], ['origin', -10, 5], ['translation+origin', 0, 5], ['translation', 10, 0]]);
   });
 });

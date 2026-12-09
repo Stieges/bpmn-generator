@@ -4,7 +4,7 @@
  * renderer of scripts/shared/png.js and is skipped, with a note, when the renderer is not installed.
  */
 import { describe, test, expect } from '@jest/globals';
-import { placePair, pixelDiff, clusterChanges, padBox, upscale, sideBySide, strokeRect, zoomFor, COLORS } from './visual-diff-pixels.mjs';
+import { placePair, pixelDiff, bestAlignment, clusterChanges, padBox, upscale, sideBySide, strokeRect, zoomFor, COLORS } from './visual-diff-pixels.mjs';
 import { loadPngRenderer } from '../shared/png.js';
 
 /** A white `w × h` RGBA image with the given pixels black. */
@@ -31,6 +31,23 @@ describe('placePair', () => {
     expect(p.beforeAt).toEqual({ x: 1, y: 1 });
     expect(p.afterAt).toEqual({ x: 0, y: 0 });
     expect(pixelDiff(p.before, p.after, p.width, p.height).changed).toBe(0);
+  });
+});
+
+describe('bestAlignment', () => {
+  test('keeps the candidate with the fewest changed pixels and reports every try', () => {
+    // Same content, drawn 2 px further right in the after image (its SVG origin moved).
+    const b = img(6, 2, [[1, 0], [2, 1]]);
+    const a = img(6, 2, [[3, 0], [4, 1]]);
+    const r = bestAlignment(b, a, [{ x: 0, y: 0, why: 'none' }, { x: 2, y: 0, why: 'origin' }]);
+    expect(r.offset.why).toBe('origin');
+    expect(r.diff.changed).toBe(0);
+    expect(r.tried.map((t) => t.changed)).toEqual([4, 0]);
+  });
+
+  test('a tie keeps the earlier candidate', () => {
+    const b = img(2, 1), a = img(2, 1);
+    expect(bestAlignment(b, a, [{ x: 0, y: 0, why: 'none' }, { x: 1, y: 0, why: 'origin' }]).offset.why).toBe('none');
   });
 });
 

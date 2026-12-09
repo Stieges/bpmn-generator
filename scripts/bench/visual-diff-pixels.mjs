@@ -89,6 +89,24 @@ export function pixelDiff(before, after, width, height, { tolerance = PIXEL_DIFF
 }
 
 /**
+ * Try each candidate offset (see alignmentOffsets in visual-diff-di.mjs) and keep the alignment
+ * with the fewest changed pixels; ties keep the earlier candidate.
+ *
+ * @returns {{ offset, placed, diff, tried: Array<{x, y, why?, changed}> }}
+ */
+export function bestAlignment(before, after, offsets, opts) {
+  let best = null;
+  const tried = [];
+  for (const offset of offsets) {
+    const placed = placePair(before, after, offset);
+    const diff = pixelDiff(placed.before, placed.after, placed.width, placed.height, opts);
+    tried.push({ ...offset, changed: diff.changed });
+    if (!best || diff.changed < best.diff.changed) best = { offset, placed, diff };
+  }
+  return { ...best, tried };
+}
+
+/**
  * Group the changed pixels of `mask` into boxes: count changed pixels per `cell`×`cell` cell, join
  * changed cells no more than `gap` cells apart (Chebyshev) into one component, drop components
  * under `minPixels` changed pixels, sort by changed pixels (largest first) and keep `maxBoxes`.
