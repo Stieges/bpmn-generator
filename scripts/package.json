@@ -35,10 +35,13 @@
     "shared/",
     "config.json",
     "THIRD_PARTY_NOTICES.md",
+    "LICENSE",
     "agents/",
     "references/",
     "fonts/",
-    "!**/*.test.js"
+    "!**/*.test.js",
+    "!evaluate-slm.js",
+    "!prepare-training-data.js"
   ],
   "exports": {
     ".": "./bpmn/pipeline.js",

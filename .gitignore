@@ -62,3 +62,5 @@ scripts/coverage/
 # Build artifact: prepack-copy-references.mjs copies these in from references/
 # so the npm package can ship them. references/ (repo root) is the source.
 scripts/references/
+# Same for the licence; LICENSE (repo root) is the source.
+scripts/LICENSE
