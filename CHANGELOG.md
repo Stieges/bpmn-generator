@@ -521,6 +521,18 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 
 ### Fixed
 
+- **The skill bundle ships `views/`, so `--view=<name>` works in it.** `build-skill.mjs` bundled no
+  `views/`, so every `--view=<name>` command SKILL.md and `references/cli.md` give the skill
+  (`--view=rollen`, `--view=explicit-joins`, …) failed in the unpacked bundle with "named views need a
+  repository checkout". The bundle now carries `views/*.json` beside `scripts/`, where the existing
+  sibling-directory lookup finds them. A test unpacks the bundle's file list and loads every view the
+  instructions name from there. `rules/` stays out: the CLIs take no profile name and no shipped view
+  names one.
+- **LICENSE ships in the npm package and the skill bundle.** Neither carried the MIT licence. `prepack`
+  copies the repository's `LICENSE` into the package (removed again by `postpack`, like `references/`),
+  and the skill bundle has it at its root. The package no longer ships the two SLM dev scripts
+  `evaluate-slm.js` and `prepare-training-data.js`, which nothing shipped imports.
+
 - **A message-flow label that could name either of two dashed lines moves to its own.** A label
   sits `layout.edgeLabelGap` (4) px beside its flow. Where two message flows run on one line (a
   request and its reply at the same task, several flows to one black-box participant) or a fanned

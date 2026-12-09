@@ -167,9 +167,12 @@ everything needed:
 - `scripts/` — the modules the CLIs named in `SKILL.md` and its reference files import
   (`bpmn/pipeline.js`, `bpmn/import.js`, `bpmn/redesign-cli.js`, `dmn/pipeline.js`,
   `dmn/import.js`, `scenarios/pipeline.js` and their import closure), `config.json`, `package.json`
+- `views/` — the shipped views, so `--view=<name>` works in the unpacked bundle as in a checkout
+- `LICENSE`
 
 The bundle holds what the skill runs and nothing else: the orchestrator, the HTTP and MCP servers
-and `agents/` need a checkout or the npm package, `robustness/` a checkout. The build walks the
+and `agents/` need a checkout or the npm package, `robustness/` a checkout. The `rules/` profiles
+are not bundled: the CLIs take no profile name and no shipped view names one. The build walks the
 imports from every entry point and aborts if one reaches a module it does not bundle.
 `npm install --omit=dev` inside the unpacked `scripts/` is still required.
 

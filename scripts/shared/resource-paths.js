@@ -193,7 +193,8 @@ export function rulesDirPath() {
 /**
  * The repository's views/ directory as seen from a module in `moduleDir`, or null when there is
  * none. Same rule as `rulesDirFor`: views are not shipped in the npm package, so only a checkout
- * (the parent of `moduleDir` IS the repository's scripts/) has one.
+ * or an unpacked skill bundle (build-skill.mjs ships views/ beside scripts/; in both the parent of
+ * `moduleDir` IS scripts/) has one.
  */
 export function viewsDirFor(moduleDir) {
   return checkoutSiblingDir(moduleDir, 'views');
