@@ -28,7 +28,7 @@ import { ViewRejectedError, assertView } from './shared/view.js';
 import { profileContext } from './shared/rule-catalog.js';
 import { bpmnToLogicCore, importNotices } from './bpmn/import.js';
 import { orchestrate } from './orchestrator.js';
-import { chatAgent } from './agents/chat.js';
+import { chatAgent, chatMessagesError } from './agents/chat.js';
 import { createLlmProvider, LlmProviderError } from './agents/llm-provider.js';
 import { deliver } from './delivery.js';
 import { auditLog } from './audit.js';
@@ -41,11 +41,27 @@ import { PACKAGE_VERSION } from './shared/version.js';
 import { quoteForMessage, boundText } from './shared/safe-text.js';
 
 const PORT = process.env.PORT || 3000;
+const HOST = listenHost(process.env);
 const API_KEY = process.env.BPMN_API_KEY || null; // null = no auth (dev mode)
 const MAX_BODY_SIZE = 10 * 1024 * 1024; // 10 MB
 const RATE_LIMIT = { windowMs: 60_000, max: 30 };
 const rateBuckets = new Map();
 const startTime = Date.now();
+
+/**
+ * The address the server binds to: loopback unless the operator names another one in `HOST`
+ * (`HOST=0.0.0.0` for every IPv4 interface, as in a container behind a published port). A server
+ * reachable from the network is an explicit decision, never the default.
+ */
+export function listenHost(env) {
+  return env.HOST || '127.0.0.1';
+}
+
+/** The base URL of a bound server address (`server.address()`), an IPv6 host in brackets. */
+export function listenUrl({ address, port, family }) {
+  const host = family === 'IPv6' || family === 6 ? `[${address}]` : address;
+  return `http://${host}:${port}`;
+}
 
 export function startupCheck(env, logger = console.warn) {
   if (env.NODE_ENV === 'production' && !env.BPMN_API_KEY) {
@@ -590,8 +606,10 @@ const server = createServer(async (req, res) => {
     if (url === '/api/v1/chat') {
       auditLog({ event: 'request', correlationId, clientId, endpoint: '/chat' });
 
-      if (!Array.isArray(body.messages) || body.messages.length === 0) {
-        return json(res, 400, { error: 'messages must be a non-empty array' });
+      const messagesError = chatMessagesError(body.messages);
+      if (messagesError) {
+        auditLog({ event: 'chat_rejected', correlationId, error: messagesError });
+        return json(res, 400, { error: messagesError });
       }
 
       let envLlmConfig = null;
@@ -677,8 +695,8 @@ if (isEntryPoint) {
     process.stderr.write(`✗ BPMN_NAMING: ${err.message}\n`);
     process.exit(1);
   }
-  server.listen(PORT, () => {
-    console.log(`BPMN Generator HTTP API listening on port ${PORT}`);
+  server.listen(PORT, HOST, () => {
+    console.log(`BPMN Generator HTTP API listening on ${listenUrl(server.address())}`);
     console.log(`  POST /api/v1/generate   — Logic-Core → BPMN + SVG`);
     console.log(`  POST /api/v1/validate   — Logic-Core → Validation`);
     console.log(`  POST /api/v1/import     — BPMN XML → Logic-Core`);

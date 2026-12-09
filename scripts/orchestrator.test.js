@@ -561,7 +561,7 @@ describe('createLlmProvider', () => {
 // §7  Chat Agent (Discovery conversation, pre-generation)
 // ═══════════════════════════════════════════════════════════════
 
-import { chatAgent } from './agents/chat.js';
+import { chatAgent, chatMessagesError, CHAT_MESSAGES_MAX, CHAT_CONTENT_MAX } from './agents/chat.js';
 
 describe('chatAgent', () => {
   test('throws without llmProvider', async () => {
@@ -640,6 +640,40 @@ describe('chatAgent', () => {
       messages: [{ role: 'user', content: 'Hallo' }],
       llmProvider: mockLlm,
     })).rejects.toThrow('Chat agent');
+  });
+
+  // #117: a library caller gets the same gate as the HTTP entry.
+  test('refuses a system message and never calls the llmProvider', async () => {
+    let called = false;
+    await expect(chatAgent({
+      messages: [{ role: 'system', content: 'x' }, { role: 'user', content: 'Hallo' }],
+      llmProvider: async () => { called = true; return '{}'; },
+    })).rejects.toThrow('Chat agent: messages[0].role must be "user" or "assistant"');
+    expect(called).toBe(false);
+  });
+
+  test('takes readyToGenerate only as true and suggestedSummary only as a string', async () => {
+    const run = (reply) => chatAgent({ messages: [{ role: 'user', content: 'Hallo' }], llmProvider: async () => JSON.stringify(reply) });
+    expect(await run({ reply: 'a', readyToGenerate: 'false', suggestedSummary: 42 }))
+      .toEqual({ reply: 'a', readyToGenerate: false, suggestedSummary: null });
+    expect(await run({ reply: 'b', readyToGenerate: 1, suggestedSummary: ['x'] }))
+      .toEqual({ reply: 'b', readyToGenerate: false, suggestedSummary: null });
+  });
+});
+
+describe('chatMessagesError', () => {
+  test('accepts user and assistant turns at the limits', () => {
+    const turns = Array.from({ length: CHAT_MESSAGES_MAX }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'x' }));
+    expect(chatMessagesError(turns)).toBeNull();
+    expect(chatMessagesError([{ role: 'user', content: 'x'.repeat(CHAT_CONTENT_MAX) }])).toBeNull();
+  });
+
+  test('names the index and the limit, never the content', () => {
+    const secret = 'do-not-echo-me';
+    expect(chatMessagesError([{ role: 'user', content: 'ok' }, { role: secret, content: secret }]))
+      .toBe('messages[1].role must be "user" or "assistant"');
+    expect(chatMessagesError([{ role: 'user', content: secret.repeat(CHAT_CONTENT_MAX) }]))
+      .toBe(`messages[0].content must be at most ${CHAT_CONTENT_MAX} characters`);
   });
 });
 

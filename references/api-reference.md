@@ -20,7 +20,7 @@ Complete reference for the BPMN Generator HTTP API. For a high-level overview se
 
 ## Conventions
 
-- **Base URL:** `http://<host>:<PORT>` (default `PORT=3000`). Start from the repository root with `PORT=3000 node scripts/http-server.js` (or `node http-server.js` from `scripts/`).
+- **Base URL:** `http://<HOST>:<PORT>` (default `HOST=127.0.0.1`, `PORT=3000`). Start from the repository root with `PORT=3000 node scripts/http-server.js` (or `node http-server.js` from `scripts/`). The server listens on `127.0.0.1` only unless `HOST` names another address (`HOST=0.0.0.0` for every IPv4 interface); it logs the bound address at start (`listening on http://127.0.0.1:3000`).
 - **Auth:** When `BPMN_API_KEY` is set on the server, all endpoints except `GET /health` and `GET /api/v1/config` require the header `X-API-Key: <key>`. In dev mode (no `BPMN_API_KEY`) no auth is required. Missing/wrong key → `401 { "error": "Invalid API key" }`. With `NODE_ENV=production` the server refuses to start without `BPMN_API_KEY`.
 - **Rate limit:** 30 requests/minute per client (except `/health` and `/config`, which are checked before the limiter), keyed on the connection's address — or, when the operator sets `TRUST_PROXY_HOPS=<n>` behind `n` reverse proxies, on the address the outermost trusted proxy recorded in `X-Forwarded-For` (a chain shorter than `n` falls back to the connection's address). Operators set it only when the server is reachable exclusively through those proxies — a client connecting directly controls that header. Exceeding → `429 { "error": "Rate limit exceeded" }`.
 - **Audit log and dead letter:** one JSON line per request (metadata only) is appended to `AUDIT_LOG_PATH`, default `<os.tmpdir>/bpmn-generator/audit/bpmn-generator.jsonl`; failed callback deliveries land in `DEAD_LETTER_PATH`, default `<os.tmpdir>/bpmn-generator/dead-letter/`, one `<uuid>.json` each.
@@ -520,7 +520,7 @@ Discovery conversation before generation. Multi-turn; the LLM decides when enoug
   "llmConfig": { "apiKey": "...", "model": "..." }
 }
 ```
-- `messages` (required, non-empty array of `{role, content}`).
+- `messages` (required): 1–50 objects `{ role, content }`. `role` is `"user"` or `"assistant"` — a `system` message, or any other role, is refused, since the server puts its own discovery prompt first; `content` is a string of at most 20 000 characters. Any other field of a message is dropped, never forwarded to the LLM.
 - `llmConfig` optional — falls back to `OPENAI_API_KEY` env vars when omitted. `baseUrl` rules as for `/api/v1/orchestrate`.
 - `correlationId` should be a client-generated UUID, persisted across the conversation and re-sent every turn.
 
@@ -533,10 +533,12 @@ Discovery conversation before generation. Multi-turn; the LLM decides when enoug
   "correlationId": "uuid"
 }
 ```
-When the LLM has enough context: `readyToGenerate: true` and `suggestedSummary` is a paragraph to pass as `userText` to `/orchestrate`.
+When the LLM has enough context: `readyToGenerate: true` and `suggestedSummary` is a paragraph to pass as `userText` to `/orchestrate`. `readyToGenerate` is `true` only when the LLM answered the boolean `true` (a string `"false"` is `false`); `suggestedSummary` is a string or `null`.
 
 **Errors:**
 - `400 { error: "messages must be a non-empty array" }`.
+- `400 { error: "messages must hold at most 50 entries" }`.
+- `400 { error: "messages[<i>] must be an object { role, content }" }`, `400 { error: "messages[<i>].role must be \"user\" or \"assistant\"" }`, `400 { error: "messages[<i>].content must be a string" }`, `400 { error: "messages[<i>].content must be at most 20000 characters" }` — the first offending message by index; its content is never echoed. The LLM is not called.
 - `400 { error: "llmConfig is required (or set OPENAI_API_KEY on the server)" }`.
 - `400 { error: "llmConfig requires apiKey and model" }`.
 - `400 { error: "llmConfig.baseUrl ..." }` — see `/api/v1/orchestrate`.
