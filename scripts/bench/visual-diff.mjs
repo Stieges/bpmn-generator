@@ -26,7 +26,10 @@
  *     translation when most shapes share one), the metric deltas, and — when the optional renderer
  *     (@resvg/resvg-wasm, scripts/shared/png.js) is installed — an overlay PNG (grey unchanged, red
  *     only before, green only after) and enlarged before | after crops of the changed regions
- *     (visual-diff-pixels.mjs). Reports: index.html (gallery, largest change first), summary.json,
+ *     (visual-diff-pixels.mjs). The renders are aligned on their shared content: bpmn/svg.js draws
+ *     from the content bounds, so the candidates are no shift, the SVG origin difference, the global
+ *     translation plus it, and the translation alone; the one with the fewest changed pixels wins.
+ *     Region positions are reported in DI coordinates of the before diagram. Reports: index.html (gallery, largest change first), summary.json,
  *     summary.md (the compact text an LLM reviewer reads first).
  *
  *   node bench/visual-diff.mjs refs <baseRef> <headRef> --out <dir> [--work <dir>]
@@ -45,8 +48,8 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { isMainModule } from '../shared/entry-point.js';
 import { loadPngRenderer, encodePng, cropRgba, svgSize, previewScale, PNG_PREVIEW } from '../shared/png.js';
-import { diffDi, describeDiChanges, diIsEmpty } from './visual-diff-di.mjs';
-import { placePair, pixelDiff, clusterChanges, padBox, upscale, sideBySide, strokeRect, zoomFor, PIXEL_DIFF_DEFAULTS } from './visual-diff-pixels.mjs';
+import { parseDi, diffDi, describeDiChanges, diIsEmpty, svgOrigin, alignmentOffsets } from './visual-diff-di.mjs';
+import { bestAlignment, clusterChanges, padBox, upscale, sideBySide, strokeRect, zoomFor, PIXEL_DIFF_DEFAULTS } from './visual-diff-pixels.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TOOL_ROOT = resolve(__dirname, '..', '..');
@@ -185,33 +188,33 @@ function firstDifferentLine(a, b) {
 
 function writePng(path, rgba, width, height) { writeFileSync(path, encodePng(rgba, width, height)); }
 
-/** Render, align, diff, cluster and write the images of one changed pair. */
-function pixelPart(renderer, svgB, svgA, di, imgDir, base) {
+/**
+ * Render, align, diff, cluster and write the images of one changed pair. `dib`/`dia` are the
+ * parsed DI of both sides, `di` their diff: together they give the alignment candidates (the SVG
+ * origin moves with the content bounds, see svgOrigin) and the DI coordinates of each region.
+ */
+function pixelPart(renderer, svgB, svgA, { di, dib, dia }, imgDir, base) {
   const sb = svgSize(svgB), sa = svgSize(svgA);
   const scale = Math.min(
     sb ? previewScale(sb.width, sb.height) : PNG_PREVIEW.scale,
     sa ? previewScale(sa.width, sa.height) : PNG_PREVIEW.scale);
   const rb = renderer.renderRgba(svgB, scale);
   const ra = renderer.renderRgba(svgA, scale);
-  const offsets = [{ x: 0, y: 0 }];
-  if (di.translation) offsets.push({ x: di.translation.dx * scale, y: di.translation.dy * scale });
-  let best = null;
-  for (const off of offsets) {
-    const placed = placePair(rb, ra, off);
-    const diff = pixelDiff(placed.before, placed.after, placed.width, placed.height);
-    if (!best || diff.changed < best.diff.changed) best = { off, placed, diff };
-  }
-  const { placed, diff, off } = best;
+  const ob = svgOrigin(svgB, dib), oa = svgOrigin(svgA, dia);
+  const { placed, diff, offset: off, tried } = bestAlignment(rb, ra, alignmentOffsets(di.translation, ob, oa, scale));
   const { width, height } = placed;
   const { boxes, total } = clusterChanges(diff.mask, width, height, { cell: Math.max(4, Math.round(PIXEL_DIFF_DEFAULTS.cell * scale / 2)) });
   const margin = Math.round(CROP_MARGIN_UNITS * scale);
   const regions = boxes.map((b, i) => {
     const r = padBox(b, margin, width, height);
-    // In diagram units of the BEFORE image, so a region can be matched against DI coordinates.
-    const unit = (v, o) => Math.round((v - o) / scale);
-    const units = { x: unit(r.x, placed.beforeAt.x), y: unit(r.y, placed.beforeAt.y), w: Math.round(r.w / scale), h: Math.round(r.h / scale) };
+    // DI coordinates of the BEFORE diagram (pixel -> SVG unit -> minus the SVG origin), so a region
+    // can be matched against the bounds and waypoints in the DI change list.
+    const diBox = {
+      x: Math.round((r.x - placed.beforeAt.x) / scale - ob.x), y: Math.round((r.y - placed.beforeAt.y) / scale - ob.y),
+      w: Math.round(r.w / scale), h: Math.round(r.h / scale),
+    };
     // A region over most of the image is a reflowed layout: a crop would only repeat the full images.
-    if (r.w * r.h > WHOLE_DIAGRAM_SHARE * width * height) return { file: null, wholeDiagram: true, pixels: b.pixels, zoom: 1, px: r, units };
+    if (r.w * r.h > WHOLE_DIAGRAM_SHARE * width * height) return { file: null, wholeDiagram: true, pixels: b.pixels, zoom: 1, px: r, di: diBox };
     const k = zoomFor(r.w, r.h);
     const cb = upscale(cropRgba(placed.before, width, r), r.w, r.h, k);
     const ca = upscale(cropRgba(placed.after, width, r), r.w, r.h, k);
@@ -219,7 +222,7 @@ function pixelPart(renderer, svgB, svgA, di, imgDir, base) {
     const panel = sideBySide([cb, ca, co], r.w * k, r.h * k);
     const file = `${base}.region-${i + 1}.png`;
     writePng(join(imgDir, file), panel.rgba, panel.width, panel.height);
-    return { file, pixels: b.pixels, zoom: k, px: r, units };
+    return { file, pixels: b.pixels, zoom: k, px: r, di: diBox };
   });
   // Outlines only after the crops, so a crop's overlay panel shows the pixels, not the frame.
   for (const b of boxes) strokeRect(diff.overlay, width, height, b);
@@ -227,7 +230,7 @@ function pixelPart(renderer, svgB, svgA, di, imgDir, base) {
   writePng(join(imgDir, `${base}.before.png`), placed.before, width, height);
   writePng(join(imgDir, `${base}.after.png`), placed.after, width, height);
   return {
-    scale, width, height, alignOffsetPx: off, changed: diff.changed, onlyBefore: diff.onlyBefore, onlyAfter: diff.onlyAfter,
+    scale, width, height, alignOffsetPx: off, alignTried: tried, svgOrigin: { before: ob, after: oa }, changed: diff.changed, onlyBefore: diff.onlyBefore, onlyAfter: diff.onlyAfter,
     regionsTotal: total, regions,
     overlay: `${base}.overlay.png`, before: `${base}.before.png`, after: `${base}.after.png`,
   };
@@ -261,7 +264,8 @@ export async function compare(beforeDir, afterDir, { out, renderer: rendererOpt,
     const xb = readFileSync(join(beforeDir, `${eb.base}.bpmn`), 'utf8'), xa = readFileSync(join(afterDir, `${ea.base}.bpmn`), 'utf8');
     const sb = readFileSync(join(beforeDir, `${eb.base}.svg`), 'utf8'), sa = readFileSync(join(afterDir, `${ea.base}.svg`), 'utf8');
     if (xb === xa && sb === sa) { identical++; continue; }
-    const di = diffDi(xb, xa);
+    const dib = parseDi(xb), dia = parseDi(xa);
+    const di = diffDi(dib, dia);
     const entry = {
       key, fixture: ea.fixture, mode: ea.mode, base: ea.base,
       bpmnChanged: xb !== xa, svgChanged: sb !== sa,
@@ -271,7 +275,7 @@ export async function compare(beforeDir, afterDir, { out, renderer: rendererOpt,
     };
     if (diIsEmpty(di)) entry.textOnly = { bpmn: xb === xa ? null : firstDifferentLine(xb, xa), svg: sb === sa ? null : firstDifferentLine(sb, sa) };
     if (renderer) {
-      try { entry.pixels = pixelPart(renderer, sb, sa, di, join(out, 'img'), ea.base); } catch (err) { entry.pixelError = String(err.message || err); }
+      try { entry.pixels = pixelPart(renderer, sb, sa, { di, dib, dia }, join(out, 'img'), ea.base); } catch (err) { entry.pixelError = String(err.message || err); }
     }
     changed.push(entry);
     log(`visual-diff: ${key} changed`);
@@ -337,7 +341,11 @@ export function renderMarkdown(s) {
       for (const [k, d] of Object.entries(e.textOnly)) if (d) L.push(`  - ${k} line ${d.line}: \`${d.before}\` → \`${d.after}\``);
     }
     if (e.pixels?.regions.length) {
-      L.push(`- regions (diagram units of the before image): ${e.pixels.regions.map((r, j) => `#${j + 1} x=${r.units.x} y=${r.units.y} ${r.units.w}×${r.units.h} (${r.pixels} px) ${r.file ? `img/${r.file}` : 'most of the diagram, no crop: the layout reflowed'}`).join('; ')}`);
+      L.push(`- regions (DI coordinates of the before diagram): ${e.pixels.regions.map((r, j) => `#${j + 1} x=${r.di.x} y=${r.di.y} ${r.di.w}×${r.di.h} (${r.pixels} px) ${r.file ? `img/${r.file}` : 'most of the diagram, no crop: the layout reflowed'}`).join('; ')}`);
+    }
+    if (e.pixels) {
+      const o = e.pixels.alignOffsetPx;
+      L.push(`- pixel alignment: ${o.why} (${Math.round(o.x)}, ${Math.round(o.y)}) px; SVG origin from ${e.pixels.svgOrigin.before.source}/${e.pixels.svgOrigin.after.source}`);
     }
     if (e.pixelError) L.push(`- pixel diff failed: ${e.pixelError}`);
     L.push('');
@@ -402,8 +410,8 @@ export function renderHtml(s) {
       if (e.pixels.regions.length) {
         H.push('<div class="regions">');
         e.pixels.regions.forEach((r, j) => H.push(r.file
-          ? `<div class="meta">region ${j + 1}: x=${r.units.x} y=${r.units.y} ${r.units.w}×${r.units.h} units, ${r.pixels} px, zoom ${r.zoom}×</div><img loading="lazy" src="img/${encodeURI(r.file)}" alt="region ${j + 1}">`
-          : `<div class="meta">region ${j + 1}: x=${r.units.x} y=${r.units.y} ${r.units.w}×${r.units.h} units, ${r.pixels} px: most of the diagram, the layout reflowed; no crop (see the DI list and the full images)</div>`));
+          ? `<div class="meta">region ${j + 1}: DI x=${r.di.x} y=${r.di.y} ${r.di.w}×${r.di.h}, ${r.pixels} px, zoom ${r.zoom}×</div><img loading="lazy" src="img/${encodeURI(r.file)}" alt="region ${j + 1}">`
+          : `<div class="meta">region ${j + 1}: DI x=${r.di.x} y=${r.di.y} ${r.di.w}×${r.di.h}, ${r.pixels} px: most of the diagram, the layout reflowed; no crop (see the DI list and the full images)</div>`));
         H.push('</div>');
       }
       H.push(`<details><summary>full before / after</summary><p>before</p><img loading="lazy" src="img/${encodeURI(e.pixels.before)}" alt="before"><p>after</p><img loading="lazy" src="img/${encodeURI(e.pixels.after)}" alt="after"></details>`);

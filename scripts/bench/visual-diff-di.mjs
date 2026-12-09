@@ -278,6 +278,81 @@ export function diffDi(beforeXml, afterXml) {
   };
 }
 
+/** Margin bpmn/svg.js puts around the content bounds; the SVG origin is `min - SVG_PADDING`. */
+export const SVG_PADDING = 50;
+
+/**
+ * Smallest x and y of the DI content: shape bounds and waypoints, with `labels` also label bounds.
+ * null for a document without geometry.
+ */
+export function diBounds(di, { labels = false } = {}) {
+  let minX = Infinity, minY = Infinity;
+  const box = (b) => { if (b) { minX = Math.min(minX, b.x); minY = Math.min(minY, b.y); } };
+  for (const s of di.shapes.values()) { box(s.bounds); if (labels) box(s.label); }
+  for (const e of di.edges.values()) { for (const p of e.points) box(p); if (labels) box(e.label); }
+  return Number.isFinite(minX) ? { minX, minY } : null;
+}
+
+/**
+ * Where DI coordinates land in the SVG: `svg = di + origin`. bpmn/svg.js draws everything shifted
+ * by `SVG_PADDING - min(content)`, so two versions whose content bounds differ are drawn with
+ * different origins even where nothing moved.
+ *
+ * Read from the SVG itself where possible: every `<g data-element-id="X"><rect …>` whose size equals
+ * the DI bounds of X is an anchor, and the offset most anchors agree on wins (`source: 'anchor'`).
+ * Without an anchor (an SVG from a checkout that predates the element ids, a diagram without a
+ * rectangle) it is derived from the DI content bounds (`source: 'bounds'`), which svg.js computes
+ * from nearly the same point set (it leaves edge labels out).
+ *
+ * @returns {{ x: number, y: number, source: 'anchor'|'bounds'|'none', anchors?: number }}
+ */
+export function svgOrigin(svg, di) {
+  const counts = new Map();
+  for (const m of String(svg).matchAll(/<g data-element-id="([^"]+)">\s*<rect\b([^>]*)>/g)) {
+    const b = di.shapes.get(m[1])?.bounds;
+    if (!b) continue;
+    const a = attrs(m[2]);
+    const x = num(a.x), y = num(a.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(num(a.width) - b.w) > 0.5 || Math.abs(num(a.height) - b.h) > 0.5) continue;
+    const k = `${round1(x - b.x)},${round1(y - b.y)}`;
+    counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  let best = null;
+  for (const [k, n] of counts) if (!best || n > best.n) best = { k, n };
+  if (best) {
+    const [x, y] = best.k.split(',').map(Number);
+    return { x, y, source: 'anchor', anchors: best.n };
+  }
+  const bounds = diBounds(di);
+  if (!bounds) return { x: 0, y: 0, source: 'none' };
+  return { x: SVG_PADDING - bounds.minX, y: SVG_PADDING - bounds.minY, source: 'bounds' };
+}
+
+/**
+ * Candidate pixel offsets of the after render against the before render, best first in no
+ * particular order: none; the origin difference alone (content bounds moved, nothing else did);
+ * the global translation plus the origin difference (the real shift of the shared content); and
+ * the translation alone. Duplicates removed. The caller tries each and keeps the one with the
+ * fewest changed pixels.
+ */
+export function alignmentOffsets(translation, originBefore, originAfter, scale) {
+  const t = translation ?? { dx: 0, dy: 0 };
+  const o = { x: originAfter.x - originBefore.x, y: originAfter.y - originBefore.y };
+  const raw = [
+    { x: 0, y: 0, why: 'none' },
+    { x: o.x * scale, y: o.y * scale, why: 'origin' },
+    { x: (t.dx + o.x) * scale, y: (t.dy + o.y) * scale, why: 'translation+origin' },
+    { x: t.dx * scale, y: t.dy * scale, why: 'translation' },
+  ];
+  const seen = new Set();
+  return raw.filter((c) => {
+    const k = `${Math.round(c.x)},${Math.round(c.y)}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 /** True when the diff found nothing (the files may still differ in bytes, e.g. a non-DI attribute). */
 export function diIsEmpty(d) {
   return !d.translation && !d.shapes.length && !d.edges.length && !d.labels.length;
