@@ -59,13 +59,20 @@ describe('compare', () => {
 
   test('skips identical pairs, lists added and removed, and reports the DI change and metric delta', async () => {
     const blocked = { key: 'dead.json × default', fixture: 'dead.json', mode: 'default', blocked: true };
-    const b = emitDir('before', [['same.json', 'default', 0, { crossings: 0 }], ['moved.json', 'default', 0, { crossings: 2 }], ['gone.json', 'default', 0]], [blocked]);
-    const a = emitDir('after', [['same.json', 'default', 0, { crossings: 0 }], ['moved.json', 'default', 50, { crossings: 1 }], ['new.json', 'default', 0]], [blocked]);
+    const newBlocked = { key: 'new-dead.json × default', fixture: 'new-dead.json', mode: 'default', blocked: true };
+    const newFailed = { key: 'new-bad.json × default', fixture: 'new-bad.json', mode: 'default', error: 'boom' };
+    const goneFailed = { key: 'old-bad.json × default', fixture: 'old-bad.json', mode: 'default', error: 'old boom' };
+    const b = emitDir('before', [['same.json', 'default', 0, { crossings: 0 }], ['moved.json', 'default', 0, { crossings: 2 }], ['gone.json', 'default', 0]], [blocked, goneFailed]);
+    const a = emitDir('after', [['same.json', 'default', 0, { crossings: 0 }], ['moved.json', 'default', 50, { crossings: 1 }], ['new.json', 'default', 0]], [blocked, newBlocked, newFailed]);
     const out = join(tmp, 'out');
     const s = await compare(b, a, { out, renderer: null, log: () => {} });
     expect([s.compared, s.identical, s.changedCount, s.blockedBoth]).toEqual([2, 1, 1, 1]);
-    expect(s.added).toEqual(['new.json × default']);
-    expect(s.removed).toEqual(['gone.json × default']);
+    expect(s.added).toEqual([
+      { key: 'new.json × default', status: 'ok' },
+      { key: 'new-dead.json × default', status: 'blocked' },
+      { key: 'new-bad.json × default', status: 'failed: boom' },
+    ]);
+    expect(s.removed).toEqual([{ key: 'gone.json × default', status: 'ok' }, { key: 'old-bad.json × default', status: 'failed: old boom' }]);
     const [e] = s.changed;
     expect(e.key).toBe('moved.json × default');
     expect(e.di.shapes).toEqual([expect.objectContaining({ id: 't', change: 'moved', dx: 50 })]);
@@ -74,7 +81,10 @@ describe('compare', () => {
     expect(md).toContain('## 1. moved.json × default');
     expect(md).toContain('metrics: crossings 2→1 (-1)');
     expect(md).toContain('shape t "Do" [task]: moved dx=50 dy=0');
-    expect(md).toContain('- added: new.json × default');
+    expect(md).toContain('- added: new.json × default\n');
+    expect(md).toContain('- added: new-dead.json × default (blocked)');
+    expect(md).toContain('- added: new-bad.json × default (failed: boom)');
+    expect(md).toContain('- removed: old-bad.json × default (failed: old boom)');
     expect(readFileSync(join(out, 'index.html'), 'utf8')).toContain('moved.json');
     expect(JSON.parse(readFileSync(join(out, 'summary.json'), 'utf8')).changedCount).toBe(1);
     expect(existsSync(join(out, 'img'))).toBe(true);

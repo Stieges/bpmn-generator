@@ -247,8 +247,11 @@ export async function compare(beforeDir, afterDir, { out, renderer: rendererOpt,
   }
   const byKey = (m) => new Map(m.entries.map((e) => [e.key, e]));
   const B = byKey(mb), A = byKey(ma);
-  const added = [...A.keys()].filter((k) => !B.has(k) && A.get(k).base);
-  const removed = [...B.keys()].filter((k) => !A.has(k) && B.get(k).base);
+  // One-sided entries, with their status: an output that exists on one side only, but also one
+  // that is blocked or failed there — otherwise a new fixture that fails would be reported nowhere.
+  const status = (e) => (e.base ? 'ok' : e.blocked ? 'blocked' : `failed: ${e.error}`);
+  const added = [...A.keys()].filter((k) => !B.has(k)).map((key) => ({ key, status: status(A.get(key)) }));
+  const removed = [...B.keys()].filter((k) => !A.has(k)).map((key) => ({ key, status: status(B.get(key)) }));
   const notComparable = [];
   const changed = [];
   let identical = 0;
@@ -322,8 +325,9 @@ export function renderMarkdown(s) {
   L.push(`- before: ${side(s.before)}`, `- after: ${side(s.after)}`);
   L.push(`- ${s.compared} outputs compared: ${s.identical} identical, ${s.changedCount} changed; ${s.added.length} added, ${s.removed.length} removed; ${s.blockedBoth} blocked in both`);
   if (s.pixelNote) L.push(`- ${s.pixelNote}`);
-  for (const k of s.added) L.push(`- added: ${k}`);
-  for (const k of s.removed) L.push(`- removed: ${k}`);
+  const oneSided = (e) => `${e.key}${e.status === 'ok' ? '' : ` (${e.status})`}`;
+  for (const e of s.added) L.push(`- added: ${oneSided(e)}`);
+  for (const e of s.removed) L.push(`- removed: ${oneSided(e)}`);
   for (const n of s.notComparable) L.push(`- not comparable: ${n.key} (before ${n.before}, after ${n.after})`);
   L.push('');
   if (!s.changed.length) L.push('No diagram changed.');
@@ -372,7 +376,8 @@ export function renderHtml(s) {
     s.pixelNote ? `<br>${esc(s.pixelNote)}` : '', '</div>');
   H.push('<p class="legend">Overlay:<span style="background:#ccc"></span>unchanged<span style="background:rgb(214,39,40)"></span>only before<span style="background:rgb(30,150,50)"></span>only after<span style="background:rgb(31,119,180)"></span>changed region. Region crops: before | after | overlay.</p>');
   if (s.added.length || s.removed.length || s.notComparable.length) {
-    H.push('<ul>', ...s.added.map((k) => `<li>added: ${esc(k)}</li>`), ...s.removed.map((k) => `<li>removed: ${esc(k)}</li>`),
+    H.push('<ul>', ...s.added.map((e) => `<li>added: ${esc(e.key)}${e.status === 'ok' ? '' : ` (${esc(e.status)})`}</li>`),
+      ...s.removed.map((e) => `<li>removed: ${esc(e.key)}${e.status === 'ok' ? '' : ` (${esc(e.status)})`}</li>`),
       ...s.notComparable.map((n) => `<li>not comparable: ${esc(n.key)} (before ${esc(n.before)}, after ${esc(n.after)})</li>`), '</ul>');
   }
   if (s.changed.length) H.push('<nav>', ...s.changed.map((e, i) => `<a href="#d${i + 1}">${i + 1}. ${esc(e.key)}</a>`), '</nav>');
