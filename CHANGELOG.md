@@ -666,6 +666,9 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 - Lockfile refresh for two high advisories in transitive dependencies of the MCP SDK:
   `body-parser` 2.3.0 → 2.4.0 (GHSA-27r3-jxmh-p828) and `zod` 4.3.6 → 4.6.7 (GHSA-mrhx-c7xc-m3w5).
   Also lifts `fast-uri` to 3.1.9 and `hono` to 4.13.21 (moderate). No source change.
+- `cross-spawn` 7.0.6 → 7.1.2 through an npm override (`"cross-spawn": "^7.1.1"`), for one critical and two high
+  advisories that only affect Windows (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f). It reaches
+  the tree through the MCP SDK (shipped) and jest (test only). No source change.
 
 ## [4.0.0-rc.2] - 2026-10-12
 
