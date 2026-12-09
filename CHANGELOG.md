@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Tooling: a visual diff of the layout output for review.** `scripts/bench/visual-diff.mjs` emits every fixture × mode of
+  the hash bench (plus the shipped defaults and the v2 pairs) from any checkout, then compares two such runs: BPMN-DI
+  changes per element (moves relative to a global shift, bends, labels), layout-metric deltas, an overlay PNG and
+  enlarged crops of the changed regions, as `index.html`, `summary.md` and `summary.json`. Bench only, not shipped.
+
 - **The generated fixtures are linted with bpmnlint in the test suite.** `scripts/bench/bpmnlint-fixtures.mjs`
   generates every top-level fixture and every `tests/fixtures-v2` model and checks the XML with `bpmnlint`
   (`bpmnlint:recommended`, no plugin; a new dev dependency pinned to exactly 12.2.0, not shipped), without a view
