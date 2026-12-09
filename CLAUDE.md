@@ -497,6 +497,7 @@ npm run docs-gate                                 # the CI docs gate; add `-- --
 node bpmn/pipeline.js ../tests/fixtures/simple-approval.json /tmp/test   # Smoke Test
 node ../.github/scripts/fetch-bpmn-xsd.mjs          # once: OMG BPMN XSD for the conformance test (skips without it; CI fails)
 node bench/bpmnlint-fixtures.mjs                    # bpmnlint findings on every generated fixture, as JSON (add --view=explicit-joins)
+node bench/visual-diff.mjs refs master HEAD --out /tmp/vd   # where the layout changed between two refs: DI diff, metric deltas, crops (index.html, summary.md)
 ```
 
 Everything runs from `scripts/` — that is where the only `package.json` lives. The docs gate
