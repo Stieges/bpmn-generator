@@ -18,7 +18,9 @@
  *   on a transport error or 408/429/5xx, default config.json → llm.retry; --extra-body '<json>':
  *   extra request fields, e.g. '{"chat_template_kwargs":{"enable_thinking":false}}';
  *   --catalog <path>: the actor catalogue of a format 2.0 model, relative to the working directory;
- *   without it the model's "catalog" field, relative to the model file)
+ *   without it the model's "catalog" field, relative to the model file; --layout-review: in text
+ *   mode the LLM also reviews the SVG, and a finding that needs a model change goes back to the
+ *   Modeler, at most maxLayoutIterations rounds)
  */
 
 import { modelerAgent } from './agents/modeler.js';
@@ -352,7 +354,7 @@ if (isMain) {
 
   if (!inputPath && !textInput) {
     console.error('Usage: node orchestrator.js --input <logic-core.json> [--output <base>] [--catalog <path>]');
-    console.error('       node orchestrator.js --text "..." --api-url URL --api-key KEY --model MODEL [--timeout <seconds>] [--retries <n>] [--extra-body <json>]');
+    console.error('       node orchestrator.js --text "..." --api-url URL --api-key KEY --model MODEL [--output <base>] [--layout-review] [--timeout <seconds>] [--retries <n>] [--extra-body <json>]');
     process.exit(1);
   }
 
