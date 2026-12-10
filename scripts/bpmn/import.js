@@ -373,7 +373,8 @@ function edgeFromSeqFlow(sf, siblings = []) {
 
 function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Set(), resourcesById = {}, prefixes = []) {
   const processId = proc.attrs.id;
-  const processName = proc.attrs.name || findPartNameForProcess(processId, partMap) || processId;
+  // Same order as moddle-import.js: the participant (pool header), then the process's own name, then the id.
+  const processName = findPartNameForProcess(processId, partMap) || proc.attrs.name || processId;
 
   // Documentation
   const docEl = findChild(proc, 'documentation');

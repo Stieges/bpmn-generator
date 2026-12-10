@@ -757,11 +757,13 @@ function buildProcess(proc, defaultFlowMap, topLevelDefsMap, associations = []) 
   // Associations
   // (handled at caller level since they can span processes)
 
-  // Build process element
-  const processEl = create('bpmn:Process', {
-    id: proc.id,
-    isExecutable: false,
-  });
+  // Build process element. `name` is the process's own name, the one its participant (pool header)
+  // shows: bpmn-js titles a drilled-down subprocess's breadcrumb with it, and a single process without
+  // lanes has no participant, so without it the name was lost on import. Without a name, none.
+  const processAttrs = { id: proc.id };
+  if (typeof proc.name === 'string' && proc.name !== '') processAttrs.name = proc.name;
+  processAttrs.isExecutable = false;
+  const processEl = create('bpmn:Process', processAttrs);
   if (proc.documentation) {
     processEl.get('documentation').push(create('bpmn:Documentation', { text: proc.documentation }));
   }
