@@ -7,13 +7,103 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The final release of 4.0.0, after two release candidates. Coming from 3.6.0, read "Migrating from 3.6.0"
+(rc.1) and "Changes from rc.1 to watch for" (rc.2) first, then the list below; coming from rc.2, the list
+below is enough. New since rc.2: views (nine ship, `--view`), the model formats 2.0 and 2.1 (an actor
+catalogue, lanes formed from assignments, systems, data objects and data stores), `node bpmn/migrate.js` from
+1.x to 2.x, the responsibility matrix and the data access table (`--tables`), an optional `language` of a
+model for the naming rules, the event markers and the hyphenation of labels, a PNG preview (`--png`), the hints
+in `validation.hints` and the diagram check DI12. The default output changes as well: of the 26 top-level test
+fixtures that rc.2 also generates, every `.bpmn` differs from rc.2's and 21 of the 26 SVGs do.
+
+### Changes from rc.2 to watch for
+
+Measured over `tests/fixtures/*.json` with `runPipeline(lc, {})`, rc.2 (with its own lockfile) against this
+release: 26 of 26 `.bpmn` files differ, 13 of them in the process XML beyond the new process name, and 21 SVGs.
+
+- **Diagram output without any option, and the way back.**
+  - Sequence flows at a gateway dock on the diamond's vertices, in every model with a gateway. Way back:
+    `{ "layout": { "gatewayTips": false } }` in `scripts/config.json` or in a file named by `BPMN_CONFIG`, or
+    `runPipeline(lc, { gatewayTips: false })`. There is no CLI flag, view key, HTTP or MCP option for it.
+  - A message flow to or from a participant (a black-box pool, or an expanded pool as the endpoint) docks
+    level with its other end, not at the middle of the band. Way back: `--view=centered-ports` (also as
+    `view` over MCP and HTTP), `runPipeline(lc, { alignParticipantPorts: false })`, or
+    `"alignParticipantPorts": false` under `layout` in `scripts/config.json`, a `BPMN_CONFIG` file or a view
+    of your own.
+  - A message-flow label that another message flow runs as close to as its own moves beside its own flow.
+    Way back: `"messageFlowLabelForeignClearancePx": 0` under `layout` (config file only).
+  - An event or gateway label that a foreign flow crosses moves off it, and an edge label keeps
+    `layout.edgeLabelGap` from its whole route. No switch of their own: `layout.nodeLabelsAvoidFlows: false`
+    switches the whole label avoidance off, the part rc.2 had included.
+  - Line breaking: a word that fits its line is no longer cut inside, and a soft hyphen measures zero width.
+    No switch. Only a label rc.2 cut inside a word or broke at a soft hyphen changes.
+  - The `BPMNLabel` bounds of event, gateway, data and flow labels are wider (same centre), so bpmn.io breaks
+    the lines as the SVG does. XML only, no switch.
+  - Models of a particular shape: nested lanes of a 1.x model are drawn, a boundary event's flow is routed
+    round the shapes after its host, a join gateway no longer lands under the task after it. No switch.
+  - With `gatewayTips` and `alignParticipantPorts` off and `messageFlowLabelForeignClearancePx` at 0, 23 of
+    the 26 SVGs equal rc.2's; the `.bpmn` files still all differ (label bounds, process name). No setting
+    gives rc.2's bytes back, and `--view=centered-ports` takes back the docking only.
+- **The process XML** (the semantics of the Logic-Core are unchanged):
+  - Every `bpmn:process` with a name carries it as `name` (the top-level `name` of a single process, the
+    `name` of an expanded pool); before, only the participant had it.
+  - `gatewayDirection` follows the flow counts: a join is `Converging` even without `has_join` (seven 1.x
+    fixtures). A gateway's lone outgoing flow without `condition` or `label` gets no empty
+    `<bpmn:conditionExpression>`.
+  - A flow node inside a subprocess carries `<bpmn:incoming>` and `<bpmn:outgoing>` (nine 1.x fixtures), and a
+    message, error, signal or escalation event inside a subprocess gets its derived top-level definition.
+  - Without explicit `definitions`, `Message`, `Error`, `Signal` and `Escalation` are derived from events only,
+    not from a task's name, so every derived definition is referenced.
+  - An association between two elements inside a subprocess is written; before, it was dropped and its
+    BPMNEdge pointed at `undefined`.
+  - An end event named "… beendet" is no longer a terminate end event in a model without `language`. Set
+    `"marker": "terminate"` where a model relied on the word.
+  - The diagram interchange changes with the layout changes above.
+- **Import.** Both importers read native data input and output associations as directed associations (1.x
+  too) and the associations inside subprocesses, which rc.2 dropped, and name a process after its participant
+  first, then the process's own name, then its id. A join now written `Converging` comes back with
+  `has_join: true`.
+- **`--strict`.**
+  - New and blocking: DI12, two flow nodes of one container drawn on top of each other (WARNING, so the CLI
+    stops on it under `--strict` like DI08–DI11).
+  - Looser: a link throw and catch event pair with the same link name on one level passes (rc.2 reported the
+    catch event as dead and the throw event as open). Two link catch events with the same link name on one
+    level still fail `--strict`, now with S04's own message for it. A boundary event's flow that ran through
+    the shapes after its host (DI11) is routed round them. In the new format 2.x, a DI05 no participant
+    order avoids does not count (hint H15).
+- **Command line.** The CLIs `bpmn/pipeline.js`, `dmn/pipeline.js`, `dmn/import.js` and `scenarios/pipeline.js`
+  refuse an unknown flag with exit 2 before reading or writing anything (rc.2 ignored it, so `--strcit` ran
+  without the check); `-h` and `--help` print the usage and exit 0 (rc.2: exit 1). A bare `--` ends the
+  options.
+- **Responses.**
+  - Every generate result (CLI, `runPipeline`, MCP `generate_bpmn` and `orchestrate_bpmn`, HTTP
+    `/api/v1/generate` and `/api/v1/orchestrate`) has `validation.hints`, an array. A 1.x model without a
+    view can have entries: H16 (a word cut inside), H17 (a message catcher without a message flow), H18 (a
+    label in the way) and H25 (an ad-hoc or multiple marker the XML cannot carry); 8 of the 26 fixtures get
+    at least one. Hints never fail `--strict` or a request. The validate calls have no hints.
+  - MCP `generate_bpmn` accepts `'tables'` in `include` (a `schema_error` for a 1.x model). HTTP
+    `/api/v1/generate` reads the body fields `view` and `tables`, which rc.2 ignored: an invalid view is
+    `400 view_error`, a `tables` on a 1.x model or of the wrong shape `400 schema_error`.
+  - `/api/v1/chat` takes only `{ role: "user" | "assistant", content: <string> }` messages, at most 50 of at
+    most 20 000 characters; anything else is `400`. Its `readyToGenerate` is `true` only for the boolean
+    `true`.
+- **Operations.**
+  - The HTTP server listens on `127.0.0.1` by default. rc.2 called `server.listen(PORT)` without an address,
+    so Node bound it to every interface and a server started on a workstation was reachable from the
+    network. The environment variable `HOST` names another address: `HOST=0.0.0.0` (every IPv4 interface)
+    for a container behind a published port or a reverse proxy on another host. **A deployment that reached
+    the server from outside needs `HOST` set now**, or clients get "connection refused". On start it logs
+    the bound address (`BPMN Generator HTTP API listening on http://127.0.0.1:3000`).
+  - The MCP SDK is `^1.32.2`, and `npm install` also fetches the optional `@resvg/resvg-wasm` for `--png`
+    (`npm install --omit=optional` leaves it out).
+
 ### Added
 
 - **Hint H25: the `.bpmn` cannot carry an ad-hoc marker or a multiple event marker, and now says so (#87, #99).**
   A subprocess (or other activity) with `isAdHoc: true` is drawn with the ad-hoc tilde in the SVG but written as a
   plain `bpmn:subProcess`; an event with the marker `multiple` or `parallelMultiple` is drawn with the pentagon or
   plus but written without an event definition. BPMN editors show neither, and a re-import loses both. Until now
-  this passed `--strict` without a word; the rc.2 release notes listed it as a known limitation only. Every generate
+  this passed `--strict` without a word; the rc.1 release notes listed it as a known limitation only. Every generate
   run (CLI, `runPipeline`, MCP `generate_bpmn` and `orchestrate_bpmn`, HTTP `/api/v1/generate` and
   `/api/v1/orchestrate`) now adds one **H25** per such element, at any depth, as the last hints in
   `validation.hints` (`elements` is `[id]`; an element with both features gets one hint). A child of a collapsed
@@ -39,9 +129,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and under the view `explicit-joins`. The known findings are pinned per fixture, rule and element in
   `tests/bench/bpmnlint-known-findings.json`, each with a reason and a class: `model` (the fixture models it that
   way) or `generator` (caused by the generator, to be fixed). The test fails on a new finding and on a pinned
-  finding that no longer occurs. Start: 14 errors and 23 warnings without a view, 14 and 4 under `explicit-joins`;
-  all 14 errors sit in two fixtures about subprocesses (`subprocess-collapsed-children`, `subprocess-merge-fanout`).
-  No output changes. Idea from Jérôme Fenal (jfenal).
+  finding that no longer occurs. Pinned now: 14 errors and 22 warnings without a view, 14 errors and 1 warning
+  under `explicit-joins`; all 14 errors sit in two fixtures about subprocesses (`subprocess-collapsed-children`,
+  `subprocess-merge-fanout`). No output changes. Idea from Jérôme Fenal (jfenal).
 
 - **The view `explicit-joins` reaches into subprocesses.** `derivations.joinGateways` now also puts a join gateway in
   front of a child of a subprocess that two or more sequence flows enter, in expanded and collapsed subprocesses at
@@ -50,9 +140,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one again (one a person changed or attached a text annotation to stays), an event behind an event-based gateway
   gets none, and the caller's model is not changed. In a collapsed subprocess the gateway and its flow are in the
   XML only, without a shape, like every child there. Without the
-  view the output is byte-identical. Of the fixtures, `example-onboarding` and `subprocess-child-fidelity` gain one
-  gateway each under the view (17 derived gateways over 13 fixtures, before 15 over 11), which removes the last two
-  bpmnlint `fake-join` warnings under `explicit-joins` (4 warnings before, 2 now). Idea from Jérôme Fenal (jfenal).
+  view the output is byte-identical. Over the fixtures the view derives 17 gateways in 13 fixtures, two of them
+  inside a subprocess (`example-onboarding`, `subprocess-child-fidelity`), and leaves no bpmnlint `fake-join`
+  warning. Idea from Jérôme Fenal (jfenal).
 
 - **Hyphenation of labels by the model's language, in the SVG and PNG.** A model with `language`
   `de` or `en` (any region, `de-AT`) gives each word that cannot fit its box break points (in task and collapsed
@@ -77,11 +167,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `references/logic-core-schema.md`, "Hiding steps") stays visible with hint **H22**; a message flow
   of a hidden step moves to its pool and a text annotation left with no step is left out, both with
   hint **H23**; a gateway whose branches all lead to one step after hiding stays drawn with hint
-  **H24**. The registry has 58 codes and the hint pattern of `references/api-schema.json` is
-  `^H(0[1-9]|1[0-9]|2[0-4])$`.
+  **H24**. A step without a name is named by its id in H22 and H24 (`Step "<id>" stays visible: …`,
+  `Gateway "<id>" stays drawn: …`). A moved message flow between two participants docks between the
+  drawn steps its hidden step lay between, the flows that share those steps spread evenly over that span
+  (or one label width apart when it is too narrow), in the same column on both participants; one whose
+  other end is a drawn step docks level with that step. A view with `hide` on a format 1.x model is
+  refused (`view_error`, ending with `translate it with node bpmn/migrate.js`). `validate_bpmn` and HTTP
+  `/validate` check such a view and derive nothing from it, as for every view.
 - **The shipped view `ueberblick`**: lanes per performer (as `rollen`) with the automatic steps hidden.
-  Eight views ship now (`aligned-ports`, `default`, `einheiten`, `explicit-joins`, `organigramm`,
-  `rollen`, `systeme`, `ueberblick`).
+  On a format 1.x model it is refused with the text about lanes formed from assignments, as `rollen` is.
 - **A reduced diagram says so.** `bpmn:definitions` carries `bg:reduced="true"` when a view hid
   steps, each hidden step is named by `<bg:hidden ref="<id>"/>` in the `extensionElements` of its
   process, and each flow that skips hidden steps carries `<bg:derived>bridgedFlow</bg:derived>`. An
@@ -91,6 +185,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **MCP takes inline view objects.** `view` on `generate_bpmn`, `validate_bpmn` and
   `orchestrate_bpmn` is a shipped view name or a view object (a `ruleProfile` inside it is refused;
   give the profile in the tool argument), so a view that hides steps by id can be written for one model.
+  A value that is neither a string nor an object is refused.
 
 - **Responsibility matrix and data access table (format 2.x).** A format 2.x model and its catalogue give
   two read-only tables beside the diagram: the responsibility matrix (steps by actors at the level
@@ -101,7 +196,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `formatTablesMarkdown` (`scripts/bpmn/tables.js`, also exported by `pipeline.js`). The MCP and
   HTTP responses get the key `tables` (structure plus `markdown`) as their last key whenever a diagram
   exists (HTTP: also with status `diagram_error`). The tables are never read back, never written into the XML and never edited; a call
-  that does not ask for them returns the same bytes as before. Rows follow the topological order of the
+  that does not ask for them gets no `tables` key. A 1.x model that asks for them is refused: over MCP a
+  `schema_error` with one entry at `/include` (`tables apply to format 2.x models only`), over HTTP a
+  `400 schema_error` at `/tables`, as for a `tables` that is not an object `{ by? }` with `by` `role` or
+  `unit`, or `tables: null`. Rows follow the topological order of the
   sequence flows (the diagram from left to right), see `references/logic-core-schema.md` (Tables) and
   `docs/roles-and-systems.md` section 8. The words of the Markdown come from
   `scripts/config.json` under `tables` and follow the model's `language`: `de` (and every `de-…` tag)
@@ -112,7 +210,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   performer.
 - **The responsibility scheme `raci` ships** beside `demi` (`references/schemes/raci-scheme.json`):
   `R` Responsible (the performer), `A` Accountable (at most one per node, needs an `R`), `C` Consulted
-  (needs an `R`) and `I` Informed. Name it with `"scheme": "raci"` in the catalogue.
+  (needs an `R`) and `I` Informed. Name it with `"scheme": "raci"` in the catalogue. An unknown scheme is
+  `[C06] responsibility scheme "<name>" is unknown (shipped: demi, raci)`.
 - **Count rules on a scheme type.** A type of a responsibility scheme may carry `max` (at most this many
   assignments of the type on one node) and `requires` (a node with the type also has one of these
   types). C06 refuses a rule that names an unknown type or the type itself, and `max` above 1 on the
@@ -131,11 +230,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `demi`) gives none, so its output is unchanged.
 - **Views.** A view is a small named JSON file under `views/`, outside the model, that decides how
   a model is processed: its rule profile, layout switches and derivations. The model is not
-  changed. Seven views ship (`aligned-ports`, `default`, `einheiten`, `explicit-joins`, `organigramm`, `rollen`, `systeme`); `default` derives nothing. Choose one with
-  `--view=<name|path>` (CLI), `view` (a name on MCP `generate_bpmn`, `validate_bpmn` and
-  `orchestrate_bpmn`; an inline object on HTTP `/api/v1/generate`, `/api/v1/validate` and
-  `/api/v1/orchestrate`) or `runPipeline(lc, { view })`, which takes a path or an object. An
-  explicit option of the call wins over the view, which wins over `scripts/config.json`.
+  changed. Nine views ship (`aligned-ports`, `centered-ports`, `default`, `einheiten`, `explicit-joins`,
+  `organigramm`, `rollen`, `systeme`, `ueberblick`); `default` derives nothing. Choose one with
+  `--view=<name|path>` or `--view <name|path>` (CLI), `view` (a name or an inline object on MCP
+  `generate_bpmn`, `validate_bpmn` and `orchestrate_bpmn`; an inline object on HTTP `/api/v1/generate`,
+  `/api/v1/validate` and `/api/v1/orchestrate`) or `runPipeline(lc, { view })`, which takes a path or an
+  object. An explicit option of the call wins over the view, which wins over `scripts/config.json`. The
+  skill bundle carries `views/`, so a view name works there too.
 - **Join-gateway derivation.** With `derivations.joinGateways`, the output gets an explicit exclusive
   join gateway in front of every node with two or more incoming flows (not in front of an event an
   event-based gateway leads to). The gateway and its onward
@@ -145,8 +246,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stays, and so does one whose removal would change the process (its onward flow re-pointed at a
   gateway or a missing element, no incoming flow). Each derived gateway is reported as hint `H01`
   in `validation.hints` with `elements: [gatewayId, targetId, flowId]`; hints never fail `--strict`. For every example model, the `explicit-joins`
-  diagram imports to the same model as the default one. Not covered yet: joins inside subprocesses,
-  splitting mixed gateways, and layout parameters per view.
+  diagram imports to the same model as the default one. Not covered yet: splitting mixed gateways, and
+  layout parameters per view.
 
 - **Format 2.0: catalogue and lane views.** A model with `"$schemaVersion": "2.0"` has no
   lanes. Its steps carry `assignments` (a type of the DEMI responsibility scheme, `D` for the performer, and an
@@ -154,7 +255,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   field, or given as an object to `runPipeline(model, { catalog })`. The view decides the lanes: `rollen` (one
   lane per performer, also the default for 2.0) and `einheiten` (one lane per unit of the performer). Steps
   without a performer go to the placeholder lane `(nicht zugeordnet)`, unit-less performers to
-  `(Einheit nicht erhoben)`. Hints H02–H06 and H08 go to `validation.hints` and never fail `--strict`. The XML
+  `(Einheit nicht erhoben)`. An event takes every assignment type of the scheme, so an end event can name who is
+  informed when it is reached (`{ "type": "I", "actor": … }`); a gateway carries only the performer type
+  (`[C05] gateway "<id>": only the performer type "<p>" is allowed, not "<k>"`), and a node has at most one
+  performer (C04), who decides the lane; an event with assignments gets a row in the responsibility matrix.
+  Hints H02–H06 and H08 go to `validation.hints` and never fail
+  `--strict`; a process with assignments but no performer gets H06 `No performer in process "<name>": no
+  lanes.`, one without any assignment `No assignments in process "<name>": no lanes.`. The XML
   keeps the assignments (`bg:assignment`), the formed lanes (`bg:derived`) and the origin (`bg:modelVersion`,
   `bg:view`, `bg:catalog` with a SHA-256 fingerprint of the catalogue). The importers read such a diagram, report
   that it was generated from a 2.0 model and return a 1.x model. A lanes view on a 1.x model is a view error.
@@ -162,9 +269,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Known limitations: redesign and the scenario pipeline refuse 2.0 (F03). On the CLI `--optimize`,
     `--mode=soll`, `--dot` and `--drill-down` refuse it; `--doc` works. 2.0 output has no
     `bpmn:performer`. The other entry points are listed under the continued entry below.
-
-Default output is unchanged: a call without a view, or with `default`, produces the same bytes as
-before. Every `validation` result gains the key `hints`, an empty array without a view.
 
 - **Format 2.0 (continued): organigram, replacement and every generate surface.** A unit (and an
   actor without `kind`) may carry `partOf`, the parent unit; roles do not (a role's unit is `unit`). A
@@ -185,7 +289,7 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   steps for a 2.0 model (history `skipped: 'format 2.0'`); `optimize` and `soll` are F04, and so is drill-down (library and MCP; HTTP has no drill-down parameter).
   `node orchestrator.js --input` reads a 2.0 model's catalogue as `node bpmn/pipeline.js` does: `--catalog <path>`,
   else the model's `catalog` field relative to the model file; with a 1.x model the flag is refused.
-  Redesign and the scenario pipeline still refuse 2.0 (F03). Responses for 1.x models are unchanged.
+  Redesign and the scenario pipeline still refuse 2.0 (F03). The 2.0 entry points change nothing for a 1.x model.
   Rules: `references/logic-core-schema.md`, section Format 2.0.
 - **Message codes for format 2.x.** The messages of the 2.0-specific path (catalogue, format, lane formation, import
   notice) carry a code from one registry (`scripts/shared/message-codes.js`): a string leads with `[<code>] `, an object
@@ -193,17 +297,21 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   (catalogue unreadable, refused, wrong source), H09 (see the organigram entry), F01–F05 (format, entry points, options, `decisions`), N01 (import
   notice). `validation.findings` (`{ code, severity, message }`) appears on 2.x runs only; import `notices` are
   `[{ code, message }]` and MCP `import_bpmn` sends them as a JSON second block; HTTP error bodies gain `code`,
-  `CatalogRejectedError` `messageCode`. Responses for 1.x models are unchanged on every surface. Table: `references/api-reference.md`, "Message codes".
-- **`aligned-ports` view.** `views/aligned-ports-view.json` sets `layout.alignParticipantPorts: true`; the default
-  stays `false`.
+  `CatalogRejectedError` `messageCode`. The codes add nothing to a response for a 1.x model. Table: `references/api-reference.md`, "Message codes".
+- **Views `aligned-ports` and `centered-ports`.** `views/aligned-ports-view.json` sets
+  `layout.alignParticipantPorts: true`, which is the default now (see Changed), so its diagram equals a call
+  without a view; it stays as a compatibility alias. `views/centered-ports-view.json` sets it to `false`: a
+  message flow to or from a participant docks at the middle of the participant's band, as in rc.2.
 
 - **Language-aware naming rules (`de`, `en`).** A model may declare the language of its labels in
   the optional top-level field `language`, a language tag with a lowercase primary subtag
   (`"de"`, `"en-GB"`; both input formats). Ontology version 1.3; both `$schemaVersion` defaults
   follow (1.0–1.2 documents stay valid). The XML carries it as `bg:language` on
   `bpmn:definitions`, both importers read it back, and drill-down child diagrams, `refine` and
-  `amend` keep it. A model without the field, or with a value that is no tag, gives the output it
-  gave before: M01 is the legacy `Objekt+Verb` heuristic, no naming file is read, no hint appears.
+  `amend` keep it. A model without the field, or with a value that is no tag, keeps the naming checks
+  of rc.2: M01 is the legacy `Objekt+Verb` heuristic, no naming file is read, M05 and M06 stay silent,
+  and no language hint (H10 to H14) appears; other hints such as H16, H18 and H25 still can (see
+  "Changes from rc.2 to watch for").
   Under `de` (verb last) and `en` (verb first) the rules judge each label by that language's
   convention: M01 every named task and every sub-process and call-activity name at every nesting
   level (a task is an instruction, a sub-process names a topic and not a bare verb or a state),
@@ -285,9 +393,10 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   One hint per label (task and subprocess text, event,
   gateway, data object, data store and group labels, sequence and message flow labels, text annotations,
   participant, collapsed pool and lane names) names the element and every such word, and says that
-  a soft hyphen (U+00AD) in the name sets where the word may break. Any format; after H15 in
-  `validation.hints`; never fails `--strict`. `layoutText` returns the words as `cuts`. Models
-  whose labels were already cut gain the hint; the output files are unchanged.
+  a soft hyphen (U+00AD) in the name sets where the word may break; in a model that declares no
+  `language` of `de` or `en` it adds `declare the model's language ("de" or "en") so the generator can
+  hyphenate it`. The names are quoted as written. Any format; after H15 in `validation.hints`; never
+  fails `--strict`. `layoutText` returns the words as `cuts`. The hint changes no output file.
 - **Hint `H17`: a message catcher no message flow arrives at.** In a model with more than one
   participant (an expanded or a black-box pool), a message start event, intermediate message catch
   event, message boundary event or receive task that no message flow targets by its own id gets one
@@ -295,7 +404,7 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   `messageEventDefinition`; an event subprocess start and a catcher inside a subprocess count; a
   flow that ends at the enclosing subprocess or pool does not. A single-participant model gets none.
   Any format; after H16 in `validation.hints`; generate path only; never fails `--strict`.
-  Models that already lacked the flow gain the hint; the output files are unchanged.
+  The hint changes no output file.
 - **Hint `H18`: a label in the way or in the wrong place.** No diagnostic looked at labels, so a flow
   through a gateway's label passed `--strict` unseen. One hint per finding, three cases, each named
   in the message: a sequence or message flow that crosses the label of an event, a gateway, a data
@@ -308,8 +417,7 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   layout pass; nothing is moved. `elements` names the two elements. Any format; after H17, last in
   `validation.hints`; generate path only; never fails `--strict`. Of the fixtures,
   `bpmn-generator-pipeline.json` (the loop-back `fu6` through the label of `gw_ok`, and four more),
-  five example models and the format 2.0 golden `schaden × einheiten` (the `ja` flow through the
-  label `nein`) gain the hint; the output files are unchanged.
+  five example models and a format 2.0 golden gain the hint. The hint changes no output file.
 - **Documentation: format 2.0 quick start, long names, `--wrap` with lanes.** `docs/roles-and-systems.md`
   gains section 6, a minimal catalogue, a minimal 2.0 model, one command per shipped lanes view
   (`rollen`, `einheiten`, `organigramm`) and the meaning of the placeholder lanes `(nicht zugeordnet)`
@@ -330,7 +438,9 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   stores (format 2.1)"). A `system` off a task has no place in
   format 2.x and is refused (MG02) unless `--drop-unsupported` drops it. A 1.x model with the same lane id in two
   pools, or any duplicate id, is refused by `migrate` (MG01). All 28 of the 28 1.x fixtures translate without
-  the flag. There is no MCP tool or HTTP endpoint for it yet. Mapping and rules:
+  the flag. `-h` and `--help`, anywhere on the command line, print the usage on stdout and exit 0; an unknown
+  flag exits 1. A lanes view or a view with `hide` on a 1.x model is refused with a message that ends with
+  `translate it with node bpmn/migrate.js`. There is no MCP tool or HTTP endpoint for it yet. Mapping and rules:
   `references/logic-core-schema.md`, section Translating 1.x models; flags and exit codes: `references/cli.md`.
 
 - **Systems (format 2.1).** The catalogue gains a list `systems` (`{ id, name }`, one id space with
@@ -346,9 +456,11 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   without one goes to the placeholder lane `(System nicht erhoben)` with the new hint H20, and a process
   without any system gets no lanes (H06). `migrate` carries a 1.x `system` on a task into the
   catalogue as `sys_<slug>` (MG08; MG07 for a system of a given catalogue; MG06 when a lane id meets a
-  system id) and writes `"2.1"` when it created or reused a system, so 20 of the 28 1.x fixtures
-  translate without `--drop-unsupported` (before: 19; with the data nodes carried, all 28, see below); a `system` off a task stays MG02. New codes: C14, C15,
-  F06, H20, MG08. The quick start in `docs/roles-and-systems.md` is format 2.1 and gains the view `systeme`.
+  system id) and writes `"2.1"` when it created or reused a system; a `system` off a task stays MG02. New
+  codes: C14, C15, F06, H20, MG08. An unsupported `$schemaVersion` is F02 `$schemaVersion "<v>" is not
+  supported; only "2.0" and "2.1" are supported` (`params: { supported: ["2.0", "2.1"] }`); messages that
+  say "format 2.0" (F03, F04, N01, C13) mean both versions. The quick start in `docs/roles-and-systems.md`
+  is format 2.1 and gains the view `systeme`.
 - **Data objects and data stores (format 2.1).** The catalogue gains a list `data`
   (`{ id, name, kind?, layer?, isCollection? }`, `kind` `object` or `store`, `layer` `business` or
   `technical`, one id space with `actors` and `systems`), and an activity (a task, `subProcess`,
@@ -370,7 +482,8 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   data access off an activity). `migrate` carries each 1.x data node into the catalogue `data` and each
   association between a data node and an activity into that activity's `dataAccess` (MG09; MG10 for a
   node linked to no activity; MG07 and MG06 for a given catalogue and for ids), so all 28 of the 28
-  1.x fixtures translate without `--drop-unsupported` (before: 20). Both importers read the diagram back
+  1.x fixtures translate without `--drop-unsupported`. A step that reads and writes the same item gets two
+  parallel lines `layout.dataLinkPairGap` (new, 8) px apart. Both importers read the diagram back
   (see the changed entry about native data associations). Not covered yet: data on events and
   gateways, data states, hiding data in a view; the references of a step in a collapsed subprocess are
   written to the XML but not drawn, and the data rows do not avoid the routes of sequence or message
@@ -398,10 +511,22 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   their boundary events and the annotations attached to them move; events and gateways keep their lane, and the
   placeholder is never passed on by inheritance. The view `systeme` does not take the switch. The default is
   `"neighbour"`, and no shipped view sets the switch, so the default output is unchanged. The object form of
-  `lanes` now also takes `by: "role"`. Known limit: the switch is set in a view file, so it is reached by the
-  CLI (`--view <path>`), an inline view over HTTP and the library (`runPipeline`), but not by the MCP tools, which take a view
-  by name only. Rules:
+  `lanes` now also takes `by: "role"`. The switch is set in a view, so it is reached by the CLI
+  (`--view <path>`), an inline view over MCP and HTTP, and the library (`runPipeline`). Hint H03 (an
+  automatic step without a performer) ends with ` Set lanes.automatic to "lane" for a lane of its own.`
+  Rules:
   `references/logic-core-schema.md`, section Lanes by view.
+- **An unavoidable DI05 does not block `--strict` (format 2.x).** All participants are stacked in
+  one column, so a participant with three or more message partners (or partners that exchange
+  messages in a cycle) always has a message flow crossing an uninvolved participant. When no order of the
+  participants avoids every crossing (an exact search up to 16 participants), each DI05 of the
+  drawn order keeps its code and gains the clause `No order of the participants avoids every
+  crossing.`, hint `H15` names the flows (at most 10 in its message, then `and <n> more`) and
+  explains what to do (accept the crossing or reduce the message partners), and the CLI's
+  `--strict` does not count those findings; this holds for `poolOrder: "declared"` too, even where
+  another order would cross less. Above `diagnostics.di05GroupThreshold` the grouped DI05 line says
+  so. A DI05 in a model that some order draws without any crossing still fails `--strict`. Format
+  1.x responses are unchanged. The geometry is unchanged.
 - **DI12 — two flow nodes on top of each other (WARNING).** `checkDiagramIntegrity` now reports two
   flow nodes of the same container (a process or pool, or one expanded subprocess) whose shapes
   overlap: `Flow nodes "<a>" and "<b>" overlap by <w> × <h> px; one hides the other.` Not counted: a
@@ -414,11 +539,11 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 
 ### Changed
 
-- **Stricter check: two link catch events with the same link name on one level fail `--strict`** (1.x too). A link
+- **Two link catch events with the same link name on one level are reported, and fail `--strict`** (1.x too). A link
   name has one target: a `LinkEventDefinition` has any number of sources but at most one target (BPMN 2.0.2 §10.4.5;
-  `target` has `maxOccurs="1"` in the XSD). A model with two link catch events of the same name on one level was
-  ambiguous, its XML still XSD-valid, and it passed `--strict` without a word, because the link pairing led a throw
-  event of that name to both. S04 (WARNING) now reports it once per link name, at every level: the process and each
+  `target` has `maxOccurs="1"` in the XSD). Such a model is ambiguous although its XML is XSD-valid. rc.2 refused it
+  under `--strict` only because it called every link catch event dead; with link pairs accepted (see Fixed), the
+  pairing would lead a throw event of that name to both. S04 (WARNING) reports it once per link name, at every level: the process and each
   subprocess, expanded or collapsed, on its own, since a link name is matched per level. The message is `Link catch
   events "<id1>", "<id2>" share the link name "<link>" on one level (the process | subprocess "<id>") — a link name
   has one target only, so a link throw event with that name has no single continuation.` The same link name with
@@ -457,8 +582,8 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   of its edge, beside the request `mf3` (one more end off a side midpoint, 2 to 3); and in
   `example-schadenmeldung` the ports of `mf321` and `mf324` on the black-box pool are 28 px apart, closer than the
   label of `mf321` is wide, so `mf324` runs through that label and the model gets one more `H18` hint (2, before 1).
-  Three ways back to the docking at the middle of the band, with output byte-identical to the previous default
-  (under a named view the `.bpmn` of a format 2.x model records the view's name, as always):
+  Three ways back to the docking at the middle of the band, each giving the same output (under a named view the
+  `.bpmn` of a format 2.x model records the view's name, as always); the other changes since rc.2 stay:
   `--view=centered-ports` (a new shipped view, `views/centered-ports-view.json`; nine views ship now),
   `runPipeline(lc, { alignParticipantPorts: false })`, or `"alignParticipantPorts": false` under `layout` in
   `scripts/config.json` or in a view of your own. The view `aligned-ports` stays as a compatibility alias: it names
@@ -481,48 +606,14 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   first, with or without `language`: the event "Fernleihbestellung eingegangen" was drawn
   "Fernleihbestellu | ng eingegangen" and is now "Fernleihbestellung | eingegangen". Only a label that
   the old layout cut inside a word, or broke at a soft hyphen, can change (and a label containing a soft hyphen, through its zero width); the box sizes still follow
-  bpmn-js. The `BPMNLabel` bounds of external and edge labels are the box the SVG draws into. bpmn.io and
-  the Camunda Modeler lay names out themselves on import and may still cut a word as before; a soft
-  hyphen (U+00AD) the author wrote helps there too.
+  bpmn-js. bpmn.io breaks an external label at its `BPMNLabel` bounds on import, which are now sized for
+  that (see Fixed), so it draws the lines of the SVG; a word wider than 90 px is still cut inside, and a
+  soft hyphen (U+00AD) the author wrote helps there too.
 - **A soft hyphen counts as zero width in the text measurement.** It was measured as a full-width
   character, so a label with a soft hyphen came out too wide. This is the shared measurement
   (`scripts/shared/text-layout.js`): it also applies to DMN text, which uses neither the
   word-boundary breaker nor the hyphenation; only a DMN text that contains U+00AD can be laid out
   differently now.
-- **Hint `H16` reads differently.** It is raised only for a word the SVG still cuts (no blank, hyphen,
-  soft hyphen or hyphenation point fits the line) and quotes the names as written. In a model that
-  declares no `language` of `de` or `en` the text also says so: `… Put a soft hyphen (U+00AD) in the
-  name where the word may break, declare the model's language ("de" or "en") so the generator can
-  hyphenate it, or shorten the word.` With a supported language the text is unchanged. The summary
-  in the message-code registry changed with it.
-- **MCP `view` takes a name or an object.** A value that is neither a string nor an object is refused
-  with a new text. `ueberblick` loads by name like every shipped view, and the error for an unknown view name lists it among the available views.
-- **A view with `hide` on a format 1.x model is refused** (`view_error`): hiding needs the format 2.x facts.
-- **A view with `hide` was a `view_error` on every surface**; a format 2.x model now accepts it.
-  `validate_bpmn` and HTTP `/validate` check the view and derive nothing from it, as for every view.
-  Output of views without `hide` is byte-identical to before.
-- **`ueberblick` on a format 1.x model** is refused with the text about lanes formed from assignments
-  (a 1.x model carries its own lanes), the same as `rollen`, not with the text about hiding.
-
-- **The C06 text for an unknown responsibility scheme** names both shipped schemes:
-  `[C06] responsibility scheme "<name>" is unknown (shipped: demi, raci)` (was `(shipped: demi)`), and
-  `"scheme": "raci"`, refused before, is accepted.
-- **An event may inform or consult (format 2.x).** An event now takes every assignment type of the
-  scheme, so an end event can name who is informed when it is reached (`{ "type": "I", "actor": … }`).
-  Such an assignment was error C05 before and blocked the run. The performer rules are unchanged: at
-  most one performer per node (C04), and the performer decides the lane. An event with assignments
-  gets a row in the responsibility matrix; C09 still checks activities only. A gateway still carries
-  only the performer type: `[C05] gateway "<id>": only the performer type "<p>" is allowed, not "<k>"`.
-- **H06 names a missing performer.** A process whose assignments are all of other types (an informed
-  role, a consulted unit) used to get `No assignments in process "<name>": no lanes.`; it now gets
-  `No performer in process "<name>": no lanes.` A process without any assignment keeps the old text.
-- **A 1.x model that asks for tables is refused.** Over MCP, `generate_bpmn` with `include: ['tables']`
-  and a 1.x model used to return `{}` (no part was selected); it now returns a
-  `schema_error` with one entry at `/include` (`tables apply to format 2.x models only`). Over HTTP, a
-  `tables` field in the body of `/api/v1/generate` used to be ignored; it is now checked: a 1.x model
-  with it, a `tables` that is not an object `{ by? }` with `by` `role` or `unit`, or `tables: null` is a
-  `400 schema_error` (at `/tables`). A request that does not ask for tables is answered as before.
-
 - **Gateway flows dock on the diamond's vertices** (#122). A new pass after the bend rule
   (`snapGatewayTips`, `layout.gatewayTips`, default on) moves every sequence-flow end at a gateway
   onto a vertex, one flow per vertex: on each side the flow best aligned with the gateway keeps the
@@ -531,33 +622,9 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   the exact vertex, no longer half a pixel off. A flow with no free vertex towards its other end keeps
   its dock on the facet, and so does a flow that would need more than one extra bend for the vertex,
   or a jog (two bends under 30 px apart) on a loop-back spanning 300 px or more. Changes the default
-  output of every model with a gateway.
-- The F02 message names both accepted versions: `$schemaVersion "<v>" is not supported; only "2.0" and
-  "2.1" are supported`, and its `params` are `{ supported: ["2.0", "2.1"] }` instead of `{ allowedValue }`
-  (a 2.x response only). A model with `"$schemaVersion": "2.1"` now reaches the format-2.0 refusal F03
-  at `redesign-cli.js` and the scenario pipeline, where it got F02 before. Messages that say "format 2.0"
-  (F03, F04, N01, C13) mean the 2 line and stay as they are.
-- The text of hint H03 gains ` Set lanes.automatic to "lane" for a lane of its own.` (a format 2.x hint
-  only; no XML or SVG changes).
-- The hint pattern of the response schema admits `H20` and `H21`; H06, H08 and H09 also cover the system view and
-  system entries, and the lanes views list is seven long (`systeme` added).
-- The MCP `catalog` parameter of `generate_bpmn`, `validate_bpmn` and `orchestrate_bpmn` is described as
-  `{ actors, systems?, data?, scheme? }` of a format 2.x model.
-- `node bpmn/migrate.js -h` and `--help`, anywhere on the command line, print the usage on stdout and exit 0
-  (an unknown flag still exits 1).
-- The error for a lanes view on a 1.x model now ends with `translate it with node bpmn/migrate.js`
-  (still uncoded). Besides the two 1.x changes named below (the import of native data associations and
-  the written nested association), it is the only change to a response for a 1.x model.
-- The F06 and C15 scopes grew with the data: F06 also
-  covers `data` and `dataAccess` in a `"2.0"` model, and C15 covers data access off an activity.
-  The rule count (63) and the version of the view schema stay.
-- The format 2.x examples and the label cut test use a neutral order-handling domain: the fixtures,
-  catalogues and goldens under `tests/fixtures-v2/`, the inline models of the 2.x tests, the label
-  cut words, `docs/roles-and-systems.md` and the examples in `references/logic-core-schema.md`.
-  Fixture files are renamed from `tests/fixtures-v2/schaden*.json` to `bestellung*.json`, and the
-  goldens with them (`bestellung.rollen`, `bestellung.einheiten`, `bestellung-systeme.systeme`);
-  the `organigramm` files keep their names. Only names and ids change; the generated geometry is the
-  same.
+  output of every model with a gateway. Way back: `{ "layout": { "gatewayTips": false } }` in
+  `scripts/config.json` or in a file named by `BPMN_CONFIG`, or `runPipeline(lc, { gatewayTips: false })`;
+  there is no CLI flag, view key, HTTP or MCP option for it. `false` gives the routes from before the pass.
 - **Import reads native data associations** (1.x too). Both importers (`import_bpmn`,
   `/api/v1/import`, `node bpmn/import.js`) read a `dataInputAssociation` or `dataOutputAssociation`
   on a task, subprocess or event, at any depth, as a directed association between the element and
@@ -619,13 +686,6 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   model. **The import result changes** for every file with an association inside a subprocess: it gains that
   association. The generator's own output is unchanged; it never writes an association inside a subprocess.
 
-- **The skill bundle ships `views/`, so `--view=<name>` works in it.** `build-skill.mjs` bundled no
-  `views/`, so every `--view=<name>` command SKILL.md and `references/cli.md` give the skill
-  (`--view=rollen`, `--view=explicit-joins`, …) failed in the unpacked bundle with "named views need a
-  repository checkout". The bundle now carries `views/*.json` beside `scripts/`, where the existing
-  sibling-directory lookup finds them. A test unpacks the bundle's file list and loads every view the
-  instructions name from there. `rules/` stays out: the CLIs take no profile name and no shipped view
-  names one.
 - **LICENSE ships in the npm package and the skill bundle.** Neither carried the MIT licence. `prepack`
   copies the repository's `LICENSE` into the package (removed again by `postpack`, like `references/`),
   and the skill bundle has it at its root. The package no longer ships the two SLM dev scripts
@@ -642,12 +702,13 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   `layout.messageFlowLabelMaxMovePx` per move; a label both phases move can end up to twice that
   from where routing put it). Labels
   only: no route, shape or participant moves, and sequence flows do not count as foreign lines.
-  Changed label positions in the fixtures: `realistic-collaboration` (mf3, mf4),
-  `messageflow-to-subprocess` (mf_container), `bpmn-generator-pipeline` (mf7; with
-  `--view=aligned-ports` mf3 and mf4); every other output is byte-identical. What stays: a label
-  whose flow shares its whole route with another flow, or that has no such spot within
-  `layout.messageFlowLabelMaxMovePx` (`example-schadenmeldung` mf324), and a label between aligned
-  ports closer together than it is wide (#113). Nothing reports such a label.
+  With the default settings it moves the labels of `bpmn-generator-pipeline` (mf3, mf4) and
+  `messageflow-to-subprocess` (mf_container); every other fixture gives the same output as with the
+  phase off. What stays: a label whose flow shares its whole route with another flow, or that has no
+  such spot within `layout.messageFlowLabelMaxMovePx` (`example-schadenmeldung` mf324 under
+  `--view=centered-ports`), and a label between aligned ports closer together than it is wide
+  (`example-schadenmeldung` mf321, #113). Nothing reports such a label. Way back:
+  `"messageFlowLabelForeignClearancePx": 0` under `layout` in the config file.
 
 - **An event or gateway label that another flow crosses moves off it.** With
   `layout.nodeLabelsAvoidFlows` on (the default), an event's or a gateway's label left its place below
@@ -662,21 +723,6 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   and a message flow, now sits to the right below the event (H18 crossings over the fixtures: 11 → 9). Output with
   the switch off, the output hashes and the golden files are unchanged.
 
-- **Message flows a view moved to the pool are drawn apart.** When a view hid several steps with a
-  message flow, every moved flow (H23) docked at the middle of the pool: the lines fell onto one
-  another and their labels were printed on top of each other (H18). A moved flow between two
-  participants now docks between the drawn steps its hidden step lay between, the flows that share
-  those steps spread evenly over that span (or one label width apart when it is too narrow, and never
-  closer than that to the flows of the next span), in the same column on both participants, so each
-  runs straight (when both ends were moved, the source end's steps decide); a moved flow whose other
-  end is a drawn step docks level with that step,
-  as `layout.alignParticipantPorts` docks it. A diagram that hides nothing is not touched.
-- **A step without a name reads by its id in H22 and H24.** A gateway an importer read without a name
-  (`name: ""`) gave `Step "" (<id>) stays visible: …`. A step whose name is missing, empty or blank now
-  reads `Step "<id>" stays visible: …` and `Gateway "<id>" stays drawn: …`, as the C09 notes name one.
-- **A soft hyphen was measured as a full-width character.** A label with a soft hyphen (U+00AD) was
-  laid out wider than it is drawn, so it wrapped early. It now has zero width (see Changed for the
-  DMN text it also touches).
 - **Two labelled flows between the same pair of nodes no longer crash the layout.** When two sequence
   flows between the same two nodes of equal size (two gateways, two tasks or two events) both carry a
   label, ELK's post-compaction stopped with `Invalid hitboxes for scanline constraint calculation`. The
@@ -725,18 +771,6 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   of the process that contains it, with its DI, and both importers read it back. An association with
   an end at the top level of a process stays where it was written before; no committed fixture
   changes its output.
-- **An unavoidable DI05 no longer blocks `--strict` (format 2.x).** All participants are stacked in
-  one column, so a participant with three or more message partners (or partners that exchange
-  messages in a cycle) always has a message flow crossing an uninvolved participant, and `--strict`
-  wrote nothing; the only way out was removing a participant from the model. When no order of the
-  participants avoids every crossing (an exact search up to 16 participants), each DI05 of the
-  drawn order keeps its code and gains the clause `No order of the participants avoids every
-  crossing.`, hint `H15` names the flows (at most 10 in its message, then `and <n> more`) and
-  explains what to do (accept the crossing or reduce the message partners), and the CLI's
-  `--strict` does not count those findings; this holds for `poolOrder: "declared"` too, even where
-  another order would cross less. Above `diagnostics.di05GroupThreshold` the grouped DI05 line says
-  so. A DI05 in a model that some order draws without any crossing still fails `--strict`. Format
-  1.x responses are unchanged. The geometry is unchanged.
 - **Nested lanes of 1.x models are drawn.** A lane with `children` was written to the XML
   but not laid out: its child lanes had no shape, their steps were drawn in the band of another
   lane or outside the pool, and the parent stayed an empty strip. Each child lane is now its own
@@ -800,16 +834,36 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   size changes, and the goldens are unchanged. Idea from Jérôme Fenal (jfenal) in #138, rebuilt on
   the current code.
 
+### Known limitations
+
+- **The children of a collapsed subprocess have no diagram interchange.** They are in the XML, with their flows,
+  but get no `BPMNShape` or `BPMNEdge` and no diagram plane of their own, so bpmn.io and the Camunda Modeler open
+  an empty drill-down plane for such a subprocess; the children stay in the file. To see them, set
+  `isExpanded: true` on the subprocess (with `--drill-down`, a 1.x model then also gets a diagram of its own
+  per expanded subprocess). The bpmnlint findings `no-bpmndi` of `subprocess-collapsed-children` are pinned
+  for this.
+- **Ad-hoc subprocesses and multiple or parallel-multiple events are drawn but not serialised** (#87, #99): the
+  SVG shows the tilde, the pentagon or the plus, the XML a plain `subProcess` or an event without an event
+  definition, so a BPMN editor shows neither and a re-import loses both. Hint H25 names every such element.
+- **A word wider than 90 px is cut inside the word in bpmn.io.** bpmn-js wraps an external label (event,
+  gateway, data object and store, flow label) at 90 px; a single word wider than that has no place to break,
+  and the `.bpmn` carries the names as written. The SVG cuts it at the same place unless the model declares
+  `language` `de` or `en` and the word has a hyphenation point; a soft hyphen (U+00AD) written in the name
+  gives both a place to break. Hint H16 names every word the SVG cuts.
+- **Format 2.x is not taken everywhere.** Redesign (`redesign-cli.js`) and the scenario pipeline refuse it
+  (F03); the CLI's `--optimize`, `--mode=soll`, `--dot` and `--drill-down` and the library's drill-down refuse
+  it (F04). `migrate` has no MCP tool or HTTP endpoint.
+- **Data references (format 2.1)** of a step inside a collapsed subprocess are written to the XML but not
+  drawn, and the rows of data references do not avoid the routes of sequence or message flows.
+- **`--wrap` with lanes** is accepted, but the result is a staircase; leave it off for a laned model.
+- **`--png` is CLI only**: MCP and HTTP return no PNG, and DMN tables get none.
+- **Hint H18 sees the external labels only**: a flow through a task's text, a participant or lane name or a text
+  annotation is not reported.
+- The other open limits, among them the layout limits tracked in #71–#78, are listed in `CLAUDE.md`, section
+  Known Limitations.
+
 ### Security
 
-- **The HTTP server listens on `127.0.0.1` by default** (move to "Changes from rc.2 to watch for"
-  at release). It called `server.listen(PORT)` without an address, so Node bound it to every
-  interface and a server started on a workstation was reachable from the network. Now it binds to
-  loopback unless the environment variable `HOST` names another address: `HOST=0.0.0.0` (every IPv4
-  interface) for a container behind a published port or a reverse proxy on another host. **A
-  deployment that reached the server from outside before needs `HOST` set now**, or clients get
-  "connection refused". The first log line names the bound address
-  (`BPMN Generator HTTP API listening on http://127.0.0.1:3000`).
 - **`/api/v1/chat` accepts only `user` and `assistant` turns** (#117, point 1). The chat agent puts
   its own system prompt first, and the client's `messages` followed it unfiltered, so a client
   could add `system` (or any other role) messages with that authority on the server's LLM key.
@@ -827,6 +881,11 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 - `cross-spawn` 7.0.6 → 7.1.2 through an npm override (`"cross-spawn": "^7.1.1"`), for one critical and two high
   advisories that only affect Windows (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f). It reaches
   the tree through the MCP SDK (shipped) and jest (test only). No source change.
+- `minimatch` 10.2.6 → 11.0.12 through an npm override (`"minimatch": "^11.0.1"`, GHSA-g3hv-75wg-m249). Test
+  tooling only (`dev` in the lockfile), not shipped. No source change.
+- Runtime dependencies lifted within their ranges: `elkjs` ^0.12.0 → ^0.12.1 (lockfile 0.12.0 → 0.12.1) and
+  `@modelcontextprotocol/sdk` ^1.29.0 → ^1.32.2 (lockfile 1.32.1 → 1.32.2). rc.2's code gives the same output
+  for every top-level fixture with elkjs 0.12.0 and 0.12.1.
 
 ## [4.0.0-rc.2] - 2026-10-12
 
