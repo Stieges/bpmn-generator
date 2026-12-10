@@ -44,6 +44,7 @@ import { runBpmnScenarioRules } from '../bpmn/scenario-rules.js';
 import { runDmnScenarioRules, tableAnalysisKey, countSkippedTableAnalyses } from '../dmn/scenario-rules.js';
 import { runCrossRules } from '../cross/rules.js';
 import { isMainModule } from '../shared/entry-point.js';
+import { splitArgs, wantsHelp, unknownFlagMessage, UNKNOWN_FLAG_EXIT } from '../shared/cli-flags.js';
 import { modelFormat, validateModelSchema, formatV2RefusalMessage } from '../bpmn/schema-gate.js';
 
 /**
@@ -225,35 +226,49 @@ async function readJsonInput(arg, { allowStdin = true } = {}) {
   return JSON.parse(raw);
 }
 
+const USAGE = 'Usage: node pipeline.js <input.json | -> [output-basename] [--decisions <files>] [--strict] [-h | --help]';
+const KNOWN_FLAGS = ['--decisions', '--strict', '--help'];
+
 async function main() {
   const args = process.argv.slice(2);
+  if (wantsHelp(args)) {
+    process.stdout.write(`${USAGE}\n`);
+    return;
+  }
+  // A bare `--` ends the options: every token after it is a file name (`files`).
+  const { args: optionArgs, files } = splitArgs(args);
   const positional = [];
   let decisionsArg = null;
   let strict = false;
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i];
+  for (let i = 0; i < optionArgs.length; i++) {
+    const a = optionArgs[i];
     if (a === '--decisions') {
-      // args[i + 1] is required — a bare trailing `--decisions` (no value follows) is a
+      // optionArgs[i + 1] is required — a bare trailing `--decisions` (no value follows) is a
       // malformed flag, not "no --decisions given"; silently swallowing it used to mean
       // every decisionRef came back unresolved with no hint the flag itself was broken.
-      if (i + 1 >= args.length) {
+      if (i + 1 >= optionArgs.length) {
         console.error('✗ --decisions requires a value (comma-separated Decision-Core file paths)');
         process.exit(1);
       }
-      decisionsArg = args[++i];
+      decisionsArg = optionArgs[++i];
     } else if (a.startsWith('--decisions=')) {
       decisionsArg = a.slice('--decisions='.length);
     } else if (a === '--strict') {
       strict = true;
-    } else if (!a.startsWith('--')) {
+    } else if (a.startsWith('--')) {
+      // An unknown flag (a typo such as --strcit) used to be dropped without a word.
+      console.error(`✗ ${unknownFlagMessage(a, KNOWN_FLAGS)}\n${USAGE}`);
+      process.exit(UNKNOWN_FLAG_EXIT);
+    } else {
       positional.push(a);
     }
   }
+  positional.push(...files);
   const inputArg = positional[0];
   const outputBase = positional[1] || 'output';
 
   if (!inputArg) {
-    console.error('Usage: node pipeline.js <input.json | -> [output-basename] [--decisions <files>] [--strict]');
+    console.error(USAGE);
     process.exit(1);
   }
 

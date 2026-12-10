@@ -28,6 +28,7 @@ import { layoutDecisionTables } from './table.js';
 import { generateTablesSvg } from './table-svg.js';
 import { generateTablesHtml } from './table-html.js';
 import { generateDmnMarkdown } from './doc.js';
+import { splitArgs, wantsHelp, unknownFlag, unknownFlagMessage, UNKNOWN_FLAG_EXIT } from '../shared/cli-flags.js';
 import { isMainModule } from '../shared/entry-point.js';
 
 /**
@@ -106,10 +107,24 @@ export async function runDmnPipeline(dc, opts = {}) {
 // CLI ENTRY POINT
 // ═══════════════════════════════════════════════════════════════════════
 
+const USAGE = 'Usage: node pipeline.js <input.json | -> [output-basename] [--strict] [--best-practice | --mode=best-practice] [--doc] [-h | --help]';
+const KNOWN_FLAGS = ['--strict', '--best-practice', '--mode=best-practice', '--doc', '--help'];
+
 async function main() {
   const args = process.argv.slice(2);
-  const flags = args.filter((a) => a.startsWith('--'));
-  const positional = args.filter((a) => !a.startsWith('--'));
+  if (wantsHelp(args)) {
+    process.stdout.write(`${USAGE}\n`);
+    return;
+  }
+  const badFlag = unknownFlag(args, { known: KNOWN_FLAGS });
+  if (badFlag) {
+    console.error(`✗ ${unknownFlagMessage(badFlag, KNOWN_FLAGS)}\n${USAGE}`);
+    process.exit(UNKNOWN_FLAG_EXIT);
+  }
+  // A bare `--` ends the options: every token after it is a file name.
+  const { args: optionArgs, files } = splitArgs(args);
+  const flags = optionArgs.filter((a) => a.startsWith('--'));
+  const positional = [...optionArgs.filter((a) => !a.startsWith('--')), ...files];
   const inputArg = positional[0];
   const outputBase = positional[1] || 'output';
   const strict = flags.includes('--strict');
@@ -117,7 +132,7 @@ async function main() {
   const doc = flags.includes('--doc');
 
   if (!inputArg) {
-    console.error('Usage: node pipeline.js <input.json | -> [output-basename] [--strict] [--best-practice] [--doc]');
+    console.error(USAGE);
     process.exit(1);
   }
 
