@@ -12,9 +12,12 @@
  *       its flow than to its own route, by a clear margin, so a reader takes it for that shape's.
  *   (c) crowded — two label boxes overlap or are closer than LABEL_MIN_GAP_PX.
  *
- * The boxes are exactly the `bpmndi:BPMNLabel` bounds bpmn-xml.js writes (coordMap.nodeLabels and
- * coordMap.edgeLabels via edgeLabelBox, rounded by `rn`), the routes the waypoints it writes, after
- * every layout and refinement pass; svg.js draws the same boxes. Nothing here moves a label: the
+ * The boxes are the text boxes both renderers draw the lines into (coordMap.nodeLabels and
+ * coordMap.edgeLabels via edgeLabelBox, rounded by `rn`), the routes the waypoints bpmn-xml.js
+ * writes, after every layout and refinement pass. The `bpmndi:BPMNLabel` bounds are these boxes
+ * widened about the same centre (coordinates.js labelBounds: a whole pixel plus 1 px for one line,
+ * the 90 px wrap width for several) so that bpmn-js breaks the lines where we do; that slack holds
+ * no text, so a flow through it crosses nothing a reader sees, and it is not checked. Nothing here moves a label: the
  * check is pure, `findLabelIssues` takes plain boxes and routes and is tested on synthetic ones.
  * runPipeline appends the hints after H17, any format, generate path only; they never fail --strict.
  */
@@ -172,7 +175,8 @@ function sequenceRoute(pts, coords, source, target) {
 
 /**
  * Labels, flows and shapes as bpmn-xml.js writes them (buildDI / buildNodeShapeDI): the same walk
- * (every process, expanded containers recursed into), the same boxes and the same rounding.
+ * (every process, expanded containers recursed into) and the same rounding; a label is its text box,
+ * not the wider BPMNLabel bounds (see the header).
  */
 export function labelGeometry(lc, coordMap) {
   const coords = coordMap.coords || {};

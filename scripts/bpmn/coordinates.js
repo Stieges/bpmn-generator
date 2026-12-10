@@ -687,13 +687,18 @@ function buildCoordinateMap(elkResult, lc) {
 //
 // An edge label's whole box lives in coordMap.edgeLabels[id] = { text, x, y, w, h, lines, side }:
 // (x, y) is the box centre, `lines` the text broken like bpmn-js Text.js but between words first (a cut word differs), `side` where the box
-// sits relative to the segment it labels. bpmn-xml.js writes the box as the BPMNLabel bounds;
+// sits relative to the segment it labels. bpmn-xml.js writes the box as the BPMNLabel bounds
+// (labelBounds: a whole pixel wider for one line, the 90 px wrap width for several, same centre);
 // svg.js draws `lines` into it. Neither computes a label position.
 //
-// Why the text layout copies bpmn-js: on import bpmn-js keeps a BPMNLabel's horizontal centre and
-// its top, and re-sizes the box to its own text layout (Arial 11 px, line height 1.2, wrapped at
-// 90 px). A box sized any other way puts bpmn.io's text somewhere else than ours — and a label
-// that wraps there but not here hangs down across the very flow it names.
+// Why the text layout copies bpmn-js: on import bpmn-js 18 draws an external label into its
+// BPMNLabel bounds as they stand (BpmnRenderer renderExternalLabel → diagram-js Text.js: Arial
+// 11 px, line height 1.2, lines centred, first line at the top) and breaks a line wherever it is
+// wider than the bounds, inside a word too. It re-sizes the box to its own layout, wrapped at 90 px,
+// only when the label's text is edited (TextRenderer#getExternalLabelBounds). So our lines are
+// broken like that 90 px layout, and the bounds give bpmn-js the width that makes it break them the
+// same way on import (labelBounds): bpmn.io draws the same lines on import and keeps them on an
+// edit — and a label that wraps there but not here hangs down across the very flow it names.
 
 // The Arial advance widths, `lineWidth` and the bpmn-js line breaking live in
 // ../shared/text-layout.js since the DMN renderers measure text the same way (DMN keeps Text.js's
@@ -768,6 +773,45 @@ function edgeLabelBox(label) {
   return { x: label.x - w / 2, y: label.y - h / 2, w, h };
 }
 
+/** Slack on top of the whole pixel labelBounds rounds a single-line label's width up to. */
+const LABEL_BOUNDS_SLACK_PX = 1;
+
+/**
+ * The BPMNLabel bounds bpmn-xml.js writes for an external label box `{ x, y, w, h }` (top-left
+ * based: a coordMap.nodeLabels entry, or edgeLabelBox of an edge label), about the same centre-x,
+ * y and h unchanged. `lines` are the label's drawn lines (default `box.lines`); without them a box
+ * taller than one line of the edge-label style counts as several lines.
+ *   - one line: the width rounded up to a whole pixel plus LABEL_BOUNDS_SLACK_PX;
+ *   - several lines: the wrap width our layout broke the lines at (`edgeLabelTextStyle().wrapWidth`,
+ *     90 px), not the width of the widest line.
+ *
+ * Why: on import bpmn-js draws the text into the bounds as they stand and wraps at their width
+ * (see "Edge labels" above). A line fits when it measures narrower than that width, so for one line
+ * the bounds must be a little wider than the text: written with rn() to 0.1 px the exact width is
+ * rounded down as often as up — "Start" is 23.23 px wide in Chromium, the bounds said 23.2 — and
+ * bpmn.io drew "Star" over "t". The whole pixel covers the rounding, the slack a browser measuring a
+ * few hundredths wider.
+ *
+ * Several lines need the wrap width itself, because Text.js does not wrap greedily: for a line too
+ * wide it estimates the cut as `line.length * maxWidth / width` characters and cuts at the last
+ * blank or hyphen before that estimate (shortenLine → semanticShorten), then tries again. The
+ * estimate depends on maxWidth, so a narrower maxWidth — the width of our widest line — moves it
+ * and cuts at an earlier blank: "Is the form complete?", laid out as "Is the form" / "complete?" at
+ * 90 px, becomes "Is the" / "form" / "complete?" in bounds 53 px wide, one line more than the bounds
+ * are tall, hanging below them across the flow the label names. With maxWidth equal to the width
+ * the lines were broken at, Text.js makes the same estimates and draws the same lines.
+ *
+ * Only the DI changes: both renderers centre the lines in the box, so the text stays where it is,
+ * and every layout pass, the SVG and hint H18 keep the text box — the added width is empty space
+ * no reader sees, so it moves no label and makes no collision.
+ */
+function labelBounds(box, lines = box.lines) {
+  const { fontSize, lineHeight, wrapWidth } = edgeLabelTextStyle();
+  const multiLine = lines ? lines.length > 1 : box.h > Math.ceil(fontSize * lineHeight);
+  const w = multiLine ? wrapWidth : Math.ceil(box.w) + LABEL_BOUNDS_SLACK_PX;
+  return { x: box.x - (w - box.w) / 2, y: box.y, w, h: box.h };
+}
+
 // ─────────────────────────────────────────────────────────────────────
 // Node labels — one geometry source for both renderers
 // ─────────────────────────────────────────────────────────────────────
@@ -776,14 +820,16 @@ function edgeLabelBox(label) {
 // object or a data store, drawn below its shape rather than inside it — lives in
 // coordMap.nodeLabels[nodeId] = { x, y, w, h, lines }: (x, y) is the box's top-left corner, like
 // coords, and `lines` the text as drawn. bpmn-xml.js writes the box as the shape's BPMNLabel
-// bounds; svg.js draws `lines` into it. Neither computes a label position (CLAUDE.md, "Never
+// bounds (labelBounds: a whole pixel wider for one line, the 90 px wrap width for several, same
+// centre); svg.js draws `lines` into it. Neither computes a label position (CLAUDE.md, "Never
 // compute geometry in a renderer").
 
 /**
  * The external label box of one node at `c`, or null when it has none. Laid out like an edge label
  * (edgeLabelLayout: the box size of bpmn-js's text layout, Arial 11 px, line height 1.2, wrapped at 90 px),
- * because bpmn-js treats both the same on import: it keeps a BPMNLabel's centre-x and top and
- * re-sizes the box to its text. So the box is centred below the shape, its top `layout.labelDistance`
+ * because bpmn-js treats both the same: on import it draws the text into the BPMNLabel bounds,
+ * centred, from their top, and on an edit it re-sizes the box to that layout about its centre-x
+ * and top. So the box is centred below the shape, its top `layout.labelDistance`
  * px under an event or a gateway and `layout.dataLabelDistance` px under a data object or store.
  */
 function nodeLabelBox(node, c, hostC = null) {
@@ -2965,4 +3011,4 @@ function besideDistance(L, a, b, horizontal) {
   return Math.hypot(L.x - a.x, dy);
 }
 
-export { buildCoordinateMap, artifactSize, dataRefSlot, textAnnotationTextStyle, placeNodeLabels, placeNodeLabelsAvoidingFlows, nodeLabelCandidates, enforceOrthogonal, findNodeInAllProcesses, clipOrthogonal, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, unclearMessageFlowLabels, participantHeaders, participantOutlines, participantBoxes, computeSequenceFlowLabel, edgeLabelLayout, edgeLabelTextStyle, edgeLabelBox, placeEdgeLabel, labelHitsRoute, boxWithin, boxCrossesLines, innerLaneLines, flattenProcessNodes, flattenProcessEdges, messageFlowKey };
+export { buildCoordinateMap, artifactSize, dataRefSlot, textAnnotationTextStyle, placeNodeLabels, placeNodeLabelsAvoidingFlows, nodeLabelCandidates, enforceOrthogonal, findNodeInAllProcesses, clipOrthogonal, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, unclearMessageFlowLabels, participantHeaders, participantOutlines, participantBoxes, computeSequenceFlowLabel, edgeLabelLayout, edgeLabelTextStyle, edgeLabelBox, labelBounds, placeEdgeLabel, labelHitsRoute, boxWithin, boxCrossesLines, innerLaneLines, flattenProcessNodes, flattenProcessEdges, messageFlowKey };
