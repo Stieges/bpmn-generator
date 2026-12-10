@@ -191,7 +191,7 @@ const takesAssignment = (proc, node) => hasLanes(proc) && isActivity(node.type) 
 /** The effective catalogue's scheme and its performs key, or the reason the catalogue is refused. */
 function schemeOf(catalog) {
   if (catalog !== null && catalog !== undefined) {
-    if (!isPlainObject(catalog)) return { error: 'the catalogue must be an object { actors, scheme? }' };
+    if (!isPlainObject(catalog)) return { error: 'the catalogue must be an object { actors, systems?, data?, scheme? }' };
     const problems = catalogErrors(catalog);
     if (problems.length) return { error: `the catalogue is malformed: ${problems.join('; ')}` };
   }

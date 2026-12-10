@@ -185,7 +185,7 @@ export function v2RequestErrors(model, { catalog, mode } = {}) {
   const errors = [];
   if (catalog !== undefined && catalog !== null) {
     if (!isPlainObject(catalog)) {
-      errors.push(requestEntry('C13', '/catalog', 'catalog must be an object { actors, scheme? }; a path is never read here'));
+      errors.push(requestEntry('C13', '/catalog', 'catalog must be an object { actors, systems?, data?, scheme? }; a path is never read here'));
     } else {
       errors.push(...catalogErrors(catalog).map((e) => requestEntry('C12', '/catalog', stripCode(e))));
     }
