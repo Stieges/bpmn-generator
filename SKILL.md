@@ -49,14 +49,21 @@ what, in what order), an **IT/integration** view (which systems exchange what), 
 **audit/compliance** view (who is responsible, where the evidence is).
 
 - **Pools** are participants (organisations); one expanded pool for the process in scope, a
-  collapsed pool per external party. **Lanes** are roles, never people, at most 25 characters.
+  collapsed pool per external party. **Lanes** are roles or organisational units (a department, a
+  team), never people, at most 25 characters; a system lane is a deliberate reading convention (next point).
 - **IT systems** depend on the view: an attribute of a `serviceTask`, a system lane, a collapsed
   pool, or an expanded pool — ask which picture is wanted.
 - **Decisions by rules** belong in a DMN decision table behind a `businessRuleTask`, not in a
   cascade of gateways — see `references/dmn.md`. **Show the decision table as Markdown in the chat
   and let the user confirm it before you generate any file**; then generate, then report the rule
   and scenario findings (`references/dmn.md`, "Confirm the table first").
-- Do not fill the `role` and `system` fields during extraction yet; they do not change the drawing.
+- **`system` and `role`** on an activity are data, not drawing (see `references/logic-core-schema.md`).
+  Set `system` on a task when the text names the IT system a role works in: it is written as
+  `bg:system`, and `node bpmn/migrate.js` makes it a catalogue system, which `--view=systeme` draws as a
+  lane. Set `role` only where a lane does not already say who performs the step (a process without
+  lanes, or a performer other than the lane's role): it is written as the step's performer, and
+  migrate makes it the performer of a step in a process with lanes; in a process without lanes it
+  drops the role (MG05).
 
 The full guide (construct-by-construct table with the rule that warns on a wrong choice) is in
 `references/modeling-guide.md`.
@@ -75,7 +82,7 @@ Extraction Prompt in `references/prompt-template.md`. These rules always apply:
 - XOR gateways: a question — `Antrag gültig?`. AND/OR gateways: empty or a brief label.
 - Every outgoing edge of an XOR split is labelled (`Ja`/`Nein`, `approved`/`rejected`); mark one
   `isDefault: true`.
-- Lanes: functional roles — `Sachbearbeiter`, never `Max Müller`.
+- Lanes: functional roles or organisational units — `Sachbearbeiter`, `Einkauf`, never `Max Müller`.
 - Events: noun phrase in a state — `Antrag eingegangen`.
 
 **Granularity**
@@ -140,6 +147,7 @@ node dmn/pipeline.js decision.json out --strict      # Decision-Core → out.dmn
 node dmn/pipeline.js decision.json out --doc         # plus out.md, out.tables.svg, out.tables.html
 node bpmn/pipeline.js process.json out --decisions decision.json   # table into the task's documentation
 node bpmn/pipeline.js process.json out --view=explicit-joins      # joins as explicit gateways (hint H01)
+node bpmn/pipeline.js process.json out --strict --view=rollen --tables   # format 2.x: plus out.tables.md (responsibility matrix, data access)
 ```
 
 Format 2.x ("2.0", or "2.1" with systems or data; actor, system and data catalogue, lanes chosen by a view such as `--view=rollen`, `--view=organigramm` or `--view=systeme`) is read by the CLI generate path, the library and, with the catalogue as an embedded `catalog` object, by MCP and HTTP; the extraction rules above describe format 1.x. See `references/logic-core-schema.md`, section Format 2.0.
@@ -159,7 +167,10 @@ no BPMN XML, so recommend the pipeline for a deliverable file.
 ## Amendment flow (editing an existing diagram)
 
 1. Load the existing Logic-Core JSON (from a `.bpmn` file: `node bpmn/import.js` first — see
-   `references/round-trip.md`).
+   `references/round-trip.md`). If the import prints `[N01]`, the diagram was generated from a
+   format 2.x model: the import is a 1.x model without the assignments and catalogue references, so
+   change the 2.x model (and its catalogue) instead and generate again. If it also prints `[N02]`,
+   the diagram is a view that hid steps; never generate from that import.
 2. Apply only the requested atomic changes, using the Amendment Prompt in
    `references/prompt-template.md`.
 3. **Preserve every existing id** — never regenerate the Logic-Core from scratch for a small edit.

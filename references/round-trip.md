@@ -26,6 +26,28 @@ node bpmn/pipeline.js extracted.json redrawn --strict      # re-validate and re-
 Without an output path the Logic-Core is printed to stdout, mixed with status lines — pass an output
 path when you want to process the JSON further.
 
+## Diagrams generated from a format 2.x model
+
+The import always yields a **format 1.x** model. A diagram generated from a format 2.x model (it
+carries `bg:modelVersion`, `bg:view` and `bg:catalog` on `bpmn:definitions`) is imported with its
+formed lanes as ordinary lanes. The result has no assignments and no catalogue references: a step's
+system comes back as the system's name (`system`), its data access as one data object or data store
+per step and data item, linked by an association, as in a 1.x model. The CLI says so on stderr:
+
+```
+[N01] Diagram generated from a format 2.0 model. Changes belong in the model. Importing yields a format 1.x model; assignments and catalogue references are lost.
+```
+
+- **After `[N01]`, do not continue with the imported JSON.** Take the 2.x model and its catalogue,
+  apply the change there (compare with the import to see what the user changed in the modeler), and
+  generate again with the same view. Re-generating from the import would replace the 2.x model by a
+  1.x one with fixed lanes.
+- **After `[N02]`** (printed after `[N01]`) the diagram comes from a view that hid steps, for example
+  `--view=ueberblick`: the import also lacks the hidden steps. Such a diagram is read-only; never
+  generate from its import.
+- A modeler that drops the `bg:` attributes on saving also drops the notice; if you know the diagram
+  came from a 2.x model, the same applies.
+
 ## What is read
 
 Processes, collaborations, lanes (including nested lanes), message flows, collapsed pools, gateways

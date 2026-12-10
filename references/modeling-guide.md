@@ -29,7 +29,7 @@ SC = scenario pipeline, which checks a `decisionRef` against DMN files; see
   the process in scope and a **collapsed pool** (`collapsedPools`) for each external party
   (customer, supplier, authority) whose inside is not in scope. Pools talk only through message
   flows, never sequence flows (S09).
-- **Lanes are roles or departments** inside one pool: functional names, never people ("Claims
+- **Lanes are roles or organisational units** (a department, a team) inside one pool: functional names, never people ("Claims
   handler", not "Ms Miller"), **at most 25 characters** (M10). Add lanes only when the text names
   distinct roles; assign nodes with `node.lane` (M09 warns on `lane.nodeIds` alone).
 - **IT systems — pick the picture by purpose:**
@@ -46,8 +46,13 @@ SC = scenario pipeline, which checks a `decisionRef` against DMN files; see
 - If the text does not say which view is wanted, **ask** before choosing. Runnable examples of all
   four pictures live in a repository checkout under `docs/roles-and-systems.md` (not part of the
   skill bundle).
-- The Logic-Core also has `role` and `system` fields on activities; **do not fill them during
-  extraction yet** — they change nothing in the drawing until the planned role/system views exist.
+- The Logic-Core also has `role` and `system` fields on activities. They change nothing in the
+  drawing of a 1.x model, but they are kept: `system` is written as `bg:system`, `role` as the
+  activity's performer, and `node bpmn/migrate.js` carries them into a format 2.x model: a `system`
+  becomes a catalogue system, which `--view=systeme` draws as a lane; the `role` of an activity in a
+  process with lanes becomes its performer, but in a process without lanes migrate drops it and reports
+  MG05 (add lanes, or assign performers in the 2.x model). Set `system` on a task when the text names
+  the IT system a role works in; set `role` only where no lane already says who performs the step.
 
 ## Which construct when
 
@@ -55,7 +60,7 @@ SC = scenario pipeline, which checks a `decisionRef` against DMN files; see
 |---|---|---|---|
 | Single process vs. collaboration | one `process` (with lanes) when one organisation does the work; `pools` + `messageFlows` when two or more independent participants exchange messages | a "participant" is just another department — that is a lane | S09, M10 |
 | Expanded subprocess | `subProcess` with `isExpanded: true` when the inner steps are part of the story and the level stays readable | the parent level would exceed 7–10 nodes — collapse it | S11, P01 |
-| Collapsed subprocess | `subProcess` (collapsed) to hide a group of more than 3 logical steps behind one name | the steps are the point of the diagram | S11 |
+| Collapsed subprocess | `subProcess` (collapsed) to hide a group of more than 3 logical steps behind one name. Its children are written to the XML but get no diagram interchange, so bpmn.io and the Camunda Modeler show an empty level when you drill into it; set `isExpanded: true` if the reader needs to see them | the steps are the point of the diagram | S11 |
 | Call activity | `callActivity` + `calledElement` when the called process is reusable and maintained on its own | the steps belong only to this process — use a subprocess | S15 |
 | Event subprocess | `subProcess` + `isEventSubProcess: true` when something can happen at any time inside a scope (error, cancellation, a status request); its start event interrupts the scope unless it carries `isInterrupting: false` | it is tied to one activity — use a boundary event | S11, S15 |
 | Transaction | `transaction` when the steps commit or cancel as a unit | ordinary grouping — use a subprocess | — |
