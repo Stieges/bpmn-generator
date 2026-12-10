@@ -136,7 +136,7 @@
       <bpmndi:BPMNShape id="start_di" bpmnElement="start">
         <dc:Bounds x="120" y="81.5" width="36" height="36" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="106.2" y="127.5" width="63.6" height="27" />
+          <dc:Bounds x="93" y="127.5" width="90" height="27" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="pruefen_di" bpmnElement="pruefen">
@@ -145,7 +145,7 @@
       <bpmndi:BPMNShape id="gw_di" bpmnElement="gw" isMarkerVisible="true">
         <dc:Bounds x="498" y="74.5" width="50" height="50" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="481.4" y="50.5" width="83.1" height="14" />
+          <dc:Bounds x="480.5" y="50.5" width="85" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="rueck_di" bpmnElement="rueck">
@@ -157,37 +157,37 @@
       <bpmndi:BPMNShape id="end_di" bpmnElement="end">
         <dc:Bounds x="1142" y="561.5" width="36" height="36" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="1122.7" y="607.5" width="74.6" height="14" />
+          <dc:Bounds x="1122" y="607.5" width="76" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="pruefen__d_bestellung_di" bpmnElement="pruefen__d_bestellung">
         <dc:Bounds x="258.7" y="170" width="36" height="50" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="251" y="225" width="51.4" height="14" />
+          <dc:Bounds x="250.2" y="225" width="53" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="pruefen__d_register_di" bpmnElement="pruefen__d_register">
         <dc:Bounds x="342.2" y="170" width="50" height="50" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="332.4" y="225" width="69.7" height="14" />
+          <dc:Bounds x="331.7" y="225" width="71" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="rueck__d_bestellung_di" bpmnElement="rueck__d_bestellung">
         <dc:Bounds x="740" y="410" width="36" height="50" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="732.3" y="465" width="51.4" height="14" />
+          <dc:Bounds x="731.5" y="465" width="53" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="zahlen__d_bestellung_di" bpmnElement="zahlen__d_bestellung">
         <dc:Bounds x="910.7" y="650" width="36" height="50" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="903" y="705" width="51.4" height="14" />
+          <dc:Bounds x="902.2" y="705" width="53" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="zahlen__d_rechnungen_di" bpmnElement="zahlen__d_rechnungen">
         <dc:Bounds x="997.5" y="650" width="36" height="50" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="984.4" y="705" width="62.4" height="14" />
+          <dc:Bounds x="983.5" y="705" width="64" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="flow_start_pruefen_di" bpmnElement="flow_start_pruefen">
@@ -203,7 +203,7 @@
         <di:waypoint x="758" y="99.5" />
         <di:waypoint x="758" y="300" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="648.7" y="81.5" width="8.6" height="14" />
+          <dc:Bounds x="648" y="81.5" width="10" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="flow_gw_zahlen_di" bpmnElement="flow_gw_zahlen">
@@ -211,7 +211,7 @@
         <di:waypoint x="523" y="580" />
         <di:waypoint x="924.9" y="580" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="713.5" y="562" width="20.8" height="14" />
+          <dc:Bounds x="712.9" y="562" width="22" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="flow_rueck_zahlen_di" bpmnElement="flow_rueck_zahlen">
