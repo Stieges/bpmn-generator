@@ -240,18 +240,9 @@ function readLegacy(xml) {
     }
   }
 
-  // Build associations (from all processes)
+  // Build associations (from all processes, and from the subprocesses inside them at any depth)
   const associations = [];
-  for (const proc of processes) {
-    for (const assoc of findChildren(proc, 'association')) {
-      associations.push({
-        id: assoc.attrs.id,
-        source: assoc.attrs.sourceRef,
-        target: assoc.attrs.targetRef,
-        directed: assoc.attrs.associationDirection === 'One',
-      });
-    }
-  }
+  for (const proc of processes) readAssociations(proc, associations);
   // Then the native data associations of every process, read as directed associations.
   const dataRefIds = dataReferenceIds(pools);
   const usedIds = collectDocumentIds({ pools, collapsedPools, messageFlows, associations, definitions: topLevelDefs });
@@ -294,6 +285,29 @@ function readLegacy(xml) {
   }
 
   return { id: 'Process_1', name: 'Empty', nodes: [], edges: [], lanes: [] };
+}
+
+/**
+ * The plain `<association>` elements of a DOM process into `out`: the process's own first, then
+ * those of each subprocess or transaction, in document order, at any depth — the containers whose
+ * children `convertProcess` reads. All of them land in the model's one `associations` list, since
+ * Logic-Core has no per-container one (the writer puts each back at process level, with its DI).
+ * The twin of `readAssociations` in moddle-import.js, in the same order.
+ */
+function readAssociations(container, out) {
+  for (const assoc of findChildren(container, 'association')) {
+    out.push({
+      id: assoc.attrs.id,
+      source: assoc.attrs.sourceRef,
+      target: assoc.attrs.targetRef,
+      directed: assoc.attrs.associationDirection === 'One',
+    });
+  }
+  for (const child of container.children) {
+    const tag = stripNs(child.tag);
+    if (tag === 'subProcess' || tag === 'transaction') readAssociations(child, out);
+  }
+  return out;
 }
 
 /**
@@ -651,8 +665,8 @@ function readDerivedMarkerFromDom(element, siblings = []) {
   const [flowMarker] = onwardExt.children;
   if (stripNs(flowMarker.tag) !== 'derived' || flowMarker.text !== DERIVED_JOIN_FLOW) return undefined;
   // An association in the same container that ends at the gateway or at its onward flow was drawn
-  // by a person. At process level removeDerivedElements sees it too; inside a subprocess, whose
-  // associations are not read into the model, this is the only place that can.
+  // by a person. removeDerivedElements sees it too, since associations are read at any depth; the
+  // marker is still refused here, so the reader alone never hands it on.
   const own = new Set([element.attrs.id, onward.attrs.id]);
   if (siblings.some(c => stripNs(c.tag) === 'association' && (own.has(c.attrs.sourceRef) || own.has(c.attrs.targetRef)))) return undefined;
   return marker;
