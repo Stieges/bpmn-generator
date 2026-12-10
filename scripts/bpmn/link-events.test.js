@@ -2,7 +2,8 @@
  * Link events: a throw/catch pair with the same link name on one container level is an off-page
  * connector (OMG §10.4.5). The catch event continues where the throw event left off, with no
  * sequence flow between them. S04, S07 and S08 treat a matched pair as connected; an unmatched
- * link event is still reported, and the message names the partner that is missing.
+ * link event is still reported, and the message names the partner that is missing. Two catch
+ * events with one link name on one level are reported by S04: a link name has one target.
  */
 
 import { describe, test, expect } from '@jest/globals';
@@ -142,6 +143,62 @@ describe('S04/S07/S08 and link events', () => {
     expect(about(warnings, 'to_cancel').some(w => w.includes('no link catch event with link name "Cancellation"'))).toBe(true);
   });
 
+  test('two link catch events with one link name on one level are reported by S04, at every level', () => {
+    const lc = orderModel();
+    lc.nodes.push({ id: 'at_cancel2', type: 'intermediateCatchEvent', name: 'Cancellation', marker: 'link' });
+    lc.edges.push({ id: 'f8', source: 'at_cancel2', target: 'cancel' });
+    // The same mistake one level down: a link name is matched per level, so it is judged per level.
+    lc.nodes.push({
+      id: 'sub', type: 'subProcess', name: 'Refund payment', isExpanded: true,
+      nodes: [
+        { id: 's_start', type: 'startEvent', name: 'Refund started' },
+        { id: 's_to', type: 'intermediateThrowEvent', name: 'To payout', marker: 'link', linkName: 'Payout' },
+        { id: 's_at1', type: 'intermediateCatchEvent', name: 'Payout', marker: 'link', linkName: 'Payout' },
+        { id: 's_at2', type: 'intermediateCatchEvent', name: 'Payout', marker: 'link', linkName: 'Payout' },
+        { id: 's_end', type: 'endEvent', name: 'Refund paid' },
+      ],
+      edges: [
+        { id: 'sf1', source: 's_start', target: 's_to' },
+        { id: 'sf2', source: 's_at1', target: 's_end' },
+        { id: 'sf3', source: 's_at2', target: 's_end' },
+      ],
+    });
+    lc.edges.find(e => e.id === 'f7').target = 'sub';
+    lc.edges.push({ id: 'f9', source: 'sub', target: 'end_no' });
+    const { warnings, errors, findings } = runRules(lc, null, undefined, { withFindings: true });
+    expect(errors).toEqual([]);
+    expect(about(warnings, 'at_cancel2')).toEqual([
+      'Link catch events "at_cancel", "at_cancel2" share the link name "Cancellation" on one level (the process) — '
+        + 'a link name has one target only, so a link throw event with that name has no single continuation.',
+    ]);
+    expect(about(warnings, 's_at2')).toEqual([
+      'Link catch events "s_at1", "s_at2" share the link name "Payout" on one level (subprocess "sub") — '
+        + 'a link name has one target only, so a link throw event with that name has no single continuation.',
+    ]);
+    expect(findings.filter(f => f.message.includes('share the link name')).map(f => f.code)).toEqual(['S04', 'S04']);
+    // The throw events still count as continued, and the catch events as reached: one finding per name.
+    expect(about(warnings, 'to_cancel')).toEqual([]);
+    expect(about(warnings, 's_to')).toEqual([]);
+  });
+
+  test('one link name may have one catch event on each level', () => {
+    const lc = orderModel();
+    lc.nodes.push({
+      id: 'sub', type: 'subProcess', name: 'Refund payment', isExpanded: true,
+      nodes: [
+        { id: 's_start', type: 'startEvent', name: 'Refund started' },
+        { id: 's_to', type: 'intermediateThrowEvent', name: 'To cancellation', marker: 'link', linkName: 'Cancellation' },
+        { id: 's_at', type: 'intermediateCatchEvent', name: 'Cancellation', marker: 'link', linkName: 'Cancellation' },
+        { id: 's_end', type: 'endEvent', name: 'Refund paid' },
+      ],
+      edges: [{ id: 'sf1', source: 's_start', target: 's_to' }, { id: 'sf2', source: 's_at', target: 's_end' }],
+    });
+    lc.edges.find(e => e.id === 'f7').target = 'sub';
+    lc.edges.push({ id: 'f9', source: 'sub', target: 'end_no' });
+    const { warnings } = runRules(lc);
+    expect(warnings.filter(w => w.includes('share the link name'))).toEqual([]);
+  });
+
   test('S08 follows a boundary path through a link pair to its end event', () => {
     const lc = orderModel();
     lc.nodes.push({ id: 'lost', type: 'boundaryEvent', name: 'Parcel lost', marker: 'error', attachedTo: 'ship' });
@@ -177,5 +234,14 @@ describe('link events through the pipeline', () => {
     const { warnings } = runRules(back);
     expect(about(warnings, 'to_cancel')).toEqual([]);
     expect(about(warnings, 'at_cancel')).toEqual([]);
+  });
+
+  test('two catch events with one link name are a warning, which --strict counts', async () => {
+    const lc = orderModel();
+    lc.nodes.push({ id: 'at_cancel2', type: 'intermediateCatchEvent', name: 'Cancellation', marker: 'link' });
+    lc.edges.push({ id: 'f8', source: 'at_cancel2', target: 'cancel' });
+    const result = await runPipeline(lc);
+    expect(result.validation.errors).toEqual([]);
+    expect(result.validation.warnings.filter(w => w.includes('share the link name "Cancellation"'))).toHaveLength(1);
   });
 });

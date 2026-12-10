@@ -1034,7 +1034,8 @@ export function isSequenceFlowExempt(node) {
  * Link events: the throw/catch pairs of one container level (OMG §10.4.5, LinkEventDefinition).
  * A link pair is an off-page connector — the catch event continues where a throw event with the
  * same link name left off, without any sequence flow between them. Several throw events may lead
- * to one catch event. The pair is matched only among `nodes`, i.e. within one process or one
+ * to one catch event, never one throw event to several: a link name has one target per level, and
+ * S04 reports a second catch event of the same name (`targetsOf` then lists both). The pair is matched only among `nodes`, i.e. within one process or one
  * subprocess level; a link never crosses a container boundary.
  *
  * The link name is `linkName`, else the node's `name` — the same fallback `buildEventDefinition`

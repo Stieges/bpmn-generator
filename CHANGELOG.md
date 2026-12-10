@@ -414,6 +414,18 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 
 ### Changed
 
+- **Stricter check: two link catch events with the same link name on one level fail `--strict`** (1.x too). A link
+  name has one target: a `LinkEventDefinition` has any number of sources but at most one target (BPMN 2.0.2 §10.4.5;
+  `target` has `maxOccurs="1"` in the XSD). A model with two link catch events of the same name on one level was
+  ambiguous, its XML still XSD-valid, and it passed `--strict` without a word, because the link pairing led a throw
+  event of that name to both. S04 (WARNING) now reports it once per link name, at every level: the process and each
+  subprocess, expanded or collapsed, on its own, since a link name is matched per level. The message is `Link catch
+  events "<id1>", "<id2>" share the link name "<link>" on one level (the process | subprocess "<id>") — a link name
+  has one target only, so a link throw event with that name has no single continuation.` The same link name with
+  one catch event on each of two levels is still fine. Without `--strict` the model generates as before, with the
+  warning; a profile can lower S04 as for its other findings. No fixture or example model has such a pair, and no
+  golden and no output hash changes.
+
 - **A message flow to or from a participant docks level with its other end by default.**
   `layout.alignParticipantPorts` is `true` now. Every model with a black-box pool (or an expanded pool named as the
   endpoint of a message flow) changes: such a flow no longer runs to the middle of the pool's band, where all of

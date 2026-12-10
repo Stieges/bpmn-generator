@@ -86,7 +86,7 @@ Wer eine Regel ändert, aktualisiert `description` und passt diese Zeile sinngem
 | S01 | Jeder Prozess hat mindestens ein Start-Event | OMG §10.4.2, 7PMG G3 | implementiert |
 | S02 | Jeder Prozess hat mindestens ein End-Event | OMG §10.4.2, 7PMG G3 | implementiert |
 | S03 | Kanten referenzieren nur existierende Nodes (source/target) | OMG §10.3.1 | implementiert |
-| S04 | Jeder Node wird von einer eingehenden Sequenzkante erreicht — keine isolierten und keine unerreichbaren Nodes; ein Link-Catch-Event erreicht ein Link-Throw-Event gleichen Link-Namens auf derselben Ebene (Severity WARNING) | van der Aalst (1997), WF-Netz-Zusammenhang (erschoepfend: WF01) — bewusst keine OMG-Stelle, siehe unten | implementiert |
+| S04 | Jeder Node wird von einer eingehenden Sequenzkante erreicht — keine isolierten und keine unerreichbaren Nodes; ein Link-Catch-Event erreicht ein Link-Throw-Event gleichen Link-Namens auf derselben Ebene, und je Ebene hat höchstens ein Link-Catch-Event einen Link-Namen (Severity WARNING) | van der Aalst (1997), WF-Netz-Zusammenhang (erschoepfend: WF01) — bewusst keine OMG-Stelle, siehe unten | implementiert |
 | S05 | Kein Deadlock: XOR-Split darf keinen AND-Join auf exklusiven Pfaden speisen | OMG §10.5, Silver Ch.5, 7PMG G4, CMOF: ExclusiveGateway/ParallelGateway superClass="Gateway"; Gateway.gatewayDirection : GatewayDirection {Unspecified, Converging, Diverging, Mixed} | implementiert |
 | S06 | Kein Deadlock: Inclusive-Split darf keinen AND-Join auf exklusiven Pfaden speisen | OMG §10.5, CMOF: InclusiveGateway superClass="Gateway" mit default : SequenceFlow | implementiert |
 | S07 | Jeder Pfad vom Start muss ein End-Event erreichen koennen — Nodes ohne ausgehende Kante; ein Link-Throw-Event setzt das Link-Catch-Event gleichen Link-Namens auf derselben Ebene fort (Severity WARNING) | 7PMG G1 | implementiert |
@@ -159,7 +159,9 @@ trotzdem zu tun ist der Weg, auf dem S04 bereits zweimal zu einer falschen Refer
 obersten Ebene auf. Ein Kandidat *innerhalb* eines Containers wird deshalb nie gesehen — `b_task1`
 in `tests/fixtures/subprocess-collapsed-children.json` hat eine ausgehende und keine eingehende
 Kante und ist ein lebendes Beispiel — was mit ein Grund für die gemessene Null ist. Sie absteigen
-zu lassen ist eine eigene Änderung mit eigener Reichweite, hier bewusst nicht gemacht.
+zu lassen ist eine eigene Änderung mit eigener Reichweite, hier bewusst nicht gemacht. Die eine
+Ausnahme ist der doppelte Link-Name (siehe „Zu S04, S07 und S08 — Link-Ereignisse“): Er wird auf
+jeder Ebene geprüft, weil die Ebene der Geltungsbereich eines Link-Namens ist.
 
 **Zu S04 und S07 gemeinsam — was eine Sequenzkante gar nicht erreichen kann.** Beide Regeln hatten
 eine eigene, handgeschriebene Ausnahmeliste, und beide waren unvollständig, auf je andere Weise —
@@ -204,7 +206,20 @@ den fehlenden Partner:
   on its level — path may not terminate.`
 
 Fehlt der Link-Name ganz, heißt es statt des Partners `no link name, so no link throw event leads to
-it` bzw. `no link name, so no link catch event continues it`. Die opt-in-Schicht `workflow_net`
+it` bzw. `no link name, so no link catch event continues it`.
+
+Ein Link-Name hat genau ein Ziel: Eine `LinkEventDefinition` hat beliebig viele `source`, aber
+höchstens ein `target` (Semantic.xsd, `tLinkEventDefinition`, `target` mit `maxOccurs="1"`; OMG
+§10.4.5). Zwei Link-Catch-Events mit demselben Link-Namen auf einer Ebene machen das Modell
+mehrdeutig, obwohl das geschriebene XML XSD-gültig bleibt. S04 meldet das auf jeder Ebene (Prozess
+und jeder Subprozess, aufgeklappt oder zugeklappt), einmal je Link-Name:
+
+- S04: `Link catch events "<id1>", "<id2>" share the link name "<link>" on one level (the process |
+  subprocess "<id>") — a link name has one target only, so a link throw event with that name has no
+  single continuation.`
+
+Derselbe Link-Name in einem Catch-Event je Ebene, etwa im Prozess und in einem Subprozess, ist
+zulässig. Die opt-in-Schicht `workflow_net`
 übersetzt ein Link-Paar noch nicht ins Petri-Netz; WF01 nennt das Catch-Event dort weiterhin tot.
 
 **Zu S13:** `attachedToRef` ist im OMG-Schema Pflicht (1..1). Ohne diese Prüfung lief ein

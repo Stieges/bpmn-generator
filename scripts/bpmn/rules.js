@@ -112,6 +112,43 @@ function everyNode(lc) {
   return out;
 }
 
+/**
+ * Link catch events that share a link name on one level, as S04 findings — at EVERY level of the
+ * process, each subprocess (expanded or collapsed, event subprocesses and transactions included)
+ * on its own.
+ *
+ * A link name names one target: a `LinkEventDefinition` has any number of `source` but at most
+ * one `target` (Semantic.xsd, tLinkEventDefinition: `target` maxOccurs="1"; OMG §10.4.5), so
+ * several throw events may lead to one catch event, never one throw event to several. `linkPairs`
+ * pairs by name and so leads a throw event to every catch event of its name; with two of them the
+ * model is ambiguous, the written XML is still XSD-valid, and nothing else reports it.
+ *
+ * Why every level when the rest of S04 looks at the top level only ("Nicht rekursiv",
+ * references/fachliches-regelwerk.md): the level IS the scope of a link name — a pair never
+ * crosses a container boundary — so each level is judged by itself, the way `linkPairs` matches.
+ * A nameless catch event has no link name to share; S04 reports it as unreached already.
+ */
+function duplicateLinkCatches(proc) {
+  const msgs = [];
+  const visit = (container, where) => {
+    const nodes = container.nodes || [];
+    const { nameOf } = linkPairs(nodes);
+    const byName = new Map();
+    for (const n of nodes) {
+      const name = isLinkCatchEvent(n) && nameOf.get(n.id);
+      if (name) byName.set(name, [...(byName.get(name) || []), n.id]);
+    }
+    for (const [name, ids] of byName) {
+      if (ids.length < 2) continue;
+      msgs.push(`Link catch events ${ids.map(id => `"${id}"`).join(', ')} share the link name "${name}" on one level (${where}) — `
+        + 'a link name has one target only, so a link throw event with that name has no single continuation.');
+    }
+    for (const n of nodes) if (n.nodes) visit(n, `subprocess "${n.id}"`);
+  };
+  visit(proc, 'the process');
+  return msgs;
+}
+
 function traceReachable(startId, outgoing, nodeMap, maxDepth = 50) {
   const visited = new Set();
   const queue = [startId];
@@ -339,7 +376,8 @@ const SOUNDNESS_CHECKS = [
     id: 'S04',
     description: 'Every node is reached by an incoming sequence flow — no isolated and no '
       + 'unreachable nodes; a link catch event is reached by a link throw event with its link name '
-      + 'on the same level (Severity WARNING)',
+      + 'on the same level, and on every level at most one link catch event has a given link name '
+      + '(Severity WARNING)',
     // The old citation was `{ pmg: 'G2' }`, and it did not survive scrutiny. 7PMG G2 is
     // "minimize the routing paths per element" — a complexity guideline about how many arcs are
     // incident on an element, which says nothing about an element having none, and therefore did
@@ -404,6 +442,8 @@ const SOUNDNESS_CHECKS = [
           ? `Node "${n.id}" (${n.name || ''}) has no incoming flow — nothing reaches it, so it and everything downstream of it is dead.`
           : `Node "${n.id}" (${n.name || ''}) appears isolated.`);
       }
+      // A link name with two catch events: the throw events of that name have no single target.
+      msgs.push(...duplicateLinkCatches(proc));
       return msgs.length === 0
         ? { pass: true }
         : { pass: false, messages: msgs };
