@@ -127,8 +127,8 @@ function readDerivedMarker(el) {
   if (!Object.keys(onward).every(key => WRITTEN_ONWARD_KEYS.has(key))) return undefined;
   if (!carriesOnlyFlowMarker(onward)) return undefined;
   // An association in the same container that ends at the gateway or at its onward flow was drawn
-  // by a person. At process level removeDerivedElements sees it too; inside a subprocess, whose
-  // associations are not read into the model, this is the only place that can.
+  // by a person. removeDerivedElements sees it too, since associations are read at any depth; the
+  // marker is still refused here, so the reader alone never hands it on.
   const own = new Set([el.id, onward.id]);
   const endOf = (ref) => ref?.id ?? ref;
   if ((el.$parent?.artifacts ?? []).some(a => a.$type === 'bpmn:Association'
@@ -205,6 +205,32 @@ export function dataAssociationEntries({ kind, id, owner, sourceRefs = [], targe
     }
     return { id: entryId, source: end.source, target: end.target, directed: true };
   });
+}
+
+/**
+ * The plain associations of a moddle process into `out`: the process's own `artifacts` first, then
+ * those of each subprocess or transaction among its `flowElements`, in document order, at any depth
+ * — the containers whose children `convertProcess` reads. bpmn-moddle keeps a container's
+ * associations in its own `artifacts`, which the process-level read alone never reached: one an
+ * editor drew inside a subprocess was dropped on import without a word. All of them land in the
+ * model's one `associations` list, since Logic-Core has no per-container one (the writer puts each
+ * back at process level, with its DI). The twin of `readAssociations` in import.js.
+ */
+function readAssociations(container, out) {
+  for (const art of container.artifacts || []) {
+    if (art.$type !== 'bpmn:Association') continue;
+    out.push({
+      id: art.id,
+      source: art.sourceRef?.id || art.sourceRef,
+      target: art.targetRef?.id || art.targetRef,
+      directed: art.associationDirection === 'One',
+    });
+  }
+  for (const el of container.flowElements || []) {
+    const type = shortType(el.$type);
+    if (type === 'subProcess' || type === 'transaction') readAssociations(el, out);
+  }
+  return out;
 }
 
 /**
@@ -366,20 +392,9 @@ function moddleToLogicCore(definitions) {
     }
   }
 
-  // Associations
+  // Associations (from all processes, and from the subprocesses inside them at any depth)
   const associations = [];
-  for (const proc of processes) {
-    for (const art of proc.artifacts || []) {
-      if (art.$type === 'bpmn:Association') {
-        associations.push({
-          id: art.id,
-          source: art.sourceRef?.id || art.sourceRef,
-          target: art.targetRef?.id || art.targetRef,
-          directed: art.associationDirection === 'One',
-        });
-      }
-    }
-  }
+  for (const proc of processes) readAssociations(proc, associations);
   // Then the native data associations of every process, read as directed associations.
   const dataRefIds = dataReferenceIds(pools);
   const usedIds = collectDocumentIds({ pools, collapsedPools, messageFlows, associations, definitions: topLevelDefs });

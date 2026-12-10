@@ -1099,9 +1099,10 @@ to flow nodes. They are dotted lines, not sequence flows.
 
 **Import.** A native `dataInputAssociation` or `dataOutputAssociation` on a task, subprocess or event
 is read as a directed association (input: data reference to the element; output: element to the
-data reference), in 1.x and 2.x diagrams; a plain association is read as it is. Plain associations
-inside a subprocess's artifacts are not read (see [`round-trip.md`](round-trip.md)). A format 2.1
-diagram imports as a 1.x model whose data references are data nodes, linked by these associations.
+data reference), in 1.x and 2.x diagrams; a plain association is read as it is, also one inside a
+subprocess or transaction at any depth, into the same top-level `associations` list (see
+[`round-trip.md`](round-trip.md)). A format 2.1 diagram imports as a 1.x model whose data references
+are data nodes, linked by these associations.
 
 In the XML an `<association>` (with `associationDirection`) sits in the process's `<artifacts>`,
 next to the TextAnnotation or Group it connects — never in `<flowElements>` (OMG §10.7).

@@ -579,6 +579,18 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   was, so the old order would have brought a renamed pool back under its old name. A foreign file whose process and
   participant names differ now imports with the participant's name.
 
+- **An association inside a subprocess survives the import.** bpmn-js and the Camunda Modeler keep an association
+  drawn inside a subprocess (an annotation on a task of an expanded subprocess, say) in that subprocess, not at
+  process level. Both importers (`import.js` and `moddle-import.js`) read only the associations of the process
+  itself, so `import_bpmn`, `bpmnToLogicCore` and the CLI importer dropped such a line without a word, while its
+  annotation came back; the documented path "edit in VS Code, import, generate again" lost it. They now read the
+  associations of every subprocess and transaction at any depth, expanded or collapsed, into the model's
+  `associations`: the process's own first, then each container's in document order, a container before the ones it
+  holds. Generating the result writes each at the level of its process, as before for a model with such an
+  association, with its line in the diagram when the subprocess is expanded, and that file imports to the same
+  model. **The import result changes** for every file with an association inside a subprocess: it gains that
+  association. The generator's own output is unchanged; it never writes an association inside a subprocess.
+
 - **The skill bundle ships `views/`, so `--view=<name>` works in it.** `build-skill.mjs` bundled no
   `views/`, so every `--view=<name>` command SKILL.md and `references/cli.md` give the skill
   (`--view=rollen`, `--view=explicit-joins`, …) failed in the unpacked bundle with "named views need a

@@ -49,8 +49,11 @@ ones get the id `<id>_2`, `<id>_3`, … (skipping ids already in use). A data as
 associations. A data association where the BPMN schema does not allow one (on a gateway, an input on
 a start event, an output on an end event) is not read.
 
-Not read yet (a known limitation): plain `bpmn:association` elements inside a subprocess's
-artifacts. Only associations at process level are read.
+Plain associations are read at every depth: those of the process first, then those an editor keeps
+inside a subprocess or transaction (expanded or collapsed), in document order, a container before the
+containers it holds. Logic-Core has one `associations` list per model, so a nested one lands there
+too; regenerating writes it at the level of its process, with its line in the diagram when the
+subprocess is expanded, and reads back the same.
 
 ## What to expect
 
