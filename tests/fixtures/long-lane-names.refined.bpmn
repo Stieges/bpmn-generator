@@ -3,7 +3,7 @@
   <bpmn:collaboration id="Collaboration_1">
     <bpmn:participant id="Participant_Process_LongNames" name="Long Names Test" processRef="Process_LongNames" />
   </bpmn:collaboration>
-  <bpmn:process id="Process_LongNames" isExecutable="false">
+  <bpmn:process id="Process_LongNames" name="Long Names Test" isExecutable="false">
     <bpmn:laneSet id="LaneSet_Process_LongNames">
       <bpmn:lane id="laneA" name="Prozessverantwortlicher">
         <bpmn:flowNodeRef>s1</bpmn:flowNodeRef>

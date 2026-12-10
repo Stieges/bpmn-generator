@@ -3,7 +3,7 @@
   <bpmn:collaboration id="Collaboration_1">
     <bpmn:participant id="Participant_Process_Dense" name="Dense Edges" processRef="Process_Dense" />
   </bpmn:collaboration>
-  <bpmn:process id="Process_Dense" isExecutable="false">
+  <bpmn:process id="Process_Dense" name="Dense Edges" isExecutable="false">
     <bpmn:laneSet id="LaneSet_Process_Dense">
       <bpmn:lane id="l1" name="Team">
         <bpmn:flowNodeRef>s1</bpmn:flowNodeRef>

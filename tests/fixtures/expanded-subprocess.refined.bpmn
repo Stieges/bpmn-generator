@@ -3,7 +3,7 @@
   <bpmn:collaboration id="Collaboration_1">
     <bpmn:participant id="Participant_Pool_Main" name="Hauptprozess" processRef="Pool_Main" />
   </bpmn:collaboration>
-  <bpmn:process id="Pool_Main" isExecutable="false">
+  <bpmn:process id="Pool_Main" name="Hauptprozess" isExecutable="false">
     <bpmn:laneSet id="LaneSet_Pool_Main">
       <bpmn:lane id="Lane_SB" name="Sachbearbeiter">
         <bpmn:flowNodeRef>start1</bpmn:flowNodeRef>
