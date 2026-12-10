@@ -35,6 +35,10 @@ data objects and data stores, text annotations and groups, associations, documen
 conditional flows, top-level message/signal/error/escalation definitions, and the generator's own
 extensions (`decisionRef`, `system`).
 
+A process's `name` is its participant's name (the pool header), else the `name` of the
+`bpmn:process`, else the process id. A single process without lanes has no participant, so its name
+comes from the process; the generator writes it there for every process.
+
 Native data associations (`dataInputAssociation`, `dataOutputAssociation`) on tasks, subprocesses
 and events, at any depth, are read as directed associations: an input from the data object or data
 store to the element, an output from the element to it. They follow the plain associations in

@@ -439,7 +439,10 @@ function moddleToLogicCore(definitions) {
 
 function convertProcess(proc, partMap, expandedIds = new Set(), prefixes = []) {
   const processId = proc.id;
-  const processName = proc.name || findPartNameForProcess(processId, partMap) || processId;
+  // The pool header first: an editor renames a pool on its participant and leaves the process's
+  // own name as it was. The process name serves a process without a named participant (a single
+  // process without lanes has none), the id the rest.
+  const processName = findPartNameForProcess(processId, partMap) || proc.name || processId;
   const documentation = proc.documentation?.[0]?.text || undefined;
 
   // Lanes (recursive)

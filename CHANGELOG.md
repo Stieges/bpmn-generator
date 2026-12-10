@@ -544,6 +544,22 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   bpmn.io now cuts each of them where the SVG does (with the bounds of the widest line it cut those words one
   or two letters earlier).
 
+- **Every generated `bpmn:process` carries its name.** The generator wrote the name of a process only on its
+  participant, never on the `bpmn:process` itself (0 of the 185 processes in the 140 outputs of the visual diff had
+  one). bpmn-js titles the breadcrumb of a drilled-down subprocess with the process name, so bpmn.io showed the
+  process id there (`Pool_Collapsed` instead of "Collapsed Containers" in `subprocess-collapsed-children`), and a
+  single process without lanes, which has no participant, lost its name on import: both importers gave the process
+  id instead. `bpmn-xml.js` `buildProcess` now writes the Logic-Core name of the process (the top-level `name` of a
+  single process, the `name` of each expanded pool; a format 2.x model the same fields) as `name` of the
+  `bpmn:process`, escaped like every other name, so it equals the participant's name; a process without a name, or
+  with an empty one, gets none. **The default BPMN XML changes** for every model whose process has a name: the
+  `bpmn:process` start tag gains `name="…"`; nothing else in the XML changes, and the SVG, the PNG and the layout
+  are byte-identical. **The import order of a process name changes** in both importers (`import.js` and
+  `moddle-import.js`): the participant's name (the pool header) first, then the process's own name, then the process
+  id. It was the process name first; an editor renames a pool on its participant and leaves the process name as it
+  was, so the old order would have brought a renamed pool back under its old name. A foreign file whose process and
+  participant names differ now imports with the participant's name.
+
 - **The skill bundle ships `views/`, so `--view=<name>` works in it.** `build-skill.mjs` bundled no
   `views/`, so every `--view=<name>` command SKILL.md and `references/cli.md` give the skill
   (`--view=rollen`, `--view=explicit-joins`, …) failed in the unpacked bundle with "named views need a

@@ -80,13 +80,23 @@ The Logic-Core supports two modes:
 | Field          | Required | Description                                       |
 |----------------|----------|---------------------------------------------------|
 | `id`           | Yes*     | BPMN process ID (* single-process mode)           |
-| `name`         | No       | Human-readable process name (pool header label)    |
+| `name`         | No       | Human-readable process name (pool header label; also the `name` of the `bpmn:process`) |
 | `nodes`        | Yes*     | Array of flow nodes (* single-process mode)        |
 | `edges`        | Yes*     | Array of sequence flows (* single-process mode)    |
 | `lanes`        | No       | Array of lanes/roles                               |
 | `pools`        | No       | Array of process objects (multi-pool mode)          |
 | `messageFlows` | No       | Array of cross-pool message flows                  |
 | `language`     | No       | Language of the labels, a language tag (`"de"`, `"en-GB"`) |
+
+**`name` in the XML.** A process's name — the top-level `name` of a single process, the `name` of each
+entry in `pools`, and the same fields of a format 2.x model — is written as the `name` of its
+`bpmn:process` and, where the process has a participant (a collaboration, or a single process with
+lanes), as the participant's `name` too, so both say the same. bpmn-js titles the breadcrumb of a
+drilled-down subprocess with the process name, and a single process without lanes has no participant
+to carry it. A process without a `name`, or with an empty one, gets no `name` attribute (its
+participant `name=""`). Both importers read the name back: the participant's name first (an editor
+renames a pool on its participant and leaves the process name as it was), else the process's own
+name, else the process id.
 
 **`language` (1.x, since 1.3).** The natural language of the model's labels, as a language tag with
 a lowercase primary subtag: it matches `^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$` (`"de"`, `"en"`,
