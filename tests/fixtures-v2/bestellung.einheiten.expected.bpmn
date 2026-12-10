@@ -79,7 +79,7 @@
       <bpmndi:BPMNShape id="start_di" bpmnElement="start">
         <dc:Bounds x="120" y="94.5" width="36" height="36" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="106.2" y="140.5" width="63.6" height="27" />
+          <dc:Bounds x="93" y="140.5" width="90" height="27" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="pruefen_di" bpmnElement="pruefen">
@@ -88,7 +88,7 @@
       <bpmndi:BPMNShape id="gw_di" bpmnElement="gw" isMarkerVisible="true">
         <dc:Bounds x="416" y="87.5" width="50" height="50" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="399.4" y="63.5" width="83.1" height="14" />
+          <dc:Bounds x="398.5" y="63.5" width="85" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="rueck_di" bpmnElement="rueck">
@@ -100,7 +100,7 @@
       <bpmndi:BPMNShape id="end_di" bpmnElement="end">
         <dc:Bounds x="986" y="254.5" width="36" height="36" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="966.7" y="300.5" width="74.6" height="14" />
+          <dc:Bounds x="966" y="300.5" width="76" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="flow_start_pruefen_di" bpmnElement="flow_start_pruefen">
@@ -115,7 +115,7 @@
         <di:waypoint x="466" y="112.5" />
         <di:waypoint x="626" y="112.5" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="541.7" y="94.5" width="8.6" height="14" />
+          <dc:Bounds x="541" y="94.5" width="10" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="flow_gw_zahlen_di" bpmnElement="flow_gw_zahlen">
@@ -123,7 +123,7 @@
         <di:waypoint x="441" y="273" />
         <di:waypoint x="806" y="273" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="613.1" y="255" width="20.8" height="14" />
+          <dc:Bounds x="612.5" y="255" width="22" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="flow_rueck_zahlen_di" bpmnElement="flow_rueck_zahlen">

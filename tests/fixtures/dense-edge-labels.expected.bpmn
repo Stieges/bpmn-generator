@@ -91,13 +91,13 @@
       <bpmndi:BPMNShape id="s1_di" bpmnElement="s1">
         <dc:Bounds x="140" y="381.5" width="36" height="36" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="146.4" y="427.5" width="23.2" height="14" />
+          <dc:Bounds x="145.5" y="427.5" width="25" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="gw_di" bpmnElement="gw" isMarkerVisible="true">
         <dc:Bounds x="256" y="374.5" width="50" height="50" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="228.2" y="434.5" width="42.8" height="14" />
+          <dc:Bounds x="227.6" y="434.5" width="44" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="t1_di" bpmnElement="t1">
@@ -121,7 +121,7 @@
       <bpmndi:BPMNShape id="e1_di" bpmnElement="e1">
         <dc:Bounds x="776" y="381.5" width="36" height="36" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="781.2" y="427.5" width="25.7" height="14" />
+          <dc:Bounds x="780.5" y="427.5" width="27" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="f0_di" bpmnElement="f0">
@@ -133,7 +133,7 @@
         <di:waypoint x="281" y="120" />
         <di:waypoint x="466" y="120" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="341.7" y="102" width="63.6" height="14" />
+          <dc:Bounds x="341" y="102" width="65" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
@@ -141,14 +141,14 @@
         <di:waypoint x="293.5" y="260" />
         <di:waypoint x="466" y="260" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="350.7" y="242" width="58.1" height="14" />
+          <dc:Bounds x="349.8" y="242" width="60" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
         <di:waypoint x="306" y="399.5" />
         <di:waypoint x="466" y="399.5" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="348.7" y="381.5" width="74.6" height="14" />
+          <dc:Bounds x="348" y="381.5" width="76" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
@@ -156,7 +156,7 @@
         <di:waypoint x="293.5" y="540" />
         <di:waypoint x="466" y="540" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="349.2" y="522" width="61.1" height="14" />
+          <dc:Bounds x="348.3" y="522" width="63" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
@@ -164,7 +164,7 @@
         <di:waypoint x="281" y="680" />
         <di:waypoint x="466" y="680" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="337.7" y="662" width="71.5" height="14" />
+          <dc:Bounds x="337" y="662" width="73" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">

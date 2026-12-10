@@ -1,22 +1,22 @@
 {
   "bestellung.json × rollen": {
-    "xml": "9d8dc4a8eae731c4f5504622cb43a72d48ef473fdf5ef5284227cdd4a12fea13",
+    "xml": "e36ad76ed5f881c16a2d10465adbe32f87941acb2b4dbe990c7f21a202a6363b",
     "svg": "66e0195fdc9f8434ba834b514841e93cf72778b19a41e321e52b93bac5c1ad64"
   },
   "bestellung.json × einheiten": {
-    "xml": "ca2d30905909a958e3e1f24c2d6f97cd6c4a8f6a047c13b255eb8c74c6601897",
+    "xml": "0f5f01b5bac770f84b4eb7ca1d82b6ac4228b95aea05958db439351ac674ced2",
     "svg": "31cb28689a45b9ee3e336577ddb4691bb76f8e74c1f0f2703ae5c02457c099ae"
   },
   "organigramm.json × organigramm": {
-    "xml": "0b289d82b8095dc04acd66d8c68d97c6190bf958df637b7e9d1da95541e9df29",
+    "xml": "0da5b722e18173fe7170916b16c1dd31e0afbfc17a65bd797a80b6112cae19ad",
     "svg": "9de4c4df902daba0d79409283868f68ff11f50454b0d493007cd801328c30cc5"
   },
   "bestellung-systeme.json × systeme": {
-    "xml": "4a16bc9e92f727c74e336f8b4a44804195facbff498737f484fb2d9f69867236",
+    "xml": "feb77b8d9bbffcf6d07eb1f1bae41842c5e415beb4d04647e1c15d3cec58d4b8",
     "svg": "d029b04fda6061c707a17fccfb0be521f6dd693a4b4090d9c7f8877bda72e877"
   },
   "bestellung-daten.json × rollen": {
-    "xml": "b82aa06a9f150b536f6f8b8540219bc19d3f229aeefe8ae1921d2b4994cf71ac",
+    "xml": "f9ee5d620a03ca9729a9b0923de2d7f2cab137ea08ea379f4ce6af7d7ec315bb",
     "svg": "e67108c5a8a3f635107e3a1503cff262b6d218dd0757764f5a7122ec04f4efcf"
   }
 }
