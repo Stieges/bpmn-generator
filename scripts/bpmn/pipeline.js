@@ -19,6 +19,7 @@
  * Usage:
  *   node pipeline.js input.json [output-basename]
  *   cat input.json | node pipeline.js - output-basename
+ *   node pipeline.js --help          (every flag; an unknown flag is exit 2)
  */
 
 import { readFileSync, writeFileSync } from 'fs';
@@ -55,6 +56,7 @@ import { messageCatcherHints } from './message-catcher-hint.js';
 import { labelHints } from './label-check.js';
 import { lossyFeatureHints } from './lossy-feature-hint.js';
 import { coded, codeOf } from '../shared/message-codes.js';
+import { splitArgs, wantsHelp, unknownFlag, unknownFlagMessage, UNKNOWN_FLAG_EXIT } from '../shared/cli-flags.js';
 // Static on purpose: png.js imports only node: builtins at the top, so loading it costs nothing,
 // and the docs gate's package-integrity check follows static imports only, so it sees the font
 // path png.js reads. The optional renderer itself is imported lazily, only for --png.
@@ -896,8 +898,26 @@ export {
 // CLI ENTRY POINT
 // ═══════════════════════════════════════════════════════════════════════
 
+const USAGE = 'Usage: node pipeline.js <input.json | -> [output-basename] [--strict] [--optimize | --mode=optimize | --mode=soll] [--doc] [--decisions <files>] [--tables[=role|unit]] [--dot | --format=dot] [--import-dot] [--png] [--drill-down] [--refine | --no-refine] [--wrap] [--bend-rule | --no-bend-rule] [--label-avoidance | --no-label-avoidance] [--foreign-shape-repair | --no-foreign-shape-repair] [--view <name|path>] [--catalog <path>] [-h | --help]';
+
+// Every flag the CLI reads. A value flag (`--decisions`, `--view`, `--catalog`) is taken out of the
+// command line before the check, in both spellings; it stays in the list for the suggestion.
+const KNOWN_FLAGS = [
+  '--strict', '--optimize', '--mode=optimize', '--mode=soll', '--doc', '--decisions', '--tables', '--tables=role',
+  '--tables=unit', '--dot', '--format=dot', '--import-dot', '--png', '--drill-down', '--refine', '--no-refine', '--wrap',
+  '--bend-rule', '--no-bend-rule', '--label-avoidance', '--no-label-avoidance', '--foreign-shape-repair',
+  '--no-foreign-shape-repair', '--view', '--catalog', '--help',
+];
+
 async function main() {
   const rawArgs    = process.argv.slice(2);
+  // -h / --help anywhere: the usage on stdout, nothing read or written, exit 0.
+  if (wantsHelp(rawArgs)) {
+    process.stdout.write(`${USAGE}\n`);
+    return;
+  }
+  // A bare `--` ends the options: every token after it is a file name (`files`).
+  const { args: optionArgs, files } = splitArgs(rawArgs);
   // `--decisions <files>` and `--view <name|path>` (or `--decisions=…`, `--view=…`) are the flags
   // that take a value; pull them out first so a value is not read as the input or output path.
   const VALUE_FLAGS = {
@@ -907,26 +927,33 @@ async function main() {
   };
   const values = { '--decisions': null, '--view': null, '--catalog': null };
   const args = [];
-  for (let i = 0; i < rawArgs.length; i++) {
-    const a = rawArgs[i];
+  for (let i = 0; i < optionArgs.length; i++) {
+    const a = optionArgs[i];
     const flag = Object.keys(VALUE_FLAGS).find(f => a === f || a.startsWith(`${f}=`));
     if (!flag) {
       args.push(a);
     } else if (a !== flag) {
       values[flag] = a.slice(flag.length + 1);
     } else {
-      if (i + 1 >= rawArgs.length) {
+      if (i + 1 >= optionArgs.length) {
         console.error(`✗ ${flag} requires ${VALUE_FLAGS[flag]}`);
         process.exit(1);
       }
-      values[flag] = rawArgs[++i];
+      values[flag] = optionArgs[++i];
     }
   }
   const decisionsArg = values['--decisions'];
   const viewArg = values['--view'];
   const catalogArg = values['--catalog'];
+  // An unknown flag (a typo such as --strcit) stops the run before anything is read: ignored, it
+  // would drop the check the caller asked for. `--tables=<value>` judges its value itself below.
+  const badFlag = unknownFlag(args, { known: KNOWN_FLAGS, prefixes: ['--tables='] });
+  if (badFlag) {
+    console.error(`✗ ${unknownFlagMessage(badFlag, KNOWN_FLAGS)}\n${USAGE}`);
+    process.exit(UNKNOWN_FLAG_EXIT);
+  }
   const flags      = args.filter(a => a.startsWith('--'));
-  const positional = args.filter(a => !a.startsWith('--'));
+  const positional = [...args.filter(a => !a.startsWith('--')), ...files];
   const inputArg   = positional[0];
   const outputBase = positional[1] || 'output';
   const formatDot  = flags.includes('--format=dot') || flags.includes('--dot');
@@ -944,7 +971,7 @@ async function main() {
   const tablesFlag = tablesFlags[0];
   const tablesBy   = tablesFlag === undefined ? null : tablesFlag === '--tables' ? 'role' : tablesFlag.slice('--tables='.length);
   if (!inputArg) {
-    console.error('Usage: node pipeline.js <input.json | -> [output-basename] [--dot] [--import-dot] [--doc] [--strict] [--optimize] [--refine] [--no-refine] [--wrap] [--view <name|path>] [--catalog <path>] [--tables[=role|unit]] [--bend-rule] [--no-bend-rule] [--label-avoidance] [--no-label-avoidance] [--foreign-shape-repair] [--no-foreign-shape-repair] [--decisions <files>] [--png]');
+    console.error(USAGE);
     process.exit(1);
   }
   if (tablesFlags.length > 1) {

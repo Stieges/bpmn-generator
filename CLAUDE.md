@@ -24,7 +24,7 @@ Used as a Claude Code Skill (SKILL.md) — the LLM extracts Logic-Core JSON from
 
 ## Architecture
 
-7 top-level scripts (standalone tooling) + 44 bpmn-pipeline + 20 dmn (growing) + 16 shared + 2 cross-notation + 7 agent +
+7 top-level scripts (standalone tooling) + 44 bpmn-pipeline + 20 dmn (growing) + 17 shared + 2 cross-notation + 7 agent +
 11 robustness + 6 scenarios (growing) modules under `scripts/`. Verify current inventory with
 `find scripts -name '*.js' -not -path '*/node_modules/*' -not -name '*.test.js' | wc -l`.
 
@@ -161,6 +161,10 @@ scripts/shared/ — format-independent core (used by both bpmn/ and dmn/)
                                and boxOverlap, used by the latter only)
   entry-point.js             (no deps beyond node: — isMainModule, the CLI guard every entry script uses;
                                symlink- and Windows-safe, unlike comparing import.meta.url to argv[1])
+  cli-flags.js               (no deps — splitArgs, wantsHelp, unknownFlag, nearestFlag, unknownFlagMessage: the flag
+                               check of bpmn/pipeline.js, dmn/pipeline.js, dmn/import.js and scenarios/pipeline.js;
+                               `-h`/`--help` prints the usage (exit 0), an unknown `--` flag is exit 2 naming the
+                               nearest known one, a bare `--` ends the options)
   message-codes.js           (no deps — MESSAGE_CODES, the one registry of message codes of a format 2.x run; `coded`,
                                `codeOf`, `withCode`; fenced by message-codes.test.js against unregistered codes in the
                                sources and against codes missing from references/api-reference.md)

@@ -199,5 +199,12 @@ Details: `references/dmn.md` (the first three) and `references/redesign-toolbox.
 | `scenarios/pipeline.js` | `.scenarios.json`, `.scenarios.md` | invalid input; under `--strict` also any finding, an incomplete enumeration or a lossy DMN import |
 | `bpmn/redesign-cli.js` | the transformed Logic-Core (only with `--apply`) | the transform refuses |
 
+`bpmn/pipeline.js`, `dmn/pipeline.js`, `dmn/import.js` and `scenarios/pipeline.js` check their command line
+first: `-h` or `--help`, anywhere on it, prints the usage line on stdout and exits 0, reading and writing
+nothing. A `--` token that is no flag of the command stops the run before anything is read, with
+`✗ unknown flag <flag>; did you mean <nearest flag>?` (the suggestion only when a flag is close) and the usage
+line on stderr, exit 2. A bare `--` ends the options: everything after it is a file name, even a name that
+starts with `-`, and neither a flag nor a help request. Without an input the usage line goes to stderr with exit 1.
+
 The HTTP API (`http-server.js`) and the MCP server (`mcp-bpmn-server.js`) are not part of the skill
 bundle; they run from a repository checkout or the npm package — see `references/api-reference.md`.

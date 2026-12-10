@@ -426,6 +426,22 @@ before. Every `validation` result gains the key `hints`, an empty array without 
   warning; a profile can lower S04 as for its other findings. No fixture or example model has such a pair, and no
   golden and no output hash changes.
 
+- **The command-line tools refuse an unknown flag, and `--help` exits 0.** `bpmn/pipeline.js`, `dmn/pipeline.js`,
+  `dmn/import.js` and `scenarios/pipeline.js` read their flags by name and ignored any other `--` token, so a typo ran
+  the command without the flag: `node bpmn/pipeline.js my-process.json my-process --strcit` wrote the files with exit 0
+  and without the `--strict` check the caller meant. A `--` token that is no flag of the command now stops the run
+  before anything is read or written, with `✗ unknown flag --strcit; did you mean --strict?` (the nearest known flag,
+  when one is close) and the usage line on stderr, **exit 2**. `-h` or `--help`, anywhere on the command line, prints
+  the usage line on stdout and exits 0 without reading or writing anything; before, `--help` printed the usage only
+  because no input was given, and exited 1. The usage line of `bpmn/pipeline.js` now lists every flag it reads,
+  including `--drill-down`, `--mode=optimize|soll` and `--format=dot`. A bare `--` ends the options, as is usual for
+  command-line tools: everything after it is a file name, even a name that starts with `-`; before, it was dropped,
+  and so was any name after it that starts with `--`. Every flag written after one of these commands in the code spans
+  and blocks of README.md, SKILL.md, CLAUDE.md, CONTRIBUTING.md, references/ and docs/, synopsis lines included, is
+  still accepted (a test collects them and runs each command with them); a call that passes a flag the command never
+  read now fails instead of being ignored. Without an input the usage error is exit 1 as before. The check is
+  `scripts/shared/cli-flags.js`.
+
 - **A message flow to or from a participant docks level with its other end by default.**
   `layout.alignParticipantPorts` is `true` now. Every model with a black-box pool (or an expanded pool named as the
   endpoint of a message flow) changes: such a flow no longer runs to the middle of the pool's band, where all of
