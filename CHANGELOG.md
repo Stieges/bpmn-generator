@@ -7,14 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-The final release of 4.0.0, after two release candidates. Coming from 3.6.0, read "Migrating from 3.6.0"
-(rc.1) and "Changes from rc.1 to watch for" (rc.2) first, then the list below; coming from rc.2, the list
-below is enough. New since rc.2: views (nine ship, `--view`), the model formats 2.0 and 2.1 (an actor
-catalogue, lanes formed from assignments, systems, data objects and data stores), `node bpmn/migrate.js` from
-1.x to 2.x, the responsibility matrix and the data access table (`--tables`), an optional `language` of a
-model for the naming rules, the event markers and the hyphenation of labels, a PNG preview (`--png`), the hints
-in `validation.hints` and the diagram check DI12. The default output changes as well: of the 26 top-level test
-fixtures that rc.2 also generates, every `.bpmn` differs from rc.2's and 21 of the 26 SVGs do.
+## [4.0.0] - 2026-12-10
+
+The final release of 4.0.0, after two release candidates, published as a GitHub release (not on npm). Coming
+from 3.6.0, read "Migrating from 3.6.0" (rc.1) and "Changes from rc.1 to watch for" (rc.2) first, then the list
+below; coming from rc.2, the list below is enough. New since rc.2: views (nine ship, `--view`), the model
+formats 2.0 and 2.1 (an actor catalogue, lanes formed from assignments, systems, data objects and data stores),
+`node bpmn/migrate.js` from 1.x to 2.x, the responsibility matrix and the data access table (`--tables`), an
+optional `language` of a model for the naming rules, the event markers and the hyphenation of labels, a PNG
+preview (`--png`), the hints in `validation.hints` and the diagram check DI12. The default output changes as
+well: of the 26 top-level test fixtures that rc.2 also generates, every `.bpmn` differs from rc.2's and 21 of
+the 26 SVGs do.
 
 ### Changes from rc.2 to watch for
 
