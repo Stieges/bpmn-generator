@@ -190,22 +190,23 @@ Every participant whose steps you model is a pool; an external partner you do no
       "name": "Warehouse",
       "nodes": [
         {"id": "start_pick", "type": "startEvent", "name": "Order arrived", "marker": "message"},
-        {"id": "task_ship", "type": "sendTask", "name": "Ship goods"},
-        {"id": "end_ship", "type": "endEvent", "name": "Goods shipped"}
+        {"id": "task_pickup", "type": "sendTask", "name": "Request pickup"},
+        {"id": "end_pick", "type": "endEvent", "name": "Pickup requested"}
       ],
       "edges": [
-        {"id": "f3", "source": "start_pick", "target": "task_ship"},
-        {"id": "f4", "source": "task_ship", "target": "end_ship"}
+        {"id": "f3", "source": "start_pick", "target": "task_pickup"},
+        {"id": "f4", "source": "task_pickup", "target": "end_pick"}
       ]
     }
   ],
   "collapsedPools": [
-    {"id": "Pool_Customer", "name": "Customer"}
+    {"id": "Pool_Customer", "name": "Customer"},
+    {"id": "Pool_Carrier", "name": "Carrier"}
   ],
   "messageFlows": [
     {"id": "mf1", "source": "Pool_Customer", "target": "start_order", "name": "Order"},
     {"id": "mf2", "source": "task_forward", "target": "start_pick", "name": "Picking order"},
-    {"id": "mf3", "source": "task_ship", "target": "Pool_Customer", "name": "Delivery"}
+    {"id": "mf3", "source": "task_pickup", "target": "Pool_Carrier", "name": "Pickup order"}
   ]
 }
 ```

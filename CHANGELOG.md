@@ -833,6 +833,13 @@ release: 26 of 26 `.bpmn` files differ, 13 of them in the process XML beyond the
   own flow; no sequence-flow label moves, no label overlap, H15–H18 hint or canvas
   size changes, and the goldens are unchanged. Idea from Jérôme Fenal (jfenal) in #138, rebuilt on
   the current code.
+- **The Logic-Core examples in the docs pass `--strict`.** The lanes example in
+  `references/logic-core-schema.md` left "Rückfrage stellen" without an outgoing flow; it now leads back
+  to "Rechnung erfassen". The collaboration shape in the Master Extraction Prompt
+  (`references/prompt-template.md`) failed on the task name "Ship goods" and, once renamed, on DI05: three
+  participants that all exchange messages cannot be stacked without one flow crossing a third pool. Its
+  warehouse now requests a pickup from a second black-box participant, "Carrier", so the participants form
+  a chain. `scripts/docs-examples.test.js` runs every complete example of both files with `--strict`.
 
 ### Known limitations
 
