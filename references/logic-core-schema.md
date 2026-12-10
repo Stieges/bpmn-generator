@@ -406,7 +406,8 @@ How each connection is drawn:
     { "id": "f4", "source": "gw_korrekt",     "target": "task_freigeben", "label": "Ja", "isHappyPath": true },
     { "id": "f5", "source": "gw_korrekt",     "target": "task_zurueck",   "label": "Nein" },
     { "id": "f6", "source": "task_freigeben", "target": "task_bezahlen",  "isHappyPath": true },
-    { "id": "f7", "source": "task_bezahlen",  "target": "end",            "isHappyPath": true }
+    { "id": "f7", "source": "task_bezahlen",  "target": "end",            "isHappyPath": true },
+    { "id": "f8", "source": "task_zurueck",   "target": "task_erfassen" }
   ]
 }
 ```
