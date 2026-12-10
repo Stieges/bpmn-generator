@@ -21,7 +21,7 @@ The generated `.bpmn` files are designed to be compatible with [bpmn.io](https:/
 |---------|-----------|-------------------|-------|
 | Task types (user, service, script, send, receive, manual, business rule) | Yes | Yes | |
 | Call Activity | Yes | Yes | Bold border |
-| Sub-Process (collapsed) | Yes | Yes | [+] marker |
+| Sub-Process (collapsed) | Yes | Partly | [+] marker. Its children are in the XML but have no diagram interchange (no `BPMNShape`/`BPMNEdge`, no plane of their own), so bpmn.io and the Camunda Modeler open an empty drill-down level; the children stay in the file. Set `isExpanded: true` to draw them |
 | Sub-Process (expanded) | Yes | Yes | Inline children |
 | Transaction | Yes | Yes | Double border (§13.2.2) |
 | Event Sub-Process | Yes | Yes | Dashed border |

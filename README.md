@@ -7,12 +7,28 @@ BPMN 2.0 diagram generator — converts natural language process descriptions or
 
 ### What's new in 4.0
 
-4.0 changes the default output: lane compaction, edge-label repair, the bend rule, node labels that
-avoid flows and the repair of flows through foreign shapes are all on by default, and boundary events
-face their target. Rule profiles, HTTP inputs and outbound URLs are hardened, and several options
-were removed or renamed (`dynamicLaneHeader`, `visualRefinement.enabled`, the wrapping keys). Every
-default change names its rollback switch. The migration notes are the **Breaking** section of the
-top entry in [CHANGELOG.md](CHANGELOG.md); read it before upgrading.
+4.0.0 is the first release since 3.6.0, after two release candidates. It adds views (`--view`, nine
+ship), the model formats 2.0 and 2.1 (an actor catalogue, lanes formed from assignments, systems and
+data), `node bpmn/migrate.js` from 1.x to 2.x, the responsibility matrix and data access table
+(`--tables`), an optional `language` of a model for the naming rules, a PNG preview (`--png`), hints in
+`validation.hints`, the diagram checks DI07–DI12 (added to DI01–DI06 from 3.6.0) and the net checks
+NC01–NC06.
+
+The default output changes. Lane compaction, edge-label repair, the bend rule, node labels that avoid
+flows and the repair of flows through foreign shapes are on, boundary events face their target,
+sequence flows dock on a gateway's vertices, and a message flow to or from a participant docks level
+with its other end. The process XML changes too: in a model without `language`, an end event named
+"… beendet" is no longer a terminate end event (set `"marker": "terminate"` where a model relied on
+the word). Rule profiles, HTTP inputs and outbound URLs are hardened, the HTTP server listens on
+`127.0.0.1` unless `HOST` names another address, the pipeline CLIs (`bpmn/pipeline.js`,
+`dmn/pipeline.js`, `dmn/import.js`, `scenarios/pipeline.js`) refuse an unknown flag, and some options
+were removed or renamed (`dynamicLaneHeader`, `visualRefinement.enabled`, the wrapping keys).
+
+Read [CHANGELOG.md](CHANGELOG.md) before upgrading. From 3.6.0: "Migrating from 3.6.0" and
+"Breaking" (4.0.0-rc.1), "Changes from rc.1 to watch for" (4.0.0-rc.2), then "Changes from rc.2 to
+watch for" (the top entry, 4.0.0). From a release candidate, the sections after it. They give the way
+back for each default change that has one; some, such as edge-label placement and line breaking, have
+none.
 
 ## Why this one
 
@@ -94,48 +110,61 @@ every generate call and report separately from the rule engine: the Petri-net tr
 ## Quick Start
 
 ```bash
-cd scripts/
+git clone https://github.com/Stieges/bpmn-generator.git
+cd bpmn-generator/scripts
 npm install          # installs runtime + dev dependencies (Node >=20)
+mkdir -p out
 
-# Generate from JSON Logic-Core:
-node bpmn/pipeline.js my-process.json my-process
+# Generate from JSON Logic-Core (an example model of the repository; it passes --strict):
+node bpmn/pipeline.js ../tests/fixtures/example-urlaubsantrag.json out/urlaubsantrag --strict
 
 # From stdin:
-echo '{ ... }' | node bpmn/pipeline.js - output
+node bpmn/pipeline.js - out/from-stdin --strict < ../tests/fixtures/example-urlaubsantrag.json
 
-# Import existing BPMN:
-node bpmn/import.js existing.bpmn extracted.json
+# Import existing BPMN → Logic-Core JSON:
+node bpmn/import.js out/urlaubsantrag.bpmn out/urlaubsantrag.imported.json
 
 # DOT export (Graphviz):
-node bpmn/pipeline.js my-process.json my-process --dot
+node bpmn/pipeline.js ../tests/fixtures/example-urlaubsantrag.json out/urlaubsantrag --dot
 
 # DOT import → Logic-Core JSON:
-node bpmn/pipeline.js graph.dot output --import-dot
+node bpmn/pipeline.js out/urlaubsantrag.dot out/from-dot --import-dot
 
-# Run tests (fetch the OMG BPMN XSD once, from the repository root, so the conformance test runs):
-node .github/scripts/fetch-bpmn-xsd.mjs
+# Run tests (fetch the OMG BPMN XSD once, so the conformance test runs instead of being skipped):
+node ../.github/scripts/fetch-bpmn-xsd.mjs
 npm test
 ```
 
-**Output:** `output.bpmn` (BPMN 2.0 XML) + `output.svg` (vector preview)
+**Output:** `out/urlaubsantrag.bpmn` (BPMN 2.0 XML) + `out/urlaubsantrag.svg` (vector preview). The
+first run also prints two hints (`ℹ [H16]`, `ℹ [H18]`); hints never fail `--strict`. For a model of
+your own, write the Logic-Core JSON against
+[`references/logic-core-schema.md`](references/logic-core-schema.md) and run it the same way.
 
 **Flags** of `node bpmn/pipeline.js <input.json | -> [output-basename]`:
 
 | Flag | Effect |
 |------|--------|
-| `--dot` | Also write a Graphviz DOT export |
+| `--dot` (or `--format=dot`) | Also write a Graphviz DOT export |
 | `--import-dot` | Treat the input as DOT and write Logic-Core JSON |
 | `--doc` | Also write a Markdown documentation companion |
 | `--png` | Also write `<output>.png` (scale 2, sides capped at 8192 px) and, for a large diagram, `<output>.part-<i>-of-<n>.png` parts. Needs the optional `@resvg/resvg-wasm`; see `references/cli.md` |
 | `--strict` | Write nothing on any unresolved warning (rule engine, diagram integrity, serialization). A DI05 that hint `H15` names (format 2.x: no participant order avoids it) is printed but not counted. |
-| `--optimize` | Enable the opt-in Optimization Advisory layer |
+| `--optimize` (or `--mode=optimize`, `--mode=soll`) | Enable the opt-in Optimization Advisory layer |
 | `--refine` | Switch every visual-refinement pass on (lane compaction and label repair already are by default) |
 | `--no-refine` | Switch every visual-refinement pass off (mutually exclusive with `--refine`) |
 | `--wrap` | Wrap long chains (> 20 nodes) into rows with ELK; independent of `--refine`. With lanes it is accepted, but the result is a staircase: leave it off for a laned model (see Known Limitations in CLAUDE.md) |
-| `--drill-down` | Emit the parent diagram plus one diagram per expanded subprocess |
+| `--drill-down` | Emit the parent diagram plus one diagram per expanded subprocess (a collapsed one gets none, see [Known limitations](#known-limitations)) |
 | `--no-bend-rule` / `--bend-rule` | Switch the bend rule off / force it on (on by default) |
 | `--no-label-avoidance` / `--label-avoidance` | Switch off / force on moving event and gateway labels off flows (on by default) |
 | `--no-foreign-shape-repair` / `--foreign-shape-repair` | Switch off / force on re-routing flows that run through a foreign shape (on by default) |
+| `--view <name\|path>` | Apply a view (see [Views](#views)) |
+| `--catalog <path>` | The actor catalogue of a format 2.x model (see [Format 2.0](#format-20-catalogue-and-lane-views)) |
+| `--tables` / `--tables=role\|unit` | Format 2.x: also write `<output>.tables.md`, the responsibility matrix and the data access table |
+| `--decisions <a.json,b.dmn>` | Put each `businessRuleTask`'s decision table into its documentation (see [DMN Support](#dmn-support-opt-in)) |
+| `-h` / `--help` | Print the usage line, exit 0 |
+
+The complete list, with every value and refusal, is in [`references/cli.md`](references/cli.md). An unknown
+flag stops the run with exit 2 and names the nearest known flag (`--strcit` → `--strict`).
 
 All CLI examples in this README run from `scripts/`, like the Quick Start. The CLI also gates on
 the two integrity passes: an ERROR from the diagram check (DI) or the net check (NC) aborts, and
@@ -143,29 +172,52 @@ the two integrity passes: an ERROR from the diagram check (DI) or the net check 
 
 ### Install as a package
 
+The package is not on npm. Each GitHub release carries it as an asset, `bpmn-generator-<version>.tgz`;
+install that file into your project:
+
+```bash
+gh release download v4.0.0 --repo Stieges/bpmn-generator --pattern '*.tgz'   # or download it from the release page
+npm install ./bpmn-generator-4.0.0.tgz
+```
+
+In a checkout, `cd scripts && npm pack` builds the same file. (The repository root has no
+`package.json`, so `npm install github:Stieges/bpmn-generator` does not work.)
+
 `bpmn-generator` (directory `scripts/`) exports `.` (`runPipeline` and the pipeline modules),
 `./import` (`bpmnToLogicCore`), `./validate` (`validateLogicCore`, `validateModel`), `./orchestrator`
 (`orchestrate`) and `./ontology` (the vocabulary, see below). The package also ships the CLIs
-(`bpmn/`, `dmn/`, `scenarios/`), the HTTP and MCP servers and `config.json`. The `rules/` profiles
-live outside the package: in an npm install, MCP profile names are refused and file profiles are
-read by path.
+(`bpmn/`, `dmn/`, `scenarios/`, under `node_modules/bpmn-generator/` after the install), the
+HTTP and MCP servers and `config.json`. The `rules/` profiles and the `views/` live outside the package:
+in an npm install, MCP profile names and view names are refused, and profile and view files are read
+by path.
 
 ## Usage as Claude Code Skill
 
-### In a specific project
+Claude Code loads a skill from a directory with a `SKILL.md` in it: `.claude/skills/<name>/` in a
+project, or `~/.claude/skills/<name>/` for every project. The skill needs `references/`, `scripts/` and
+`views/` beside its `SKILL.md`, which is what the `.skill` bundle holds.
 
-Copy `SKILL.md` to `.claude/skills/operative/bpmn-prozess-erstellen.md` and adjust the relative paths for `references/` and `scripts/` to match where you placed those directories.
+### From the release asset
 
-### As a portable .skill file
+Each GitHub release carries `bpmn-generator.skill`, a ZIP with `SKILL.md` at its root. Unpack it into
+a skill directory and install the runtime dependencies once:
+
+```bash
+gh release download v4.0.0 --repo Stieges/bpmn-generator --pattern '*.skill'
+mkdir -p .claude/skills/bpmn-generator
+unzip bpmn-generator.skill -d .claude/skills/bpmn-generator
+cd .claude/skills/bpmn-generator/scripts && npm install --omit=dev
+```
+
+### Building the .skill file
 
 `cd scripts && npm run build:skill` produces `bpmn-generator.skill` at the repo root (gitignored
-— rebuild on demand, not committed). The ZIP can be shared with other projects and contains
-everything needed:
+— rebuild on demand, not committed). It contains:
 - `SKILL.md` — Skill definition
 - `references/` — schemas, prompt templates, the modelling, DMN, CLI, round-trip and redesign
   guides SKILL.md links to, the inline template
 - `scripts/` — the modules the CLIs named in `SKILL.md` and its reference files import
-  (`bpmn/pipeline.js`, `bpmn/import.js`, `bpmn/redesign-cli.js`, `dmn/pipeline.js`,
+  (`bpmn/pipeline.js`, `bpmn/import.js`, `bpmn/migrate.js`, `bpmn/redesign-cli.js`, `dmn/pipeline.js`,
   `dmn/import.js`, `scenarios/pipeline.js` and their import closure), `config.json`, `package.json`
 - `views/` — the shipped views, so `--view=<name>` works in the unpacked bundle as in a checkout
 - `LICENSE`
@@ -417,7 +469,7 @@ and the scenario pipeline refuse it. The rules for lanes, placeholders and hints
 The messages of the 2.0-specific path (catalogue, format, lane formation, import notice) carry a code: strings lead with
 `[<code>] `, objects carry `code` (`validation.findings` on 2.x runs, import `notices`, `code` on HTTP error bodies,
 `messageCode` on `CatalogRejectedError`). Rule messages (S, M, P, WF) keep their text unprefixed and get their id only as
-`code` in `validation.findings`. Responses for 1.x models are unchanged. The table is in
+`code` in `validation.findings`. A 1.x model's messages carry no code (its hints do, like every hint). The table is in
 [`references/api-reference.md`](references/api-reference.md#message-codes).
 
 ### Translating a 1.x model to format 2.x
@@ -438,8 +490,9 @@ each association to an activity becomes a `dataAccess` entry of that activity (t
 `"2.1"`). What format 2.x cannot hold, such as a `system` off a task, is refused (MG02) unless you pass
 `--drop-unsupported`. All 28 of the 28 1.x test fixtures translate as they are.
 Under `einheiten` a migrated top-level lane has no unit, so its nodes land in "(Einheit nicht erhoben)"
-until you add units to the catalogue. `migrate` is a CLI and library function only, with no MCP tool or
-HTTP endpoint. Mapping: [`references/logic-core-schema.md`](references/logic-core-schema.md#translating-1x-models);
+until you add units to the catalogue. `migrate` is a CLI (`node bpmn/migrate.js`); in a checkout the
+function `migrateModel` of `scripts/bpmn/migrate.js` does the same. There is no package export, MCP tool or
+HTTP endpoint for it. Mapping: [`references/logic-core-schema.md`](references/logic-core-schema.md#translating-1x-models);
 flags and exit codes: [`references/cli.md`](references/cli.md#migrate-1x-to-20).
 
 ## Programmatic API
@@ -457,7 +510,8 @@ const result = await runPipeline(logicCore);
 //                       validation, since the rule engine never sees a coordinate
 // result.netDiagnostics — Petri-net translation integrity, NC01–NC06 ({ ok, issues }; null when
 //                       validation failed) — whether the net the WF rules judge is the model
-// result.validation — { errors, warnings, advisories, metrics, xmlWarnings }
+// result.validation — { errors, warnings, advisories, metrics, hints, infos?, xmlWarnings?,
+//                       findings? } — hints always (an array), findings on format 2.x runs only;
 //                       xmlWarnings comes from re-parsing the generated XML through bpmn-moddle —
 //                       it is what --strict's serialization check gates on
 ```
@@ -541,13 +595,13 @@ Post-layout coordinate transforms that polish BPMN diagrams without changing sem
 }
 ```
 
-**Project-wide without editing the package:** set the environment variable `BPMN_CONFIG` to a JSON file; it is merged over the shipped `scripts/config.json` one level deep, so it only needs the keys it changes. For example, to switch off the three layout switches:
+**Project-wide without editing the package:** set the environment variable `BPMN_CONFIG` to a JSON file; it is merged over the shipped `scripts/config.json` one level deep, so it only needs the keys it changes. For example, to switch off the bend rule, the label avoidance and the foreign-shape repair:
 
 ```json
 { "layout": { "bendRule": false, "nodeLabelsAvoidFlows": false, "foreignShapeRepair": false } }
 ```
 
-This gives the routes from before the bend rule, with one exception that no switch restores: a boundary event whose outgoing flow leads to a target above its host sits on the host's top edge (#91).
+This switches those three passes off and nothing else; it does not give the routes of an earlier release. Other defaults change the drawing as well, among them `layout.gatewayTips` and `layout.alignParticipantPorts` (both `true`), and some changes have no switch at all, such as a boundary event on its host's top edge when the target of its flow lies above the host (#91). "Changes from rc.2 to watch for" and "Migrating from 3.6.0" in [CHANGELOG.md](CHANGELOG.md) list each change with its way back, where there is one.
 
 ```bash
 BPMN_CONFIG=./my-bpmn-config.json node bpmn/pipeline.js input.json output
@@ -589,6 +643,19 @@ node orchestrator.js --text "Process description..." \
   --output /tmp/result
 ```
 
+The CLI writes `<output>.bpmn`, `<output>.svg` and `<output>.orchestration.json` (default output base
+`/tmp/orchestrated`). Its flags:
+
+| Flag | Effect |
+|------|--------|
+| `--input <file>` / `--text "<description>"` | a Logic-Core model, or a process description for the LLM (`--text` needs `--api-url`, `--api-key` and `--model`) |
+| `--output <base>` | the output base |
+| `--catalog <path>` | the catalogue of a format 2.x model given with `--input` |
+| `--layout-review` | with `--text` only: the LLM also reviews the generated SVG, and a finding that needs a model change sends the model back to the Modeler (the layout loop, at most 2 rounds). Without an LLM it does nothing |
+| `--timeout <seconds>` | LLM request timeout (default 120) |
+| `--retries <n>` | attempts after the first on a transport error or an HTTP status of `llm.retry.statuses` in `config.json` (408, 429, 500, 502, 503, 504); default `llm.retry.retries` (3) |
+| `--extra-body '<json>'` | extra fields for every LLM request, e.g. `'{"chat_template_kwargs":{"enable_thinking":false}}'` |
+
 ```javascript
 import { orchestrate } from './orchestrator.js';
 
@@ -605,10 +672,10 @@ The BPMN Generator can be used as an MCP (Model Context Protocol) server, exposi
 
 | Tool | Description | Optional parameters (besides the required input) |
 |------|-------------|------|
-| `generate_bpmn` | Logic-Core JSON → BPMN 2.0 XML + SVG | `catalog` (an object, format 2.0), `mode`, `ruleProfile` (a name), `view` (a name), `poolOrder`, `drillDown`, `include` (also `'tables'`, with `matrixBy`), `visualRefinement`, `bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair` |
-| `validate_bpmn` | Validate Logic-Core without generating output | `catalog` (an object, format 2.0), `mode`, `ruleProfile`, `view` (a name) |
+| `generate_bpmn` | Logic-Core JSON → BPMN 2.0 XML + SVG | `catalog` (an object, format 2.0), `mode`, `ruleProfile` (a name), `view` (a name or an inline object), `poolOrder`, `drillDown`, `include` (also `'tables'`, with `matrixBy`), `visualRefinement`, `bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair` |
+| `validate_bpmn` | Validate Logic-Core without generating output | `catalog` (an object, format 2.0), `mode`, `ruleProfile`, `view` (a name or an inline object) |
 | `import_bpmn` | BPMN 2.0 XML → Logic-Core JSON | — |
-| `orchestrate_bpmn` | Multi-agent review + generate + compliance | `catalog` (an object, format 2.0), `mode`, `ruleProfile`, `view` (a name), `visualRefinement`, `bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair` |
+| `orchestrate_bpmn` | Multi-agent review + generate + compliance | `catalog` (an object, format 2.0), `mode`, `ruleProfile`, `view` (a name or an inline object), `visualRefinement`, `bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair` |
 
 Every Logic-Core argument passes the same JSON Schema gate as the HTTP API. Parameter details:
 [references/api-reference.md](references/api-reference.md).
@@ -649,12 +716,18 @@ See [references/api-reference.md](references/api-reference.md) for full request/
 
 ```bash
 PORT=3000 node http-server.js        # from scripts/; BPMN_API_KEY is required when NODE_ENV=production
-HOST=0.0.0.0 PORT=3000 node http-server.js   # reachable from other hosts (e.g. in a container)
+BPMN_API_KEY=<secret> HOST=0.0.0.0 PORT=3000 node http-server.js   # reachable from other hosts (e.g. in a container), with a key
 ```
 
 The server binds to `127.0.0.1` by default, so only the same host reaches it. `HOST` names another
-address to listen on (`0.0.0.0` for every IPv4 interface, `::` for every interface). The first line
-it logs is the bound address, e.g. `BPMN Generator HTTP API listening on http://127.0.0.1:3000`.
+address to listen on (`0.0.0.0` for every IPv4 interface, `::` for every interface). On start it
+logs the bound address, e.g. `BPMN Generator HTTP API listening on http://127.0.0.1:3000`.
+
+Without `BPMN_API_KEY` the server runs in development mode and asks for no key (it logs
+`Starting with no API key — dev mode only`); with `NODE_ENV=production` it refuses to start without
+one. Before you set `HOST` to an address other hosts can reach, set `BPMN_API_KEY` as well: clients
+then send it as the `X-API-Key` header. Without it anyone on the network can call the API, and with
+`OPENAI_API_KEY` set on the server, `/api/v1/chat` and `/api/v1/orchestrate` on the server's LLM key.
 
 ### Request
 
@@ -782,6 +855,14 @@ wrote imports as not lossless; `--strict` therefore suits foreign files. The too
 HTTP) is not yet implemented — see [ROADMAP.md](ROADMAP.md) for what's still open.
 
 ## Known Limitations
+
+- **A collapsed subprocess shows no children in a BPMN editor.** Its children and their flows are in
+  the XML, but they get no diagram interchange and no diagram plane of their own, so bpmn.io and the
+  Camunda Modeler open an empty level when you drill into it; the children stay in the file.
+  To see the children, set `isExpanded: true` on the subprocess (with `--drill-down`, a 1.x model then
+  also gets one diagram per expanded subprocess).
+- **Ad-hoc subprocesses and multiple or parallel-multiple events are drawn in the SVG only**; the
+  `.bpmn` cannot carry them, and hint H25 names each such element.
 
 Open layout issues, importer round-trip gaps and the rules that are not profile-switchable are
 listed under **Known Limitations** in [CLAUDE.md](CLAUDE.md) and **Known limitations** in
