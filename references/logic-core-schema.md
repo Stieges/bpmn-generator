@@ -142,7 +142,7 @@ directly on a model with `language` write the legacy markers.
 | `name`            | Yes      | Human label (Objekt+Verb for tasks, question for XOR GWs)|
 | `lane`            | No       | Reference to LaneObject.id                               |
 | `has_join`        | No       | `true` if gateway merges (joins) split paths; the flow counts decide the direction, the hint only for one flow in and one out |
-| `marker`          | No       | Event marker: message, timer, error, signal, etc.; `none` for a plain event |
+| `marker`          | No       | Event marker: message, timer, error, signal, etc.; `none` for a plain event. `multiple` and `parallelMultiple` are drawn but not written to the `.bpmn` (hint H25, see below) |
 | `loopType`        | No       | `"standard"` for loop marker on task                     |
 | `multiInstance`   | No       | `"parallel"` or `"sequential"` for MI markers            |
 | `attachedTo`      | No       | Node ID this boundary event is attached to               |
@@ -150,7 +150,7 @@ directly on a model with `language` write the legacy markers.
 | `isInterrupting`  | No       | `false` for non-interrupting start events in subprocesses|
 | `isCollection`    | No       | `true` for collection data objects                       |
 | `isEventSubProcess` | No    | `true` for event sub-processes (dashed border)           |
-| `isAdHoc`         | No       | `true` for ad-hoc sub-processes (~ marker)               |
+| `isAdHoc`         | No       | `true` for ad-hoc sub-processes (~ marker). Drawn in the SVG only: the `.bpmn` writes a plain `bpmn:subProcess`, so BPMN editors and a re-import lose it (hint H25) |
 | `isCompensation`  | No       | `true` for compensation tasks (◁◁ marker)                |
 | `color`           | No       | BPMN-in-Color: `{ "fill": "#ffe0b2", "stroke": "#e65100" }`. Hex colours only, `#rgb` or `#rrggbb`; named and `rgb()` values are refused by the schema gate — convert them to hex |
 | `role`            | No       | Who performs an Activity (task, subProcess, transaction, callActivity), e.g. `"Case worker"`. Written as a `bpmn:humanPerformer` (userTask, manualTask) or `bpmn:performer` pointing at one shared `bpmn:resource` per role name. One role per activity; names compare exactly (`"SAP"` ≠ `"sap"`) |
@@ -203,6 +203,10 @@ Drawn at the bottom centre of a task or subprocess:
 | Ad-hoc        | `isAdHoc: true`               | tilde                   |
 | Compensation  | `isCompensation: true`        | double rewind           |
 
+The ad-hoc tilde is the one marker here the XML does not carry: the writer emits no
+`bpmn:adHocSubProcess` yet (#99), so the `.bpmn` has a plain subprocess, BPMN editors show no tilde
+and a re-import has no `isAdHoc`; every generate run reports it per element as hint H25.
+
 ### Event Marker Values
 
 Set `marker` on event nodes to specify the trigger type:
@@ -222,6 +226,11 @@ Set `marker` on event nodes to specify the trigger type:
 | `multiple`       | Pentagon ⬠       | Multiple triggers (any one fires)    |
 | `parallelMultiple` | Plus +         | Multiple triggers (all must fire)    |
 | `none`           | (no icon)        | A plain event on purpose             |
+
+`multiple` and `parallelMultiple` are drawn, but the XML does not carry them: BPMN expresses them as
+two or more event definitions on one event, which the writer does not emit yet (#87), so the `.bpmn`
+has a plain event without an event definition, BPMN editors show no marker and a re-import has no
+`marker`; every generate run reports it per event as hint H25 (never an error, `--strict` passes).
 
 If `marker` is not set, the pipeline infers it from the event name (e.g. "Frist abgelaufen" → timer).
 `marker: "none"` stops that: the event is drawn and written as a plain event, without an event
@@ -244,7 +253,8 @@ Which markers the generator draws per event type:
 | Boundary            | timer, error, message, signal, escalation, compensation, cancel, conditional |
 
 `none` in this table is a plain event: no `marker` and no marker inferred from the name, or
-`marker: "none"` (on a start event only outside an event subprocess).
+`marker: "none"` (on a start event only outside an event subprocess). `multiple` on an end event is
+drawn only and written as a plain end event (hint H25).
 
 ### Referencing a definition: `messageRef`, `signalRef`, `errorRef`, `escalationRef`
 

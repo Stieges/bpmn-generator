@@ -630,7 +630,7 @@ describe('message flows a view moved to the pool', () => {
 describe('every hint of every case', () => {
   // Catalogue-wide or model-wide hints (elements empty or a catalogue id), and the hints about the
   // view's request, name no drawn element.
-  const EXEMPT = new Set(['H07', 'H09', 'H12', 'H13', 'H14', 'H21', 'H22', 'H23', 'H24', 'H25']);
+  const EXEMPT = new Set(['H07', 'H09', 'H12', 'H13', 'H14', 'H21', 'H22', 'H23', 'H24']);
   test.each(CASES.map(([name]) => [name]))('%s: each hint names a drawn element first', async (name) => {
     const r = await run(name);
     const { notDrawn, prunedLanes } = reductionOf(name);

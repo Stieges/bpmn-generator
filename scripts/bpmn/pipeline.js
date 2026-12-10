@@ -53,6 +53,7 @@ import { languageTag, modelLanguage, resolveEventMarkers, namingHints } from './
 import { applyLabelBreaks, withOriginalText } from './label-breaks.js';
 import { messageCatcherHints } from './message-catcher-hint.js';
 import { labelHints } from './label-check.js';
+import { lossyFeatureHints } from './lossy-feature-hint.js';
 import { coded, codeOf } from '../shared/message-codes.js';
 // Static on purpose: png.js imports only node: builtins at the top, so loading it costs nothing,
 // and the docs gate's package-integrity check follows static imports only, so it sees the font
@@ -276,7 +277,9 @@ function errorFindings(errors, code = null) {
  *     with a supported `language`, H10 per event marker inferred from the name and H11 per event
  *     whose name gave a marker before a language was declared and gives none or another one now
  *     (naming/index.js namingHints), `elements: [eventId]`; under a view with `hide` they judge the
- *     model before the reduction, without the H10 and H11 of a step that is not drawn
+ *     model before the reduction, without the H10 and H11 of a step that is not drawn; then H15–H18
+ *     (after the layout), and last H25 per element the SVG draws with a feature the XML does not carry
+ *     (lossy-feature-hint.js: isAdHoc, the event markers multiple and parallelMultiple), `elements: [id]`
  *     `findings` (format 2.x runs only, absent on 1.x): Array<{code, severity, message}>, each
  *     `message` the very string in `errors`, `warnings` or `infos` — errors first, then warnings, then
  *     on a success result the C09 information (responsibilityNotes, the scheme's count rules, also
@@ -662,9 +665,12 @@ async function runPipeline(logicCore, callerOpts = {}) {
   hints.push(...cutLabels.map((c) => labelCutHint(c, modelLanguage(lc))));
   // H17, after H16: one per message catcher without an incoming message flow (more than one participant).
   hints.push(...messageCatcherHints(authored));
-  // H18, after H17, last: a label crossed, misplaced or crowded, read from the boxes and routes the
+  // H18, after H17: a label crossed, misplaced or crowded, read from the boxes and routes the
   // XML and SVG above were written from (label-check.js; any format; nothing moves).
   hints.push(...labelHints(lc, coordMap));
+  // H25, after H18, last: an element the SVG draws with a feature the XML above does not carry
+  // (ad-hoc, the markers multiple and parallelMultiple; lossy-feature-hint.js; any format).
+  hints.push(...lossyFeatureHints(authored));
   // The edge labels handed back carry the author's text too; their `lines` stay the drawn ones.
   if (changed) restoreEdgeLabelText(coordMap.edgeLabels, lc, originals);
 

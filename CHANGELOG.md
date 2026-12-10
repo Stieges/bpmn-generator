@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Hint H25: the `.bpmn` cannot carry an ad-hoc marker or a multiple event marker, and now says so (#87, #99).**
+  A subprocess (or other activity) with `isAdHoc: true` is drawn with the ad-hoc tilde in the SVG but written as a
+  plain `bpmn:subProcess`; an event with the marker `multiple` or `parallelMultiple` is drawn with the pentagon or
+  plus but written without an event definition. BPMN editors show neither, and a re-import loses both. Until now
+  this passed `--strict` without a word; the rc.2 release notes listed it as a known limitation only. Every generate
+  run (CLI, `runPipeline`, MCP `generate_bpmn` and `orchestrate_bpmn`, HTTP `/api/v1/generate` and
+  `/api/v1/orchestrate`) now adds one **H25** per such element, at any depth, as the last hints in
+  `validation.hints` (`elements` is `[id]`; an element with both features gets one hint). A child of a collapsed
+  subprocess is reported too, since the XML loses its feature as well, but no diagram draws it (the SVG draws the
+  children of an expanded subprocess only), so its message says that instead of naming the SVG. It is a hint: it never
+  fails `--strict` or a request, and the validate calls carry no hints as before. The features are read from the
+  metadata that already records the loss, not from a list of their own: the `types.js` node rows with
+  `roundTrip: 'none'` (without `extensions`, which the importer fills and nothing draws) and the ontology's event
+  markers of status `lossy`. The serialisation itself is not implemented yet. **The default `validation.hints`
+  changes** for every model that uses one of these features (the CLI prints an `ℹ [H25]` line per element); the
+  BPMN XML, the SVG, the PNG and the layout are byte-identical. The registry has 59 codes and the hint pattern of
+  `references/api-schema.json` is `^H(0[1-9]|1[0-9]|2[0-5])$`. `references/logic-core-schema.md` says at `marker`,
+  `isAdHoc` and the marker tables that these features are drawn only.
+
 - **Tooling: a visual diff of the layout output for review.** `scripts/bench/visual-diff.mjs` emits every fixture × mode of
   the hash bench (plus the shipped defaults and the v2 pairs) from any checkout, then compares two such runs: BPMN-DI
   changes per element (moves relative to a global shift, bends, labels), layout-metric deltas, an overlay PNG and
