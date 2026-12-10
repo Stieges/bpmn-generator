@@ -8,7 +8,7 @@
 import { describe, test, expect, beforeAll } from '@jest/globals';
 import { runPipeline } from './pipeline.js';
 import { bpmnToLogicCore } from './import.js';
-import { edgeLabelBox } from './coordinates.js';
+import { edgeLabelBox, edgeLabelTextStyle, labelBounds } from './coordinates.js';
 import { rn } from '../shared/utils.js';
 
 const SHY = '\u00AD';
@@ -203,7 +203,7 @@ describe('hints and labels of a two-pool model with language "de"', () => {
     expect(hasSoftHyphen(r.bpmnXml)).toBe(false);
   });
 
-  test('the message flow label: BPMNLabel bounds equal the box the SVG draws its two lines into', () => {
+  test('the message flow label: BPMNLabel bounds are the box the SVG draws its two lines into, widened to the wrap width', () => {
     const label = r.coordMap.edgeLabels.mf_medium;
     expect(label.lines).toEqual(['Raumbelegungs-', 'übersicht']);
     expect(labelLines(r.svg, 'mf_medium')).toEqual(['Raumbelegungs-', 'übersicht']);
@@ -211,7 +211,11 @@ describe('hints and labels of a two-pool model with language "de"', () => {
     const di = r.bpmnXml.match(/<bpmndi:BPMNEdge id="mf_medium_di"[\s\S]*?<\/bpmndi:BPMNEdge>/)[0];
     const bounds = di.match(/<bpmndi:BPMNLabel>\s*<dc:Bounds x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/);
     const box = edgeLabelBox(label);
-    expect(Number(bounds[3])).toBe(rn(box.w));
+    const written = labelBounds(box, label.lines);
+    expect(Number(bounds[1])).toBe(rn(written.x));
+    // Two lines: the width they were broken at, so bpmn-js breaks them there too.
+    expect(Number(bounds[3])).toBe(edgeLabelTextStyle().wrapWidth);
+    expect(Number(bounds[3])).toBe(written.w);
     expect(Number(bounds[4])).toBe(rn(box.h));
     expect(xmlName(r.bpmnXml, 'mf_medium')).toBe('Raumbelegungsübersicht');
     // The label returned to the caller carries the author's text; its lines are the drawn ones.

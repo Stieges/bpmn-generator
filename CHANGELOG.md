@@ -521,6 +521,29 @@ before. Every `validation` result gains the key `hints`, an empty array without 
 
 ### Fixed
 
+- **bpmn.io draws external labels with the lines of the SVG: no mid-word break in short labels ("Star/t",
+  "ye/s"), no extra line in labels of several lines.** bpmn-js 18 draws an external label into its `BPMNLabel`
+  bounds as they stand on import and wraps it at their width; it re-sizes the box to its own 90 px layout only
+  when the text is edited. The bounds had exactly the width of the text, written to 0.1 px and as often rounded
+  down as up ("Start": 23.2 px written, 23.23 px measured in Chromium), so a one-line label could break inside a
+  word. A label of several lines broke differently too, because diagram-js `Text.js` does not wrap greedily: it
+  estimates the cut of a line too wide from the box width and cuts at the last blank before that estimate, so a
+  narrower box cuts earlier ("Is the form complete?" becomes "Is the" / "form" / "complete?" instead of "Is the
+  form" / "complete?") and the extra line hangs below the box across the flow the label names. The `BPMNLabel`
+  bounds of every event, gateway, data object and data store label and of every sequence-flow and message-flow
+  label are now widened about the same centre (`coordinates.js` `labelBounds`): a one-line label to its text
+  width rounded up to a whole pixel plus 1 px, a label of several lines to the 90 px wrap width its lines were
+  broken at. **The default BPMN XML changes** for every model with such a label: the label bounds get wider (1
+  to 2 px for one line, up to 90 px for several) and x moves left by half of that; nothing else in the XML
+  changes. The SVG and PNG are byte-identical, and so are every layout pass, the layout metrics, the DI
+  diagnostics, `--strict` and hint H18, which keep measuring the text box (the added width holds no text).
+  Measured with bpmn-js 18.33.1 over the 140 outputs of the visual diff (1330 external labels), counting the
+  drawn lines against the height of the DI bounds: before, 514 labels were drawn with more lines than their
+  bounds hold and 374 with a break that is not between words; now 0 with more lines (0 with fewer) and 25 with
+  such a break — 20 are words wider than 90 px and 5 the break after the hyphen of "Compliance-Report", and
+  bpmn.io now cuts each of them where the SVG does (with the bounds of the widest line it cut those words one
+  or two letters earlier).
+
 - **The skill bundle ships `views/`, so `--view=<name>` works in it.** `build-skill.mjs` bundled no
   `views/`, so every `--view=<name>` command SKILL.md and `references/cli.md` give the skill
   (`--view=rollen`, `--view=explicit-joins`, …) failed in the unpacked bundle with "named views need a

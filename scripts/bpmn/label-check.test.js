@@ -13,6 +13,8 @@ import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runPipeline } from './pipeline.js';
 import { generateV2 } from '../bench/v2-output-hashes.mjs';
+import { edgeLabelBox, labelBounds } from './coordinates.js';
+import { rn } from '../shared/utils.js';
 import {
   findLabelIssues, labelHint, segmentEntersBox, boxGap, boxSegmentDistance, labelGeometry,
   LABEL_CROSS_DEPTH_PX, LABEL_OWN_ROUTE_MAX_PX, LABEL_NEARER_MARGIN_PX, LABEL_MIN_GAP_PX,
@@ -176,11 +178,14 @@ describe('H18 from runPipeline: the six-node review model', () => {
     }]);
   });
 
-  test('the boxes and routes checked are the ones the DI writes', () => {
+  test('the boxes checked are the text boxes the DI writes widened by labelBounds, the routes the ones it writes', () => {
     const { labels, flows } = labelGeometry(structuredClone(REVIEW), r.coordMap);
     for (const L of labels) {
+      const text = r.coordMap.nodeLabels[L.owner] ?? edgeLabelBox(r.coordMap.edgeLabels[L.owner]);
+      expect([L.box.x, L.box.y, L.box.w, L.box.h]).toEqual([rn(text.x), rn(text.y), rn(text.w), rn(text.h)]);
+      const written = labelBounds(text);
       const shape = r.bpmnXml.match(new RegExp(`bpmnElement="${L.owner}"[^>]*>[\\s\\S]*?<bpmndi:BPMNLabel>\\s*<dc:Bounds x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"`));
-      expect(shape.slice(1).map(Number)).toEqual([L.box.x, L.box.y, L.box.w, L.box.h]);
+      expect(shape.slice(1).map(Number)).toEqual([rn(written.x), rn(written.y), written.w, rn(written.h)]);
     }
     expect(labels.map((L) => L.owner)).toEqual(['s', 'g', 'e', 'f4', 'f5']);
     const g = labels.find((L) => L.owner === 'g').box;

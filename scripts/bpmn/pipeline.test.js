@@ -6789,9 +6789,10 @@ describe('geometry contract — the two renderers agree', () => {
       });
 
       test(`${fixture} (refinement: ${visualRefinement}) — the SVG places each edge label's lines by bpmn-js's Text.js rule for its DI box`, async () => {
-        // The rule, from bpmn-js 18.6.2: on import, TextRenderer#getExternalLabelBounds
-        // (lib/draw/TextRenderer.js) keeps a BPMNLabel's centre-x and top and re-sizes it to the
-        // laid-out text; diagram-js Text#layoutText (lib/util/Text.js) sets the first baseline at
+        // The rule, from bpmn-js 18: on import BpmnRenderer#renderExternalLabel draws a BPMNLabel's
+        // text into its bounds, centred on their centre-x, from their top (an edit re-sizes the
+        // bounds to the laid-out text about the same two, TextRenderer#getExternalLabelBounds);
+        // diagram-js Text#layoutText (lib/util/Text.js) sets the first baseline at
         // lineHeight − lineHeight/4 = 0.75 × (fontSize × lineHeight) below that top, one line height
         // per further line. The Arial width table in shared/text-layout.js (ARIAL_ASCII_WIDTHS) stands in
         // for Text.js's DOM measurement — standard Arial advance widths, identical to what Chrome
@@ -6817,8 +6818,8 @@ describe('geometry contract — the two renderers agree', () => {
         expect(got.sort()).toEqual(want.sort());
       });
 
-      test(`${fixture} (refinement: ${visualRefinement}) — every edge label in the DI is coordMap's`, async () => {
-        const { edgeLabelBox } = await import('./coordinates.js');
+      test(`${fixture} (refinement: ${visualRefinement}) — every edge label in the DI is coordMap's, widened by labelBounds`, async () => {
+        const { edgeLabelBox, labelBounds, edgeLabelTextStyle } = await import('./coordinates.js');
         const r = await runPipeline(loadFixture(fixture), (visualRefinement ? ALL_ON : { visualRefinement: false }));
         const lc = loadFixture(fixture);
         const labelled = (nodes) => (nodes || []).flatMap(n => [...(n.edges || []).filter(e => e.label), ...labelled(n.nodes)]);
@@ -6830,9 +6831,15 @@ describe('geometry contract — the two renderers agree', () => {
         for (const e of edges) {
           const L = r.coordMap.edgeLabels[e.id];
           expect(L).toBeDefined();
-          const b = edgeLabelBox(L);
+          const t = edgeLabelBox(L);
+          const b = labelBounds(t, L.lines);
           expect(`${e.id}: ${JSON.stringify(di[e.id] && { x: r1(di[e.id].x), y: r1(di[e.id].y), w: r1(di[e.id].w), h: r1(di[e.id].h) })}`)
             .toBe(`${e.id}: ${JSON.stringify({ x: r1(b.x), y: r1(b.y), w: r1(b.w), h: r1(b.h) })}`);
+          // bpmn-js wraps at the bounds: one line gets a whole pixel plus 1 px more than the text,
+          // several lines the wrap width they were broken at; either about the text's centre.
+          if (L.lines.length > 1) expect(`${e.id}: ${di[e.id].w}`).toBe(`${e.id}: ${edgeLabelTextStyle().wrapWidth}`);
+          else expect(Number.isInteger(di[e.id].w) && di[e.id].w > t.w && di[e.id].w <= t.w + 2).toBe(true);
+          expect(Math.abs(di[e.id].x + di[e.id].w / 2 - (t.x + t.w / 2))).toBeLessThanOrEqual(0.05 + 1e-9);
         }
       });
     }
@@ -6903,12 +6910,20 @@ describe('geometry contract — the two renderers agree on node labels', () => {
           expect(gap >= 0 && gap <= CFG.layout.labelDistance).toBe(true);
         }
 
-        // The DI writes coordMap's box, unchanged — for every label.
+        // The DI writes coordMap's box for every label, widened about its centre (coordinates.js
+        // labelBounds): bpmn-js breaks the lines at the bounds' width, so one line gets a whole
+        // pixel plus 1 px more than the text, several lines the wrap width they were broken at.
+        const { labelBounds, edgeLabelTextStyle } = await import('./coordinates.js');
         const di = diNodeLabels(r.bpmnXml);
         expect(Object.keys(di).sort()).toEqual(Object.keys(labels).sort());
-        for (const id of Object.keys(labels)) expect(`${id}: ${box(di[id])}`).toBe(`${id}: ${box(labels[id])}`);
+        for (const id of Object.keys(labels)) {
+          expect(`${id}: ${box(di[id])}`).toBe(`${id}: ${box(labelBounds(labels[id]))}`);
+          if (labels[id].lines.length > 1) expect(`${id}: ${di[id].w}`).toBe(`${id}: ${edgeLabelTextStyle().wrapWidth}`);
+          else expect(Number.isInteger(di[id].w) && di[id].w > labels[id].w && di[id].w <= labels[id].w + 2).toBe(true);
+          expect(Math.abs(di[id].x + di[id].w / 2 - (labels[id].x + labels[id].w / 2))).toBeLessThanOrEqual(0.05 + 1e-9);
+        }
 
-        // Its size is the text's, laid out the way bpmn-js lays it out, so bpmn.io keeps the box.
+        // Its size is the text's, laid out the way bpmn-js lays it out after an edit, so the lines stay.
         const { edgeLabelLayout } = await import('./coordinates.js');
         const nameOf = Object.fromEntries((lc.pools || [lc]).flatMap(p => flatNodes(p.nodes)).map(n => [n.id, n.name]));
         for (const [id, L] of Object.entries(labels)) {
@@ -6958,13 +6973,15 @@ describe('edge labels follow the final route', () => {
     const pts = r.coordMap.edgeCoords.f4;
     const leg = pts.findIndex((p, i) => i < pts.length - 1 && Math.abs(pts[i + 1].y - p.y) < 1);
     expect(leg).toBeGreaterThanOrEqual(0);
-    const { edgeLabelBox } = await import('./coordinates.js');
+    const { edgeLabelBox, labelBounds } = await import('./coordinates.js');
     const box = edgeLabelBox(r.coordMap.edgeLabels.f4);
     // Beside the leg, never across it: the box ends edgeLabelGap px above the line.
     expect(box.y + box.h).toBeCloseTo(pts[leg].y - (CFG.layout.edgeLabelGap ?? 4), 6);
     expect(box.x + box.w / 2).toBeCloseTo((pts[leg].x + pts[leg + 1].x) / 2, 6);
+    // The DI writes the box widened by labelBounds, about the same centre.
     const di = diEdgeLabels(r.bpmnXml).f4;
-    expect({ x: di.x, y: di.y }).toEqual({ x: Math.round(box.x * 10) / 10, y: Math.round(box.y * 10) / 10 });
+    const written = labelBounds(box);
+    expect({ x: di.x, y: di.y }).toEqual({ x: Math.round(written.x * 10) / 10, y: Math.round(box.y * 10) / 10 });
   });
 
   // Every top-level fixture, both modes: no label box reaches into its own route — the box sits

@@ -19,7 +19,7 @@ import { languageTag } from './naming/index.js';
 import { inferGatewayDirections, assignEdgeIds, withProcessId, resolveFlowSemantics } from './topology.js';
 import { resolvedMarkerOf } from './icons.js';
 import { MARKER_NONE } from './naming/markers.js';
-import { edgeLabelBox } from './coordinates.js';
+import { edgeLabelBox, labelBounds } from './coordinates.js';
 
 const moddle = new BpmnModdle();
 
@@ -968,10 +968,11 @@ function buildDI(lc, coordMap, processes, collaboration, allFlowNodeMaps, collap
         waypoint: waypoints,
       });
 
-      // Edge label — coordMap's, never recomputed here (geometry contract, CLAUDE.md "Do NOT").
+      // Edge label — coordMap's, never recomputed here (geometry contract, CLAUDE.md "Do NOT");
+      // labelBounds widens it about its centre to the width bpmn-js has to break its lines at.
       const label = edge.label ? edgeLabels[eid] : null;
       if (label) {
-        const b = edgeLabelBox(label);
+        const b = labelBounds(edgeLabelBox(label), label.lines);
         edgeEl.label = create('bpmndi:BPMNLabel', {
           bounds: create('dc:Bounds', { x: rn(b.x), y: rn(b.y), width: rn(b.w), height: rn(b.h) }),
         });
@@ -999,7 +1000,7 @@ function buildDI(lc, coordMap, processes, collaboration, allFlowNodeMaps, collap
       // Without bounds bpmn-js centres the name on the flow's midpoint, across the line.
       const mfLabel = mf.name ? edgeLabels[mfKey] : null;
       if (mfLabel) {
-        const b = edgeLabelBox(mfLabel);
+        const b = labelBounds(edgeLabelBox(mfLabel), mfLabel.lines);
         mfEl.label = create('bpmndi:BPMNLabel', {
           bounds: create('dc:Bounds', { x: rn(b.x), y: rn(b.y), width: rn(b.w), height: rn(b.h) }),
         });
@@ -1069,8 +1070,9 @@ function buildNodeShapeDI(nodes, coords, edgeCoords, allFlowNodeMaps, planeEleme
 
     const shape = create('bpmndi:BPMNShape', shapeAttrs);
 
-    // External label — coordMap's box, never recomputed here (geometry contract, CLAUDE.md "Do NOT").
-    const L = nodeLabels[node.id];
+    // External label — coordMap's box, never recomputed here (geometry contract, CLAUDE.md "Do NOT");
+    // labelBounds widens it about its centre to the width bpmn-js has to break its lines at.
+    const L = nodeLabels[node.id] && labelBounds(nodeLabels[node.id]);
     if (L) {
       shape.label = create('bpmndi:BPMNLabel', {
         bounds: create('dc:Bounds', { x: rn(L.x), y: rn(L.y), width: rn(L.w), height: rn(L.h) }),
@@ -1092,7 +1094,7 @@ function buildNodeShapeDI(nodes, coords, edgeCoords, allFlowNodeMaps, planeEleme
         });
         const subLabel = subEdge.label ? edgeLabels[seid] : null;
         if (subLabel) {
-          const b = edgeLabelBox(subLabel);
+          const b = labelBounds(edgeLabelBox(subLabel), subLabel.lines);
           subEdgeEl.label = create('bpmndi:BPMNLabel', {
             bounds: create('dc:Bounds', { x: rn(b.x), y: rn(b.y), width: rn(b.w), height: rn(b.h) }),
           });
