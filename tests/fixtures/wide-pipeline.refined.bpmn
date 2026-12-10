@@ -3,7 +3,7 @@
   <bpmn:collaboration id="Collaboration_1">
     <bpmn:participant id="Participant_Process_Wide" name="Wide Pipeline" processRef="Process_Wide" />
   </bpmn:collaboration>
-  <bpmn:process id="Process_Wide" isExecutable="false">
+  <bpmn:process id="Process_Wide" name="Wide Pipeline" isExecutable="false">
     <bpmn:laneSet id="LaneSet_Process_Wide">
       <bpmn:lane id="l1" name="Team">
         <bpmn:flowNodeRef>s</bpmn:flowNodeRef>

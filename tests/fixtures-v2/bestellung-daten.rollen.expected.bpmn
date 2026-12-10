@@ -4,7 +4,7 @@
   <bpmn:collaboration id="Collaboration_1">
     <bpmn:participant id="Participant_Process_Bestellung" name="Bestellung abwickeln" processRef="Process_Bestellung" />
   </bpmn:collaboration>
-  <bpmn:process id="Process_Bestellung" isExecutable="false">
+  <bpmn:process id="Process_Bestellung" name="Bestellung abwickeln" isExecutable="false">
     <bpmn:laneSet id="LaneSet_Process_Bestellung">
       <bpmn:lane id="L.Process_Bestellung.sb_einkauf" name="Sachbearbeitung Einkauf">
         <bpmn:extensionElements>

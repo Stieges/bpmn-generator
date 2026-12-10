@@ -6,7 +6,7 @@
     <bpmn:messageFlow id="mf1" name="Request" sourceRef="c_submit" targetRef="s_start" />
     <bpmn:messageFlow id="mf2" name="Response" sourceRef="s_notify" targetRef="c_wait" />
   </bpmn:collaboration>
-  <bpmn:process id="Process_Customer" isExecutable="false">
+  <bpmn:process id="Process_Customer" name="Customer" isExecutable="false">
     <bpmn:laneSet id="LaneSet_Process_Customer">
       <bpmn:lane id="c_lane" name="Customer">
         <bpmn:flowNodeRef>c_start</bpmn:flowNodeRef>
@@ -33,7 +33,7 @@
     <bpmn:sequenceFlow id="cf2" sourceRef="c_submit" targetRef="c_wait" />
     <bpmn:sequenceFlow id="cf3" sourceRef="c_wait" targetRef="c_end" />
   </bpmn:process>
-  <bpmn:process id="Process_Service" isExecutable="false">
+  <bpmn:process id="Process_Service" name="Service Department" isExecutable="false">
     <bpmn:laneSet id="LaneSet_Process_Service">
       <bpmn:lane id="s_agent" name="Agent">
         <bpmn:flowNodeRef>s_start</bpmn:flowNodeRef>
