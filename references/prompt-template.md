@@ -103,7 +103,7 @@ Extract a structured Logic-Core JSON from the process description below.
   - the text names the system as a participant that performs steps itself (e.g. "Workflow engine
     (system) checks the data") → a lane for that system with its `serviceTask`s;
   - the system is only the tool a role works with → no lane; set `"system": "<name>"` on the task
-    (and `"role": "<name>"` if useful);
+    (and `"role": "<name>"` only where no lane already names who performs the step);
   - an outside party (customer, supplier, authority, or an external system you only exchange
     messages with) → a `collapsedPools` entry, never a lane.
 

@@ -178,7 +178,7 @@ roles or systems as lanes or pools today, model them that way — see
 | `receiveTask`            | Receive task — outlined envelope           | Wait for incoming message                    |
 | `manualTask`             | Manual task — hand icon                    | Physical/offline activity, no IT             |
 | `businessRuleTask`       | Business rule task — table icon            | DMN decision, rule engine call (`decisionRef`, see `references/dmn.md`) |
-| `subProcess`             | Sub-process — `[+]` when collapsed         | Grouping of >3 sub-steps (`isExpanded: true` to draw the inside) |
+| `subProcess`             | Sub-process — `[+]` when collapsed         | Grouping of >3 sub-steps (`isExpanded: true` to draw the inside; the children of a collapsed one are in the XML without diagram interchange, so bpmn.io and the Camunda Modeler show an empty drill-down level) |
 | `transaction`            | Transaction — double border                | Sub-process that completes or is cancelled as a unit |
 | `callActivity`           | Call activity — thick border               | Reusable called process (`calledElement`)    |
 | `exclusiveGateway`       | XOR gateway — diamond with ✕               | Exactly one path chosen, name as question    |
@@ -325,7 +325,7 @@ How each connection is drawn:
 | Field  | Required | Description                            |
 |--------|----------|----------------------------------------|
 | `id`   | Yes      | Unique lane ID                         |
-| `name` | Yes      | Role name (functional, not personal!)  |
+| `name` | Yes      | Name of a role or organisational unit (functional, never a person) |
 
 ---
 
@@ -840,12 +840,12 @@ as `[N01] …`, MCP as a second text block holding the JSON `{"notices":[…]}`,
 
 **Message codes.** The messages of the 2.0-specific path (catalogue, format, lane formation, import notice) carry a code
 from `scripts/shared/message-codes.js`: a string leads with `[<code>] ` (C01–C07, C09, C10–C17, F01–F04, F06; the redesign and
-scenarios CLIs print `✗ [F03] …`), an object has a `code` field (gate errors, hints H01–H06, H08, H09 and H19–H21,
+scenarios CLIs print `✗ [F03] …`), an object has a `code` field (gate errors, hints H01–H25,
 `validation.findings`, notices), a thrown `CatalogRejectedError` has `messageCode`. Rule messages (S, M, P, WF) keep their text and get their id only in `validation.findings`. C12
 covers the catalogue's bounds and schema; a model-carried `actors` list shares the catalogue's Actor
 schema, so its schema failures surface as F01 at the format gate and only its bounds reach C12. The
 table and the list of messages that stay uncoded are in
-[`api-reference.md`](api-reference.md#message-codes). A 1.x model gets responses without codes.
+[`api-reference.md`](api-reference.md#message-codes). A 1.x model's messages carry no code and it has no `validation.findings`; its hints (`validation.hints`) carry their code like every hint.
 
 ## Translating 1.x models
 
