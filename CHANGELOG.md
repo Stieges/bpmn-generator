@@ -840,6 +840,18 @@ release: 26 of 26 `.bpmn` files differ, 13 of them in the process XML beyond the
   participants that all exchange messages cannot be stacked without one flow crossing a third pool. Its
   warehouse now requests a pickup from a second black-box participant, "Carrier", so the participants form
   a chain. `scripts/docs-examples.test.js` runs every complete example of both files with `--strict`.
+- **The README gallery and the pipeline diagram show the current output.** The four gallery images had
+  last been rendered before rc.1 (grey pool and lane headers, black lines; in the collaboration image the
+  "Yes" flow shared a leg with the flow out of "Approve request", and the flow out of "Valid?" ran through
+  its label), and three of their inputs failed `--strict` on task names. They are now rendered from their
+  own inputs in `docs/screenshots/` (based on the fixtures, with a declared language and the failing or
+  placeholder names replaced), with the `.bpmn` beside each SVG; the fixtures, and so the goldens, stay as
+  they were. The pipeline's own diagram (`docs/bpmn-generator-pipeline.*`, last rendered in March) has its
+  own input too, `docs/bpmn-generator-pipeline.json`: lane names within 25 characters, a language, and the
+  element texts of its `.md` (Style now M01–M13), so `.bpmn`, `.svg` and `.md` agree. It fails `--strict`
+  only on three DI05 that no participant order avoids. `scripts/docs-examples.test.js` checks the gallery
+  inputs and that exception; it does not compare the images with fresh output. How to regenerate both:
+  CLAUDE.md, "Regenerate the docs diagrams".
 
 ### Known limitations
 

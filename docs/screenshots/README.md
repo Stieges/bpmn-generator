@@ -1,14 +1,32 @@
 # Screenshot Gallery
 
-SVG diagrams produced by the BPMN Generator from Logic-Core JSON fixtures in [`tests/fixtures/`](../../tests/fixtures/).
-All files in this directory are regenerated from the fixtures by `node scripts/bpmn/pipeline.js <fixture> <out>`, so they always reflect the current state of the layout engine.
+SVG diagrams produced by the BPMN Generator from the Logic-Core inputs in this directory.
+Each `NN-name.json` is rendered to `NN-name.bpmn` and `NN-name.svg` with default options and
+`--strict`, so every input passes the generator's own delivery check. The SVGs are not edited by hand.
 
-| File | Source fixture | What it shows |
+Each input is based on a test fixture in [`tests/fixtures/`](../../tests/fixtures/) and declares its
+language, so the naming rules (M01, M02, M05, M06) judge it by that language's convention. A few names differ
+from the fixture: task names that failed `--strict`, and placeholders such as "Default Lane" or
+"Sparse Lanes Test". The fixtures themselves stay as they are: goldens, output hashes and layout
+baselines are pinned to them.
+
+| File | Based on fixture | What it shows |
 |---|---|---|
 | [01-simple-approval.svg](01-simple-approval.svg) | `simple-approval.json` | Single-pool linear flow with one gateway and a happy-path/exception branch. The baseline rendering — start event, tasks, exclusive gateway, end event. |
-| [02-multi-pool-collaboration.svg](02-multi-pool-collaboration.svg) | `multi-pool-collaboration.json` | Two pools (Customer + Service Department), three lanes (Customer / Manager / Agent), two message flows (Request + Response). The differentiation example — `bpmn-auto-layout` renders zero pool/lane shapes for this input ([benchmark](../../tests/bench/auto-layout-comparison.md)). |
+| [02-multi-pool-collaboration.svg](02-multi-pool-collaboration.svg) | `multi-pool-collaboration.json` | Two pools (Customer + Service Department), three lanes (Customer / Agent / Manager), two message flows (Request + Response). The differentiation example — `bpmn-auto-layout` renders zero pool/lane shapes for this input ([benchmark](../../tests/bench/auto-layout-comparison.md)). |
 | [03-multi-lane-pool.svg](03-multi-lane-pool.svg) | `sparse-lanes.json` | Single pool with four lanes (Frontend / Backend / Ops / QA). Demonstrates lane partitioning + cross-lane sequence flow routing. |
 | [04-expanded-subprocess.svg](04-expanded-subprocess.svg) | `expanded-subprocess.json` | Process with an expanded SubProcess containing inner activities. The SubProcess shape is sized to encompass its children (ELK compound layout). |
+
+## Regenerate
+
+From the repository root, after a change to the layout or the renderer:
+
+```bash
+for f in docs/screenshots/*.json; do node scripts/bpmn/pipeline.js "$f" "${f%.json}" --strict; done
+```
+
+`scripts/docs-examples.test.js` checks that every input here passes `--strict`. It does not compare
+the SVGs with fresh output, so regenerating them after a layout or rendering change is a manual step.
 
 ## See also
 
