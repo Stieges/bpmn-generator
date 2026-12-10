@@ -55,7 +55,7 @@ See [EVALUATION.md](EVALUATION.md) for the full benchmark, the competitor matrix
 </tr>
 </table>
 
-Full gallery: [docs/screenshots/](docs/screenshots/). All SVGs regenerated from fixtures by the pipeline with default options (lane compaction and label repair on) — they reflect current output, not stale marketing screenshots.
+Full gallery: [docs/screenshots/](docs/screenshots/). Each SVG is unedited pipeline output with default options (lane compaction and label repair on), rendered from the Logic-Core input beside it; every input passes `--strict`. The command that regenerates them is in [docs/screenshots/README.md](docs/screenshots/README.md).
 
 ### How we compare (verified)
 

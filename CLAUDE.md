@@ -656,6 +656,21 @@ Workflows that come up repeatedly in this codebase. Each lists the file(s) to op
 - Realistic German business processes (the bend rule's review examples: lanes, collapsed pools, timers, loops, expanded subprocesses) → `tests/fixtures/example-*.json` (kreditantrag, bestellung-versand, urlaubsantrag, schadenmeldung, onboarding)
 - Full list: `ls tests/fixtures/`.
 
+### Regenerate the docs diagrams
+
+The README gallery and the pipeline's own diagram are rendered from inputs under `docs/`, not from the
+test fixtures, so that their names can follow the naming rules without moving goldens, output hashes
+or layout baselines. Nothing compares them with fresh output: regenerate them before a release and
+after a change to the layout or the renderer, then look at the SVGs.
+
+1. Gallery: the command in `docs/screenshots/README.md` (every input there with `--strict`).
+2. Pipeline diagram: `cd docs && node ../scripts/bpmn/pipeline.js bpmn-generator-pipeline.json bpmn-generator-pipeline --doc`
+   — writes the `.bpmn`, the `.svg` and `docs/bpmn-generator-pipeline.md` (the element table, from
+   each node's `documentation`; edit the text there, not in the `.md`). Without `--strict`: DI05 on
+   three message flows cannot be avoided, because the generator pool talks to four participants.
+3. Verify: `cd scripts && npm test -- --testPathPatterns=docs-examples` — the gallery inputs and the
+   Logic-Core examples in `references/` pass `--strict`, the pipeline diagram fails it on DI05 only.
+
 ### Change a prompt template
 
 1. Edit `references/prompt-template.md`. The LLM consumes this verbatim.
