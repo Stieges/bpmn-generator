@@ -24,7 +24,7 @@ import {
   edgeFieldSpec, writesIsInterrupting,
 } from './types.js';
 import { resolveFlowSemantics, resolveLaneId, emptyLeafLanes } from './topology.js';
-import { checkWorkflowNetSoundness } from './workflow-net.js';
+import { checkWorkflowNetSoundness, validateWorkflowNetOptions } from './workflow-net.js';
 import { runOptimizationAnalysis } from './optimize.js';
 import { CFG } from '../shared/utils.js';
 import { markerOf } from './icons.js';
@@ -1750,13 +1750,18 @@ function resolveRuleProfile(given = null, mode = 'document') {
  * @param {object} lc - Logic-Core JSON
  * @param {object|null} profile - Rule profile (or null for defaults)
  * @param {object[]} [catalog=RULES] - the rule catalog to walk; tests pass one built from a modified ontology
- * @param {{ withFindings?: boolean }} [options] - `withFindings`: also return `findings`, every message
- *   as `{ code, severity, message }` in emission order (`code` the rule id, `WF_OR` included), `message`
- *   the very string in its list. Format 2.x runs ask for it; without it the result has no `findings` key
+ * @param {{ withFindings?: boolean, workflowNet?: { maxStates?: number } }} [options] - `withFindings`: also
+ *   return `findings`, every message as `{ code, severity, message }` in emission order (`code` the rule
+ *   id, `WF_OR` and `WF_LIMIT` included), `message` the very string in its list. Format 2.x runs ask for
+ *   it; without it the result has no `findings` key. `workflowNet.maxStates`: the state limit of the
+ *   workflow-net search per process, an integer from 1 000 to 2 000 000 (default 10 000); checked
+ *   even when the layer is off (TypeError, RangeError). A stopped search gives the INFO `WF_LIMIT`
+ *   instead of WF01, and `metrics.workflowNet[process].truncated` is true
  * @returns {{ errors: string[], warnings: string[], infos: string[], advisories: object[], metrics: object,
  *   findings?: Array<{code: string, severity: 'ERROR'|'WARNING'|'INFO', message: string}> }}
  */
-function runRules(lc, profile = null, catalog = RULES, { withFindings = false } = {}) {
+function runRules(lc, profile = null, catalog = RULES, { withFindings = false, workflowNet = {} } = {}) {
+  const wfOptions = validateWorkflowNetOptions(workflowNet);
   reportProfile(profile);
   const errors = [], warnings = [], infos = [], advisories = [];
   const findings = withFindings ? [] : null;
@@ -1789,9 +1794,10 @@ function runRules(lc, profile = null, catalog = RULES, { withFindings = false } 
   // Workflow-Net rules (opt-in via profile)
   const wfNetEnabled = profile?.layers?.workflow_net?.enabled === true;
   if (wfNetEnabled) {
-    const wfResult = checkWorkflowNetSoundness(lc);
+    const wfResult = checkWorkflowNetSoundness(lc, wfOptions);
     for (const issue of wfResult.issues) {
-      // Map WF rule severity through profile overrides
+      // Map WF rule severity through profile overrides; WF_OR and WF_LIMIT have no catalogue entry
+      // and keep their own severity (INFO)
       const wfRule = catalog.find(r => r.id === issue.rule);
       const severity = wfRule ? getEffectiveSeverity(wfRule, profile) : issue.severity;
       if (severity === 'OFF') continue;

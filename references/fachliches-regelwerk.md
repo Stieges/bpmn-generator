@@ -369,6 +369,22 @@ Redesign-Werkzeugkasten aktiviert sie in seinem festen Gate immer (siehe `redesi
 | WF02 | 1-Boundedness — kein Place akkumuliert mehr als 1 Token | van der Aalst, Soundness Def. 2 | implementiert |
 | WF03 | Proper Completion — keine Deadlocks, Sink erreichbar | van der Aalst, Soundness Def. 3 | implementiert |
 
+**Grenze der Zustandssuche.** Die Prüfung durchsucht die erreichbaren Markierungen je Prozess in
+Breitensuche und hört nach `maxStates` Markierungen auf (Standard 10.000). Eine abgebrochene Suche
+hat nicht jede Transition feuern sehen, die feuern kann; „feuert nie“ ist dann kein Befund. Sie
+meldet deshalb kein WF01 und kein „Sink unerreichbar“ (WF03), sondern die Information `WF_LIMIT`:
+*"Workflow-net analysis stopped after N states: liveness (WF01) and reachability of the end (WF03)
+are not fully checked."* Was sie bis dahin gefunden hat, bleibt gemeldet, denn es ist erreichbar:
+ein Deadlock-Zustand, eine Proper-Completion-Verletzung (WF03) und ein unsicherer Place (WF02).
+`metrics.workflowNet[<Prozess>].truncated` ist dann `true`. `WF_LIMIT` ist kein Freispruch: Tote
+Transitionen und Deadlocks jenseits der Grenze sieht die Suche nicht; wer sie sehen will, hebt die
+Grenze an. Eine breite parallele Stufe erreicht die
+Grenze schnell: zehn Zweige zu je zwei Schritten haben 59.053 Markierungen. Die Grenze ist eine
+Option der Bibliothek, `workflowNet: { maxStates }` an `runRules`, `validateLogicCore`,
+`validateModel` und `runPipeline`, eine Ganzzahl von 1.000 bis 2.000.000; Zeit und Speicher wachsen
+mit ihr. Über HTTP, MCP und die Kommandozeile gilt der Standard. `WF_LIMIT` hat wie `WF_OR` keinen
+Katalogeintrag und bleibt INFO; es lässt `--strict` nicht scheitern.
+
 ## Schicht 5: Process Optimization Advisory (opt-in, ADVISORY)
 
 Nur aktiv im **`optimize`/`soll`-Modus** (bzw. Profil-Flag `layers.optimization.enabled`). Erkennt

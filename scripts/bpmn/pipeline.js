@@ -38,7 +38,7 @@ import { logicCoreToElk, runElkLayout } from './layout.js';
 import { buildCoordinateMap, placeNodeLabels, placeNodeLabelsAvoidingFlows, enforceOrthogonal, clipOrthogonal, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, computeSequenceFlowLabel, flattenProcessEdges, flattenProcessNodes, edgeLabelBox, labelHitsRoute, messageFlowKey } from './coordinates.js';
 import { checkDiagramIntegrity, formatDiWarnings, classifyUnavoidableDi05 } from './di-check.js';
 import { checkNetIntegrity } from './net-check.js';
-import { bpmnToPN } from './workflow-net.js';
+import { bpmnToPN, validateWorkflowNetOptions } from './workflow-net.js';
 import { simplifyAllEdges, repairCrossings, guardAgainstLegacy, reclipStuckEnds, reclipOptionsFor, rerouteAfterCompaction, snapGatewayTips } from './edge-simplify.js';
 import { applyBendRule } from './bend-rule.js';
 import { generateBpmnXml, validateBpmnXml } from './bpmn-xml.js';
@@ -234,6 +234,11 @@ function errorFindings(errors, code = null) {
  * @param {boolean|'off'|'auto'|'always'} [opts.elkWrapping] - ELK row wrapping for long chains (default config.json -> layout.elkWrapping, 'off'); independent of visualRefinement. If ELK fails with wrapping on, the layout is retried without it and `validation.infos` says so
  * @param {string} [opts.mode='document'] - 'document' (IST, faithful) or 'optimize'/'soll' (enables the Optimization Advisory layer)
  * @param {string|object} [opts.ruleProfile] - Base rule profile (path or object); mode augments it
+ * @param {{ maxStates?: number }} [opts.workflowNet] - the workflow-net layer (on only when the profile
+ *   enables it, e.g. rules/strict-profile.json): `maxStates` is its state limit per process, an integer
+ *   from 1 000 to 2 000 000, default 10 000 (runRules). A stopped search shows as
+ *   `validation.metrics.workflowNet[process].truncated` and gives no WF01; time and memory grow with the
+ *   limit. Checked before any work (TypeError, RangeError); a view cannot set it
  * @param {object[]} [opts.decisions] - Decision-Core documents. When given (even empty), every
  *   businessRuleTask with a decisionRef gets its decision table in its documentation, as a marked
  *   section that replaces any earlier one (cross/decision-doc.js). Each document passes the
@@ -296,6 +301,7 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // effective options (explicit option, else the view's value, else absent -> config.json).
   // `view: null` means "not given", as over MCP and HTTP.
   const opts = resolveViewOptions(callerOpts.view == null ? null : loadView(callerOpts.view), callerOpts);
+  validateWorkflowNetOptions(opts.workflowNet);
 
   // Format 2.0 (design 7.3 step 2): checked against its catalogue and translated into the
   // intermediate form without lanes; the lanes are formed after validation. A 1.x model runs as
@@ -349,7 +355,7 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // A 2.x run also gives its rule findings as objects (`validation.findings`); rule infos are
   // dropped here as their strings are. runRules emits layer by layer (S, M, P, WF), so a warning
   // can precede a later layer's error: a stable partition lists the errors, then the warnings.
-  const { errors, warnings, advisories = [], metrics, findings: allRuleFindings } = validateLogicCore(lc, profile, { withFindings: v2 });
+  const { errors, warnings, advisories = [], metrics, findings: allRuleFindings } = validateLogicCore(lc, profile, { withFindings: v2, workflowNet: opts.workflowNet });
   const ruleFindings = v2
     ? [...allRuleFindings.filter((f) => f.severity === 'ERROR'), ...allRuleFindings.filter((f) => f.severity === 'WARNING')]
     : undefined;

@@ -95,6 +95,16 @@ The participant order of a collaboration is chosen automatically (partners that 
 sit next to each other). To keep the declared order, set `layout.poolOrder` to `"declared"` in
 `scripts/config.json`.
 
+The workflow-net check (WF01–WF03, a Petri-net soundness check) runs only under a rule profile that
+enables `layers.workflow_net`. The CLI has no profile flag: a view names the profile, for example a
+file `wf-view.json` with `{ "view": "wf-check", "version": "1.0", "ruleProfile": "strict" }` and
+`--view wf-view.json --strict` (`rules/strict-profile.json` also makes the naming rules errors; a
+profile of your own goes under `rules/custom/`, named `custom/<name>`). The state search stops after
+10 000 markings per process; a stopped search reports no WF01, and the CLI prints nothing about the
+stop (it shows as `validation.metrics.workflowNet[<process>].truncated` in the library result, and
+`validateModel` reports the information `WF_LIMIT`). There is no flag for the limit; the library
+option `workflowNet: { maxStates }` sets it (see [`api-reference.md`](api-reference.md#post-apiv1validate)).
+
 ## BPMN import
 
 ```bash
