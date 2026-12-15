@@ -210,6 +210,12 @@ function flowRef(edge) {
   return edge.id || `${edge.source}→${edge.target}`;
 }
 
+/** Outgoing and incoming adjacency of one process, keyed by node id. */
+function processAdjacency(proc) {
+  const edges = proc.edges || [];
+  return { outgoing: buildAdjacency(edges, 'source', 'target'), incoming: buildAdjacency(edges, 'target', 'source') };
+}
+
 /**
  * S05/S06 — parallel joins that a mutually exclusive split can starve.
  *
@@ -250,12 +256,12 @@ function flowRef(edge) {
  * @param {object} proc - one process (pool) of a Logic-Core document
  * @param {string} splitType - 'exclusiveGateway' or 'inclusiveGateway'
  * @param {string} label - how the split is named in the message ('XOR'/'Inclusive')
+ * @param {{outgoing: object, incoming: object}} [adj] - adjacency maps, built once by the caller
  * @returns {string[]} one message per (split, join) pair that can starve
  */
-function starvedParallelJoins(proc, splitType, label) {
-  const nodes = proc.nodes || [], edges = proc.edges || [];
-  const outgoing = buildAdjacency(edges, 'source', 'target');
-  const incoming = buildAdjacency(edges, 'target', 'source');
+function starvedParallelJoins(proc, splitType, label, adj) {
+  const nodes = proc.nodes || [];
+  const { outgoing, incoming } = adj || processAdjacency(proc);
   const msgs = [];
 
   for (const split of nodes) {
@@ -343,53 +349,81 @@ function findStarvationWitness(joinIn, branches) {
 }
 
 /**
- * S05 — the interrupting boundary event as an exclusive split.
+ * S05 — boundary events as splits of their host.
  *
- * The token that would have enabled the host enables the boundary event instead (the workflow net
- * models it that way), so the normal exit of the host and the path of each interrupting event are
- * mutually exclusive. Per host: one branch for the host (all its outgoing flows) and one per
- * interrupting event (all its outgoing flows). Several flows of one activity or event start
- * together (an implicit AND fork), so they are one branch, not several. Non-interrupting events
- * run beside the host and are left to WF03. The host is never expanded in a reach set, as for a
- * gateway split.
+ * An interrupting boundary event is an exclusive choice: the token that would have enabled the
+ * host enables the event instead (the workflow net models it that way), so the normal exit of the
+ * host and the path of each interrupting event are mutually exclusive. Per host: one branch for the
+ * host (all its outgoing flows) and one per interrupting event (all its outgoing flows). Several
+ * flows of one activity or event start together (an implicit AND fork), so they are one branch.
+ *
+ * A non-interrupting event runs beside the host, but only if it fires: the join cannot count on
+ * its path. It is modelled as two branches, "not fired" (the host parts, which is the host branch
+ * itself) and "fired" (host parts plus event parts), so the same witness search reports a join that
+ * needs the event path. An event path that ends in an end event supplies no flow and gives no
+ * finding. Compensation boundary events are neither and are skipped.
+ *
+ * The host is never expanded in a reach set, as for a gateway split. Known limits, both left to
+ * WF03: a path that escapes an enclosing AND block, and nested scopes (an expanded subProcess is
+ * not looked into, as for XOR).
  *
  * @param {object} proc - one process (pool) of a Logic-Core document
+ * @param {{outgoing: object, incoming: object}} [adj] - adjacency maps, built once by the caller
  * @returns {string[]} one message per (host, join) pair that can starve
  */
-function starvedJoinsAfterBoundary(proc) {
-  const nodes = proc.nodes || [], edges = proc.edges || [];
-  const outgoing = buildAdjacency(edges, 'source', 'target');
-  const incoming = buildAdjacency(edges, 'target', 'source');
+function starvedJoinsAfterBoundary(proc, adj) {
+  const nodes = proc.nodes || [];
+  const { outgoing, incoming } = adj || processAdjacency(proc);
   const msgs = [];
   const partsOf = (id, hostId) =>
     (outgoing[id] || []).map(edge => ({ edge, reach: reachFromBranch(edge.target, hostId, outgoing) }));
 
-  for (const host of nodes) {
-    const events = nodes.filter(n => n.type === 'boundaryEvent' && n.attachedTo === host.id && n.cancelActivity !== false);
-    if (events.length === 0) continue;
-    const branches = [{ owner: null, parts: partsOf(host.id, host.id) },
-      ...events.map(ev => ({ owner: ev, parts: partsOf(ev.id, host.id) }))];
+  const eventsOf = new Map();
+  for (const n of nodes) {
+    if (n.type !== 'boundaryEvent' || n.marker === 'compensation' || !n.attachedTo) continue;
+    if (!eventsOf.has(n.attachedTo)) eventsOf.set(n.attachedTo, []);
+    eventsOf.get(n.attachedTo).push(n);
+  }
+  const joins = nodes.filter(n => n.type === 'parallelGateway');
 
-    for (const join of nodes) {
-      if (join.type !== 'parallelGateway') continue;
+  for (const host of nodes) {
+    const events = eventsOf.get(host.id);
+    if (!events) continue;
+    const hostParts = partsOf(host.id, host.id);
+    const branches = [{ owner: null, parts: hostParts, ownParts: hostParts }];
+    for (const ev of events) {
+      const ownParts = partsOf(ev.id, host.id);
+      branches.push(ev.cancelActivity === false
+        ? { owner: ev, nonInterrupting: true, parts: [...hostParts, ...ownParts], ownParts }
+        : { owner: ev, parts: ownParts, ownParts });
+    }
+    const supplies = (b, flow) => b.parts.some(p => p.edge === flow || p.reach.has(flow.source));
+
+    for (const join of joins) {
       const joinIn = incoming[join.id] || [];
       const witness = findStarvationWitness(joinIn, branches);
       if (!witness) continue;
 
       const w = branches[witness.branch];
       const fedFlow = joinIn[witness.fed];
-      const event = w.owner || events[0];
+      const starvedFlow = joinIn[witness.starved];
+      // Name the event that takes part: the witness branch itself, or — when the witness is the
+      // host — the first event branch that supplies the flow the host never supplies.
+      const owner = w.owner || branches.find(b => b.owner && supplies(b, starvedFlow)).owner;
       let supplier;
-      if (!w.owner) {
-        supplier = `the normal exit of "${host.id}"`;
+      const own = w.ownParts.find(p => p.edge === fedFlow || p.reach.has(fedFlow.source));
+      if (w.owner && own) {
+        supplier = `its path "${flowRef(own.edge)}" → "${own.edge.target}"`;
       } else {
-        const part = w.parts.find(p => p.edge === fedFlow || p.reach.has(fedFlow.source)) || w.parts[0];
-        supplier = `its path "${flowRef(part.edge)}" → "${part.edge.target}"`;
+        supplier = `the normal exit of "${host.id}"`;
       }
+      const kind = owner.cancelActivity === false ? 'non-interrupting' : 'interrupting';
+      const tail = owner.cancelActivity === false
+        ? 'so the join never receives all its tokens whenever that event does not fire.'
+        : 'so the join never receives all its tokens.';
       msgs.push(
-        `Deadlock: interrupting boundary event "${event.id}" on "${host.id}" feeds AND-join "${join.id}" on mutually exclusive paths — ` +
-        `${supplier} supplies incoming flow "${flowRef(fedFlow)}" but never "${flowRef(joinIn[witness.starved])}", ` +
-        `so the join never receives all its tokens.`
+        `Deadlock: ${kind} boundary event "${owner.id}" on "${host.id}" feeds AND-join "${join.id}" on mutually exclusive paths — ` +
+        `${supplier} supplies incoming flow "${flowRef(fedFlow)}" but never "${flowRef(starvedFlow)}", ` + tail
       );
     }
   }
@@ -521,7 +555,7 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S05',
-    description: 'Deadlock: XOR-Split darf keinen AND-Join auf exklusiven Pfaden speisen',
+    description: 'Deadlock: XOR-Split oder Randereignis darf keinen AND-Join auf exklusiven Pfaden speisen',
     ref: {
       omg: '§10.5 Gateways',
       // Cited by class rather than by page: an ExclusiveGateway activates exactly
@@ -538,9 +572,10 @@ const SOUNDNESS_CHECKS = [
     // See starvedParallelJoins() above for why this is asked per incoming flow
     // and not per join node.
     check: (proc) => {
+      const adj = processAdjacency(proc);
       const msgs = [
-        ...starvedParallelJoins(proc, 'exclusiveGateway', 'XOR'),
-        ...starvedJoinsAfterBoundary(proc),
+        ...starvedParallelJoins(proc, 'exclusiveGateway', 'XOR', adj),
+        ...starvedJoinsAfterBoundary(proc, adj),
       ];
       return msgs.length === 0 ? { pass: true } : { pass: false, messages: msgs };
     }

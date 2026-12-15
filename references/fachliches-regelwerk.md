@@ -87,7 +87,7 @@ Wer eine Regel ändert, aktualisiert `description` und passt diese Zeile sinngem
 | S02 | Jeder Prozess hat mindestens ein End-Event | OMG §10.4.2, 7PMG G3 | implementiert |
 | S03 | Kanten referenzieren nur existierende Nodes (source/target) | OMG §10.3.1 | implementiert |
 | S04 | Jeder Node wird von einer eingehenden Sequenzkante erreicht — keine isolierten und keine unerreichbaren Nodes; ein Link-Catch-Event erreicht ein Link-Throw-Event gleichen Link-Namens auf derselben Ebene, und je Ebene hat höchstens ein Link-Catch-Event einen Link-Namen (Severity WARNING) | van der Aalst (1997), WF-Netz-Zusammenhang (erschoepfend: WF01) — bewusst keine OMG-Stelle, siehe unten | implementiert |
-| S05 | Kein Deadlock: XOR-Split darf keinen AND-Join auf exklusiven Pfaden speisen | OMG §10.5, Silver Ch.5, 7PMG G4, CMOF: ExclusiveGateway/ParallelGateway superClass="Gateway"; Gateway.gatewayDirection : GatewayDirection {Unspecified, Converging, Diverging, Mixed} | implementiert |
+| S05 | Kein Deadlock: XOR-Split oder Randereignis darf keinen AND-Join auf exklusiven Pfaden speisen | OMG §10.5, Silver Ch.5, 7PMG G4, CMOF: ExclusiveGateway/ParallelGateway superClass="Gateway"; Gateway.gatewayDirection : GatewayDirection {Unspecified, Converging, Diverging, Mixed} | implementiert |
 | S06 | Kein Deadlock: Inclusive-Split darf keinen AND-Join auf exklusiven Pfaden speisen | OMG §10.5, CMOF: InclusiveGateway superClass="Gateway" mit default : SequenceFlow | implementiert |
 | S07 | Jeder Pfad vom Start muss ein End-Event erreichen koennen — Nodes ohne ausgehende Kante; ein Link-Throw-Event setzt das Link-Catch-Event gleichen Link-Namens auf derselben Ebene fort (Severity WARNING) | 7PMG G1 | implementiert |
 | S08 | Boundary-Event-Pfade muessen in End-Event terminieren (Severity WARNING) | OMG §10.4.4, BEF4LLM | implementiert |
@@ -282,14 +282,6 @@ the split", drop the count of relevant flows below two, and accept the deadlock 
 branch edge is matched by identity rather than by its endpoints, because a split may carry two
 separate flows into the same join, and those are two different branches.
 
-**S05 and the interrupting boundary event.** An interrupting boundary event is an exclusive choice
-between the normal exit of its host and its own path, so S05 also treats it as a split. Per host
-there is one branch for the host (the union of all its outgoing flows) and one per interrupting
-event (the union of all its outgoing flows): several flows of one activity or event start together
-(an implicit AND fork) and are never alternatives to each other. The same per-incoming-flow
-question is asked, and the host is not expanded when reach is computed. Non-interrupting events run
-beside the host and stay with WF03. The check runs in the default profile, where WF03 does not.
-
 Two consequences worth knowing:
 
 - A gateway counts as a split when it has more than one outgoing flow. `has_join` is only a
@@ -300,8 +292,9 @@ Two consequences worth knowing:
 - The rule stays a cheap syntactic heuristic and remains **incomplete**: a flow counts as
   suppliable by a branch as soon as its source node is reachable, which over-approximates the
   supplying sets and therefore makes them agree more often than they should. For **S05** the
-  residual error is a missed deadlock, never a fabricated one — see the next bullet for why that
-  does not extend to S06. It also does not see a branch that *escapes* an enclosing parallel block
+  residual error is a missed deadlock; a fabricated one is rare (a retry loop that returns to a node
+  before an enclosing parallel fork is the known case, which WF03 reports as unsafe or improper
+  completion) — see the next bullet for why S06 differs. It also does not see a branch that *escapes* an enclosing parallel block
   entirely (the sibling arm's token is then stranded). Both belong to the exhaustive check: WF03 in
   the opt-in `workflow_net` layer.
 - **S06 additionally has a one-sided false positive, and it is not covered by that escape hatch.**
@@ -319,6 +312,21 @@ Two consequences worth knowing:
 Not covered by S06, and not a deadlock: an inclusive split that activates several branches which
 re-converge at an **exclusive** merge puts several tokens into the parallel block. That is a
 boundedness / proper-completion defect — WF02 and WF03's business.
+
+**S05 and boundary events.** S05 also treats a boundary event as a split of its host.
+- An **interrupting** event is an exclusive choice between the normal exit of the host and its own
+  path. Per host there is one branch for the host (the union of all its outgoing flows) and one per
+  interrupting event (the union of all its outgoing flows). Several flows of one activity or event
+  start together (an implicit AND fork) and are never alternatives to each other.
+- A **non-interrupting** event runs beside the host, but only when it fires. It gives two branches,
+  "not fired" (the host's flows) and "fired" (the host's flows plus the event's). A join that needs
+  the event path is reported; an event path that ends in its own end event is not.
+- **Compensation** boundary events are skipped.
+- The same per-incoming-flow question is asked, and the host is not expanded when reach is computed.
+  The check runs in the default profile, where WF03 does not.
+- Limits, both left to WF03 as for XOR: a path that *escapes* an enclosing AND block (the event path
+  ends in an end event while the sibling arm's token is stranded), and nested scopes — an expanded
+  subProcess is not looked into.
 
 ## Schicht 2: Style (WARNING)
 
