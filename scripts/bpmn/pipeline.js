@@ -221,6 +221,24 @@ function errorFindings(errors, code = null) {
 }
 
 /**
+ * The CLI's lines for workflow-net searches that stopped, one per process with
+ * `metrics.workflowNet[<process id>].truncated` (only under a profile with the workflow_net layer).
+ * Such a search gives no WF01, and runPipeline drops the rule info WF_LIMIT that says so; without
+ * these lines a run would pass --strict without a word that the check was incomplete.
+ * @param {{ metrics?: object }} validation - a runPipeline `validation`
+ * @returns {string[]} `ℹ [<process id>] workflow-net check stopped after <n> states[ (memory limit)]: WF01/WF03 not fully checked`
+ */
+function workflowNetStopLines(validation) {
+  const lines = [];
+  for (const [proc, stats] of Object.entries(validation?.metrics?.workflowNet ?? {})) {
+    if (!stats?.truncated) continue;
+    const why = stats.stopReason === 'memory' ? ' (memory limit)' : '';
+    lines.push(`ℹ [${proc}] workflow-net check stopped after ${stats.statesExplored} states${why}: WF01/WF03 not fully checked`);
+  }
+  return lines;
+}
+
+/**
  * Run the full BPMN pipeline programmatically.
  * @param {object} logicCore - Logic-Core JSON object
  * @param {object} [opts={}] - Pipeline options
@@ -237,8 +255,10 @@ function errorFindings(errors, code = null) {
  * @param {{ maxStates?: number }} [opts.workflowNet] - the workflow-net layer (on only when the profile
  *   enables it, e.g. rules/strict-profile.json): `maxStates` is its state limit per process, an integer
  *   from 1 000 to 2 000 000, default 10 000 (runRules). A stopped search shows as
- *   `validation.metrics.workflowNet[process].truncated` and gives no WF01; time and memory grow with the
- *   limit. Checked before any work (TypeError, RangeError); a view cannot set it
+ *   `validation.metrics.workflowNet[process].truncated` and gives no WF01 (the rule info WF_LIMIT is
+ *   dropped like every rule info; the CLI prints a line of its own); time and memory grow with the
+ *   limit, up to about 3 KB per marking; a heap guard stops the search at 70 % of the heap limit. `null` is "not given". Checked before any work, the view included
+ *   (TypeError, RangeError); a view cannot set it
  * @param {object[]} [opts.decisions] - Decision-Core documents. When given (even empty), every
  *   businessRuleTask with a decisionRef gets its decision table in its documentation, as a marked
  *   section that replaces any earlier one (cross/decision-doc.js). Each document passes the
@@ -300,8 +320,9 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // The view first: a rejected view fails before any work, and from here on `opts` holds the
   // effective options (explicit option, else the view's value, else absent -> config.json).
   // `view: null` means "not given", as over MCP and HTTP.
+  // The workflow-net option first of all (a view cannot set it): a wrong value fails before any work.
+  validateWorkflowNetOptions(callerOpts.workflowNet);
   const opts = resolveViewOptions(callerOpts.view == null ? null : loadView(callerOpts.view), callerOpts);
-  validateWorkflowNetOptions(opts.workflowNet);
 
   // Format 2.0 (design 7.3 step 2): checked against its catalogue and translated into the
   // intermediate form without lanes; the lanes are formed after validation. A 1.x model runs as
@@ -894,6 +915,7 @@ export {
   generateProcessDoc,
   identifyHappyPathNodes,
   generateDiagramSet,
+  workflowNetStopLines,
   collapseSubProcesses,
   extractSubProcessAsLogicCore,
   buildTables,
@@ -1158,6 +1180,8 @@ async function main() {
   // Hints (derived elements) are information, never a warning: they do not fail --strict. One
   // printer for both branches, so drill-down reports what the single diagram reports.
   const printHints = (validation) => validation.hints?.forEach(h => console.log(`ℹ [${h.code}] ${h.message}`));
+  // Information, like NC05: printed, never fatal (workflowNetStopLines).
+  const printWorkflowNetStops = (validation) => workflowNetStopLines(validation).forEach((line) => console.log(line));
 
   // A view the model refuses (a lanes view on a 1.x model) is the caller's input, as above: a
   // message and exit 1.
@@ -1183,6 +1207,7 @@ async function main() {
     writeFileSync(`${outputBase}.svg`, diagramSet.parent.svg, 'utf8');
     const pngTargets = [{ svg: diagramSet.parent.svg, base: outputBase }];
     printHints(diagramSet.parent.validation);
+    printWorkflowNetStops(diagramSet.parent.validation);
     console.log(`✓ Parent diagram → ${outputBase}.bpmn, ${outputBase}.svg`);
 
     for (const [subId, subResult] of Object.entries(diagramSet.subProcesses)) {
@@ -1242,6 +1267,7 @@ async function main() {
     process.exit(1);
   }
   console.log(`✓ Logic-Core validated (structural soundness OK)`);
+  printWorkflowNetStops(result.validation);
 
   // Geometry diagnostics. A green validation says nothing about the layout —
   // the rule engine never sees a coordinate. Printing this next to the

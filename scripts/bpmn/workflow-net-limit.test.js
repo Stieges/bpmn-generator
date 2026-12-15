@@ -14,11 +14,15 @@ import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
+import { spawnSync } from 'child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 
 import { checkWorkflowNetSoundness, bpmnToPN, checkSoundness } from './workflow-net.js';
 import { runRules } from './rules.js';
 import { validateLogicCore, validateModel } from './validate.js';
-import { runPipeline } from './pipeline.js';
+import { runPipeline, workflowNetStopLines } from './pipeline.js';
 import { server, _resetRateLimit } from '../http-server.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -52,6 +56,26 @@ function andBlock(width, steps) {
   nodes.push({ id: 'join', type: 'parallelGateway', name: '' }, { id: 'end', type: 'endEvent', name: 'Loan settled' });
   edges.push({ id: 'flow-join-end', source: 'join', target: 'end' });
   return { id: 'Process_Loan', name: 'Lend media', language: 'en', nodes, edges };
+}
+
+/**
+ * The AND block 10 × 2 whose first branch may leave through an end event of its own: an XOR after
+ * its first step, "no" (default) to "Loan refused". The end is reached while the other branches
+ * still hold tokens (WF03 improper completion), a few markings into the search.
+ */
+function andBlockWithEscape() {
+  const m = andBlock(10, 2);
+  m.edges = m.edges.filter((e) => e.id !== 'flow-item-a0-0-item-a0-1');
+  m.nodes.push(
+    { id: 'gw-available', type: 'exclusiveGateway', name: 'Medium available?' },
+    { id: 'end-refused', type: 'endEvent', name: 'Loan refused' },
+  );
+  m.edges.push(
+    { id: 'flow-item-a0-0-gw-available', source: 'item-a0-0', target: 'gw-available' },
+    { id: 'flow-gw-available-item-a0-1', source: 'gw-available', target: 'item-a0-1', label: 'yes' },
+    { id: 'flow-gw-available-end-refused', source: 'gw-available', target: 'end-refused', label: 'no', isDefault: true },
+  );
+  return m;
 }
 
 /** The deadlock through an interrupting boundary event (S05): five markings in all. */
@@ -165,6 +189,27 @@ describe('a stopped search reports WF_LIMIT, not WF01', () => {
     expect(rules(result.issues).filter((r) => r === 'WF_LIMIT')).toHaveLength(1);
   });
 
+  test('an improper completion found before the stop stays (WF03) beside WF_LIMIT', () => {
+    const result = checkWorkflowNetSoundness(andBlockWithEscape());
+    expect(onlyStats(result).truncated).toBe(true);
+    expect(result.issues.filter((i) => i.rule === 'WF03' && /^Improper completion: sink reached but tokens remain/.test(i.message)).length)
+      .toBeGreaterThanOrEqual(1);
+    expect(rules(result.issues)).not.toContain('WF01');
+    expect(rules(result.issues).filter((r) => r === 'WF_LIMIT')).toHaveLength(1);
+  });
+
+  test('stats.stopReason: "states" at the limit, null after a complete search', () => {
+    expect(onlyStats(checkWorkflowNetSoundness(andBlock(10, 2))).stopReason).toBe('states');
+    expect(onlyStats(checkWorkflowNetSoundness(boundaryDeadlock())).stopReason).toBeNull();
+  });
+
+  test('stats.deadTransitions is null after a stopped search, a count after a complete one', () => {
+    expect(onlyStats(checkWorkflowNetSoundness(andBlock(10, 2))).deadTransitions).toBeNull();
+    expect(onlyStats(checkWorkflowNetSoundness(boundaryDeadlock(), { maxStates: 3 })).deadTransitions).toBeNull();
+    expect(onlyStats(checkWorkflowNetSoundness(boundaryDeadlock())).deadTransitions).toBe(2);
+    expect(onlyStats(checkWorkflowNetSoundness(andBlock(3, 2))).deadTransitions).toBe(0);
+  });
+
   test('a search stopped before the deadlock: no WF01, no WF03, one WF_LIMIT', () => {
     const result = checkWorkflowNetSoundness(boundaryDeadlock(), { maxStates: 2 });
     expect(onlyStats(result).truncated).toBe(true);
@@ -204,10 +249,56 @@ describe('a stopped search reports WF_LIMIT, not WF01', () => {
   });
 });
 
+describe('the heap guard of the search', () => {
+  // The guard reads v8.getHeapStatistics() every 4096 markings and stops at 70 % of the heap limit.
+  // The test-only options make it fire deterministically: a share of 0 is passed at the first check.
+  const memoryStop = /^Workflow-net analysis stopped after (\d+) states \(memory limit\): liveness \(WF01\) and reachability of the end \(WF03\) are not fully checked\.$/;
+
+  test('a memory stop is a stop like the state limit: truncated, no WF01, WF_LIMIT with the reason', () => {
+    const result = checkWorkflowNetSoundness(andBlock(10, 2), { heapCheckEvery: 100, heapLimitRatio: 0 });
+    const stats = onlyStats(result);
+    expect(stats).toMatchObject({ truncated: true, stopReason: 'memory', statesExplored: 100, deadTransitions: null, sinkReached: false });
+    expect(rules(result.issues)).toEqual(['WF_LIMIT']);
+    expect(result.issues[0]).toMatchObject({ severity: 'INFO', message: expect.stringMatching(memoryStop) });
+    expect(result.issues[0].message).toContain('after 100 states (memory limit)');
+  });
+
+  test('a deadlock found before a memory stop stays', () => {
+    const result = checkWorkflowNetSoundness(boundaryDeadlock(), { heapCheckEvery: 3, heapLimitRatio: 0 });
+    expect(onlyStats(result)).toMatchObject({ truncated: true, stopReason: 'memory', statesExplored: 3 });
+    expect(result.issues.filter((i) => i.rule === 'WF03' && /^Deadlock state reachable/.test(i.message)).length).toBeGreaterThanOrEqual(1);
+    expect(rules(result.issues)).not.toContain('WF01');
+    expect(result.issues.filter((i) => i.rule === 'WF_LIMIT').map((i) => i.message)).toEqual([expect.stringMatching(memoryStop)]);
+  });
+
+  test('a search that ends before the first check is complete, whatever the share', () => {
+    const result = checkWorkflowNetSoundness(boundaryDeadlock(), { heapCheckEvery: 4096, heapLimitRatio: 0 });
+    expect(onlyStats(result)).toMatchObject({ truncated: false, stopReason: null, deadTransitions: 2 });
+  });
+
+  test('with the shipped guard a complete search of 59 053 markings is not stopped', () => {
+    const result = checkWorkflowNetSoundness(andBlock(10, 2), { maxStates: 200_000 });
+    expect(onlyStats(result)).toMatchObject({ truncated: false, stopReason: null, statesExplored: 59053 });
+  }, 30_000);
+
+  test('the CLI line names the reason', () => {
+    const validation = { metrics: { workflowNet: {
+      'step-ausleihe': { truncated: true, stopReason: 'memory', statesExplored: 8192 },
+      'step-rueckgabe': { truncated: true, stopReason: 'states', statesExplored: 10000 },
+      'step-mahnung': { truncated: false, stopReason: null, statesExplored: 12 },
+    } } };
+    expect(workflowNetStopLines(validation)).toEqual([
+      'ℹ [step-ausleihe] workflow-net check stopped after 8192 states (memory limit): WF01/WF03 not fully checked',
+      'ℹ [step-rueckgabe] workflow-net check stopped after 10000 states: WF01/WF03 not fully checked',
+    ]);
+    expect(workflowNetStopLines({ metrics: {} })).toEqual([]);
+  });
+});
+
 describe('the queue of the search', () => {
   // Pinned on v4.0.0 (Array#shift queue): the head index must give the very same search.
   const PINNED_10x2 = {
-    statesExplored: 59053, truncated: false, places: 34, transitions: 24, arcs: 66, firedTransitions: 24,
+    statesExplored: 59053, truncated: false, stopReason: null, places: 34, transitions: 24, arcs: 66, firedTransitions: 24,
     deadTransitions: 0, maxTokens: 1, deadlockStates: 0, sinkReached: true, orGateways: 0, skipped: 0, approximations: 0,
   };
 
@@ -219,20 +310,32 @@ describe('the queue of the search', () => {
 
   test('compacting the processed head of the queue changes nothing', () => {
     // The threshold is 65 536 processed markings; a small one makes the compaction run many times.
+    // `queueCompactions` (present only with the test option) proves it ran.
+    const without = ({ issues, stats: { queueCompactions, ...stats } }) => ({ issues, stats });
     const shapes = [andBlock(6, 2), boundaryDeadlock(), { pools: [boundaryDeadlock(), { ...andBlock(5, 3), id: 'P2' }] }];
+    let runsThatCompacted = 0;
     for (const lc of shapes) {
       for (const proc of lc.pools ?? [lc]) {
         const pn = () => bpmnToPN(proc);
         const plain = checkSoundness(pn());
+        expect(plain.stats).not.toHaveProperty('queueCompactions');
         for (const at of [1, 2, 7, 64]) {
-          expect(checkSoundness(pn(), { queueCompactionAt: at })).toEqual(plain);
+          const compacted = checkSoundness(pn(), { queueCompactionAt: at });
+          expect(without(compacted)).toEqual(plain);
+          if (compacted.stats.queueCompactions > 0) runsThatCompacted++;
         }
         for (const maxStates of [3, 50, 400]) {
           const stopped = checkSoundness(pn(), { maxStates });
-          expect(checkSoundness(pn(), { maxStates, queueCompactionAt: 2 })).toEqual(stopped);
+          const compacted = checkSoundness(pn(), { maxStates, queueCompactionAt: 2 });
+          expect(without(compacted)).toEqual(stopped);
+          if (compacted.stats.queueCompactions > 0) runsThatCompacted++;
         }
       }
     }
+    // The large shapes compact in every run; the five-marking deadlock shape only at the small thresholds.
+    expect(runsThatCompacted).toBeGreaterThanOrEqual(14);
+    const wide = checkSoundness(bpmnToPN(andBlock(6, 2)), { queueCompactionAt: 64 });
+    expect(wide.stats.queueCompactions).toBeGreaterThan(5);
   });
 });
 
@@ -273,6 +376,13 @@ describe('workflowNet.maxStates as an API option', () => {
     expect(result.validation.metrics.workflowNet.Process_Loan).toMatchObject({ truncated: false, statesExplored: 19687 });
   }, 60_000);
 
+  test('runPipeline with a format 2.x model: Z pooled with maxStates 50000 is searched completely', async () => {
+    const result = await runPipeline(stageZPooled(), { ruleProfile: wfOnly, workflowNet: { maxStates: 50_000 } });
+    expect(result.bpmnXml).not.toBeNull();
+    expect(result.validation.metrics.workflowNet['step-ausleihe']).toMatchObject({ truncated: false, statesExplored: 40966, deadTransitions: 0 });
+    expect(codes(result.validation.findings).filter((c) => c.startsWith('WF'))).toEqual([]);
+  }, 60_000);
+
   const BAD = [
     ['999', { maxStates: 999 }, RangeError],
     ['2000001', { maxStates: 2_000_001 }, RangeError],
@@ -282,6 +392,7 @@ describe('workflowNet.maxStates as an API option', () => {
     ['an unknown key', { maxstates: 5000 }, TypeError],
     ['not an object', 5000, TypeError],
     ['an array', [5000], TypeError],
+    ['a BigInt', { maxStates: 5000n }, TypeError],
   ];
   test.each(BAD)('maxStates %s throws on every surface', async (_label, workflowNet, ErrorType) => {
     const lc = boundaryDeadlock();
@@ -291,11 +402,30 @@ describe('workflowNet.maxStates as an API option', () => {
     await expect(runPipeline(lc, { workflowNet })).rejects.toThrow(ErrorType);
   });
 
-  test('the bounds themselves are accepted, and so is an empty object', () => {
+  test.each([
+    ['the lower bound', { maxStates: 1000 }],
+    ['the upper bound', { maxStates: 2_000_000 }],
+    ['an empty object', {}],
+    ['null (not given)', null],
+  ])('%s is accepted on every surface', async (_label, workflowNet) => {
+    // The S05 deadlock blocks the pipeline before any layout, so the runPipeline call is cheap.
     const lc = boundaryDeadlock();
-    for (const workflowNet of [{}, { maxStates: 1000 }, { maxStates: 2_000_000 }]) {
-      expect(() => validateLogicCore(lc, wfOnly, { workflowNet })).not.toThrow();
-    }
+    expect(() => runRules(lc, wfOnly, undefined, { workflowNet })).not.toThrow();
+    expect(() => validateLogicCore(lc, wfOnly, { workflowNet })).not.toThrow();
+    expect(() => validateModel(lc, wfOnly, { workflowNet })).not.toThrow();
+    const result = await runPipeline(lc, { ruleProfile: wfOnly, workflowNet });
+    expect(result.bpmnXml).toBeNull();
+    expect(result.validation.metrics.workflowNet.Process_Loan_Boundary_Deadlock.truncated).toBe(false);
+  });
+
+  test('a BigInt gets a readable message', () => {
+    expect(() => validateLogicCore(boundaryDeadlock(), wfOnly, { workflowNet: { maxStates: 5000n } }))
+      .toThrow('workflowNet.maxStates must be an integer (a number), got 5000n (a BigInt)');
+  });
+
+  test('runPipeline checks the option before it reads the view', async () => {
+    await expect(runPipeline(boundaryDeadlock(), { view: '/nonexistent/view.json', workflowNet: { maxStates: 1 } }))
+      .rejects.toThrow(RangeError);
   });
 
   test('the option is checked even when the workflow-net layer is off', () => {
@@ -337,4 +467,40 @@ describe('POST /api/v1/validate with a stopped search', () => {
     const validate = ajv.getSchema(`${api.$id}#/$defs/ValidateResponse`);
     expect(validate(data)).toBe(true);
   }, 30_000);
+});
+
+// ── The CLI says when the search stopped ──────────────────────────────────────────────────────
+
+describe('CLI: a stopped workflow-net search is printed, never fatal', () => {
+  const PIPELINE = resolve(root, 'scripts/bpmn/pipeline.js');
+
+  test('Z pooled under a strict view: exit 0 with --strict, one info line naming the process', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wf-limit-'));
+    try {
+      const input = join(dir, 'z.json');
+      const view = join(dir, 'wf-view.json');
+      writeFileSync(input, JSON.stringify(stageZPooled()));
+      writeFileSync(view, JSON.stringify({ view: 'wf-check', version: '1.0', ruleProfile: 'strict' }));
+      const res = spawnSync(process.execPath, [PIPELINE, input, join(dir, 'z'), '--strict', '--view', view], { encoding: 'utf8' });
+      expect(res.status).toBe(0);
+      expect(res.stdout).toContain('ℹ [step-ausleihe] workflow-net check stopped after 10000 states: WF01/WF03 not fully checked\n');
+      expect(res.stdout.match(/workflow-net check stopped/g)).toHaveLength(1);
+      expect(res.stderr).not.toContain('Dead transition');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  test('without the workflow-net layer there is no such line', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wf-limit-'));
+    try {
+      const input = join(dir, 'loan.json');
+      writeFileSync(input, JSON.stringify(andBlock(3, 1)));
+      const res = spawnSync(process.execPath, [PIPELINE, input, join(dir, 'loan')], { encoding: 'utf8' });
+      expect(res.status).toBe(0);
+      expect(res.stdout).not.toContain('workflow-net check stopped');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

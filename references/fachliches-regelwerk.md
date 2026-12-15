@@ -370,20 +370,28 @@ Redesign-Werkzeugkasten aktiviert sie in seinem festen Gate immer (siehe `redesi
 | WF03 | Proper Completion — keine Deadlocks, Sink erreichbar | van der Aalst, Soundness Def. 3 | implementiert |
 
 **Grenze der Zustandssuche.** Die Prüfung durchsucht die erreichbaren Markierungen je Prozess in
-Breitensuche und hört nach `maxStates` Markierungen auf (Standard 10.000). Eine abgebrochene Suche
+Breitensuche und hört nach `maxStates` Markierungen auf (Standard 10.000), oder früher, wenn der
+belegte Heap 70 % der Heap-Grenze übersteigt (geprüft alle 4096 Markierungen; die Meldung trägt dann
+„(memory limit)“, `stopReason` ist `"memory"` statt `"states"`). Eine abgebrochene Suche
 hat nicht jede Transition feuern sehen, die feuern kann; „feuert nie“ ist dann kein Befund. Sie
 meldet deshalb kein WF01 und kein „Sink unerreichbar“ (WF03), sondern die Information `WF_LIMIT`:
 *"Workflow-net analysis stopped after N states: liveness (WF01) and reachability of the end (WF03)
 are not fully checked."* Was sie bis dahin gefunden hat, bleibt gemeldet, denn es ist erreichbar:
 ein Deadlock-Zustand, eine Proper-Completion-Verletzung (WF03) und ein unsicherer Place (WF02).
-`metrics.workflowNet[<Prozess>].truncated` ist dann `true`. `WF_LIMIT` ist kein Freispruch: Tote
-Transitionen und Deadlocks jenseits der Grenze sieht die Suche nicht; wer sie sehen will, hebt die
-Grenze an. Eine breite parallele Stufe erreicht die
-Grenze schnell: zehn Zweige zu je zwei Schritten haben 59.053 Markierungen. Die Grenze ist eine
-Option der Bibliothek, `workflowNet: { maxStates }` an `runRules`, `validateLogicCore`,
-`validateModel` und `runPipeline`, eine Ganzzahl von 1.000 bis 2.000.000; Zeit und Speicher wachsen
-mit ihr. Über HTTP, MCP und die Kommandozeile gilt der Standard. `WF_LIMIT` hat wie `WF_OR` keinen
-Katalogeintrag und bleibt INFO; es lässt `--strict` nicht scheitern.
+`metrics.workflowNet[<Prozess>].truncated` ist dann `true` und `deadTransitions` `null`. `WF_LIMIT`
+ist kein Freispruch: Tote Transitionen und Deadlocks jenseits der Grenze sieht die Suche nicht; wer
+sie sehen will, hebt die Grenze an. Eine breite parallele Stufe erreicht die Grenze schnell: zehn
+Zweige zu je zwei Schritten haben 59.053 Markierungen. Die Grenze ist eine Option der Bibliothek,
+`workflowNet: { maxStates }` an `runRules`, `validateLogicCore`, `validateModel` und `runPipeline`,
+eine Ganzzahl von 1.000 bis 2.000.000. Zeit und Speicher wachsen mit den besuchten Markierungen, bis
+etwa 3 KB je Markierung (177.151 Markierungen: etwa 6 s und 540–590 MB; 1.594.323: etwa 62 s und
+2 GB); eine Grenze über etwa 1.000.000, die ein Modell wirklich erreicht, kann mehr Heap brauchen
+(`node --max-old-space-size`). Der Abbruch wegen Speicher hängt von der Heap-Grenze der Maschine ab:
+Ein abgebrochenes Ergebnis kann sich darum zwischen Maschinen unterscheiden; eine vollständige Suche
+erreicht die Schwelle nie und bleibt deterministisch. Über HTTP, MCP und
+die Kommandozeile gilt der Standard. `WF_LIMIT` hat wie `WF_OR` keinen Katalogeintrag und bleibt
+INFO; es lässt `--strict` nicht scheitern. Die Kommandozeile meldet einen Abbruch mit einer
+Informationszeile je Prozess (`ℹ [<Prozess>] workflow-net check stopped after N states: …`).
 
 ## Schicht 5: Process Optimization Advisory (opt-in, ADVISORY)
 

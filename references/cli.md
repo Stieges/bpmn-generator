@@ -100,10 +100,13 @@ enables `layers.workflow_net`. The CLI has no profile flag: a view names the pro
 file `wf-view.json` with `{ "view": "wf-check", "version": "1.0", "ruleProfile": "strict" }` and
 `--view wf-view.json --strict` (`rules/strict-profile.json` also makes the naming rules errors; a
 profile of your own goes under `rules/custom/`, named `custom/<name>`). The state search stops after
-10 000 markings per process; a stopped search reports no WF01, and the CLI prints nothing about the
-stop (it shows as `validation.metrics.workflowNet[<process>].truncated` in the library result, and
-`validateModel` reports the information `WF_LIMIT`). There is no flag for the limit; the library
-option `workflowNet: { maxStates }` sets it (see [`api-reference.md`](api-reference.md#post-apiv1validate)).
+10 000 markings per process; a stopped search reports no WF01, and the CLI prints one information
+line per stopped process after the validation line, `ℹ [<process id>] workflow-net check stopped
+after <n> states: WF01/WF03 not fully checked` (`… <n> states (memory limit): …` when the heap guard
+stopped it), on stdout. Like every information it never fails
+`--strict`. In the library result the stop is `validation.metrics.workflowNet[<process id>].truncated`,
+and `validateModel` reports it as the information `WF_LIMIT`. There is no flag for the limit; the
+library option `workflowNet: { maxStates }` sets it (see [`api-reference.md`](api-reference.md#post-apiv1validate)).
 
 ## BPMN import
 
