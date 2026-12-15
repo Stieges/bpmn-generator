@@ -400,6 +400,8 @@ Validate Logic-Core against the rule engine without generating output.
 
 `view` (optional) — an inline view object, checked as for `/api/v1/generate` (`400 view_error` when refused). It is not applied to the validation: see "Views over HTTP" below.
 
+**Workflow-net layer.** A profile that enables `layers.workflow_net` (as `rules/strict-profile.json` does) adds the Petri-net soundness check (WF01–WF03). Its state search stops after 10 000 markings per process. A stopped search reports no WF01 and no "sink unreachable" (WF03), since it has not seen every transition that can fire; it reports the information `WF_LIMIT` instead (`Workflow-net analysis stopped after <n> states: liveness (WF01) and reachability of the end (WF03) are not fully checked.`, with the `[<pool name>] ` prefix in a collaboration; in `findings` with code `WF_LIMIT`, severity `INFO`), and `metrics.workflowNet[<process id>].truncated` is `true`. A deadlock, an improper completion or an unsafe place found before the stop is still reported. Over HTTP the limit is fixed. The library calls `runRules`, `validateLogicCore`, `validateModel` and `runPipeline` take `workflowNet: { maxStates }`, an integer from 1 000 to 2 000 000 (otherwise a `TypeError` or `RangeError`, also when the layer is off). Time and memory grow with the limit: a stage of ten parallel branches with 40 966 markings takes about 2 s and 300 MB RSS. `runPipeline` drops rule infos, so there the stop shows only in `metrics.workflowNet`.
+
 **Response 200:**
 ```json
 { "correlationId": "uuid", "status": "success", "validation": { "errors": [...], "warnings": [...], "advisories": [...], "metrics": {} } }
@@ -692,7 +694,7 @@ Per path:
 - lane formation (`formLanes`): the C10 errors, followed by the rule warnings;
 - a result with a diagram: the rule errors and warnings, then one `INFO` finding per C09 line (the count rules of the responsibility scheme, `responsibilityNotes` in `scripts/bpmn/model-v2.js`), which also lead `validation.infos`. A result blocked by errors (resolve, rules, C10) carries no C09.
 
-`validateModel` (`/api/v1/validate`, MCP `validate_bpmn`, the orchestrator's `compliance`) gives findings of every severity: once the model resolved, the C09 findings come first, then the rule findings in emission order, so its `INFO` findings list `infos` in order; it reports C09 also beside rule errors.
+`validateModel` (`/api/v1/validate`, MCP `validate_bpmn`, the orchestrator's `compliance`) gives findings of every severity: once the model resolved, the C09 findings come first, then the rule findings in emission order, so its `INFO` findings list `infos` in order; it reports C09 also beside rule errors. The workflow-net layer has two codes outside the `WF<nn>` pattern, both `INFO`: `WF_OR` (an inclusive gateway the net cannot verify) and `WF_LIMIT` (the state search stopped; see `/api/v1/validate`).
 
 Layout notes in `validation.infos` and moddle round-trip warnings in `validation.xmlWarnings` get no finding. `validation.hints` is separate and keeps its own `code`.
 

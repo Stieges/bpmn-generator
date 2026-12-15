@@ -9,6 +9,9 @@
  *   WF02 — 1-Boundedness:   No place ever holds more than 1 token
  *   WF03 — Proper Completion: Final marking is always reachable (no deadlocks)
  *
+ * The search stops after `maxStates` markings (default 10 000). A stopped search reports the INFO
+ * WF_LIMIT instead of WF01 and of "sink unreachable"; what it found before the stop stays.
+ *
  * Scope:
  *   ✅ XOR gateways (exclusive choice)
  *   ✅ AND gateways (parallel fork/join)
@@ -855,15 +858,62 @@ function fireTransition(marking, tId, arcs) {
   return newMarking;
 }
 
+/** The state limit of the search when the caller names none. */
+const DEFAULT_MAX_STATES = 10_000;
+/** The range a caller may set through the API option `workflowNet.maxStates` (validateWorkflowNetOptions). */
+const MAX_STATES_RANGE = Object.freeze({ min: 1_000, max: 2_000_000 });
+/** Processed markings at the head of the queue before it is cut off (see checkSoundness). */
+const QUEUE_COMPACTION_AT = 65_536;
+
+/**
+ * Check the API option `workflowNet` of runRules, validateLogicCore, validateModel and runPipeline
+ * and return it as given. `undefined` is the empty option. Its one key `maxStates` is an integer
+ * from 1 000 to 2 000 000; anything else throws, whether or not the workflow-net layer is on, so a
+ * wrong option fails on the call that names it rather than on the first strict run.
+ * @param {unknown} workflowNet
+ * @returns {{ maxStates?: number }}
+ * @throws {TypeError} not a plain object, an unknown key, or a `maxStates` that is not an integer
+ * @throws {RangeError} a `maxStates` outside 1 000–2 000 000
+ */
+function validateWorkflowNetOptions(workflowNet) {
+  if (workflowNet === undefined) return {};
+  if (workflowNet === null || typeof workflowNet !== 'object' || Array.isArray(workflowNet)) {
+    throw new TypeError('workflowNet must be an object { maxStates?: integer }');
+  }
+  for (const key of Object.keys(workflowNet)) {
+    if (key !== 'maxStates') throw new TypeError(`workflowNet has no option "${key}"; known: maxStates`);
+  }
+  const { maxStates } = workflowNet;
+  if (maxStates === undefined) return workflowNet;
+  if (typeof maxStates !== 'number' || !Number.isInteger(maxStates)) {
+    throw new TypeError(`workflowNet.maxStates must be an integer, got ${JSON.stringify(maxStates) ?? String(maxStates)}`);
+  }
+  if (maxStates < MAX_STATES_RANGE.min || maxStates > MAX_STATES_RANGE.max) {
+    throw new RangeError(`workflowNet.maxStates must be from ${MAX_STATES_RANGE.min} to ${MAX_STATES_RANGE.max}, got ${maxStates}`);
+  }
+  return workflowNet;
+}
+
 /**
  * Run state-space exploration (BFS) on a Petri-Net.
  *
+ * The search stops after `maxStates` markings (`stats.truncated`). A stopped search has not seen
+ * every transition that can fire, so it reports no WF01 and no "sink unreachable" (WF03): it
+ * reports the INFO `WF_LIMIT` instead. A deadlock marking, an improper completion and an unsafe
+ * place (WF02) found before the stop are reachable all the same and are reported.
+ *
+ * The queue is an array read through a head index; once more than `QUEUE_COMPACTION_AT` markings
+ * have been taken and they are more than half of it, the processed part is cut off. Same order as
+ * `Array#shift`, amortised O(1) per marking, and the processed markings do not stay in memory.
+ *
  * @param {object} pn - Petri-Net from bpmnToPN()
- * @param {object} options - { maxStates: number }
+ * @param {object} options - { maxStates: number } (internal: any positive count; the API range is
+ *   checked by validateWorkflowNetOptions), `queueCompactionAt` only for tests
  * @returns {{ issues, stats }}
  */
 function checkSoundness(pn, options = {}) {
-  const maxStates = options.maxStates || 10_000;
+  const maxStates = options.maxStates || DEFAULT_MAX_STATES;
+  const compactionAt = options.queueCompactionAt || QUEUE_COMPACTION_AT;
   const { places, transitions, arcs, initialMarking, sinkPlace, sourcePlace, orGateways } = pn;
 
   const issues = [];
@@ -877,16 +927,21 @@ function checkSoundness(pn, options = {}) {
   let truncated = false;
 
   // BFS
-  const queue = [initialMarking];
+  let queue = [initialMarking];
+  let head = 0;
   visitedEncodings.add(encodeMarking(initialMarking));
 
-  while (queue.length > 0) {
+  while (head < queue.length) {
     if (statesExplored >= maxStates) {
       truncated = true;
       break;
     }
 
-    const marking = queue.shift();
+    const marking = queue[head++];
+    if (head > compactionAt && head * 2 > queue.length) {
+      queue = queue.slice(head);
+      head = 0;
+    }
     statesExplored++;
 
     // Check boundedness
@@ -954,14 +1009,21 @@ function checkSoundness(pn, options = {}) {
 
   // ── Evaluate results ──
 
-  // WF01 — Liveness: every transition should fire at least once
+  // WF01 — Liveness: every transition should fire at least once. Only a complete search can say
+  // that one never does; a stopped one says so instead (WF_LIMIT).
   const deadTransitions = [];
   for (const [tId, tInfo] of transitions) {
     if (!firedTransitions.has(tId)) {
       deadTransitions.push(tInfo);
     }
   }
-  if (deadTransitions.length > 0) {
+  if (truncated) {
+    issues.push({
+      rule: 'WF_LIMIT',
+      severity: 'INFO',
+      message: `Workflow-net analysis stopped after ${statesExplored} states: liveness (WF01) and reachability of the end (WF03) are not fully checked.`,
+    });
+  } else if (deadTransitions.length > 0) {
     const names = deadTransitions.slice(0, 5).map(t => `"${t.label}" (${t.bpmnNodeId})`).join(', ');
     issues.push({
       rule: 'WF01',
@@ -1037,7 +1099,8 @@ function checkSoundness(pn, options = {}) {
  * Runs per-process analysis.
  *
  * @param {object} lc - Logic-Core JSON
- * @param {object} options - { maxStates: number }
+ * @param {object} options - { maxStates: number } per process, default 10 000; a stopped search
+ *   reports WF_LIMIT instead of WF01 (checkSoundness)
  * @returns {{ issues: Array<{rule, severity, message, process?}>, stats: object }}
  */
 export function checkWorkflowNetSoundness(lc, options = {}) {
@@ -1063,7 +1126,7 @@ export function checkWorkflowNetSoundness(lc, options = {}) {
   return { issues: allIssues, stats: allStats };
 }
 
-export { bpmnToPN, checkSoundness };
+export { bpmnToPN, checkSoundness, validateWorkflowNetOptions, DEFAULT_MAX_STATES, MAX_STATES_RANGE };
 
 // Firing primitives, exported verbatim (no behaviour change) for
 // scripts/scenarios/enumerate.js. The scenario enumerator needs its own traversal loop —

@@ -8,16 +8,18 @@ import { runRules, loadRuleProfile } from './rules.js';
 import { resolveFields, responsibilityNotes } from './model-v2.js';
 import { modelFormat } from './schema-gate.js';
 import { codeOf } from '../shared/message-codes.js';
+import { validateWorkflowNetOptions } from './workflow-net.js';
 
 /**
  * Validate a Logic-Core document.
  * @param {object} lc - Logic-Core JSON
  * @param {string|object|null} profileOrPath - Rule profile object, file path, or null for defaults
- * @param {{ withFindings?: boolean }} [options] - `withFindings`: pass runRules' `findings` through
+ * @param {{ withFindings?: boolean, workflowNet?: { maxStates?: number } }} [options] - `withFindings`:
+ *   pass runRules' `findings` through; `workflowNet`: the state limit of the workflow-net layer, as runRules
  * @returns {{ errors: string[], warnings: string[], infos: string[], advisories: object[], metrics: object,
  *   findings?: Array<{code: string, severity: string, message: string}> }}
  */
-function validateLogicCore(lc, profileOrPath = null, { withFindings = false } = {}) {
+function validateLogicCore(lc, profileOrPath = null, { withFindings = false, workflowNet } = {}) {
   let profile = null;
   if (typeof profileOrPath === 'string') {
     profile = loadRuleProfile(profileOrPath);
@@ -25,7 +27,7 @@ function validateLogicCore(lc, profileOrPath = null, { withFindings = false } = 
     profile = profileOrPath;
   }
 
-  const result = runRules(lc, profile, undefined, { withFindings });
+  const result = runRules(lc, profile, undefined, { withFindings, workflowNet });
   // Pass advisories/infos/metrics through (additive; existing callers that only
   // read errors/warnings are unaffected). Advisories are populated only when the
   // opt-in optimization layer is enabled (via profileForMode / "optimize" mode).
@@ -48,16 +50,19 @@ function validateLogicCore(lc, profileOrPath = null, { withFindings = false } = 
  * No lanes are formed: C10 depends on the view, so only generate reports it.
  * @param {object} model - Logic-Core of format 1.x or 2.0
  * @param {string|object|null} profileOrPath - as validateLogicCore
- * @param {{ catalog?: object }} [options] - the actor catalogue object of a 2.0 model, as runPipeline
- *   takes it: a non-object, or a catalogue with a 1.x model, throws a TypeError
+ * @param {{ catalog?: object, workflowNet?: { maxStates?: number } }} [options] - `catalog`: the actor
+ *   catalogue object of a 2.0 model, as runPipeline takes it: a non-object, or a catalogue with a 1.x
+ *   model, throws a TypeError. `workflowNet`: the state limit of the workflow-net layer, as runRules;
+ *   checked before the model is (TypeError, RangeError)
  */
-function validateModel(model, profileOrPath = null, { catalog } = {}) {
+function validateModel(model, profileOrPath = null, { catalog, workflowNet } = {}) {
+  validateWorkflowNetOptions(workflowNet);
   if (catalog != null && (typeof catalog !== 'object' || Array.isArray(catalog))) {
     throw new TypeError('catalog must be a catalogue object; read a file with loadCatalog');
   }
   if (modelFormat(model) !== '2') {
     if (catalog != null) throw new TypeError('catalog applies to format 2.0 models only');
-    return validateLogicCore(model, profileOrPath);
+    return validateLogicCore(model, profileOrPath, { workflowNet });
   }
   const fields = resolveFields(model, { catalog: catalog ?? undefined });
   if (fields.errors.length) {
@@ -69,7 +74,7 @@ function validateModel(model, profileOrPath = null, { catalog } = {}) {
   // C09 (information): reported whenever the model resolved, rule errors or not; first in `infos`
   // and first among the findings, so the INFO findings list `infos` in order.
   const notes = responsibilityNotes(fields.lc, fields.resolved);
-  const result = validateLogicCore(fields.lc, profileOrPath, { withFindings: true });
+  const result = validateLogicCore(fields.lc, profileOrPath, { withFindings: true, workflowNet });
   if (notes.length === 0) return result;
   return {
     ...result,
