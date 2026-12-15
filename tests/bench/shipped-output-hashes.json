@@ -1,0 +1,434 @@
+{
+  "all-element-classes.json × default": {
+    "xml": "d0a900e57ccf1a0b7c5776c477fd605b8eead5f2ede22d8a7eef438c6c49886a",
+    "svg": "e7d9d961d6e5016f99169e7385d2b5845b601b9a8f291f15b2e8abaffceb2b72"
+  },
+  "all-element-classes.json × no-refine": {
+    "xml": "a4a8a1d33a207b012481492294cd25dcc45d5d68dfc2f08d5aa13506fa677d1e",
+    "svg": "390b01ba0b8795eb7b3a57f3c0361ecc05f044e6d0d11c42ada4dd80f38175d0"
+  },
+  "all-element-classes.json × refine": {
+    "xml": "d0a900e57ccf1a0b7c5776c477fd605b8eead5f2ede22d8a7eef438c6c49886a",
+    "svg": "e7d9d961d6e5016f99169e7385d2b5845b601b9a8f291f15b2e8abaffceb2b72"
+  },
+  "all-element-classes.json × refine+wrap": {
+    "xml": "d0a900e57ccf1a0b7c5776c477fd605b8eead5f2ede22d8a7eef438c6c49886a",
+    "svg": "e7d9d961d6e5016f99169e7385d2b5845b601b9a8f291f15b2e8abaffceb2b72"
+  },
+  "artifacts-laneless-pool.json × default": {
+    "xml": "c86e48f2eee66fd5c9c28964cfdc1b927f10c3057957f833a96413986d202413",
+    "svg": "113c80ce16d2514c6273fe2ddc37ce92d38d84abd7b1ce71aa1fdb95e9971423"
+  },
+  "artifacts-laneless-pool.json × no-refine": {
+    "xml": "c86e48f2eee66fd5c9c28964cfdc1b927f10c3057957f833a96413986d202413",
+    "svg": "113c80ce16d2514c6273fe2ddc37ce92d38d84abd7b1ce71aa1fdb95e9971423"
+  },
+  "artifacts-laneless-pool.json × refine": {
+    "xml": "c86e48f2eee66fd5c9c28964cfdc1b927f10c3057957f833a96413986d202413",
+    "svg": "113c80ce16d2514c6273fe2ddc37ce92d38d84abd7b1ce71aa1fdb95e9971423"
+  },
+  "artifacts-laneless-pool.json × refine+wrap": {
+    "xml": "c86e48f2eee66fd5c9c28964cfdc1b927f10c3057957f833a96413986d202413",
+    "svg": "113c80ce16d2514c6273fe2ddc37ce92d38d84abd7b1ce71aa1fdb95e9971423"
+  },
+  "boundary-event-shapes.json × default": {
+    "xml": "cb3a7236b380dabb2b9d06ae3c689585f693c10e4a4032a8cefffd8ba548f29d",
+    "svg": "376d978db0ffc7b76125637782f1e672cce7edb82b8f1a470e38f686b490a400"
+  },
+  "boundary-event-shapes.json × no-refine": {
+    "xml": "cb3a7236b380dabb2b9d06ae3c689585f693c10e4a4032a8cefffd8ba548f29d",
+    "svg": "376d978db0ffc7b76125637782f1e672cce7edb82b8f1a470e38f686b490a400"
+  },
+  "boundary-event-shapes.json × refine": {
+    "xml": "cb3a7236b380dabb2b9d06ae3c689585f693c10e4a4032a8cefffd8ba548f29d",
+    "svg": "376d978db0ffc7b76125637782f1e672cce7edb82b8f1a470e38f686b490a400"
+  },
+  "boundary-event-shapes.json × refine+wrap": {
+    "xml": "cb3a7236b380dabb2b9d06ae3c689585f693c10e4a4032a8cefffd8ba548f29d",
+    "svg": "376d978db0ffc7b76125637782f1e672cce7edb82b8f1a470e38f686b490a400"
+  },
+  "bpmn-generator-pipeline.json × default": {
+    "xml": "a3f566b01959fac901b2cbab2c129323a96970be661e1ad64a6ba7d7e4c0f948",
+    "svg": "db1634c325eaf38806c86e7e4ae7792d2c54f37dc7dd15ba05b65294047dbcc5"
+  },
+  "bpmn-generator-pipeline.json × no-refine": {
+    "xml": "c97990972f1ce5f010cddcb75768f729cc50412b4890ad1ca1ef03f17069ec24",
+    "svg": "04851e863b74431dd66fbec5c578800bf94f232da881f536d893284e4ec3b63a"
+  },
+  "bpmn-generator-pipeline.json × refine": {
+    "xml": "a3f566b01959fac901b2cbab2c129323a96970be661e1ad64a6ba7d7e4c0f948",
+    "svg": "db1634c325eaf38806c86e7e4ae7792d2c54f37dc7dd15ba05b65294047dbcc5"
+  },
+  "bpmn-generator-pipeline.json × refine+wrap": {
+    "xml": "d7d306d1045157a6295a30bef86b48138c3454cc6eca22ff1efd7262a02943ca",
+    "svg": "ac79ba57cf9552b58866dd6d8111a3dc73863535bdabec714718b8289e2fbf35"
+  },
+  "dense-edge-labels.json × default": {
+    "xml": "faebc2987acfe3e8dc79d9e6945a78abb19bd7cab0390c890dae1982d9fe5877",
+    "svg": "24886fe5a25f3d82cf7e22e33a316575fdfe299a22566a3802ada7706f508ba2"
+  },
+  "dense-edge-labels.json × no-refine": {
+    "xml": "ba1b8dcf59c6412a049f12fb2493a03659e1caca5fc005eae0f28b25e6a6c360",
+    "svg": "95582f40b052fb02deffaebee90540507941b5023b2fdbadce24f95f79feb588"
+  },
+  "dense-edge-labels.json × refine": {
+    "xml": "faebc2987acfe3e8dc79d9e6945a78abb19bd7cab0390c890dae1982d9fe5877",
+    "svg": "24886fe5a25f3d82cf7e22e33a316575fdfe299a22566a3802ada7706f508ba2"
+  },
+  "dense-edge-labels.json × refine+wrap": {
+    "xml": "faebc2987acfe3e8dc79d9e6945a78abb19bd7cab0390c890dae1982d9fe5877",
+    "svg": "24886fe5a25f3d82cf7e22e33a316575fdfe299a22566a3802ada7706f508ba2"
+  },
+  "example-bestellung-versand.json × default": {
+    "xml": "118367e6a5b4fa90f7d15ba9244e3755298afe5980278913bb46c254b88ce435",
+    "svg": "33455e5320cae16d41f99d7ccf8309ce94cd35ba79fa4169290261d82b6b5538"
+  },
+  "example-bestellung-versand.json × no-refine": {
+    "xml": "3ebc427e76946b9d1ed7c71190a3b38473cd2b35eb488f8b8e751751a9a730f9",
+    "svg": "616046c570dd5085d56f60049eed7ff1970f2ebdfac686843722b452356367a3"
+  },
+  "example-bestellung-versand.json × refine": {
+    "xml": "118367e6a5b4fa90f7d15ba9244e3755298afe5980278913bb46c254b88ce435",
+    "svg": "33455e5320cae16d41f99d7ccf8309ce94cd35ba79fa4169290261d82b6b5538"
+  },
+  "example-bestellung-versand.json × refine+wrap": {
+    "xml": "118367e6a5b4fa90f7d15ba9244e3755298afe5980278913bb46c254b88ce435",
+    "svg": "33455e5320cae16d41f99d7ccf8309ce94cd35ba79fa4169290261d82b6b5538"
+  },
+  "example-kreditantrag.json × default": {
+    "xml": "4550583b4b342e38e34d50fc47b6a68a33bfc5af1c6b72babd44a30ae0205662",
+    "svg": "a3c3dc48d5e5b8fad71ae903064b5dabe02e414fd4aaa17a7440c2e9f4d11628"
+  },
+  "example-kreditantrag.json × no-refine": {
+    "xml": "0a5f47616b53ab1a1c76057bb23d6012e2998dcbfdab4dbf2fd1700e21bb470e",
+    "svg": "fc8985a7c4cc13650b17762668e924677ea54599bacbf672e1f9154fada3136d"
+  },
+  "example-kreditantrag.json × refine": {
+    "xml": "4550583b4b342e38e34d50fc47b6a68a33bfc5af1c6b72babd44a30ae0205662",
+    "svg": "a3c3dc48d5e5b8fad71ae903064b5dabe02e414fd4aaa17a7440c2e9f4d11628"
+  },
+  "example-kreditantrag.json × refine+wrap": {
+    "xml": "ed133161e2f81da45ac56a07bb7315fbe3cdea27c3c55837964647934225c594",
+    "svg": "6a007d8e7819209fc54bd92eee6890f3e6173137798868df9326825ada97da9f"
+  },
+  "example-onboarding.json × default": {
+    "xml": "71207bd9cc6381e8d97702b82d5d1fe10fcab434c6575f44b198a8b7e83cfd09",
+    "svg": "7195fdb10b75bb06587fd4fac27564a5c33a77237d2a48b8af56ee02cb996a11"
+  },
+  "example-onboarding.json × no-refine": {
+    "xml": "50bdcd84a4d018e06f4fbb70b43901c198f55789b16d031dc95a3b51d4bade76",
+    "svg": "2de9caf3669012a1665bb85390998a44fffbe911c904ca18a2e7887d2df16c87"
+  },
+  "example-onboarding.json × refine": {
+    "xml": "71207bd9cc6381e8d97702b82d5d1fe10fcab434c6575f44b198a8b7e83cfd09",
+    "svg": "7195fdb10b75bb06587fd4fac27564a5c33a77237d2a48b8af56ee02cb996a11"
+  },
+  "example-onboarding.json × refine+wrap": {
+    "xml": "71207bd9cc6381e8d97702b82d5d1fe10fcab434c6575f44b198a8b7e83cfd09",
+    "svg": "7195fdb10b75bb06587fd4fac27564a5c33a77237d2a48b8af56ee02cb996a11"
+  },
+  "example-rechnungspruefung.json × default": {
+    "xml": "1fef8f256b55f6bbef6446642f9ab7a1b335501838ce76a7bcf3aa5e88e0452b",
+    "svg": "f0c442c3eac5e6a3488560026e3f4f755d5259639c14bccc05c2113f93db6da5"
+  },
+  "example-rechnungspruefung.json × no-refine": {
+    "xml": "8bfdfb84f854ee252f43596701ec9a3f378cfc5fc2aac844d533777dfe25e596",
+    "svg": "90eda457e71ba6215dd4d3f1ce49bfc0b9b084a53adb1158855f1d88fc8ac247"
+  },
+  "example-rechnungspruefung.json × refine": {
+    "xml": "1fef8f256b55f6bbef6446642f9ab7a1b335501838ce76a7bcf3aa5e88e0452b",
+    "svg": "f0c442c3eac5e6a3488560026e3f4f755d5259639c14bccc05c2113f93db6da5"
+  },
+  "example-rechnungspruefung.json × refine+wrap": {
+    "xml": "1fef8f256b55f6bbef6446642f9ab7a1b335501838ce76a7bcf3aa5e88e0452b",
+    "svg": "f0c442c3eac5e6a3488560026e3f4f755d5259639c14bccc05c2113f93db6da5"
+  },
+  "example-schadenmeldung.json × default": {
+    "xml": "b86d33a14dfbf01157ea11e489b5e3b2195fa28d81c983601b47b95ac0d9dbdb",
+    "svg": "4ab97210e54427620ea4bc9c393116fe643a01ac8ea0206c2d1473c10bdf0898"
+  },
+  "example-schadenmeldung.json × no-refine": {
+    "xml": "31d756e9a568101a2e42615045dfe225c0ee826f38cb66e83d5dedff8cde0c97",
+    "svg": "739f9d0c7274da9d391af4af6e77f098a4630051631cf6b20d8d6dc193a9daa1"
+  },
+  "example-schadenmeldung.json × refine": {
+    "xml": "b86d33a14dfbf01157ea11e489b5e3b2195fa28d81c983601b47b95ac0d9dbdb",
+    "svg": "4ab97210e54427620ea4bc9c393116fe643a01ac8ea0206c2d1473c10bdf0898"
+  },
+  "example-schadenmeldung.json × refine+wrap": {
+    "xml": "b86d33a14dfbf01157ea11e489b5e3b2195fa28d81c983601b47b95ac0d9dbdb",
+    "svg": "4ab97210e54427620ea4bc9c393116fe643a01ac8ea0206c2d1473c10bdf0898"
+  },
+  "example-urlaubsantrag.json × default": {
+    "xml": "b00df88e97ab7d4e0f8802c4a7714a42d6535e082e136edc74dd676615c456a3",
+    "svg": "0a6e21c90e009133ca4a84f7d0fe20f7e5eddc98df9a976d92e7aa021e15e734"
+  },
+  "example-urlaubsantrag.json × no-refine": {
+    "xml": "2d457cad262caf147f928b04b4021975e452a04ac1b3f5b85707c7e525249020",
+    "svg": "91273930498bf510b3f41e6552b466117297d0187965b012566b1014e0fd2bd9"
+  },
+  "example-urlaubsantrag.json × refine": {
+    "xml": "b00df88e97ab7d4e0f8802c4a7714a42d6535e082e136edc74dd676615c456a3",
+    "svg": "0a6e21c90e009133ca4a84f7d0fe20f7e5eddc98df9a976d92e7aa021e15e734"
+  },
+  "example-urlaubsantrag.json × refine+wrap": {
+    "xml": "b00df88e97ab7d4e0f8802c4a7714a42d6535e082e136edc74dd676615c456a3",
+    "svg": "0a6e21c90e009133ca4a84f7d0fe20f7e5eddc98df9a976d92e7aa021e15e734"
+  },
+  "expanded-subprocess.json × default": {
+    "xml": "0afdfd223c286cc9c4b10a3ef55839ef8a990a33f7e86210e7faf2657d7aa80e",
+    "svg": "50616ceb99ba68705a94240a8ddadddd1fa981d820a2a36f153724b5e0f85104"
+  },
+  "expanded-subprocess.json × no-refine": {
+    "xml": "236340341c1d0a7de51aa11f6cb184ceae487b0f1a5c49fff25409e7a3779324",
+    "svg": "32bfd19efd068070dd325fb4a83fde58b5f0ac51a597a814607782ae1aded32c"
+  },
+  "expanded-subprocess.json × refine": {
+    "xml": "0afdfd223c286cc9c4b10a3ef55839ef8a990a33f7e86210e7faf2657d7aa80e",
+    "svg": "50616ceb99ba68705a94240a8ddadddd1fa981d820a2a36f153724b5e0f85104"
+  },
+  "expanded-subprocess.json × refine+wrap": {
+    "xml": "0afdfd223c286cc9c4b10a3ef55839ef8a990a33f7e86210e7faf2657d7aa80e",
+    "svg": "50616ceb99ba68705a94240a8ddadddd1fa981d820a2a36f153724b5e0f85104"
+  },
+  "long-lane-names.json × default": {
+    "xml": "e5d013ccbd2204d75453509699fc0fc8ba8cdad5c49496bf63760abec36b6e7d",
+    "svg": "9b2ce839d238bdae04618843aa877b2ad3f0c52f0428860495ae05cf0b60e02f"
+  },
+  "long-lane-names.json × no-refine": {
+    "xml": "a6c538831fe9509c3bbd3dd966463513c2cbb998957b27a5217e243bd1130cd7",
+    "svg": "c35decc5367560e89db9c0676c25d7f5beef7763f34526145a5fb7d8419e090c"
+  },
+  "long-lane-names.json × refine": {
+    "xml": "e5d013ccbd2204d75453509699fc0fc8ba8cdad5c49496bf63760abec36b6e7d",
+    "svg": "9b2ce839d238bdae04618843aa877b2ad3f0c52f0428860495ae05cf0b60e02f"
+  },
+  "long-lane-names.json × refine+wrap": {
+    "xml": "e5d013ccbd2204d75453509699fc0fc8ba8cdad5c49496bf63760abec36b6e7d",
+    "svg": "9b2ce839d238bdae04618843aa877b2ad3f0c52f0428860495ae05cf0b60e02f"
+  },
+  "loop-with-join.json × default": {
+    "xml": "b3e44b72d9c819c108195952a9555fee48551bbea899875a8e6b536e020146d9",
+    "svg": "8b6727310b40c6933961b1174879883a51936744f841d868acae3327c01af233"
+  },
+  "loop-with-join.json × no-refine": {
+    "xml": "f5f5071d6a12fe0fff8cc29f39149ba3e46ad509afcc2b9ace2340c8005c1239",
+    "svg": "c1902f00e1bfc40ca51f28005b210390abd74cc15f38fb1577e010a7bb71ba6e"
+  },
+  "loop-with-join.json × refine": {
+    "xml": "b3e44b72d9c819c108195952a9555fee48551bbea899875a8e6b536e020146d9",
+    "svg": "8b6727310b40c6933961b1174879883a51936744f841d868acae3327c01af233"
+  },
+  "loop-with-join.json × refine+wrap": {
+    "xml": "b3e44b72d9c819c108195952a9555fee48551bbea899875a8e6b536e020146d9",
+    "svg": "8b6727310b40c6933961b1174879883a51936744f841d868acae3327c01af233"
+  },
+  "message-flow-participant-ports.json × default": {
+    "xml": "4004fec73941153b9b9d9221691299f4c96cbdae37009b0815bfbc42b68ec856",
+    "svg": "3fc4c0313a8a62108771811fa514850ac9aca6cd22b90ffada3cd7b9e0cdd3cf"
+  },
+  "message-flow-participant-ports.json × no-refine": {
+    "xml": "4004fec73941153b9b9d9221691299f4c96cbdae37009b0815bfbc42b68ec856",
+    "svg": "3fc4c0313a8a62108771811fa514850ac9aca6cd22b90ffada3cd7b9e0cdd3cf"
+  },
+  "message-flow-participant-ports.json × refine": {
+    "xml": "4004fec73941153b9b9d9221691299f4c96cbdae37009b0815bfbc42b68ec856",
+    "svg": "3fc4c0313a8a62108771811fa514850ac9aca6cd22b90ffada3cd7b9e0cdd3cf"
+  },
+  "message-flow-participant-ports.json × refine+wrap": {
+    "xml": "4004fec73941153b9b9d9221691299f4c96cbdae37009b0815bfbc42b68ec856",
+    "svg": "3fc4c0313a8a62108771811fa514850ac9aca6cd22b90ffada3cd7b9e0cdd3cf"
+  },
+  "messageflow-to-subprocess.json × default": {
+    "xml": "c530c445706b3d0639b5a41d39259da2bbf381cead3edf462b7e482757ad1cf8",
+    "svg": "3e881305534ce94c852dd4127407ae5482b346395e03a3b66ea6a320fd1e031e"
+  },
+  "messageflow-to-subprocess.json × no-refine": {
+    "xml": "c530c445706b3d0639b5a41d39259da2bbf381cead3edf462b7e482757ad1cf8",
+    "svg": "3e881305534ce94c852dd4127407ae5482b346395e03a3b66ea6a320fd1e031e"
+  },
+  "messageflow-to-subprocess.json × refine": {
+    "xml": "c530c445706b3d0639b5a41d39259da2bbf381cead3edf462b7e482757ad1cf8",
+    "svg": "3e881305534ce94c852dd4127407ae5482b346395e03a3b66ea6a320fd1e031e"
+  },
+  "messageflow-to-subprocess.json × refine+wrap": {
+    "xml": "c530c445706b3d0639b5a41d39259da2bbf381cead3edf462b7e482757ad1cf8",
+    "svg": "3e881305534ce94c852dd4127407ae5482b346395e03a3b66ea6a320fd1e031e"
+  },
+  "multi-pool-collaboration.json × default": {
+    "xml": "ac17c964b48a0682bafdaaef69143a1928d1639652a323b3400e80a7e35d04f2",
+    "svg": "e9ad4bba4632b2fed704fa2bf4363d1d942394c2fc45e6b041be22102541ccd4"
+  },
+  "multi-pool-collaboration.json × no-refine": {
+    "xml": "170f8dac486aeb5b70af75695f663999d31e861ca8938259a4b6aa3dcc2d2a10",
+    "svg": "0301601fd1891d9f7d2d0ee49b2c4a96d280a28210e23ae56f145cf06ecaae0d"
+  },
+  "multi-pool-collaboration.json × refine": {
+    "xml": "ac17c964b48a0682bafdaaef69143a1928d1639652a323b3400e80a7e35d04f2",
+    "svg": "e9ad4bba4632b2fed704fa2bf4363d1d942394c2fc45e6b041be22102541ccd4"
+  },
+  "multi-pool-collaboration.json × refine+wrap": {
+    "xml": "ac17c964b48a0682bafdaaef69143a1928d1639652a323b3400e80a7e35d04f2",
+    "svg": "e9ad4bba4632b2fed704fa2bf4363d1d942394c2fc45e6b041be22102541ccd4"
+  },
+  "nested-lanes-role-system.json × default": {
+    "xml": "a09a85235674ec1177b3676686f4921b76e5aafdba7845d10a0ff2b5f2b65ca8",
+    "svg": "6ebc742ede3c8d7dbfa36321cce414dd05dc406d9a54801976c147cb401a829c"
+  },
+  "nested-lanes-role-system.json × no-refine": {
+    "xml": "a09a85235674ec1177b3676686f4921b76e5aafdba7845d10a0ff2b5f2b65ca8",
+    "svg": "6ebc742ede3c8d7dbfa36321cce414dd05dc406d9a54801976c147cb401a829c"
+  },
+  "nested-lanes-role-system.json × refine": {
+    "xml": "a09a85235674ec1177b3676686f4921b76e5aafdba7845d10a0ff2b5f2b65ca8",
+    "svg": "6ebc742ede3c8d7dbfa36321cce414dd05dc406d9a54801976c147cb401a829c"
+  },
+  "nested-lanes-role-system.json × refine+wrap": {
+    "xml": "a09a85235674ec1177b3676686f4921b76e5aafdba7845d10a0ff2b5f2b65ca8",
+    "svg": "6ebc742ede3c8d7dbfa36321cce414dd05dc406d9a54801976c147cb401a829c"
+  },
+  "parallel-split-join.json × default": {
+    "xml": "0622343052af1f6a9c429321ef925faf9bc75286670f97b2c797138be43c1352",
+    "svg": "ed801343ccac981686f3eb1a8ff8bce49dd08e3b239d1d0ab457105f903243fe"
+  },
+  "parallel-split-join.json × no-refine": {
+    "xml": "0622343052af1f6a9c429321ef925faf9bc75286670f97b2c797138be43c1352",
+    "svg": "ed801343ccac981686f3eb1a8ff8bce49dd08e3b239d1d0ab457105f903243fe"
+  },
+  "parallel-split-join.json × refine": {
+    "xml": "0622343052af1f6a9c429321ef925faf9bc75286670f97b2c797138be43c1352",
+    "svg": "ed801343ccac981686f3eb1a8ff8bce49dd08e3b239d1d0ab457105f903243fe"
+  },
+  "parallel-split-join.json × refine+wrap": {
+    "xml": "0622343052af1f6a9c429321ef925faf9bc75286670f97b2c797138be43c1352",
+    "svg": "ed801343ccac981686f3eb1a8ff8bce49dd08e3b239d1d0ab457105f903243fe"
+  },
+  "realistic-collaboration.json × default": {
+    "xml": "554e97dc7f47adb8a2fbf4466120ca4ada4f2cedbe81f3ee78789d57ed7afc7a",
+    "svg": "a976597b70fed6f58bfaba04311d766a46069d5c5d461f8e07c0d974f9cc3cab"
+  },
+  "realistic-collaboration.json × no-refine": {
+    "xml": "1ecfeb7c6a27bd0d4399c066e9fef3e8aa315c762e34061eb7d207ccabc9b2a4",
+    "svg": "232c5a4a02f0a30dea9e8a7fa69db150301219d967eca2adfdaa1844066e4fd1"
+  },
+  "realistic-collaboration.json × refine": {
+    "xml": "554e97dc7f47adb8a2fbf4466120ca4ada4f2cedbe81f3ee78789d57ed7afc7a",
+    "svg": "a976597b70fed6f58bfaba04311d766a46069d5c5d461f8e07c0d974f9cc3cab"
+  },
+  "realistic-collaboration.json × refine+wrap": {
+    "xml": "ac9a75b836c58c8d839c0be2b50e3aa04404e47d11a6013d8e82ea29ff97e9a7",
+    "svg": "b2f8ebadea7b5f8ceea024b85c799220c3dd47c481aa9bfb25758e6c835189bf"
+  },
+  "simple-approval.json × default": {
+    "xml": "4298ee571f6e010369b654d57f274528c15114f3578d5753092eafb2ce6b48b2",
+    "svg": "c1ef863cd48d13526d96980a4a28a85b5234b63906e83889bca743ac6cf695ec"
+  },
+  "simple-approval.json × no-refine": {
+    "xml": "2ce923465b261b5b6ede5a6dd3364c9ce32bf47fd49a00c1d621a16602e89e59",
+    "svg": "3e5ad6fca83d1f0284e977676b3e54746fb3189449a5c99390f3f6fcb886cd85"
+  },
+  "simple-approval.json × refine": {
+    "xml": "4298ee571f6e010369b654d57f274528c15114f3578d5753092eafb2ce6b48b2",
+    "svg": "c1ef863cd48d13526d96980a4a28a85b5234b63906e83889bca743ac6cf695ec"
+  },
+  "simple-approval.json × refine+wrap": {
+    "xml": "4298ee571f6e010369b654d57f274528c15114f3578d5753092eafb2ce6b48b2",
+    "svg": "c1ef863cd48d13526d96980a4a28a85b5234b63906e83889bca743ac6cf695ec"
+  },
+  "sparse-lanes.json × default": {
+    "xml": "8b36445ac94dfdf09c9185d5537889bcb5f5fc6433be79ba08c266edad409056",
+    "svg": "0e0f1dfce40c07a2097fa735c26e31c57b9b5f4d1084d5c292f6be13de4cbc34"
+  },
+  "sparse-lanes.json × no-refine": {
+    "xml": "6295a1c1b7bae7f9e6e6dd4cfabdfe28af39e3654b92534c306527005ce94777",
+    "svg": "66f98ff23d8fb17e2bd2dd0988b8f09f38b7b1d3aefc0ca6559c6577a77a48cd"
+  },
+  "sparse-lanes.json × refine": {
+    "xml": "8b36445ac94dfdf09c9185d5537889bcb5f5fc6433be79ba08c266edad409056",
+    "svg": "0e0f1dfce40c07a2097fa735c26e31c57b9b5f4d1084d5c292f6be13de4cbc34"
+  },
+  "sparse-lanes.json × refine+wrap": {
+    "xml": "8b36445ac94dfdf09c9185d5537889bcb5f5fc6433be79ba08c266edad409056",
+    "svg": "0e0f1dfce40c07a2097fa735c26e31c57b9b5f4d1084d5c292f6be13de4cbc34"
+  },
+  "subprocess-child-fidelity.json × default": {
+    "xml": "006ee80ebd98995d9f310b556a0eae316e323b40f37962546a9a91e0e0840007",
+    "svg": "e367c3390fe294bf0a35ecdecd558fbb3d1f6331b6c944f1a567a39ae552de81"
+  },
+  "subprocess-child-fidelity.json × no-refine": {
+    "xml": "006ee80ebd98995d9f310b556a0eae316e323b40f37962546a9a91e0e0840007",
+    "svg": "e367c3390fe294bf0a35ecdecd558fbb3d1f6331b6c944f1a567a39ae552de81"
+  },
+  "subprocess-child-fidelity.json × refine": {
+    "xml": "006ee80ebd98995d9f310b556a0eae316e323b40f37962546a9a91e0e0840007",
+    "svg": "e367c3390fe294bf0a35ecdecd558fbb3d1f6331b6c944f1a567a39ae552de81"
+  },
+  "subprocess-child-fidelity.json × refine+wrap": {
+    "xml": "006ee80ebd98995d9f310b556a0eae316e323b40f37962546a9a91e0e0840007",
+    "svg": "e367c3390fe294bf0a35ecdecd558fbb3d1f6331b6c944f1a567a39ae552de81"
+  },
+  "subprocess-collapsed-children.json × default": {
+    "xml": "9104ed86907bb7f8a83ec6745a38941cdf2446bb7e461b56c1e06827c49925bb",
+    "svg": "adb81cd7bedb9855e113d5ffa54682136a0691e6d7a400a8cc82f2fe89e544ae"
+  },
+  "subprocess-collapsed-children.json × no-refine": {
+    "xml": "9104ed86907bb7f8a83ec6745a38941cdf2446bb7e461b56c1e06827c49925bb",
+    "svg": "adb81cd7bedb9855e113d5ffa54682136a0691e6d7a400a8cc82f2fe89e544ae"
+  },
+  "subprocess-collapsed-children.json × refine": {
+    "xml": "9104ed86907bb7f8a83ec6745a38941cdf2446bb7e461b56c1e06827c49925bb",
+    "svg": "adb81cd7bedb9855e113d5ffa54682136a0691e6d7a400a8cc82f2fe89e544ae"
+  },
+  "subprocess-collapsed-children.json × refine+wrap": {
+    "xml": "9104ed86907bb7f8a83ec6745a38941cdf2446bb7e461b56c1e06827c49925bb",
+    "svg": "adb81cd7bedb9855e113d5ffa54682136a0691e6d7a400a8cc82f2fe89e544ae"
+  },
+  "subprocess-merge-fanout.json × default": {
+    "xml": "4f66da38294dfa8ee2f3daf343c7a4cd1ce284cb74b715006fab5c63c200d5fe",
+    "svg": "e9791b66209046c9f466f13ecfaafee695babf574c6c9a4d1ba8783b14b04367"
+  },
+  "subprocess-merge-fanout.json × no-refine": {
+    "xml": "4f66da38294dfa8ee2f3daf343c7a4cd1ce284cb74b715006fab5c63c200d5fe",
+    "svg": "e9791b66209046c9f466f13ecfaafee695babf574c6c9a4d1ba8783b14b04367"
+  },
+  "subprocess-merge-fanout.json × refine": {
+    "xml": "4f66da38294dfa8ee2f3daf343c7a4cd1ce284cb74b715006fab5c63c200d5fe",
+    "svg": "e9791b66209046c9f466f13ecfaafee695babf574c6c9a4d1ba8783b14b04367"
+  },
+  "subprocess-merge-fanout.json × refine+wrap": {
+    "xml": "4f66da38294dfa8ee2f3daf343c7a4cd1ce284cb74b715006fab5c63c200d5fe",
+    "svg": "e9791b66209046c9f466f13ecfaafee695babf574c6c9a4d1ba8783b14b04367"
+  },
+  "wide-pipeline.json × default": {
+    "xml": "2de47f1aa287bcfe04df6cbd2dde2654955803b05245cb7186ef77530a9b3cb3",
+    "svg": "17086d404664123fc1fca2d9ad6ed6cc125ef9fce9196ba1fdf1b2a005c6c2b3"
+  },
+  "wide-pipeline.json × no-refine": {
+    "xml": "cef405bc53145d163aac7ae9ce292f698b1cb8c4ef24270fa91fd06c2e2df2f1",
+    "svg": "e90f6dbeb75ba2a3e56bd8d5199553a3d4fbd9b86e2b50d58b4645ff4304a495"
+  },
+  "wide-pipeline.json × refine": {
+    "xml": "2de47f1aa287bcfe04df6cbd2dde2654955803b05245cb7186ef77530a9b3cb3",
+    "svg": "17086d404664123fc1fca2d9ad6ed6cc125ef9fce9196ba1fdf1b2a005c6c2b3"
+  },
+  "wide-pipeline.json × refine+wrap": {
+    "xml": "50969b2b5c5385cfa8346af8fdb284f02faf566839c022d86ba7bbc3a2b28ebd",
+    "svg": "00fe5f965b84ad2b64701d611412a438baf47900c954d1e51f3339f4a741dd04"
+  },
+  "wrapping-back-edge.json × default": {
+    "xml": "1e1414404e76e5c43d2c59a7be19d740c9be52785ce383d7b93e43762d377c9f",
+    "svg": "d0d481e9d8b642eb5d7a18f134b40a3f40ef50b6f16fc63122c79f589349c524"
+  },
+  "wrapping-back-edge.json × no-refine": {
+    "xml": "1e1414404e76e5c43d2c59a7be19d740c9be52785ce383d7b93e43762d377c9f",
+    "svg": "d0d481e9d8b642eb5d7a18f134b40a3f40ef50b6f16fc63122c79f589349c524"
+  },
+  "wrapping-back-edge.json × refine": {
+    "xml": "1e1414404e76e5c43d2c59a7be19d740c9be52785ce383d7b93e43762d377c9f",
+    "svg": "d0d481e9d8b642eb5d7a18f134b40a3f40ef50b6f16fc63122c79f589349c524"
+  },
+  "wrapping-back-edge.json × refine+wrap": {
+    "xml": "1e1414404e76e5c43d2c59a7be19d740c9be52785ce383d7b93e43762d377c9f",
+    "svg": "d0d481e9d8b642eb5d7a18f134b40a3f40ef50b6f16fc63122c79f589349c524"
+  }
+}

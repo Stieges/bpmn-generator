@@ -1092,6 +1092,12 @@ node scenarios/pipeline.js input.json --decisions table.dmn
   (no longer the output from before the bend rule: #91 moved `realistic-collaboration`'s boundary event, which no switch restores)
   (`tests/bench/default-output-hashes.json`, written by `node bench/output-hashes.mjs`, compared by
   `scripts/bench/output-hashes.test.js`); regenerate it only for an intended change of the default output
+- "The default output with the layout switches as they ship does not change unnoticed" is fenced the same way, over the
+  same fixtures and modes, without forcing any switch (`tests/bench/shipped-output-hashes.json`, written by
+  `node bench/shipped-output-hashes.mjs`, compared by `scripts/bench/shipped-output-hashes.test.js`; first written on
+  v4.0.0). It is the fence for a repair in a pass a switch turns on (`snapGatewayTips`, the bend rule, the
+  foreign-shape branch of `reclipStuckEnds`), which the switches-off fence cannot see; regenerate it only for an
+  intended change of the default output
 - A second opinion on the generated XML: `scripts/bench/bpmnlint-fixtures.mjs` generates every top-level fixture and
   every `tests/fixtures-v2` model in process and lints it with `bpmnlint` (`bpmnlint:recommended`, a fresh linter per
   document), printing the findings as JSON (`node bench/bpmnlint-fixtures.mjs [--view=<name>] [<model> ...]`, a v2
