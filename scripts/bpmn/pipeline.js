@@ -38,6 +38,7 @@ import { logicCoreToElk, runElkLayout } from './layout.js';
 import { buildCoordinateMap, placeNodeLabels, placeNodeLabelsAvoidingFlows, enforceOrthogonal, clipOrthogonal, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, computeSequenceFlowLabel, flattenProcessEdges, flattenProcessNodes, edgeLabelBox, labelHitsRoute, messageFlowKey } from './coordinates.js';
 import { checkDiagramIntegrity, formatDiWarnings, classifyUnavoidableDi05 } from './di-check.js';
 import { checkNetIntegrity } from './net-check.js';
+import { strictFindings, DUPLICATE_ID_WARNING } from './strict-verdict.js';
 import { bpmnToPN, validateWorkflowNetOptions } from './workflow-net.js';
 import { simplifyAllEdges, repairCrossings, guardAgainstLegacy, reclipStuckEnds, reclipOptionsFor, rerouteAfterCompaction, snapGatewayTips } from './edge-simplify.js';
 import { applyBendRule } from './bend-rule.js';
@@ -1261,9 +1262,13 @@ async function main() {
   }
   // --strict: treat warnings as fatal and abort BEFORE writing files, so a run
   // with unresolved warnings never produces a "green" artifact. Without the flag
-  // the historical behaviour (warn + exit 0) is preserved.
-  if (strict && result.validation.warnings.length) {
-    console.error(`\n✗ --strict: ${result.validation.warnings.length} warning(s) — resolve them before delivery. No files written.`);
+  // the historical behaviour (warn + exit 0) is preserved. What --strict counts, per channel, is
+  // strictFindings (strict-verdict.js), the verdict the stage matrix and the tests judge with; this
+  // function only prints and exits.
+  const verdict = strictFindings(result);
+  const strictCount = (channel) => verdict.filter(f => f.channel === channel && !f.fatal).length;
+  if (strict && strictCount('rules')) {
+    console.error(`\n✗ --strict: ${strictCount('rules')} warning(s) — resolve them before delivery. No files written.`);
     process.exit(1);
   }
   console.log(`✓ Logic-Core validated (structural soundness OK)`);
@@ -1288,11 +1293,9 @@ async function main() {
     diErrors.forEach(i => console.error(`  · ${i.code} ${i.message}`));
     process.exit(1);
   }
-  // A DI05 that H15 names is unavoidable: reported above, not counted here.
-  const unavoidableFlows = new Set((result.validation.hints ?? []).filter(h => h.code === 'H15').flatMap(h => h.elements));
-  const strictDiWarnings = diWarnings.filter(i => !(i.code === 'DI05' && unavoidableFlows.has(i.elements[0])));
-  if (strict && strictDiWarnings.length) {
-    console.error(`\n✗ --strict: ${strictDiWarnings.length} diagram diagnostic(s). No files written.`);
+  // A DI05 that H15 names is unavoidable: reported above, not counted here (strictFindings).
+  if (strict && strictCount('di')) {
+    console.error(`\n✗ --strict: ${strictCount('di')} diagram diagnostic(s). No files written.`);
     process.exit(1);
   }
 
@@ -1323,8 +1326,8 @@ async function main() {
     netErrors.forEach(i => console.error(`  · ${i.code} ${i.message}`));
     process.exit(1);
   }
-  if (strict && netWarnings.length) {
-    console.error(`\n✗ --strict: ${netWarnings.length} Petri-net diagnostic(s). No files written.`);
+  if (strict && strictCount('net')) {
+    console.error(`\n✗ --strict: ${strictCount('net')} Petri-net diagnostic(s). No files written.`);
     process.exit(1);
   }
 
@@ -1361,8 +1364,8 @@ async function main() {
   // make this gate silently stop firing; the guard against that is the test below, which drives
   // a genuinely duplicated id through the real dependency rather than asserting on a fixed
   // string. Not in config.json on purpose — this is a fact about an installed dependency, not a
-  // tunable of ours, and it belongs next to the comment that explains it.
-  const DUPLICATE_ID_WARNING = /duplicate ID </;
+  // tunable of ours. The pattern (DUPLICATE_ID_WARNING) lives in strict-verdict.js, which marks these
+  // warnings fatal in the verdict; this comment explains it.
   const duplicateIdWarnings = xmlWarnings.filter(w => DUPLICATE_ID_WARNING.test(w));
   if (duplicateIdWarnings.length) {
     console.error('\n✗ Duplicate id in the emitted XML — xsd:ID is document-wide unique, so the file would not load. No files written:');
@@ -1370,8 +1373,9 @@ async function main() {
     process.exit(1);
   }
 
-  if (strict && xmlWarnings.length) {
-    console.error(`\n✗ --strict: ${xmlWarnings.length} serialisation warning(s). No files written.`);
+  // The duplicate ids left above; every warning still here is one --strict counts.
+  if (strict && strictCount('xml')) {
+    console.error(`\n✗ --strict: ${strictCount('xml')} serialisation warning(s). No files written.`);
     process.exit(1);
   }
 
