@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Behaviour change of existing output:** S05 also reports a deadlock through an interrupting boundary event. The event is an exclusive choice between the normal exit of its host and its own path; when both feed one AND-join, the join never receives all its tokens, and generation now stops with an ERROR instead of passing the default profile (only WF03 in the opt-in workflow-net layer saw it). The rule forms one branch for the host and one per interrupting event, each taking all of its outgoing flows, so an activity with several outgoing flows (an implicit AND fork) is not mistaken for a choice. Non-interrupting events are unchanged. No bundled model is affected; the XOR and inclusive checks behave as before.
+
 ## [4.0.0] - 2026-12-10
 
 The final release of 4.0.0, after two release candidates, published as a GitHub release (not on npm). Coming

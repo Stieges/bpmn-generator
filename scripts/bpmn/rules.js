@@ -267,47 +267,15 @@ function starvedParallelJoins(proc, splitType, label) {
     const branchEdges = outgoing[split.id] || [];
     if (branchEdges.length < 2) continue;
 
-    const branchReach = branchEdges.map(be => reachFromBranch(be.target, split.id, outgoing));
+    // One branch per outgoing flow: a gateway activates its flows as alternatives.
+    const branches = branchEdges.map(be => ({
+      parts: [{ edge: be, reach: reachFromBranch(be.target, split.id, outgoing) }],
+    }));
 
     for (const join of nodes) {
       if (join.type !== 'parallelGateway') continue;
       const joinIn = incoming[join.id] || [];
-      if (joinIn.length < 2) continue;
-
-      const suppliers = joinIn.map(e => {
-        const set = new Set();
-        for (let i = 0; i < branchReach.length; i++) {
-          // Two ways a branch supplies an incoming flow. Reaching its source is
-          // the ordinary one. The second is easy to lose: when the split's own
-          // branch edge IS the incoming flow (`gx --no--> gj`, the everyday skip
-          // path), its source is the split, and `reachFromBranch` deliberately
-          // never puts the split in any reach set — so without this the flow
-          // would look unsupplied, be discarded as "fed from outside" and take a
-          // real deadlock with it.
-          //
-          // Matched by object identity, not by endpoints: a split may carry two
-          // separate flows to the same join (`gx --yes--> gj`, `gx --no--> gj`),
-          // and those are two different branches. Comparing `e.source`/`e.target`
-          // would credit both branches with both flows, make the supplying sets
-          // agree, and lose that deadlock too.
-          if (branchReach[i].has(e.source) || branchEdges[i] === e) set.add(i);
-        }
-        return set;
-      });
-      const influenced = joinIn.map((_, i) => i).filter(i => suppliers[i].size > 0);
-      if (influenced.length < 2) continue;
-
-      // A witness: one branch, one flow it supplies, one flow it never supplies.
-      let witness = null;
-      for (let a = 0; a < influenced.length && !witness; a++) {
-        for (let b = a + 1; b < influenced.length && !witness; b++) {
-          const [ia, ib] = [influenced[a], influenced[b]];
-          const onlyA = [...suppliers[ia]].find(x => !suppliers[ib].has(x));
-          if (onlyA !== undefined) { witness = { branch: onlyA, fed: ia, starved: ib }; break; }
-          const onlyB = [...suppliers[ib]].find(x => !suppliers[ia].has(x));
-          if (onlyB !== undefined) witness = { branch: onlyB, fed: ib, starved: ia };
-        }
-      }
+      const witness = findStarvationWitness(joinIn, branches);
       if (!witness) continue;
 
       // The branch is named by its own outgoing flow AND its target: naming only
@@ -319,6 +287,108 @@ function starvedParallelJoins(proc, splitType, label) {
         `Deadlock: ${label}-split "${split.id}" feeds AND-join "${join.id}" on mutually exclusive paths — ` +
         `its branch "${flowRef(branchEdge)}" → "${branchEdge.target}" supplies incoming flow ` +
         `"${flowRef(joinIn[witness.fed])}" but never "${flowRef(joinIn[witness.starved])}", ` +
+        `so the join never receives all its tokens.`
+      );
+    }
+  }
+  return msgs;
+}
+
+/**
+ * The witness search shared by S05 and S06 (see starvedParallelJoins above).
+ *
+ * A branch is `{ parts: [{ edge, reach }] }`: the outgoing flows that start together and the nodes
+ * reachable from each. A branch supplies an incoming flow `e` of the join when it reaches the
+ * flow's source, or when `e` itself is one of its outgoing flows (matched by object identity, not
+ * by endpoints — see the comment in the loop). For a gateway every branch has exactly one part.
+ *
+ * @returns {{branch: number, fed: number, starved: number}|null} indices into `branches` / `joinIn`
+ */
+function findStarvationWitness(joinIn, branches) {
+  if (joinIn.length < 2) return null;
+  const suppliers = joinIn.map(e => {
+    const set = new Set();
+    for (let i = 0; i < branches.length; i++) {
+      // Two ways a branch supplies an incoming flow. Reaching its source is
+      // the ordinary one. The second is easy to lose: when the split's own
+      // branch edge IS the incoming flow (`gx --no--> gj`, the everyday skip
+      // path), its source is the split, and `reachFromBranch` deliberately
+      // never puts the split in any reach set — so without this the flow
+      // would look unsupplied, be discarded as "fed from outside" and take a
+      // real deadlock with it.
+      //
+      // Matched by object identity, not by endpoints: a split may carry two
+      // separate flows to the same join (`gx --yes--> gj`, `gx --no--> gj`),
+      // and those are two different branches. Comparing `e.source`/`e.target`
+      // would credit both branches with both flows, make the supplying sets
+      // agree, and lose that deadlock too.
+      if (branches[i].parts.some(p => p.edge === e || p.reach.has(e.source))) set.add(i);
+    }
+    return set;
+  });
+  const influenced = joinIn.map((_, i) => i).filter(i => suppliers[i].size > 0);
+  if (influenced.length < 2) return null;
+
+  // A witness: one branch, one flow it supplies, one flow it never supplies.
+  for (let a = 0; a < influenced.length; a++) {
+    for (let b = a + 1; b < influenced.length; b++) {
+      const [ia, ib] = [influenced[a], influenced[b]];
+      const onlyA = [...suppliers[ia]].find(x => !suppliers[ib].has(x));
+      if (onlyA !== undefined) return { branch: onlyA, fed: ia, starved: ib };
+      const onlyB = [...suppliers[ib]].find(x => !suppliers[ia].has(x));
+      if (onlyB !== undefined) return { branch: onlyB, fed: ib, starved: ia };
+    }
+  }
+  return null;
+}
+
+/**
+ * S05 — the interrupting boundary event as an exclusive split.
+ *
+ * The token that would have enabled the host enables the boundary event instead (the workflow net
+ * models it that way), so the normal exit of the host and the path of each interrupting event are
+ * mutually exclusive. Per host: one branch for the host (all its outgoing flows) and one per
+ * interrupting event (all its outgoing flows). Several flows of one activity or event start
+ * together (an implicit AND fork), so they are one branch, not several. Non-interrupting events
+ * run beside the host and are left to WF03. The host is never expanded in a reach set, as for a
+ * gateway split.
+ *
+ * @param {object} proc - one process (pool) of a Logic-Core document
+ * @returns {string[]} one message per (host, join) pair that can starve
+ */
+function starvedJoinsAfterBoundary(proc) {
+  const nodes = proc.nodes || [], edges = proc.edges || [];
+  const outgoing = buildAdjacency(edges, 'source', 'target');
+  const incoming = buildAdjacency(edges, 'target', 'source');
+  const msgs = [];
+  const partsOf = (id, hostId) =>
+    (outgoing[id] || []).map(edge => ({ edge, reach: reachFromBranch(edge.target, hostId, outgoing) }));
+
+  for (const host of nodes) {
+    const events = nodes.filter(n => n.type === 'boundaryEvent' && n.attachedTo === host.id && n.cancelActivity !== false);
+    if (events.length === 0) continue;
+    const branches = [{ owner: null, parts: partsOf(host.id, host.id) },
+      ...events.map(ev => ({ owner: ev, parts: partsOf(ev.id, host.id) }))];
+
+    for (const join of nodes) {
+      if (join.type !== 'parallelGateway') continue;
+      const joinIn = incoming[join.id] || [];
+      const witness = findStarvationWitness(joinIn, branches);
+      if (!witness) continue;
+
+      const w = branches[witness.branch];
+      const fedFlow = joinIn[witness.fed];
+      const event = w.owner || events[0];
+      let supplier;
+      if (!w.owner) {
+        supplier = `the normal exit of "${host.id}"`;
+      } else {
+        const part = w.parts.find(p => p.edge === fedFlow || p.reach.has(fedFlow.source)) || w.parts[0];
+        supplier = `its path "${flowRef(part.edge)}" → "${part.edge.target}"`;
+      }
+      msgs.push(
+        `Deadlock: interrupting boundary event "${event.id}" on "${host.id}" feeds AND-join "${join.id}" on mutually exclusive paths — ` +
+        `${supplier} supplies incoming flow "${flowRef(fedFlow)}" but never "${flowRef(joinIn[witness.starved])}", ` +
         `so the join never receives all its tokens.`
       );
     }
@@ -468,7 +538,10 @@ const SOUNDNESS_CHECKS = [
     // See starvedParallelJoins() above for why this is asked per incoming flow
     // and not per join node.
     check: (proc) => {
-      const msgs = starvedParallelJoins(proc, 'exclusiveGateway', 'XOR');
+      const msgs = [
+        ...starvedParallelJoins(proc, 'exclusiveGateway', 'XOR'),
+        ...starvedJoinsAfterBoundary(proc),
+      ];
       return msgs.length === 0 ? { pass: true } : { pass: false, messages: msgs };
     }
   },
