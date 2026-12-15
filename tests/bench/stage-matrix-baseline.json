@@ -1,0 +1,838 @@
+{
+  "M1 × P × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 260
+  },
+  "M1 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M1 × S × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 265
+  },
+  "M1 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M2 × P × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 462
+  },
+  "M2 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M2 × S × baseline": {
+    "status": "ok",
+    "di": [
+      "DI08:flow-ev-fail-r0-gw-route-r0-merge>ev-fail-r0"
+    ],
+    "strict": 1,
+    "ms": 646
+  },
+  "M2 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M3 × P × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 820
+  },
+  "M3 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M3 × S × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 1297
+  },
+  "M3 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M4 × P × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 918
+  },
+  "M4 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M4 × S × baseline": {
+    "status": "ok",
+    "di": [
+      "DI08:flow-ev-fail-r1-gw-route-r1-merge>ev-fail-r1"
+    ],
+    "strict": 1,
+    "ms": 2359
+  },
+  "M4 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M5 × P × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 1770
+  },
+  "M5 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M5 × S × baseline": {
+    "status": "ok",
+    "di": [
+      "DI11:flow-ev-fail-r0-gw-route-r0-merge>item-a0",
+      "DI11:flow-ev-fail-r0-gw-route-r0-merge>item-r1",
+      "DI11:flow-ev-fail-r0-gw-route-r0-merge>item-r2",
+      "DI11:flow-ev-fail-r0-gw-route-r0-merge>ev-fail-r1",
+      "DI11:flow-ev-fail-r0-gw-route-r0-merge>ev-fail-r2"
+    ],
+    "strict": 5,
+    "ms": 3830
+  },
+  "M5 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M6 × P × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 3760
+  },
+  "M6 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M6 × S × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 18653
+  },
+  "M6 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M7 × P × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 2385
+  },
+  "M7 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M7 × S × baseline": {
+    "status": "ok",
+    "di": [
+      "DI11:flow-ev-fail-r1-gw-route-r1-merge>gw-route-r0-merge",
+      "DI11:flow-ev-fail-r1-gw-route-r1-merge>item-r2",
+      "DI11:flow-ev-fail-r1-gw-route-r1-merge>item-r3",
+      "DI11:flow-ev-fail-r1-gw-route-r1-merge>item-r4",
+      "DI11:flow-ev-fail-r1-gw-route-r1-merge>ev-fail-r2",
+      "DI11:flow-ev-fail-r1-gw-route-r1-merge>ev-fail-r3",
+      "DI11:flow-ev-fail-r1-gw-route-r1-merge>ev-fail-r4"
+    ],
+    "strict": 7,
+    "ms": 11713
+  },
+  "M7 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M8 × P × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 9272
+  },
+  "M8 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M8 × S × baseline": {
+    "status": "ok",
+    "di": [
+      "DI08:flow-item-r0-manual-gw-route-r0-close>gw-route-r0-close",
+      "DI08:flow-ev-fail-r1-gw-route-r1-merge>ev-fail-r1",
+      "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r2",
+      "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r3",
+      "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r4",
+      "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r5",
+      "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r6",
+      "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r7",
+      "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r3",
+      "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r4",
+      "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r5",
+      "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r6",
+      "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r7",
+      "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r1-merge",
+      "DI11:flow-gw-route-r2-gw-route-r2-merge>item-r7",
+      "DI11:flow-gw-route-r2-gw-route-r2-merge>ev-fail-r7",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r4",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r5",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r6",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r1-merge",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r2-merge",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>item-r8",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>ev-fail-r8",
+      "DI11:flow-gw-route-r4-gw-route-r4-merge>gw-route-r5",
+      "DI11:flow-gw-route-r4-gw-route-r4-merge>gw-route-r6",
+      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r6",
+      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r1-merge",
+      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r2-merge",
+      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r3-merge",
+      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r4-merge",
+      "DI11:flow-gw-route-r6-gw-route-r6-merge>gw-route-r7",
+      "DI11:flow-gw-route-r6-gw-route-r6-merge>gw-route-r1-merge",
+      "DI11:flow-gw-route-r6-gw-route-r6-merge>gw-route-r2-merge",
+      "DI11:flow-gw-route-r6-gw-route-r6-merge>gw-route-r3-merge",
+      "DI11:flow-gw-route-r6-gw-route-r6-merge>gw-route-r4-merge",
+      "DI11:flow-gw-route-r6-gw-route-r6-merge>gw-route-r5-merge"
+    ],
+    "strict": 36,
+    "ms": 77507
+  },
+  "M8 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M9 × P × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 10485
+  },
+  "M9 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M9 × S × baseline": {
+    "status": "ok",
+    "di": [
+      "DI08:flow-item-r0-manual-gw-route-r0-close>gw-route-r0-close",
+      "DI08:flow-ev-fail-r1-gw-route-r1-merge>ev-fail-r1",
+      "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r2",
+      "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r3",
+      "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r4",
+      "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r5",
+      "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r7",
+      "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r3",
+      "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r4",
+      "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r5",
+      "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r7",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>gw-route-r1-merge",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r3",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r4",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r5",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r6",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r7",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>ev-fail-r3",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>ev-fail-r4",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>ev-fail-r5",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r4",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r5",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r6",
+      "DI11:flow-gw-route-r4-gw-route-r4-merge>gw-route-r5",
+      "DI11:flow-gw-route-r4-gw-route-r4-merge>gw-route-r6",
+      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r6",
+      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r1-merge",
+      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r2-merge",
+      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r3-merge",
+      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r4-merge",
+      "DI11:flow-item-r5-manual-gw-route-r5-close>item-r0-manual",
+      "DI11:flow-item-r5-manual-gw-route-r5-close>item-r1-manual",
+      "DI11:flow-item-r5-manual-gw-route-r5-close>item-r2-manual",
+      "DI11:flow-item-r5-manual-gw-route-r5-close>item-r3-manual",
+      "DI11:flow-item-r5-manual-gw-route-r5-close>item-r4-manual",
+      "DI11:flow-item-r5-manual-gw-route-r5-close>gw-route-r6-close",
+      "DI11:flow-gw-route-r7-gw-route-r7-merge>gw-route-r8",
+      "DI11:flow-gw-route-r7-gw-route-r7-merge>gw-route-r2-merge",
+      "DI11:flow-gw-route-r8-gw-route-r8-merge>gw-route-r9",
+      "DI11:flow-gw-route-r8-gw-route-r8-merge>gw-route-r7-merge"
+    ],
+    "strict": 40,
+    "ms": 45807
+  },
+  "M9 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M10 × P × baseline": {
+    "status": "ok",
+    "di": [
+      "DI10:msg-katalog-out-item-a0>item-r0-manual",
+      "DI10:msg-katalog-out-item-a0>item-r1-manual",
+      "DI10:msg-katalog-out-item-a0>note-abort-item-r0-manual",
+      "DI10:msg-katalog-out-item-a0>note-abort-item-r1-manual",
+      "DI10:msg-katalog-in-item-a0>item-r0-manual",
+      "DI10:msg-katalog-in-item-a0>item-r1-manual",
+      "DI10:msg-katalog-in-item-a0>note-abort-item-r0-manual",
+      "DI10:msg-katalog-in-item-a0>note-abort-item-r1-manual"
+    ],
+    "strict": 8,
+    "ms": 611
+  },
+  "M10 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M10 × S × baseline": {
+    "status": "ok",
+    "di": [
+      "DI11:flow-ev-fail-r0-gw-route-r0-merge>item-r1",
+      "DI11:flow-ev-fail-r0-gw-route-r0-merge>ev-fail-r1"
+    ],
+    "strict": 2,
+    "ms": 1322
+  },
+  "M10 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M11 × P × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 1631
+  },
+  "M11 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M11 × S × baseline": {
+    "status": "ok",
+    "di": [
+      "DI11:flow-ev-fail-r0-gw-route-r0-merge>item-r1",
+      "DI11:flow-ev-fail-r0-gw-route-r0-merge>item-r2",
+      "DI11:flow-ev-fail-r0-gw-route-r0-merge>ev-fail-r1",
+      "DI11:flow-ev-fail-r0-gw-route-r0-merge>ev-fail-r2"
+    ],
+    "strict": 4,
+    "ms": 8083
+  },
+  "M11 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M12 × P × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 990
+  },
+  "M12 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M12 × S × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 26134
+  },
+  "M12 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M13 × P × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 1129
+  },
+  "M13 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M13 × S × baseline": {
+    "status": "ok",
+    "di": [
+      "DI08:flow-ev-fail-r0-gw-route-r0-merge>ev-fail-r0"
+    ],
+    "strict": 1,
+    "ms": 3668
+  },
+  "M13 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M14 × P × baseline": {
+    "status": "ok",
+    "di": [
+      "DI11:flow-gw-route-r2-gw-route-r2-merge>item-r2"
+    ],
+    "strict": 1,
+    "ms": 1784
+  },
+  "M14 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M14 × S × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 2549
+  },
+  "M14 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M14 × E × baseline": {
+    "status": "ok",
+    "di": [
+      "DI11:flow-gw-route-r2-gw-route-r2-merge>item-r2"
+    ],
+    "strict": 1,
+    "ms": 1762
+  },
+  "M14 × E × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M15 × P × baseline": {
+    "status": "ok",
+    "di": [
+      "DI11:flow-gw-route-r6-gw-route-r6-merge>item-r6",
+      "DI11:flow-gw-route-r7-gw-route-r7-merge>item-r7"
+    ],
+    "strict": 2,
+    "ms": 5599
+  },
+  "M15 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M15 × S × baseline": {
+    "status": "ok",
+    "di": [
+      "DI08:flow-ev-fail-r3-gw-route-r3-merge>ev-fail-r3",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>gw-route-r3-merge",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>gw-route-r4-merge",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>gw-route-r5-merge",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>item-r7",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>ev-fail-r7"
+    ],
+    "strict": 6,
+    "ms": 56895
+  },
+  "M15 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M16 × P × baseline": {
+    "status": "ok",
+    "di": [
+      "DI08:flow-gw-stage-1-split-item-a0>gw-stage-1-split"
+    ],
+    "strict": 1,
+    "ms": 8565
+  },
+  "M16 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M16 × S × baseline": {
+    "status": "ok",
+    "di": [
+      "DI08:flow-gw-stage-1-split-item-a0>gw-stage-1-split",
+      "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r2",
+      "DI11:flow-gw-route-r1-gw-route-r1-merge>item-a0",
+      "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r0-merge",
+      "DI11:flow-gw-route-r1-gw-route-r1-merge>item-r7",
+      "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r3",
+      "DI11:flow-gw-route-r2-gw-route-r2-merge>item-a0",
+      "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r1-merge",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r4",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r5",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r6",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r7",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r8",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>item-a0",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r2-merge",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>ev-fail-r8",
+      "DI11:flow-gw-route-r4-gw-route-r4-merge>gw-route-r5",
+      "DI11:flow-gw-route-r4-gw-route-r4-merge>gw-route-r6",
+      "DI11:flow-gw-route-r4-gw-route-r4-merge>gw-route-r7",
+      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r6",
+      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r7",
+      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r3-merge",
+      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r4-merge",
+      "DI11:flow-gw-route-r6-gw-route-r6-merge>gw-route-r7",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>gw-route-r3-merge",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>gw-route-r4-merge",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>gw-route-r5-merge",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>item-r7",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>item-r8",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>item-r9",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>ev-fail-r7"
+    ],
+    "strict": 31,
+    "ms": 48046
+  },
+  "M16 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M17 × P × baseline": {
+    "status": "ok",
+    "di": [
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>ev-fail-r3"
+    ],
+    "strict": 1,
+    "ms": 11038
+  },
+  "M17 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M17 × S × baseline": {
+    "status": "ok",
+    "di": [
+      "DI09:flow-item-a0-gw-stage-2-join>item-a0",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>gw-route-r1-merge",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r3",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r4",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r5",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r6",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r7",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r8",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>ev-fail-r8",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r4",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r5",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r6",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r7",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>item-a0",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>gw-route-r3-merge",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>gw-route-r4-merge",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>gw-route-r5-merge",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>item-r7",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>item-r8",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>item-r9",
+      "DI11:flow-ev-fail-r6-gw-route-r6-merge>ev-fail-r7",
+      "DI11:flow-ev-fail-r8-gw-route-r8-merge>gw-route-r2-merge",
+      "DI11:flow-ev-fail-r8-gw-route-r8-merge>item-r9",
+      "DI11:flow-ev-fail-r8-gw-route-r8-merge>ev-fail-r9"
+    ],
+    "strict": 24,
+    "ms": 62145
+  },
+  "M17 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M18 × P × baseline": {
+    "status": "ok",
+    "di": [
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>item-r3"
+    ],
+    "strict": 1,
+    "ms": 2602
+  },
+  "M18 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M18 × S × baseline": {
+    "status": "ok",
+    "di": [
+      "DI11:flow-ev-fail-r0-gw-route-r0-merge>item-a0",
+      "DI11:flow-ev-fail-r0-gw-route-r0-merge>item-r1",
+      "DI11:flow-ev-fail-r0-gw-route-r0-merge>item-r2",
+      "DI11:flow-ev-fail-r0-gw-route-r0-merge>item-r3",
+      "DI11:flow-ev-fail-r0-gw-route-r0-merge>ev-fail-r1",
+      "DI11:flow-ev-fail-r0-gw-route-r0-merge>ev-fail-r2",
+      "DI11:flow-ev-fail-r0-gw-route-r0-merge>ev-fail-r3"
+    ],
+    "strict": 7,
+    "ms": 8107
+  },
+  "M18 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M19 × P × baseline": {
+    "status": "ok",
+    "di": [
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>item-r3"
+    ],
+    "strict": 1,
+    "ms": 3201
+  },
+  "M19 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M19 × S × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 17579
+  },
+  "M19 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M20 × P × baseline": {
+    "status": "ok",
+    "di": [
+      "DI11:flow-gw-route-r5-gw-route-r5-merge>item-r5"
+    ],
+    "strict": 1,
+    "ms": 2359
+  },
+  "M20 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M20 × S × baseline": {
+    "status": "ok",
+    "di": [
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>gw-route-r0-merge",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>gw-route-r1-merge",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r3",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r4",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r5",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>ev-fail-r3",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>ev-fail-r4",
+      "DI11:flow-ev-fail-r2-gw-route-r2-merge>ev-fail-r5"
+    ],
+    "strict": 8,
+    "ms": 11157
+  },
+  "M20 × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "Z × P × baseline": {
+    "status": "ok",
+    "di": [],
+    "strict": 0,
+    "ms": 1025
+  },
+  "Z × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "Z × S × baseline": {
+    "status": "ok",
+    "di": [
+      "DI11:flow-ev-fail-r1-gw-route-r1-merge>item-a1",
+      "DI11:flow-ev-fail-r1-gw-route-r1-merge>item-a3",
+      "DI11:flow-ev-fail-r1-gw-route-r1-merge>gw-route-r0-merge"
+    ],
+    "strict": 3,
+    "ms": 4402
+  },
+  "Z × S × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\"; \"/lanes\" must be one of role, unit, system, none; \"/lanes\" has an unknown key \"mergeLane\"; \"/lanes/by\" must be equal to constant; \"/lanes\" has an unknown key \"mergeLane\"; … and 2 more"
+  },
+  "M21 × P × baseline": {
+    "status": "ok",
+    "di": [
+      "DI10:msg-verbund-out-item-r0-manual>item-r1-manual",
+      "DI10:msg-verbund-out-item-r0-manual>note-abort-item-r0-manual",
+      "DI10:msg-verbund-out-item-r0-manual>note-abort-item-r1-manual",
+      "DI10:msg-verbund-out-item-r0-manual>note-error-item-a5",
+      "DI10:msg-verbund-in-item-r0-manual>item-r1-manual",
+      "DI10:msg-verbund-in-item-r0-manual>note-abort-item-r0-manual",
+      "DI10:msg-verbund-in-item-r0-manual>note-abort-item-r1-manual",
+      "DI10:msg-verbund-in-item-r0-manual>note-error-item-a5",
+      "DI10:msg-katalog-out-item-a6>item-a1",
+      "DI10:msg-katalog-out-item-a6>item-a3",
+      "DI10:msg-katalog-out-item-a6>item-r0",
+      "DI10:msg-katalog-out-item-a6>note-error-item-a1",
+      "DI10:msg-katalog-out-item-a6>note-error-item-a3",
+      "DI10:msg-katalog-in-item-a6>item-a1",
+      "DI10:msg-katalog-in-item-a6>item-a3",
+      "DI10:msg-katalog-in-item-a6>item-r0",
+      "DI10:msg-katalog-in-item-a6>note-error-item-a1",
+      "DI10:msg-katalog-in-item-a6>note-error-item-a3",
+      "DI10:msg-katalog-out-item-f0>item-a6",
+      "DI10:msg-katalog-out-item-f0>note-error-item-a1",
+      "DI10:msg-katalog-out-item-f0>note-error-item-a3",
+      "DI10:msg-katalog-out-item-f0>note-error-item-a6",
+      "DI10:msg-katalog-in-item-f0>item-a6",
+      "DI10:msg-katalog-in-item-f0>note-error-item-a1",
+      "DI10:msg-katalog-in-item-f0>note-error-item-a3",
+      "DI10:msg-katalog-in-item-f0>note-error-item-a6"
+    ],
+    "strict": 26,
+    "ms": 1732
+  },
+  "M21 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  },
+  "M22 × P × baseline": {
+    "status": "ok",
+    "di": [
+      "DI05:msg-verbund-out-item-r0-manual>partner-katalog",
+      "DI05:msg-verbund-in-item-r0-manual>partner-katalog",
+      "DI05:msg-verbund-out-item-r1-manual>partner-katalog",
+      "DI05:msg-verbund-in-item-r1-manual>partner-katalog",
+      "DI05:msg-verbund-out-item-f0-manual>partner-katalog",
+      "DI05:msg-verbund-in-item-f0-manual>partner-katalog"
+    ],
+    "strict": 6,
+    "ms": 1168
+  },
+  "M22 × P × acceptance": {
+    "status": "rejected",
+    "di": [],
+    "strict": null,
+    "ms": 1,
+    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+  }
+}
