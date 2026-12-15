@@ -185,7 +185,7 @@ no BPMN XML, so recommend the pipeline for a deliverable file.
 | schema gate error with a field path | field name, type or enum value wrong | fix that field against `references/logic-core-schema.md` |
 | `Missing startEvent` / `Missing endEvent` | a process without start or end | add the event |
 | `Edge "…" unknown source` / `unknown target` | an edge names a node id that does not exist (S03) | fix the id |
-| S05 / S06 (deadlock, split/join mismatch) | e.g. an XOR split feeding an AND join | join with the same gateway type |
+| S05 / S06 (deadlock, split/join mismatch) | e.g. an XOR split, or a boundary event and its host, feeding an AND join | join with the same gateway type |
 | `--strict: N warning(s)` | unresolved rule, DI, NC or XML warning | fix and re-run; see `references/fachliches-regelwerk.md` for the rule |
 | `npm install` fails | no network or Node.js < 20 | install Node.js ≥ 20 |
 

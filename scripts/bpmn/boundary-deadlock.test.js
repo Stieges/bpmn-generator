@@ -1,10 +1,11 @@
 /**
- * S05 — an interrupting boundary event is an exclusive split.
+ * S05 — boundary events as splits of their host.
  *
- * The token that would have enabled the host enables the boundary event instead, so the normal
- * exit of the host and the path of the event are mutually exclusive. When both feed one AND-join,
- * the join never receives all its tokens. Several outgoing flows of one activity or event start
- * together (an implicit AND fork) and therefore form ONE branch, not one branch per flow.
+ * The token that would have enabled the host enables an interrupting boundary event instead, so the
+ * normal exit of the host and the path of the event are mutually exclusive. When both feed one
+ * AND-join, the join never receives all its tokens. Several outgoing flows of one activity or event
+ * start together (an implicit AND fork) and form ONE branch, not one branch per flow. A
+ * non-interrupting event is a branch that may or may not have fired.
  */
 
 import { describe, test, expect } from '@jest/globals';
@@ -12,14 +13,15 @@ import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
-import { validateModel } from './validate.js';
+import { validateLogicCore } from './validate.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const strictProfile = resolve(root, 'rules/strict-profile.json');
 
 const model = (nodes, edges) => ({ id: 'Process_Boundary', name: 'Reserve medium', language: 'en', nodes, edges });
-const boundaryErrors = (m) => validateModel(m).errors.filter((e) => e.includes('interrupting boundary event'));
-const allMessages = (r) => [...r.errors, ...r.warnings, ...r.infos];
+const findings = (m, profile = null) => validateLogicCore(m, profile, { withFindings: true });
+const s05 = (m) => findings(m).findings.filter((f) => f.code === 'S05');
+const wfCodes = (r) => r.findings.map((f) => f.code).filter((c) => c.startsWith('WF'));
 
 const start = { id: 's', type: 'startEvent', name: 'Reservation requested' };
 const end = { id: 'e', type: 'endEvent', name: 'Reservation settled' };
@@ -28,153 +30,251 @@ const boundary = (extra = {}) => ({
   id: 'b', type: 'boundaryEvent', name: 'Medium unavailable', marker: 'error', attachedTo: 't1', ...extra,
 });
 const andJoin = { id: 'j', type: 'parallelGateway', name: 'Reservation complete?' };
+const task = (id, name) => ({ id, type: 'task', name });
+const flows = (...pairs) => pairs.map(([source, target], i) => ({ id: `f${i + 1}`, source, target }));
 
 describe('S05 with an interrupting boundary event', () => {
-  test('(1) host and event path feeding one AND-join → one S05 error', () => {
+  test('host and event path feeding one AND-join → one S05 error', () => {
     const m = model(
-      [start, host, boundary(), { id: 't2', type: 'userTask', name: 'Search replacement' }, andJoin, end],
-      [
-        { id: 'f1', source: 's', target: 't1' },
-        { id: 'f2', source: 't1', target: 'j' },
-        { id: 'f3', source: 'b', target: 't2' },
-        { id: 'f4', source: 't2', target: 'j' },
-        { id: 'f5', source: 'j', target: 'e' },
-      ],
+      [start, host, boundary(), task('t2', 'Search replacement'), andJoin, end],
+      flows(['s', 't1'], ['t1', 'j'], ['b', 't2'], ['t2', 'j'], ['j', 'e']),
     );
-    const errors = boundaryErrors(m);
-    expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain('interrupting boundary event "b" on "t1"');
-    expect(errors[0]).toContain('AND-join "j"');
+    const found = s05(m);
+    expect(found).toHaveLength(1);
+    expect(found[0].severity).toBe('ERROR');
+    expect(found[0].message).toContain('interrupting boundary event "b" on "t1"');
+    expect(found[0].message).toContain('AND-join "j"');
   });
 
-  test('(1b) the fixture of the same shape is rejected', () => {
+  test('the fixture of the same shape is rejected', () => {
     const m = JSON.parse(readFileSync(resolve(root, 'tests/fixtures/stufen/ausleihe-randereignis-deadlock.json'), 'utf8'));
-    const errors = boundaryErrors(m);
-    expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain('interrupting boundary event "ev-fail" on "reserve"');
+    const found = s05(m);
+    expect(found).toHaveLength(1);
+    expect(found[0].message).toContain('interrupting boundary event "ev-fail" on "reserve"');
   });
 
-  test('(2) host and event path merged by an XOR before the AND block → no S05', () => {
+  test('host and event path merged by an XOR before the AND block → no S05', () => {
     const m = model(
       [
-        start, host, boundary(), { id: 't2', type: 'userTask', name: 'Search replacement' },
+        start, host, boundary(), task('t2', 'Search replacement'),
         { id: 'x', type: 'exclusiveGateway', name: 'Continue?' },
         { id: 'fork', type: 'parallelGateway', name: 'Start checks' },
-        { id: 'a', type: 'task', name: 'Check medium' },
-        { id: 'c', type: 'task', name: 'Check fee' },
-        andJoin, end,
+        task('a', 'Check medium'), task('c', 'Check fee'), andJoin, end,
       ],
-      [
-        { id: 'f1', source: 's', target: 't1' },
-        { id: 'f2', source: 't1', target: 'x' },
-        { id: 'f3', source: 'b', target: 't2' },
-        { id: 'f4', source: 't2', target: 'x' },
-        { id: 'f5', source: 'x', target: 'fork' },
-        { id: 'f6', source: 'fork', target: 'a' },
-        { id: 'f7', source: 'fork', target: 'c' },
-        { id: 'f8', source: 'a', target: 'j' },
-        { id: 'f9', source: 'c', target: 'j' },
-        { id: 'f10', source: 'j', target: 'e' },
-      ],
+      flows(['s', 't1'], ['t1', 'x'], ['b', 't2'], ['t2', 'x'], ['x', 'fork'], ['fork', 'a'], ['fork', 'c'],
+        ['a', 'j'], ['c', 'j'], ['j', 'e']),
     );
-    expect(boundaryErrors(m)).toHaveLength(0);
+    expect(s05(m)).toHaveLength(0);
   });
 
-  test('(3) a non-interrupting boundary event is not an exclusive split → no S05', () => {
-    const m = model(
-      [start, host, boundary({ cancelActivity: false }), { id: 't2', type: 'userTask', name: 'Search replacement' }, andJoin, end],
-      [
-        { id: 'f1', source: 's', target: 't1' },
-        { id: 'f2', source: 't1', target: 'j' },
-        { id: 'f3', source: 'b', target: 't2' },
-        { id: 'f4', source: 't2', target: 'j' },
-        { id: 'f5', source: 'j', target: 'e' },
-      ],
-    );
-    expect(boundaryErrors(m)).toHaveLength(0);
-  });
-
-  test('(4) two interrupting events on one host, both into the join → one S05, witness from the lowest branch', () => {
+  test('two interrupting events on one host, both into the join → one S05, witness from the host branch', () => {
     const m = model(
       [
         start, host, boundary(),
         { id: 'b2', type: 'boundaryEvent', name: 'Medium lost', marker: 'error', attachedTo: 't1' },
-        { id: 't2', type: 'userTask', name: 'Search replacement' },
-        { id: 't3', type: 'userTask', name: 'Record loss' },
-        andJoin, end,
+        task('t2', 'Search replacement'), task('t3', 'Record loss'), andJoin, end,
       ],
-      [
-        { id: 'f1', source: 's', target: 't1' },
-        { id: 'f2', source: 't1', target: 'j' },
-        { id: 'f3', source: 'b', target: 't2' },
-        { id: 'f4', source: 't2', target: 'j' },
-        { id: 'f5', source: 'b2', target: 't3' },
-        { id: 'f6', source: 't3', target: 'j' },
-        { id: 'f7', source: 'j', target: 'e' },
-      ],
+      flows(['s', 't1'], ['t1', 'j'], ['b', 't2'], ['t2', 'j'], ['b2', 't3'], ['t3', 'j'], ['j', 'e']),
     );
-    const errors = boundaryErrors(m);
-    expect(errors).toHaveLength(1);
-    // Branch 0 is the host; it is the first to supply a flow another branch never supplies.
-    expect(errors[0]).toContain('the normal exit of "t1"');
+    const found = s05(m);
+    expect(found).toHaveLength(1);
+    expect(found[0].message).toContain('the normal exit of "t1"');
   });
 
-  test('(5) host inside an AND block, event path ends in its own end event → no S05', () => {
+  test('the host is the witness: the message names the event that supplies the starved flow', () => {
+    // b1 (timer) ends the process; b2 (error) is the one that feeds the join.
     const m = model(
       [
-        start,
-        { id: 'fork', type: 'parallelGateway', name: 'Start checks' },
-        host, boundary(),
-        { id: 't2', type: 'task', name: 'Check fee' },
+        start, host,
+        boundary({ id: 'b1', marker: 'timer', name: 'Deadline passed' }),
+        boundary({ id: 'b2', name: 'Medium lost' }),
+        task('t3', 'Record loss'),
         { id: 'e2', type: 'endEvent', name: 'Reservation withdrawn' },
         andJoin, end,
       ],
-      [
-        { id: 'f1', source: 's', target: 'fork' },
-        { id: 'f2', source: 'fork', target: 't1' },
-        { id: 'f3', source: 'fork', target: 't2' },
-        { id: 'f4', source: 't1', target: 'j' },
-        { id: 'f5', source: 't2', target: 'j' },
-        { id: 'f6', source: 'b', target: 'e2' },
-        { id: 'f7', source: 'j', target: 'e' },
-      ],
+      flows(['s', 't1'], ['t1', 'j'], ['b1', 'e2'], ['b2', 't3'], ['t3', 'j'], ['j', 'e']),
     );
-    expect(boundaryErrors(m)).toHaveLength(0);
+    const found = s05(m);
+    expect(found).toHaveLength(1);
+    expect(found[0].message).toContain('boundary event "b2" on "t1"');
+    expect(found[0].message).not.toContain('"b1"');
   });
 
-  describe('(6) implicit fork: several flows of one activity start together', () => {
-    const base = (eventTarget, eventEdges) => model(
+  test('the event is the witness: the message names its path', () => {
+    const m = model(
+      [start, host, boundary(), task('a', 'Check medium'), task('c', 'Check fee'), andJoin, end],
+      flows(['s', 't1'], ['t1', 'a'], ['t1', 'c'], ['a', 'j'], ['c', 'j'], ['j', 'e'], ['b', 'a']),
+    );
+    // f2: t1→a, f3: t1→c, f4: a→j, f5: c→j, f6: j→e, f7: b→a
+    const found = s05(m);
+    expect(found).toHaveLength(1);
+    expect(found[0].message).toContain('its path "f7" → "a" supplies incoming flow "f4" but never "f5"');
+  });
+
+  test('event inside an AND block feeding a third join input through an XOR split → reported', () => {
+    const m = model(
       [
-        start, host, boundary(),
-        { id: 'a', type: 'task', name: 'Check medium' },
-        { id: 'c', type: 'task', name: 'Check fee' },
-        { id: 'e2', type: 'endEvent', name: 'Reservation withdrawn' },
-        andJoin, end,
+        start, { id: 'fork', type: 'parallelGateway', name: 'Start checks' },
+        host, boundary(), task('t2', 'Check fee'), task('t4', 'Notify member'),
+        { id: 'x', type: 'exclusiveGateway', name: 'Notify?' },
+        task('t5', 'Record note'), andJoin, end,
+      ],
+      flows(['s', 'fork'], ['fork', 't1'], ['fork', 't2'], ['t1', 'j'], ['t2', 'j'], ['b', 'x'],
+        ['x', 't4'], ['x', 't5'], ['t4', 'j'], ['t5', 'j'], ['j', 'e']),
+    );
+    expect(s05(m).length).toBeGreaterThanOrEqual(1);
+  });
+
+  test('boundary event on an expanded subProcess → reported', () => {
+    const sub = {
+      id: 'sub', type: 'subProcess', name: 'Handle reservation', isExpanded: true,
+      nodes: [
+        { id: 'sub-s', type: 'startEvent', name: 'Handling started' },
+        task('sub-t', 'Reserve medium'),
+        { id: 'sub-e', type: 'endEvent', name: 'Handling done' },
+      ],
+      edges: flows(['sub-s', 'sub-t'], ['sub-t', 'sub-e']),
+    };
+    const m = model(
+      [start, sub, boundary({ attachedTo: 'sub' }), task('t2', 'Search replacement'), andJoin, end],
+      flows(['s', 'sub'], ['sub', 'j'], ['b', 't2'], ['t2', 'j'], ['j', 'e']),
+    );
+    expect(s05(m)).toHaveLength(1);
+  });
+
+  test('pools with message flows: the finding carries the pool prefix', () => {
+    const pool = model(
+      [start, host, boundary(), task('t2', 'Search replacement'), andJoin, end],
+      flows(['s', 't1'], ['t1', 'j'], ['b', 't2'], ['t2', 'j'], ['j', 'e']),
+    );
+    const partner = model(
+      [
+        { id: 'ps', type: 'startEvent', name: 'Request received' },
+        task('pt', 'Answer request'),
+        { id: 'pe', type: 'endEvent', name: 'Request answered' },
+      ],
+      flows(['ps', 'pt'], ['pt', 'pe']),
+    );
+    const m = {
+      pools: [{ ...pool, id: 'P1', name: 'Loan desk' }, { ...partner, id: 'P2', name: 'Catalogue service' }],
+      messageFlows: [{ id: 'm1', source: 't1', target: 'ps' }],
+    };
+    const found = s05(m);
+    expect(found).toHaveLength(1);
+    expect(found[0].message.startsWith('[Loan desk] ')).toBe(true);
+  });
+
+  test('a retry loop back to before the host → no S05', () => {
+    const m = model(
+      [start, { id: 'x', type: 'exclusiveGateway', name: 'Reserved?' }, host, boundary(),
+        task('t2', 'Search replacement'), end],
+      flows(['s', 't1'], ['t1', 'x'], ['b', 't2'], ['t2', 't1'], ['x', 'e']),
+    );
+    expect(s05(m)).toHaveLength(0);
+  });
+
+  test('event path XOR-merged with the host exit before the join inside an AND block → no S05', () => {
+    const m = model(
+      [
+        start, { id: 'fork', type: 'parallelGateway', name: 'Start checks' },
+        host, boundary(), task('t2', 'Search replacement'),
+        { id: 'x', type: 'exclusiveGateway', name: 'Continue?' },
+        task('t3', 'Check fee'), andJoin, end,
+      ],
+      flows(['s', 'fork'], ['fork', 't1'], ['fork', 't3'], ['t1', 'x'], ['b', 't2'], ['t2', 'x'],
+        ['x', 'j'], ['t3', 'j'], ['j', 'e']),
+    );
+    expect(s05(m)).toHaveLength(0);
+  });
+
+  test('compensation boundary events are skipped', () => {
+    const m = model(
+      [start, host, boundary({ marker: 'compensation' }), task('t2', 'Undo reservation'), andJoin, end],
+      flows(['s', 't1'], ['t1', 'j'], ['b', 't2'], ['t2', 'j'], ['j', 'e']),
+    );
+    expect(s05(m)).toHaveLength(0);
+  });
+
+  test('known limitation: the event path escapes the AND block, left to WF', () => {
+    // The event path ends in its own end event while the sibling arm's token is stranded at the
+    // join. S05 stays silent (as for an XOR split); the workflow-net layer sees it.
+    const m = model(
+      [
+        start, { id: 'fork', type: 'parallelGateway', name: 'Start checks' },
+        host, boundary(), task('t2', 'Check fee'),
+        { id: 'e2', type: 'endEvent', name: 'Reservation withdrawn' }, andJoin, end,
+      ],
+      flows(['s', 'fork'], ['fork', 't1'], ['fork', 't2'], ['t1', 'j'], ['t2', 'j'], ['b', 'e2'], ['j', 'e']),
+    );
+    expect(s05(m)).toHaveLength(0);
+    const strict = findings(m, strictProfile);
+    expect(wfCodes(strict).length).toBeGreaterThan(0);
+  });
+
+  describe('implicit fork: several flows of one activity start together', () => {
+    const base = (eventEdges) => model(
+      [
+        start, host, boundary(), task('a', 'Check medium'), task('c', 'Check fee'),
+        { id: 'e2', type: 'endEvent', name: 'Reservation withdrawn' }, andJoin, end,
       ],
       [
-        { id: 'f1', source: 's', target: 't1' },
-        { id: 'f2', source: 't1', target: 'a' },
-        { id: 'f3', source: 't1', target: 'c' },
-        { id: 'f4', source: 'a', target: 'j' },
-        { id: 'f5', source: 'c', target: 'j' },
-        { id: 'f6', source: 'j', target: 'e' },
+        ...flows(['s', 't1'], ['t1', 'a'], ['t1', 'c'], ['a', 'j'], ['c', 'j'], ['j', 'e']),
         ...eventEdges,
       ],
     );
 
     test('the event path ends in an end event → no S05 and no WF03 under the strict profile', () => {
-      const m = base('e2', [{ id: 'f7', source: 'b', target: 'e2' }]);
-      expect(boundaryErrors(m)).toHaveLength(0);
-      const strict = validateModel(m, strictProfile);
-      expect(allMessages(strict).filter((x) => x.includes('WF03'))).toHaveLength(0);
+      const m = base([{ id: 'f7', source: 'b', target: 'e2' }]);
+      expect(s05(m)).toHaveLength(0);
+      const strict = findings(m, strictProfile);
+      expect(wfCodes(strict)).toEqual([]);
       expect(strict.errors.filter((x) => x.includes('Deadlock'))).toHaveLength(0);
     });
 
     test('the event path leads into the join → exactly one S05', () => {
-      const m = base('j', [{ id: 'f7', source: 'b', target: 'j' }]);
-      const errors = boundaryErrors(m);
-      expect(errors).toHaveLength(1);
-      expect(errors[0]).toContain('the normal exit of "t1"');
+      const m = base([{ id: 'f7', source: 'b', target: 'j' }]);
+      const found = s05(m);
+      expect(found).toHaveLength(1);
+      expect(found[0].message).toContain('the normal exit of "t1"');
     });
+  });
+});
+
+describe('S05 with a non-interrupting boundary event', () => {
+  const nonInterrupting = boundary({ cancelActivity: false, marker: 'timer', name: 'Reminder due' });
+
+  test('the event path feeds the join beside the host exit → reported, and WF03 agrees', () => {
+    const m = model(
+      [start, host, nonInterrupting, task('t2', 'Send reminder'), andJoin, end],
+      flows(['s', 't1'], ['t1', 'j'], ['b', 't2'], ['t2', 'j'], ['j', 'e']),
+    );
+    const found = s05(m);
+    expect(found).toHaveLength(1);
+    expect(found[0].message).toContain('non-interrupting boundary event "b" on "t1"');
+    expect(found[0].message).toContain('does not fire');
+    expect(wfCodes(findings(m, strictProfile))).toContain('WF03');
+  });
+
+  test('the event path ends in its own end event → no S05', () => {
+    const m = model(
+      [start, host, nonInterrupting, { id: 'e2', type: 'endEvent', name: 'Reminder sent' }, task('a', 'Check medium'),
+        andJoin, end],
+      flows(['s', 't1'], ['t1', 'a'], ['t1', 'j'], ['a', 'j'], ['b', 'e2'], ['j', 'e']),
+    );
+    expect(s05(m)).toHaveLength(0);
+  });
+
+  test('the event path merges into the host exit by an XOR before the join → no S05', () => {
+    const m = model(
+      [
+        start, host, nonInterrupting, task('t2', 'Send reminder'),
+        { id: 'x', type: 'exclusiveGateway', name: 'Continue?' },
+        { id: 'fork', type: 'parallelGateway', name: 'Start checks' },
+        task('a', 'Check medium'), task('c', 'Check fee'), andJoin, end,
+      ],
+      flows(['s', 't1'], ['t1', 'x'], ['b', 't2'], ['t2', 'x'], ['x', 'fork'], ['fork', 'a'], ['fork', 'c'],
+        ['a', 'j'], ['c', 'j'], ['j', 'e']),
+    );
+    expect(s05(m)).toHaveLength(0);
   });
 });

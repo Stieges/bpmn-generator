@@ -69,8 +69,8 @@ SC = scenario pipeline, which checks a `decisionRef` against DMN files; see
 | Parallel gateway (AND) | all paths run, no condition; leave it unnamed | any branch is conditional | S05, S06 |
 | Event-based gateway | the process waits and the **first event** to arrive decides (reply vs. timeout); follow it with catch events or receive tasks | the decision rests on data already known — use XOR | — |
 | Split/join pairing | close every split with a join of the **same type** (`has_join: true`), unless the branches end in separate end events; no implicit merges, no XOR split into an AND join | — | S05, S06, WF02, WF03 |
-| Boundary event, interrupting | the activity is **abandoned** when it fires (deadline missed, error); `cancelActivity` omitted or `true` | the activity should go on | S08, S13 |
-| Boundary event, non-interrupting | something extra starts **while** the activity continues (reminder); `cancelActivity: false` | the activity must stop | S08, S13 |
+| Boundary event, interrupting | the activity is **abandoned** when it fires (deadline missed, error); `cancelActivity` omitted or `true` | the activity should go on; its path and the host's exit feeding one AND join | S05, S08, S13 |
+| Boundary event, non-interrupting | something extra starts **while** the activity continues (reminder); `cancelActivity: false` | the activity must stop; an AND join that waits for the reminder path | S05, S08, S13 |
 | Gateway after a task | the task produces a **normal business outcome** (approved/rejected) | the outcome is an exception that cancels the work — use a boundary event | M02, M04 |
 | Error end + error boundary | an error inside a subprocess ends it: `endEvent` with `marker: "error"` inside, an error `boundaryEvent` on the subprocess; reference one `definitions` entry via `errorRef` when there are several | a plain alternative outcome — use a gateway | S13, S16, S17 |
 | Timer start event | the process starts on a schedule ("every Monday") | something else triggers it | — |
