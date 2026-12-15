@@ -1100,6 +1100,16 @@ node scenarios/pipeline.js input.json --decisions table.dmn
   v4.0.0). It is the fence for a repair in a pass a switch turns on (`snapGatewayTips`, the bend rule, the
   foreign-shape branch of `reclipStuckEnds`), which the switches-off fence cannot see; regenerate it only for an
   intended change of the default output
+- The stage matrix (`npm run bench:stages`, `scripts/bench/stage-matrix.mjs`) generates wide parallel stages the way a
+  downstream adapter draws them (`tests/support/stage-builder.mjs`, neutral lending domain; no fixture files), 23
+  shapes: 21 pooled (P) and as a system view with lanes (S), two pooled only, one also as 1.x (E). Each runs with the
+  adapter's view of today (`baseline`) and with an acceptance view that uses the view keys planned for 4.1.0
+  (`layout.reserveAttachedSpace`, `lanes.mergeLane`; `acceptance`, refused by the view gate until those keys exist).
+  Every cell runs in a child process with a 120 s limit and records its DI findings, the `--strict` count
+  (`strictFindings`) and its run time against `tests/bench/stage-matrix-baseline.json` (first written on v4.0.0;
+  `--write-baseline` rewrites the cells run; `--shape=`, `--variant=`, `--view=` select). `stage-matrix.test.js`
+  compares Z (P, S), M14 (P, E) and M10 (P) in the normal suite, findings exactly, run time as a report; a layout
+  repair should show only removals there
 - A second opinion on the generated XML: `scripts/bench/bpmnlint-fixtures.mjs` generates every top-level fixture and
   every `tests/fixtures-v2` model in process and lints it with `bpmnlint` (`bpmnlint:recommended`, a fresh linter per
   document), printing the findings as JSON (`node bench/bpmnlint-fixtures.mjs [--view=<name>] [<model> ...]`, a v2
