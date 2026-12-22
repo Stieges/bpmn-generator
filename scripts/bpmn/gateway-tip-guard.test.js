@@ -47,6 +47,19 @@ describe('snapGatewayTips — a near miss is not traded for a shape in the way',
   });
 });
 
+describe('snapGatewayTips — one shape in the way is not traded for another', () => {
+  // The boundary event a few px lower: the route comes in through the event and is clear of the
+  // task. One flow node entered before, one after — the count alone would let the end move.
+  test.each([291, 292, 294])('event at y %i: the route does not leave through the task instead', (y) => {
+    const coords = { ...COORDS, 'ev-fail-r1': { ...COORDS['ev-fail-r1'], y } };
+    const through = (pts, id) => pts.slice(1).some((p, i) => segmentEntersShape([pts[i], p], coords[id], shapeOf(id)));
+    expect(through(ROUTE, 'ev-fail-r1')).toBe(true);
+    expect(through(ROUTE, 'item-r2')).toBe(false);
+    const pts = snapGatewayTips({ [FLOW]: ROUTE }, coords, EDGES, new Set(), { shapeOf })[FLOW];
+    expect(through(pts, 'item-r2')).toBe(false);
+  });
+});
+
 describe('snapGatewayTips in the pipeline — wide stages with route gateways', () => {
   test.each([['M14', 'E'], ['M14', 'P'], ['M15', 'P']])('%s in %s: no sequence flow runs through a foreign shape (DI11)', async (row, variant) => {
     const { model, catalog } = buildStage({ ...stageShape(row), variant });

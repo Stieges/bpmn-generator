@@ -1390,7 +1390,8 @@ function foreignBoxHits(points, coords, entry) {
  *
  * The moved end gets an orthogonal end segment (see tipCandidates). A candidate is taken only when
  * it is orthogonal, leaves the vertex on its side, has no more end defects (endDefects), runs
- * through no more foreign flow nodes (foreignShapeHits, the DI11 measure) and enters no more foreign
+ * through no foreign flow node the current route is clear of (foreignShapeHits, the DI11 measure; by
+ * shape, not by count, so one is not traded for another) and enters no more foreign
  * boxes padded by shapeClearance (foreignBoxHits; that count alone takes a route through one shape
  * for as good as one passing close to another), crosses no more flows — those sharing a node with it included,
  * so a flow handed to another vertex does not cut across its sibling — and lies on no more of
@@ -1476,7 +1477,7 @@ export function snapGatewayTips(edgeCoords, coords, edges, skipIds = new Set(), 
     const obstacles = Object.values(coords).filter(b => Number.isFinite(b?.x) &&
       (b === srcBox || b === tgtBox || (!contains(b, srcBox) && !contains(b, tgtBox))));
     const softObstacles = entries.filter(o => o.id !== entry.id && !adjacent(entry, o)).map(o => o.points);
-    const interiorHits = (pts) => foreignShapeHits(pts, coords, entry, shapeOf, isFlowNode).length;
+    const interiorHits = (pts) => foreignShapeHits(pts, coords, entry, shapeOf, isFlowNode);
     const now = {
       defects: endDefects(entry.points, srcBox, tgtBox, srcShape, tgtShape),
       interior: interiorHits(entry.points),
@@ -1493,7 +1494,7 @@ export function snapGatewayTips(edgeCoords, coords, edges, skipIds = new Set(), 
       if (!isOrthogonal(cand) || leavingSide(cand) !== side || !isOnGatewayTip(cand[0], box, side)) continue;
       const pts = end.role === 'out' ? cand : [...cand].reverse();
       if (endDefects(pts, srcBox, tgtBox, srcShape, tgtShape) > now.defects) continue;
-      if (interiorHits(pts) > now.interior) continue;
+      if (interiorHits(pts).some(id => !now.interior.includes(id))) continue;
       if (foreignBoxHits(pts, coords, entry) > now.hits) continue;
       const bends = bendCount(pts);
       if (bends > bendBudget(pts)) continue;
