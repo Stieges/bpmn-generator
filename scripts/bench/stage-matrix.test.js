@@ -7,10 +7,12 @@
  */
 import { describe, test, expect, afterAll } from '@jest/globals';
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { runPipeline } from '../bpmn/pipeline.js';
 import { ViewRejectedError } from '../shared/view.js';
 import { buildStage, SYSTEMS_VIEW } from '../../tests/support/stage-builder.mjs';
-import { ROWS, CELLS, FENCE_CELLS, cellKey, runCellInChild, BASELINE_PATH, shapeOf } from './stage-matrix.mjs';
+import { ROWS, CELLS, FENCE_CELLS, cellKey, runCellInChild, compareCell, mergeBaseline, BASELINE_PATH, CELL_TIMEOUT_MS, shapeOf } from './stage-matrix.mjs';
 
 const ids = (xs) => xs.map((x) => x.id);
 
@@ -103,6 +105,37 @@ describe('stage matrix', () => {
     const got = runCellInChild(cell);
     times.push(`${key} ${got.ms ?? got.status}`);
     const pinned = baseline[key];
-    expect({ status: got.status, di: got.di, strict: got.strict }).toEqual({ status: pinned.status, di: pinned.di, strict: pinned.strict });
-  }, 120000);
+    const record = ({ status, di, strict, message }) => ({ status, di, strict, message });
+    expect(record(got)).toEqual(record(pinned));
+  }, CELL_TIMEOUT_MS + 10000);
+});
+
+describe('stage matrix runner', () => {
+  const ok = { status: 'ok', di: [], strict: 0, ms: 1 };
+
+  test('a crashed cell is never written into the baseline', () => {
+    const crashed = { status: 'crashed', di: null, strict: null, ms: null, message: 'boom' };
+    expect(() => mergeBaseline({ 'Z × P × baseline': ok }, { 'Z × P × baseline': crashed })).toThrow(/not written, crashed: Z × P × baseline/);
+  });
+
+  test('a new timeout is written and named, a pinned one is not named again; the order is the matrix order', () => {
+    const timeout = { status: 'timeout', di: null, strict: null, ms: 120000 };
+    const results = { 'Z × P × baseline': timeout, 'M1 × P × baseline': ok };
+    const first = mergeBaseline({}, results);
+    expect(first.newTimeouts).toEqual(['Z × P × baseline']);
+    expect(Object.keys(first.baseline)).toEqual(['M1 × P × baseline', 'Z × P × baseline']);
+    expect(mergeBaseline(first.baseline, results).newTimeouts).toEqual([]);
+  });
+
+  test('a refusal for another reason is a change', () => {
+    const refused = (message) => ({ status: 'rejected', di: [], strict: null, ms: 1, message });
+    expect(compareCell(refused('a'), refused('b')).changed).toBe(true);
+    expect(compareCell(refused('a'), refused('a')).changed).toBe(false);
+  });
+
+  test.each([['--write-baselineX'], ['--variant=P,X'], ['--view=baseline,x']])('%s is refused with exit 2', (arg) => {
+    const res = spawnSync(process.execPath, [fileURLToPath(new URL('./stage-matrix.mjs', import.meta.url)), '--shape=M10', arg], { encoding: 'utf8', timeout: 30000 });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toMatch(/unknown/);
+  }, 40000);
 });

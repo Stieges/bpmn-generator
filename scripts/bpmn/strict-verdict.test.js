@@ -40,16 +40,20 @@ describe('strictFindings agrees with the CLI', () => {
   test.each(CASES)('$name', async ({ file, view }) => {
     const path = join(REPO, file);
     const res = spawnSync(process.execPath, [PIPELINE, path, join(work, file.replace(/[/.]/g, '_')), '--strict',
-      ...(view ? [`--view=${view}`] : [])], { encoding: 'utf8' });
+      ...(view ? [`--view=${view}`] : [])], { encoding: 'utf8', timeout: 50000 });
     const model = JSON.parse(readFileSync(path, 'utf8'));
     const catalog = model.catalog ? loadCatalog(join(dirname(path), model.catalog)) : undefined;
     const result = await runPipeline(model, { mode: 'document', ...(catalog ? { catalog } : {}), ...(view ? { view: loadNamedView(view) } : {}) });
     const findings = strictFindings(result);
 
-    expect(res.status === 0).toBe(findings.length === 0);
+    // 0 or 1 with the CLI's own message: a crash or a timeout is no agreement.
+    expect(res.status).toBe(findings.length === 0 ? 0 : 1);
     // The count the CLI gives for the channel it stops on is the count of that channel's --strict findings.
     const m = /✗ --strict: (\d+) (warning|diagram diagnostic|Petri-net diagnostic|serialisation warning)\(s\)/.exec(res.stderr);
-    if (m) {
+    if (!result.bpmnXml) {
+      expect(res.stderr).toContain('✗ Errors (pipeline blocked)');
+    } else if (findings.length) {
+      expect(m).not.toBeNull();
       const channel = Object.keys(KIND).find((k) => KIND[k] === m[2]);
       expect(findings.filter((f) => f.channel === channel && !f.fatal)).toHaveLength(Number(m[1]));
     }

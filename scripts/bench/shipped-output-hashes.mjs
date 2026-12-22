@@ -5,11 +5,11 @@
  * The "shipped switches" fence. The same fixtures and the same four modes as output-hashes.mjs, but
  * generated with the layout switches as they ship (config.json -> layout: gatewayTips, bendRule,
  * foreignShapeRepair and the other opt-in switches at their defaults), not with every switch OFF.
- * output-hashes.mjs pins the output with the switches off; v2-output-hashes.mjs pins five 2.x
+ * output-hashes.mjs pins the same modes with the switches off; v2-output-hashes.mjs pins five 2.x
  * diagrams with the shipped switches in the default mode only. Neither sees a change that lives in
  * the passes the switches turn on (snapGatewayTips, the bend rule, the foreign-shape branch of
- * reclipStuckEnds) on a 1.x fixture, nor one in the modes with visualRefinement, where
- * reclipStuckEnds runs a second time after lane compaction. This file does.
+ * reclipStuckEnds) on a 1.x fixture, in any mode. This file does, also in the modes with
+ * visualRefinement, where reclipStuckEnds runs a second time after lane compaction.
  *
  * Snapshot: tests/bench/shipped-output-hashes.json, first written on v4.0.0 (f84aba3) before any
  * change of the repair passes. A mismatch means the default output of a fixture changed — intended or
