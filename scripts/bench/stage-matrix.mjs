@@ -21,7 +21,8 @@
  * Usage, from scripts/: `npm run bench:stages -- [--shape=Z,M14] [--variant=P,S,E] [--view=baseline,acceptance] [--write-baseline]`.
  * Without `--write-baseline` it compares every cell it runs with the baseline and lists what appeared
  * and what disappeared (exit 1 when a cell differs). With it, the cells run replace their entries in the
- * baseline; a repair should then show removals only.
+ * baseline; a repair should then show removals only. A crashed cell is never written: the baseline then
+ * stays as it is and the run exits 1. A cell that newly times out is written with a warning.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -128,9 +129,23 @@ export function compareCell(pinned, got) {
   if (!pinned) return { changed: true, note: 'not in the baseline' };
   const was = new Set(pinned.di ?? []), now = new Set(got.di ?? []);
   const gone = [...was].filter((d) => !now.has(d)), added = [...now].filter((d) => !was.has(d));
-  const changed = pinned.status !== got.status || pinned.strict !== got.strict
+  // A refusal counts with its reason: a view refused for something else is a change.
+  const reason = pinned.status === 'rejected' && got.status === 'rejected' && pinned.message !== got.message;
+  const changed = pinned.status !== got.status || pinned.strict !== got.strict || reason
     || JSON.stringify(pinned.di) !== JSON.stringify(got.di);
   return { changed, gone, added };
+}
+
+/**
+ * The baseline with the new records in, in matrix order, so a rewrite diffs line by line. Throws when a
+ * cell crashed: a crash is no state to pin. `newTimeouts` names the cells that did not time out before.
+ */
+export function mergeBaseline(baseline, results) {
+  const crashed = Object.keys(results).filter((k) => results[k].status === 'crashed');
+  if (crashed.length) throw new Error(`stage matrix: baseline not written, crashed: ${crashed.join(', ')}`);
+  const newTimeouts = Object.keys(results).filter((k) => results[k].status === 'timeout' && baseline[k]?.status !== 'timeout');
+  const merged = { ...baseline, ...results };
+  return { baseline: Object.fromEntries(CELLS.map(cellKey).filter((k) => merged[k]).map((k) => [k, merged[k]])), newTimeouts };
 }
 
 function parseList(args, name) {
@@ -150,8 +165,7 @@ async function main() {
     process.stdout.write(`${MARK}${JSON.stringify(await runCell(cell))}\n`);
     return;
   }
-  const known = ['--shape=', '--variant=', '--view=', '--write-baseline'];
-  const unknown = args.filter((a) => !known.some((k) => a === k || a.startsWith(k)));
+  const unknown = args.filter((a) => a !== '--write-baseline' && !['--shape=', '--variant=', '--view='].some((k) => a.startsWith(k)));
   if (unknown.length) {
     console.error(`unknown argument(s): ${unknown.join(' ')}\nUsage: npm run bench:stages -- [--shape=Z,M14] [--variant=P,S,E] [--view=baseline,acceptance] [--write-baseline]`);
     process.exit(2);
@@ -159,6 +173,8 @@ async function main() {
   const shapes = parseList(args, 'shape'), variants = parseList(args, 'variant'), views = parseList(args, 'view');
   const write = args.includes('--write-baseline');
   for (const s of shapes ?? []) shapeOf(s); // an unknown row throws
+  const badValues = [...(variants ?? []).filter((v) => !CELLS.some((c) => c.variant === v)), ...(views ?? []).filter((v) => !VIEWS.includes(v))];
+  if (badValues.length) { console.error(`unknown variant or view: ${badValues.join(', ')}`); process.exit(2); }
   const cells = CELLS.filter((c) => (!shapes || shapes.includes(c.row)) && (!variants || variants.includes(c.variant)) && (!views || views.includes(c.view)));
   if (!cells.length) { console.error('no cell matches'); process.exit(2); }
 
@@ -179,14 +195,13 @@ async function main() {
       if (cmp.note) console.log(`    ${cmp.note}`);
       for (const d of cmp.gone ?? []) console.log(`    - ${d}`);
       for (const d of cmp.added ?? []) console.log(`    + ${d}`);
-      if (cmp.gone && !cmp.gone.length && !cmp.added.length) console.log(`    was: ${baseline[key].status}, strict ${baseline[key].strict}`);
+      if (cmp.gone && !cmp.gone.length && !cmp.added.length) console.log(`    was: ${baseline[key].status}, strict ${baseline[key].strict}${baseline[key].message ? `: ${baseline[key].message}` : ''}`);
     }
   }
   if (write) {
-    const merged = { ...baseline, ...results };
-    // Key order: the matrix order, so a rewrite diffs line by line.
-    const ordered = Object.fromEntries(CELLS.map(cellKey).filter((k) => merged[k]).map((k) => [k, merged[k]]));
-    writeFileSync(BASELINE_PATH, `${JSON.stringify(ordered, null, 2)}\n`);
+    const { baseline: next, newTimeouts } = mergeBaseline(baseline, results);
+    if (newTimeouts.length) console.error(`warning: newly timed out, written as timeout: ${newTimeouts.join(', ')}`);
+    writeFileSync(BASELINE_PATH, `${JSON.stringify(next, null, 2)}\n`);
     console.log(`${Object.keys(results).length} cell(s) written -> ${BASELINE_PATH}`);
     return;
   }
