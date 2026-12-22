@@ -343,14 +343,9 @@
   },
   "M11 × S × baseline": {
     "status": "ok",
-    "di": [
-      "DI11:flow-ev-fail-r0-gw-route-r0-merge>item-r1",
-      "DI11:flow-ev-fail-r0-gw-route-r0-merge>item-r2",
-      "DI11:flow-ev-fail-r0-gw-route-r0-merge>ev-fail-r1",
-      "DI11:flow-ev-fail-r0-gw-route-r0-merge>ev-fail-r2"
-    ],
-    "strict": 4,
-    "ms": 8083
+    "di": [],
+    "strict": 0,
+    "ms": 8916
   },
   "M11 × S × acceptance": {
     "status": "rejected",
@@ -487,11 +482,9 @@
   },
   "M16 × P × baseline": {
     "status": "ok",
-    "di": [
-      "DI08:flow-gw-stage-1-split-item-a0>gw-stage-1-split"
-    ],
-    "strict": 1,
-    "ms": 8565
+    "di": [],
+    "strict": 0,
+    "ms": 9922
   },
   "M16 × P × acceptance": {
     "status": "rejected",
@@ -503,7 +496,6 @@
   "M16 × S × baseline": {
     "status": "ok",
     "di": [
-      "DI08:flow-gw-stage-1-split-item-a0>gw-stage-1-split",
       "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r2",
       "DI11:flow-gw-route-r1-gw-route-r1-merge>item-a0",
       "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r0-merge",
@@ -534,8 +526,8 @@
       "DI11:flow-ev-fail-r6-gw-route-r6-merge>item-r9",
       "DI11:flow-ev-fail-r6-gw-route-r6-merge>ev-fail-r7"
     ],
-    "strict": 30,
-    "ms": 52594
+    "strict": 29,
+    "ms": 55001
   },
   "M16 × S × acceptance": {
     "status": "rejected",
@@ -560,20 +552,6 @@
   "M17 × S × baseline": {
     "status": "ok",
     "di": [
-      "DI09:flow-item-a0-gw-stage-2-join>item-a0",
-      "DI11:flow-ev-fail-r2-gw-route-r2-merge>gw-route-r1-merge",
-      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r3",
-      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r4",
-      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r5",
-      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r6",
-      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r7",
-      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r8",
-      "DI11:flow-ev-fail-r2-gw-route-r2-merge>ev-fail-r8",
-      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r4",
-      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r5",
-      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r6",
-      "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r7",
-      "DI11:flow-gw-route-r3-gw-route-r3-merge>ev-fail-r9",
       "DI11:flow-ev-fail-r6-gw-route-r6-merge>gw-route-r3-merge",
       "DI11:flow-ev-fail-r6-gw-route-r6-merge>gw-route-r4-merge",
       "DI11:flow-ev-fail-r6-gw-route-r6-merge>gw-route-r5-merge",
@@ -585,8 +563,8 @@
       "DI11:flow-ev-fail-r8-gw-route-r8-merge>item-r9",
       "DI11:flow-ev-fail-r8-gw-route-r8-merge>ev-fail-r9"
     ],
-    "strict": 24,
-    "ms": 75648
+    "strict": 10,
+    "ms": 70967
   },
   "M17 × S × acceptance": {
     "status": "rejected",
@@ -705,13 +683,9 @@
   },
   "Z × S × baseline": {
     "status": "ok",
-    "di": [
-      "DI11:flow-ev-fail-r1-gw-route-r1-merge>item-a1",
-      "DI11:flow-ev-fail-r1-gw-route-r1-merge>item-a3",
-      "DI11:flow-ev-fail-r1-gw-route-r1-merge>gw-route-r0-merge"
-    ],
-    "strict": 3,
-    "ms": 4402
+    "di": [],
+    "strict": 0,
+    "ms": 4815
   },
   "Z × S × acceptance": {
     "status": "rejected",
