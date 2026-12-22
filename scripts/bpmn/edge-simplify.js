@@ -1078,8 +1078,9 @@ function artifactHits(points, coords, entry, isFlowNode) {
  * Best by: foreign shapes, end defects, own shapes; then ports where one flow leaves and another
  * enters (they read as one line through the node), another flow leaving a source gateway at the same
  * tip (its branches read as one; two flows entering at one tip read fine and do not count);
- * then crossings, overlap with other routes, artifacts, bends, length. A tie goes to the first pair
- * in port order. The first three are 0 for every route the router and the clearance test let through
+ * then overlap with flows it shares no node with (whoever follows the line ends at the wrong node),
+ * crossings, overlap with any flow, artifacts, bends, length. A tie goes to the first pair in port
+ * order. The first three are 0 for every route the router and the clearance test let through
  * — the flow's own shapes are obstacles too, and both ends start with a stub — and are ranked only
  * so that the order holds should either of the two ever let more through. A second sweep runs when
  * the first moved anything. At most REPAIR_ROUTER_CALLS router calls per flow.
@@ -1127,6 +1128,7 @@ export function repairRemainingFlowDefects(edgeCoords, coords, edges, skipIds = 
         b === srcBox || b === tgtBox || (!contains(b, srcBox) && !contains(b, tgtBox)));
       const softObstacles = entries.filter(o => o.id !== entry.id && !adjacent(entry, o)).map(o => o.points);
 
+      const unrelated = entries.filter(o => !adjacent(entry, o));
       let best = null;
       for (const { cand, s, t } of routesBetweenPorts(
         ports(srcBox, entry.points[0], entry.source), ports(tgtBox, entry.points[entry.points.length - 1], entry.target),
@@ -1138,7 +1140,8 @@ export function repairRemainingFlowDefects(edgeCoords, coords, edges, skipIds = 
         if (crossings > maxCrossings) continue;
         const shared = sharedPorts(entry, entries, s, t);
         const score = [then.foreign, then.ends, then.own, shared.inOut, srcShape === 'diamond' ? shared.out : 0,
-          crossings, collinearOverlap(cand, entry, entries), artifactHits(cand, coords, entry, isFlowNode), bendCount(cand), pathLength(cand)];
+          collinearOverlap(cand, entry, unrelated), crossings, collinearOverlap(cand, entry, entries),
+          artifactHits(cand, coords, entry, isFlowNode), bendCount(cand), pathLength(cand)];
         if (!best || lexLess(score, best.score)) best = { cand, score };
       }
       if (best) {
