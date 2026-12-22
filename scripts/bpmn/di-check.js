@@ -175,6 +175,109 @@ function checkDiagramIntegrity(coordMap, lc, opts = {}) {
     }
   }
 
+  // DI08, DI09, DI11 — the readability of a sequence flow against the shapes: sequenceFlowIssues.
+  issues.push(...sequenceFlowIssues(lc, coordMap, { tol, alongMinPx }));
+
+  // DI12 — two flow nodes of the same container on top of each other.
+  // WARNING, like DI08–DI11: the model is fine, but one shape hides (part of) the other — a join
+  // gateway drawn inside the task after it reads as three arrows ending on the task. Compared:
+  // the flow nodes of one container (a process or pool, or one expanded subprocess), by their
+  // bounds with the 1 px tolerance of DI02/DI04, so shapes that only abut are silent. Not counted:
+  // a boundary event on its own host (that is where it belongs), a node with the subprocess it
+  // lies in (different containers) and artifacts — data references, annotations and groups are
+  // placed next to or around flow nodes by design (coordinates.js placeArtifacts, a group is drawn
+  // to be overlapped), so their overlaps are a different question this check leaves open.
+  for (const proc of (lc.pools || [lc])) {
+    const containers = [proc.nodes || []];
+    for (const n of flattenNodes(proc.nodes)) if (n.nodes?.length) containers.push(n.nodes);
+    for (const members of containers) {
+      const shapes = members
+        .filter(n => !isArtifact(n.type) && coords[n.id] && Number.isFinite(coords[n.id].x))
+        .map(n => ({ id: n.id, host: n.attachedTo, ...coords[n.id] }));
+      for (let i = 0; i < shapes.length; i++) {
+        for (let j = i + 1; j < shapes.length; j++) {
+          const a = shapes[i], b = shapes[j];
+          if (a.host === b.id || b.host === a.id) continue;
+          if (overlapArea(a, b, tol) <= 0) continue;
+          const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+          const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+          issues.push({
+            code: 'DI12',
+            severity: 'WARNING',
+            message: `Flow nodes "${a.id}" and "${b.id}" overlap by ${Math.round(w)} × ${Math.round(h)} px; one hides the other.`,
+            elements: [a.id, b.id],
+          });
+        }
+      }
+    }
+  }
+
+  // DI05 — a message flow crossing a participant it does not involve.
+  // WARNING, not ERROR: with a communication cycle across three or more
+  // participants a linear stack cannot avoid it, so this reports rather than
+  // blocks. It is the metric that shows whether the participant ordering
+  // (topology.js) did its job.
+  const participantOf = {};
+  for (const proc of (lc.pools || [])) {
+    for (const n of (proc.nodes || [])) participantOf[n.id] = proc.id;
+  }
+  for (const p of participants) participantOf[p.id] ??= p.id;
+
+  for (const mf of (lc.messageFlows || [])) {
+    const pts = (coordMap.edgeCoords || {})[mf.id || `mf_${mf.source}_${mf.target}`];
+    if (!pts || pts.length < 2) continue;
+    const involved = new Set([participantOf[mf.source], participantOf[mf.target]]);
+    const ys = pts.map(p => p.y);
+    const lo = Math.min(...ys), hi = Math.max(...ys);
+    const crossed = participants
+      .filter(p => !involved.has(p.id) && p.y > lo + tol && p.y + p.h < hi - tol)
+      .map(p => p.id);
+    if (crossed.length) {
+      issues.push({
+        code: 'DI05',
+        severity: 'WARNING',
+        message: `Message flow "${mf.id}" crosses ${crossed.length} uninvolved participant(s): ${crossed.join(', ')}.`,
+        elements: [mf.id, ...crossed],
+      });
+    }
+  }
+
+  // DI10 — a message flow running through a shape that is not one of its endpoints.
+  // WARNING: the flow is attached and the model is fine, but the line reads as touching a task it
+  // has nothing to do with. Not counted: a group (drawn to be overlapped) and a box containing an
+  // endpoint (the expanded subprocess a flow starts or ends in — unavoidable). Interior hits only,
+  // 1 px inset, the definition of scripts/bench/layout-metrics.mjs's messageFlowThroughNodes.
+  const groupIds = new Set((lc.pools || [lc]).flatMap(p => flattenNodes(p.nodes)).filter(n => n.type === 'group').map(n => n.id));
+  for (const mf of (lc.messageFlows || [])) {
+    const id = mf.id || `mf_${mf.source}_${mf.target}`;
+    const segs = nonZeroSegments((coordMap.edgeCoords || {})[id] || []);
+    if (!segs.length) continue;
+    const src = coords[mf.source], tgt = coords[mf.target];
+    for (const [nodeId, b] of Object.entries(coords)) {
+      if (nodeId === mf.source || nodeId === mf.target || groupIds.has(nodeId)) continue;
+      if ((src && contains(b, src, 0)) || (tgt && contains(b, tgt, 0))) continue;
+      const hit = segs.some(([a, z]) => Math.max(a.x, z.x) > b.x + 1 && Math.min(a.x, z.x) < b.x + b.w - 1
+        && Math.max(a.y, z.y) > b.y + 1 && Math.min(a.y, z.y) < b.y + b.h - 1);
+      if (hit) {
+        issues.push({ code: 'DI10', severity: 'WARNING',
+          message: `Message flow "${id}" runs through "${nodeId}".`, elements: [id, nodeId] });
+      }
+    }
+  }
+
+  // `ok` means "no blocking geometry defect" — warnings are reported but do not
+  // fail the gate.
+  return { ok: !issues.some(i => i.severity === 'ERROR'), issues };
+}
+
+/**
+ * The DI08, DI09 and DI11 findings of every sequence flow, in the order checkDiagramIntegrity reports
+ * them: all DI08, then all DI09, then all DI11, each in edge order.
+ */
+function sequenceFlowIssues(lc, coordMap, { tol, alongMinPx }) {
+  const issues = [];
+  const { coords = {} } = coordMap || {};
+
   // DI08 — a sequence flow's first or last segment lies on its own endpoint's outline (#52).
   // WARNING: the edge is attached (DI07 holds) and the model is fine, but the line covers the
   // shape's border and the arrowhead sits on it. Counted only beyond 5 px — bpmn-js's arrowhead
@@ -274,95 +377,28 @@ function checkDiagramIntegrity(coordMap, lc, opts = {}) {
     }
   }
 
-  // DI12 — two flow nodes of the same container on top of each other.
-  // WARNING, like DI08–DI11: the model is fine, but one shape hides (part of) the other — a join
-  // gateway drawn inside the task after it reads as three arrows ending on the task. Compared:
-  // the flow nodes of one container (a process or pool, or one expanded subprocess), by their
-  // bounds with the 1 px tolerance of DI02/DI04, so shapes that only abut are silent. Not counted:
-  // a boundary event on its own host (that is where it belongs), a node with the subprocess it
-  // lies in (different containers) and artifacts — data references, annotations and groups are
-  // placed next to or around flow nodes by design (coordinates.js placeArtifacts, a group is drawn
-  // to be overlapped), so their overlaps are a different question this check leaves open.
-  for (const proc of (lc.pools || [lc])) {
-    const containers = [proc.nodes || []];
-    for (const n of flattenNodes(proc.nodes)) if (n.nodes?.length) containers.push(n.nodes);
-    for (const members of containers) {
-      const shapes = members
-        .filter(n => !isArtifact(n.type) && coords[n.id] && Number.isFinite(coords[n.id].x))
-        .map(n => ({ id: n.id, host: n.attachedTo, ...coords[n.id] }));
-      for (let i = 0; i < shapes.length; i++) {
-        for (let j = i + 1; j < shapes.length; j++) {
-          const a = shapes[i], b = shapes[j];
-          if (a.host === b.id || b.host === a.id) continue;
-          if (overlapArea(a, b, tol) <= 0) continue;
-          const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
-          const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-          issues.push({
-            code: 'DI12',
-            severity: 'WARNING',
-            message: `Flow nodes "${a.id}" and "${b.id}" overlap by ${Math.round(w)} × ${Math.round(h)} px; one hides the other.`,
-            elements: [a.id, b.id],
-          });
-        }
-      }
-    }
-  }
+  return issues;
+}
 
-  // DI05 — a message flow crossing a participant it does not involve.
-  // WARNING, not ERROR: with a communication cycle across three or more
-  // participants a linear stack cannot avoid it, so this reports rather than
-  // blocks. It is the metric that shows whether the participant ordering
-  // (topology.js) did its job.
-  const participantOf = {};
-  for (const proc of (lc.pools || [])) {
-    for (const n of (proc.nodes || [])) participantOf[n.id] = proc.id;
+/**
+ * Which sequence flows have a DI08, DI09 or DI11 finding, and which of the three: the very findings
+ * checkDiagramIntegrity reports, as a map. pipeline.js asks it at the end of the routing chain and
+ * hands the answer to repairRemainingFlowDefects (edge-simplify.js).
+ *
+ * @param lc        Logic-Core
+ * @param coordMap  { coords, edgeCoords }
+ * @param opts      `tolerance` and `alongOutlineMinPx`, as for checkDiagramIntegrity
+ * @returns {Map<string, Set<'DI08'|'DI09'|'DI11'>>} flow id -> codes; a flow without a finding is absent
+ */
+function sequenceFlowDefects(lc, coordMap, opts = {}) {
+  const defects = new Map();
+  for (const { code, elements: [flow] } of sequenceFlowIssues(lc, coordMap, {
+    tol: opts.tolerance ?? DEFAULT_TOLERANCE, alongMinPx: opts.alongOutlineMinPx ?? DEFAULT_ALONG_MIN_PX,
+  })) {
+    if (!defects.has(flow)) defects.set(flow, new Set());
+    defects.get(flow).add(code);
   }
-  for (const p of participants) participantOf[p.id] ??= p.id;
-
-  for (const mf of (lc.messageFlows || [])) {
-    const pts = (coordMap.edgeCoords || {})[mf.id || `mf_${mf.source}_${mf.target}`];
-    if (!pts || pts.length < 2) continue;
-    const involved = new Set([participantOf[mf.source], participantOf[mf.target]]);
-    const ys = pts.map(p => p.y);
-    const lo = Math.min(...ys), hi = Math.max(...ys);
-    const crossed = participants
-      .filter(p => !involved.has(p.id) && p.y > lo + tol && p.y + p.h < hi - tol)
-      .map(p => p.id);
-    if (crossed.length) {
-      issues.push({
-        code: 'DI05',
-        severity: 'WARNING',
-        message: `Message flow "${mf.id}" crosses ${crossed.length} uninvolved participant(s): ${crossed.join(', ')}.`,
-        elements: [mf.id, ...crossed],
-      });
-    }
-  }
-
-  // DI10 — a message flow running through a shape that is not one of its endpoints.
-  // WARNING: the flow is attached and the model is fine, but the line reads as touching a task it
-  // has nothing to do with. Not counted: a group (drawn to be overlapped) and a box containing an
-  // endpoint (the expanded subprocess a flow starts or ends in — unavoidable). Interior hits only,
-  // 1 px inset, the definition of scripts/bench/layout-metrics.mjs's messageFlowThroughNodes.
-  for (const mf of (lc.messageFlows || [])) {
-    const id = mf.id || `mf_${mf.source}_${mf.target}`;
-    const segs = nonZeroSegments((coordMap.edgeCoords || {})[id] || []);
-    if (!segs.length) continue;
-    const src = coords[mf.source], tgt = coords[mf.target];
-    for (const [nodeId, b] of Object.entries(coords)) {
-      if (nodeId === mf.source || nodeId === mf.target || typeOfNode[nodeId] === 'group') continue;
-      if ((src && contains(b, src, 0)) || (tgt && contains(b, tgt, 0))) continue;
-      const hit = segs.some(([a, z]) => Math.max(a.x, z.x) > b.x + 1 && Math.min(a.x, z.x) < b.x + b.w - 1
-        && Math.max(a.y, z.y) > b.y + 1 && Math.min(a.y, z.y) < b.y + b.h - 1);
-      if (hit) {
-        issues.push({ code: 'DI10', severity: 'WARNING',
-          message: `Message flow "${id}" runs through "${nodeId}".`, elements: [id, nodeId] });
-      }
-    }
-  }
-
-  // `ok` means "no blocking geometry defect" — warnings are reported but do not
-  // fail the gate.
-  return { ok: !issues.some(i => i.severity === 'ERROR'), issues };
+  return defects;
 }
 
 function overlapArea(a, b, tol) {
@@ -630,7 +666,7 @@ function formatDiWarnings(issues, lc, { groupThreshold = 5 } = {}) {
 }
 
 export {
-  checkDiagramIntegrity, groupDi05BySource, formatDiWarnings,
+  checkDiagramIntegrity, sequenceFlowDefects, groupDi05BySource, formatDiWarnings,
   classifyUnavoidableDi05, minimumCrossings, UNAVOIDABLE_DI05_MAX_PARTICIPANTS, UNAVOIDABLE_DI05_CLAUSE,
 };
 
