@@ -36,11 +36,11 @@ import { resolveRuleProfile } from './rules.js';
 import { inferGatewayDirections, sortNodesTopologically, orderLanesByFlow, preprocessLogicCore, identifyHappyPathNodes, normalizeEdgeIds } from './topology.js';
 import { logicCoreToElk, runElkLayout } from './layout.js';
 import { buildCoordinateMap, placeNodeLabels, placeNodeLabelsAvoidingFlows, enforceOrthogonal, clipOrthogonal, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, computeSequenceFlowLabel, flattenProcessEdges, flattenProcessNodes, edgeLabelBox, labelHitsRoute, messageFlowKey } from './coordinates.js';
-import { checkDiagramIntegrity, formatDiWarnings, classifyUnavoidableDi05 } from './di-check.js';
+import { checkDiagramIntegrity, sequenceFlowDefects, formatDiWarnings, classifyUnavoidableDi05 } from './di-check.js';
 import { checkNetIntegrity } from './net-check.js';
 import { strictFindings, DUPLICATE_ID_WARNING } from './strict-verdict.js';
 import { bpmnToPN, validateWorkflowNetOptions } from './workflow-net.js';
-import { simplifyAllEdges, repairCrossings, guardAgainstLegacy, reclipStuckEnds, reclipOptionsFor, rerouteAfterCompaction, snapGatewayTips } from './edge-simplify.js';
+import { simplifyAllEdges, repairCrossings, guardAgainstLegacy, reclipStuckEnds, reclipOptionsFor, repairRemainingFlowDefects, rerouteAfterCompaction, snapGatewayTips } from './edge-simplify.js';
 import { applyBendRule } from './bend-rule.js';
 import { generateBpmnXml, validateBpmnXml } from './bpmn-xml.js';
 import { generateSvg } from './svg.js';
@@ -123,6 +123,23 @@ function refreshMovedLabels(coordMap, edges, beforeRoutes, laneLines = [], { avo
       : [];
     const label = computeSequenceFlowLabel(e, coordMap.edgeCoords[e.id], coordMap.coords, { laneLines, avoidRoutes });
     if (label) coordMap.edgeLabels[e.id] = label;
+  }
+}
+
+/**
+ * Re-place the label of every edge whose own route stayed the same (by reference, as above) but whose
+ * label a route that moved now runs through.
+ */
+function replaceLabelsUnderMovedRoutes(coordMap, edges, beforeRoutes, laneLines = []) {
+  const moved = edges.filter(e => beforeRoutes[e.id] !== coordMap.edgeCoords[e.id]).map(e => coordMap.edgeCoords[e.id]);
+  for (const e of edges) {
+    const label = coordMap.edgeLabels[e.id];
+    if (!label || beforeRoutes[e.id] !== coordMap.edgeCoords[e.id]) continue;
+    const box = edgeLabelBox(label);
+    if (!moved.some(pts => labelHitsRoute(box, pts))) continue;
+    const avoidRoutes = Object.entries(coordMap.edgeCoords).filter(([id]) => id !== e.id).map(([, pts]) => pts);
+    const placed = computeSequenceFlowLabel(e, coordMap.edgeCoords[e.id], coordMap.coords, { laneLines, avoidRoutes });
+    if (placed) coordMap.edgeLabels[e.id] = placed;
   }
 }
 
@@ -249,7 +266,7 @@ function workflowNetStopLines(validation) {
  * @param {boolean} [opts.messageFlowLabelRepair] - message-flow labels off routes, shapes, labels, headers and lane separators (repairMessageFlowLabels); default config.json -> layout.messageFlowLabelRepair (true)
  * @param {boolean} [opts.nodeLabelsAvoidFlows] - event and gateway labels off their flows (placeNodeLabelsAvoidingFlows); default config.json -> layout.nodeLabelsAvoidFlows (true)
  * @param {boolean} [opts.gatewayTips] - every sequence flow of a gateway docks on a vertex of the diamond (snapGatewayTips); default config.json -> layout.gatewayTips (true)
- * @param {boolean} [opts.foreignShapeRepair] - the stuck-end pass also re-routes a sequence flow through a foreign shape (reclipStuckEnds' foreignShapes, #91); default config.json -> layout.foreignShapeRepair (true)
+ * @param {boolean} [opts.foreignShapeRepair] - the stuck-end pass also re-routes a sequence flow through a foreign shape (reclipStuckEnds' foreignShapes, #91), and a flow with a DI08/DI09/DI11 finding left at the end of the routing chain gets a second search (repairRemainingFlowDefects); default config.json -> layout.foreignShapeRepair (true)
  * @param {boolean|'off'|'auto'|'always'} [opts.elkWrapping] - ELK row wrapping for long chains (default config.json -> layout.elkWrapping, 'off'); independent of visualRefinement. If ELK fails with wrapping on, the layout is retried without it and `validation.infos` says so
  * @param {string} [opts.mode='document'] - 'document' (IST, faithful) or 'optimize'/'soll' (enables the Optimization Advisory layer)
  * @param {string|object} [opts.ruleProfile] - Base rule profile (path or object); mode augments it
@@ -595,9 +612,9 @@ async function runPipeline(logicCore, callerOpts = {}) {
 
   // Gateway tips (snapGatewayTips): every sequence flow of a gateway docks on a vertex of the
   // diamond, one flow per vertex — ELK spreads two flows of one side over that side and §5.1 clips
-  // them onto the facet. After the bend rule, the last pass that moves a route, so it judges the
-  // routes as they will be drawn and nothing moves an end off its vertex again; before edge-label
-  // repair, which then sees the final routes. On by default (config.json -> layout.gatewayTips); per
+  // them onto the facet. After the bend rule, so it judges the routes as they will be drawn; afterwards only
+  // the rerun of that rule and the repair of flows with a finding left (repairRemainingFlowDefects)
+  // move a route, and both dock on vertices. Before edge-label repair, which then sees the final routes. On by default (config.json -> layout.gatewayTips); per
   // call `gatewayTips` (runPipeline only).
   if (opts.gatewayTips ?? (CFG.layout?.gatewayTips !== false)) {
     const { shapeOf, isFlowNode } = reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || [])));
@@ -607,16 +624,7 @@ async function runPipeline(logicCore, callerOpts = {}) {
       refreshMovedLabels(coordMap, allEdges, beforeTips, laneLines, { avoidOtherRoutes: true });
       // A route moved onto a vertex can now run through the label of a flow that stayed put (two
       // flows on one side, one moved to the vertex 12.5 px closer to the other): re-place that label.
-      const moved = allEdges.filter(e => beforeTips[e.id] !== coordMap.edgeCoords[e.id]).map(e => coordMap.edgeCoords[e.id]);
-      for (const e of allEdges) {
-        const label = coordMap.edgeLabels[e.id];
-        if (!label || beforeTips[e.id] !== coordMap.edgeCoords[e.id]) continue;
-        const box = edgeLabelBox(label);
-        if (!moved.some(pts => labelHitsRoute(box, pts))) continue;
-        const avoidRoutes = Object.entries(coordMap.edgeCoords).filter(([id]) => id !== e.id).map(([, pts]) => pts);
-        const placed = computeSequenceFlowLabel(e, coordMap.edgeCoords[e.id], coordMap.coords, { laneLines, avoidRoutes });
-        if (placed) coordMap.edgeLabels[e.id] = placed;
-      }
+      replaceLabelsUnderMovedRoutes(coordMap, allEdges, beforeTips, laneLines);
       // The bend rule once more on the new docks: a vertex can open a route with fewer bends, and the
       // final routes stay a fixed point of the rule. It keeps every vertex — a diamond's ports are
       // its vertices and the current end — and its shared-port guard lets no flow share more ports
@@ -626,6 +634,23 @@ async function runPipeline(logicCore, callerOpts = {}) {
         coordMap.edgeCoords = applyBendRule(coordMap, lc, { edges: allEdges, skipIds: skipSimplify, memo: bendMemo });
         refreshMovedLabels(coordMap, allEdges, beforeBend, laneLines, { avoidOtherRoutes: true });
       }
+    }
+  }
+
+  // Flows that still have a DI08, DI09 or DI11 finding now that every pass had its turn
+  // (repairRemainingFlowDefects): a second search with artifacts as a cost instead of an obstacle.
+  // Here and not in reclipStuckEnds, because the passes in between still clear findings; no pass
+  // after it moves a sequence flow against the shapes. Judged by di-check's own measure, so a diagram
+  // without such a finding is left exactly as it is. Part of layout.foreignShapeRepair, and like the
+  // first search off with layout.endpointReclip: false, because it moves ends too.
+  if (foreignShapes && CFG.layout?.endpointReclip !== false) {
+    const defects = sequenceFlowDefects(lc, coordMap, { alongOutlineMinPx: CFG.layout?.alongOutlineMinPx });
+    const beforeRemaining = coordMap.edgeCoords;
+    coordMap.edgeCoords = repairRemainingFlowDefects(beforeRemaining, coordMap.coords, allEdges, skipSimplify,
+      { ...reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || []))), defects });
+    if (coordMap.edgeCoords !== beforeRemaining) {
+      refreshMovedLabels(coordMap, allEdges, beforeRemaining, laneLines, { avoidOtherRoutes: true });
+      replaceLabelsUnderMovedRoutes(coordMap, allEdges, beforeRemaining, laneLines);
     }
   }
   if (refine.edgeLabelCollisionRepair) {

@@ -871,6 +871,49 @@ function collinearOverlap(points, entry, entries) {
 }
 
 /**
+ * The ports a re-routed end may use, in the order they are tried: the current endpoint (when sideOf
+ * identifies its side), then the other side midpoints. A fixed end (a boundary event, which stays
+ * where placeBoundaryEvents put it) keeps its current port; with `host` given it gets one more, the
+ * midpoint of the side facing away from that host. The current port is the side coordinates.js §5.2
+ * chose towards the target; on a host's outline every route from it runs along the host, so through
+ * the box obstacle — and a flow through a foreign shape had no admissible candidate at all.
+ */
+function endpointPorts(box, point, fixed, host) {
+  const side = sideOf(point, box);
+  const current = side ? [{ p: point, side, moved: false }] : [];
+  if (fixed) {
+    if (!host) return current;
+    const away = outwardSide(box, host);
+    if (current.some(c => c.side === away)) return current;
+    return [...current, { p: sideMidpoint(box, away), side: away, moved: true }];
+  }
+  const mids = SIDES.map(s => ({ p: sideMidpoint(box, s), side: s, moved: true }))
+    .filter(m => !current.some(c => c.p.x === m.p.x && c.p.y === m.p.y));
+  return [...current, ...mids];
+}
+
+/**
+ * The orthogonal routes orthogonal-router.js finds between two sets of ports, one per pair and in
+ * port order, each from a END_STUB_PX stub to a END_STUB_PX stub: `{ cand, s, t }` with the ports it
+ * uses. `budget.calls`, when given, is counted down per router call; at 0 the search ends.
+ */
+function* routesBetweenPorts(srcPorts, tgtPorts, obstacles, { softObstacles, endLines, budget = null }) {
+  for (const s of srcPorts) {
+    for (const t of tgtPorts) {
+      if (budget && budget.calls-- <= 0) return;
+      const out = OUTWARD[s.side];
+      const inn = INWARD[t.side];
+      const s1 = { x: s.p.x + out[0] * END_STUB_PX, y: s.p.y + out[1] * END_STUB_PX };
+      const e1 = { x: t.p.x - inn[0] * END_STUB_PX, y: t.p.y - inn[1] * END_STUB_PX };
+      const middle = routeAroundObstacles(s1, OUT_DIR_NAME[s.side], e1, IN_DIR_NAME[t.side], obstacles, { softObstacles, endLines });
+      if (!middle) continue;
+      const cand = withoutCollinear([s.p, ...middle, t.p]);
+      if (isOrthogonal(cand)) yield { cand, s, t };
+    }
+  }
+}
+
+/**
  * Re-route every edge that still has an end defect (see endDefects), trying each combination of
  * source and target port: the current endpoint (when sideOf identifies its side, and always the
  * only port of an endpoint in `fixedEndpoints`) and the four side midpoints. Between the ports the
@@ -941,25 +984,9 @@ export function reclipStuckEnds(edgeCoords, coords, edges, skipIds = new Set(), 
       const overlapNow = foreignShapes ? collinearOverlap(entry.points, entry, entries) : 0;
       const start = entry.points[0];
       const end = entry.points[entry.points.length - 1];
-      const ports = (box, point, fixed, id) => {
-        const side = sideOf(point, box);
-        const current = side ? [{ p: point, side, moved: false }] : [];
-        if (fixed) {
-          // A boundary event stays where placeBoundaryEvents put it, but with foreignShapes its flow
-          // may also leave on the side facing away from the host (below an event on the bottom
-          // edge). The current port is the side coordinates.js §5.2 chose towards the target; on a
-          // host's outline every route from it runs along the host, so through the box obstacle —
-          // and a flow through a foreign shape had no admissible candidate at all.
-          const host = foreignShapes ? coords[hostOf.get(id)] : null;
-          if (!host) return current;
-          const away = outwardSide(box, host);
-          if (current.some(c => c.side === away)) return current;
-          return [...current, { p: sideMidpoint(box, away), side: away, moved: true }];
-        }
-        const mids = SIDES.map(s => ({ p: sideMidpoint(box, s), side: s, moved: true }))
-          .filter(m => !current.some(c => c.p.x === m.p.x && c.p.y === m.p.y));
-        return [...current, ...mids];
-      };
+      // With foreignShapes a boundary event's flow may also leave on the side facing away from the
+      // host (below an event on the bottom edge) — see endpointPorts.
+      const ports = (box, point, id) => endpointPorts(box, point, fixedEndpoints.has(id), foreignShapes ? coords[hostOf.get(id)] : null);
       const obstacles = Object.values(coords).filter(b =>
         b === srcBox || b === tgtBox || (!contains(b, srcBox) && !contains(b, tgtBox)));
       const softObstacles = entries.filter(o => o.id !== entry.id && !adjacent(entry, o)).map(o => o.points);
@@ -979,32 +1006,129 @@ export function reclipStuckEnds(edgeCoords, coords, edges, skipIds = new Set(), 
       };
 
       let best = null;
-      for (const s of ports(srcBox, start, fixedEndpoints.has(entry.source), entry.source)) {
-        for (const t of ports(tgtBox, end, fixedEndpoints.has(entry.target), entry.target)) {
-          const out = OUTWARD[s.side];
-          const inn = INWARD[t.side];
-          const s1 = { x: s.p.x + out[0] * END_STUB_PX, y: s.p.y + out[1] * END_STUB_PX };
-          const e1 = { x: t.p.x - inn[0] * END_STUB_PX, y: t.p.y - inn[1] * END_STUB_PX };
-          const middle = routeAroundObstacles(s1, OUT_DIR_NAME[s.side], e1, IN_DIR_NAME[t.side], obstacles,
-            { softObstacles, endLines: foreignShapes ? END_STUB_PX : 0 });
-          if (!middle) continue;
-          const cand = withoutCollinear([s.p, ...middle, t.p]);
-          if (!isOrthogonal(cand)) continue;
-          if (endDefects(cand, srcBox, tgtBox, srcShape, tgtShape)) continue;
-          if (!clear(cand, coords, entry.source, entry.target)) continue;
-          const crossings = crossingsAgainstOthers(entry, cand, entries);
-          if (crossings > crossingsNow + allowance) continue;
-          const moved = (s.moved ? 1 : 0) + (t.moved ? 1 : 0);
-          let score;
-          if (foreignShapes) {
-            if (collinearOverlap(cand, entry, entries) > overlapNow + 0.5) continue;
-            const [inOut, sameDir] = sharedPorts(s, t);
-            score = [crossings, inOut, moved, bendCount(cand), sameDir, pathLength(cand)];
-          } else {
-            score = [crossings, moved, bendCount(cand), pathLength(cand)];
-          }
-          if (!best || lexLess(score, best.score)) best = { cand, score };
+      for (const { cand, s, t } of routesBetweenPorts(ports(srcBox, start, entry.source), ports(tgtBox, end, entry.target),
+        obstacles, { softObstacles, endLines: foreignShapes ? END_STUB_PX : 0 })) {
+        if (endDefects(cand, srcBox, tgtBox, srcShape, tgtShape)) continue;
+        if (!clear(cand, coords, entry.source, entry.target)) continue;
+        const crossings = crossingsAgainstOthers(entry, cand, entries);
+        if (crossings > crossingsNow + allowance) continue;
+        const moved = (s.moved ? 1 : 0) + (t.moved ? 1 : 0);
+        let score;
+        if (foreignShapes) {
+          if (collinearOverlap(cand, entry, entries) > overlapNow + 0.5) continue;
+          const [inOut, sameDir] = sharedPorts(s, t);
+          score = [crossings, inOut, moved, bendCount(cand), sameDir, pathLength(cand)];
+        } else {
+          score = [crossings, moved, bendCount(cand), pathLength(cand)];
         }
+        if (!best || lexLess(score, best.score)) best = { cand, score };
+      }
+      if (best) {
+        entry.points = best.cand;
+        changed.set(entry.id, best.cand);
+        movedThisSweep = true;
+      }
+    }
+    if (!movedThisSweep) break;
+  }
+
+  if (!changed.size) return edgeCoords;
+  const out = { ...edgeCoords };
+  for (const [id, points] of changed) out[id] = points;
+  return out;
+}
+
+/** Router calls one flow may cost repairRemainingFlowDefects, both sweeps together. */
+const REPAIR_ROUTER_CALLS = 64;
+/** Crossings a repaired route may add on top of the one per shape reclipStuckEnds trades: a crossing
+ *  is no finding, a flow through a shape or along an outline is. */
+const REPAIR_EXTRA_CROSSINGS = 2;
+
+/** Number of artifacts (isFlowNode false) `points` runs through; a box holding an endpoint (a group
+ *  around it) does not count. */
+function artifactHits(points, coords, entry, isFlowNode) {
+  const srcBox = coords[entry.source], tgtBox = coords[entry.target];
+  const contains = (o, i) => o.x <= i.x && o.y <= i.y && o.x + o.w >= i.x + i.w && o.y + o.h >= i.y + i.h;
+  const segs = segmentsOf(points);
+  return Object.entries(coords).filter(([id, box]) => !isFlowNode(id) && Number.isFinite(box.x)
+    && !contains(box, srcBox) && !contains(box, tgtBox)
+    && segs.some(sg => segmentEntersShape(sg, box, 'rect'))).length;
+}
+
+/**
+ * Second search, at the end of the routing chain, for the sequence flows that still have a finding
+ * there: `defects` is sequenceFlowDefects' answer (di-check.js: DI08 along an outline, DI09 through
+ * its own shape, DI11 through a foreign one). A flow not named in it is never touched — its array
+ * stays the same object — so a diagram without such a finding is unchanged by construction. It runs
+ * last, not inside reclipStuckEnds, because a later pass of the chain may still clear a finding.
+ *
+ * Ports and candidate routes are those of reclipStuckEnds with foreignShapes. What differs:
+ *  - only flow nodes (`isFlowNode`) are obstacles, in the router and in the clearance test. An
+ *    artifact right under a boundary event blocks the stub of its only way out, and DI11 does not
+ *    count a flow through an artifact; here it is a cost in the ranking;
+ *  - the route may cross REPAIR_EXTRA_CROSSINGS more flows;
+ *  - a candidate counts only when it has fewer findings (end defects, which include the edge's own
+ *    shapes, plus foreign shapes) than the current route — otherwise the current route stays.
+ * Best by: foreign shapes, end defects, own shapes, crossings, overlap with other routes, artifacts,
+ * bends, length; a tie goes to the first pair in port order. As in reclipStuckEnds a candidate may
+ * not lie on another route for longer than the current one does, and a second sweep runs when the
+ * first moved anything. At most REPAIR_ROUTER_CALLS router calls per flow.
+ *
+ * Pure: returns a new edgeCoords object when a route changed, `edgeCoords` itself otherwise.
+ */
+export function repairRemainingFlowDefects(edgeCoords, coords, edges, skipIds = new Set(), {
+  defects = new Map(), shapeOf = () => 'rect', fixedEndpoints = new Set(), isFlowNode = () => true, hostOf = new Map(),
+} = {}) {
+  if (!defects.size) return edgeCoords;
+  const entries = [];
+  for (const e of edges || []) {
+    if (skipIds.has(e.id)) continue;
+    const points = edgeCoords[e.id];
+    if (!points || points.length < 2) continue;
+    entries.push({ id: e.id, source: e.source, target: e.target, points, budget: { calls: REPAIR_ROUTER_CALLS } });
+  }
+  const contains = (o, i) => o.x <= i.x && o.y <= i.y && o.x + o.w >= i.x + i.w && o.y + o.h >= i.y + i.h;
+  const flowNodes = Object.fromEntries(Object.entries(coords).filter(([id]) => isFlowNode(id)));
+  const changed = new Map();
+
+  for (let sweep = 0; sweep < 2; sweep++) {
+    let movedThisSweep = false;
+    for (const entry of entries) {
+      if (!defects.has(entry.id)) continue;
+      const srcBox = coords[entry.source];
+      const tgtBox = coords[entry.target];
+      if (!srcBox || !tgtBox) continue;
+      const srcShape = shapeOf(entry.source);
+      const tgtShape = shapeOf(entry.target);
+      const measure = (pts) => {
+        const foreign = foreignShapeHits(pts, coords, entry, shapeOf, isFlowNode).length;
+        const ends = endDefects(pts, srcBox, tgtBox, srcShape, tgtShape);
+        return { foreign, ends, own: ownShapeHits(pts, srcBox, tgtBox, srcShape, tgtShape), findings: foreign + ends };
+      };
+      const now = measure(entry.points);
+      if (!now.findings) continue;
+
+      const maxCrossings = crossingsAgainstOthers(entry, entry.points, entries) + now.foreign + now.own + REPAIR_EXTRA_CROSSINGS;
+      const overlapNow = collinearOverlap(entry.points, entry, entries);
+      const ports = (box, point, id) => endpointPorts(box, point, fixedEndpoints.has(id), coords[hostOf.get(id)]);
+      const obstacles = Object.values(flowNodes).filter(b =>
+        b === srcBox || b === tgtBox || (!contains(b, srcBox) && !contains(b, tgtBox)));
+      const softObstacles = entries.filter(o => o.id !== entry.id && !adjacent(entry, o)).map(o => o.points);
+
+      let best = null;
+      for (const { cand } of routesBetweenPorts(
+        ports(srcBox, entry.points[0], entry.source), ports(tgtBox, entry.points[entry.points.length - 1], entry.target),
+        obstacles, { softObstacles, endLines: END_STUB_PX, budget: entry.budget })) {
+        const then = measure(cand);
+        if (then.findings >= now.findings) continue;
+        if (!pathClearOfBoxesInclusive(cand, flowNodes, entry.source, entry.target)) continue;
+        const crossings = crossingsAgainstOthers(entry, cand, entries);
+        if (crossings > maxCrossings) continue;
+        const overlap = collinearOverlap(cand, entry, entries);
+        if (overlap > overlapNow + 0.5) continue;
+        const score = [then.foreign, then.ends, then.own, crossings, overlap,
+          artifactHits(cand, coords, entry, isFlowNode), bendCount(cand), pathLength(cand)];
+        if (!best || lexLess(score, best.score)) best = { cand, score };
       }
       if (best) {
         entry.points = best.cand;

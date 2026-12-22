@@ -122,15 +122,9 @@
   },
   "M5 × S × baseline": {
     "status": "ok",
-    "di": [
-      "DI11:flow-ev-fail-r0-gw-route-r0-merge>item-a0",
-      "DI11:flow-ev-fail-r0-gw-route-r0-merge>item-r1",
-      "DI11:flow-ev-fail-r0-gw-route-r0-merge>item-r2",
-      "DI11:flow-ev-fail-r0-gw-route-r0-merge>ev-fail-r1",
-      "DI11:flow-ev-fail-r0-gw-route-r0-merge>ev-fail-r2"
-    ],
-    "strict": 5,
-    "ms": 3830
+    "di": [],
+    "strict": 0,
+    "ms": 4026
   },
   "M5 × S × acceptance": {
     "status": "rejected",
@@ -215,7 +209,6 @@
   "M8 × S × baseline": {
     "status": "ok",
     "di": [
-      "DI08:flow-item-r0-manual-gw-route-r0-close>gw-route-r0-close",
       "DI08:flow-ev-fail-r1-gw-route-r1-merge>ev-fail-r1",
       "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r2",
       "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r3",
@@ -239,21 +232,10 @@
       "DI11:flow-gw-route-r3-gw-route-r3-merge>item-r8",
       "DI11:flow-gw-route-r3-gw-route-r3-merge>ev-fail-r8",
       "DI11:flow-gw-route-r4-gw-route-r4-merge>gw-route-r5",
-      "DI11:flow-gw-route-r4-gw-route-r4-merge>gw-route-r6",
-      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r6",
-      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r1-merge",
-      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r2-merge",
-      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r3-merge",
-      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r4-merge",
-      "DI11:flow-gw-route-r6-gw-route-r6-merge>gw-route-r7",
-      "DI11:flow-gw-route-r6-gw-route-r6-merge>gw-route-r1-merge",
-      "DI11:flow-gw-route-r6-gw-route-r6-merge>gw-route-r2-merge",
-      "DI11:flow-gw-route-r6-gw-route-r6-merge>gw-route-r3-merge",
-      "DI11:flow-gw-route-r6-gw-route-r6-merge>gw-route-r4-merge",
-      "DI11:flow-gw-route-r6-gw-route-r6-merge>gw-route-r5-merge"
+      "DI11:flow-gw-route-r4-gw-route-r4-merge>gw-route-r6"
     ],
-    "strict": 36,
-    "ms": 77507
+    "strict": 24,
+    "ms": 86631
   },
   "M8 × S × acceptance": {
     "status": "rejected",
@@ -278,7 +260,6 @@
   "M9 × S × baseline": {
     "status": "ok",
     "di": [
-      "DI08:flow-item-r0-manual-gw-route-r0-close>gw-route-r0-close",
       "DI08:flow-ev-fail-r1-gw-route-r1-merge>ev-fail-r1",
       "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r2",
       "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r3",
@@ -288,15 +269,6 @@
       "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r4",
       "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r5",
       "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r7",
-      "DI11:flow-ev-fail-r2-gw-route-r2-merge>gw-route-r1-merge",
-      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r3",
-      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r4",
-      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r5",
-      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r6",
-      "DI11:flow-ev-fail-r2-gw-route-r2-merge>item-r7",
-      "DI11:flow-ev-fail-r2-gw-route-r2-merge>ev-fail-r3",
-      "DI11:flow-ev-fail-r2-gw-route-r2-merge>ev-fail-r4",
-      "DI11:flow-ev-fail-r2-gw-route-r2-merge>ev-fail-r5",
       "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r4",
       "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r5",
       "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r6",
@@ -306,20 +278,10 @@
       "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r1-merge",
       "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r2-merge",
       "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r3-merge",
-      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r4-merge",
-      "DI11:flow-item-r5-manual-gw-route-r5-close>item-r0-manual",
-      "DI11:flow-item-r5-manual-gw-route-r5-close>item-r1-manual",
-      "DI11:flow-item-r5-manual-gw-route-r5-close>item-r2-manual",
-      "DI11:flow-item-r5-manual-gw-route-r5-close>item-r3-manual",
-      "DI11:flow-item-r5-manual-gw-route-r5-close>item-r4-manual",
-      "DI11:flow-item-r5-manual-gw-route-r5-close>gw-route-r6-close",
-      "DI11:flow-gw-route-r7-gw-route-r7-merge>gw-route-r8",
-      "DI11:flow-gw-route-r7-gw-route-r7-merge>gw-route-r2-merge",
-      "DI11:flow-gw-route-r8-gw-route-r8-merge>gw-route-r9",
-      "DI11:flow-gw-route-r8-gw-route-r8-merge>gw-route-r7-merge"
+      "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r4-merge"
     ],
-    "strict": 39,
-    "ms": 47931
+    "strict": 19,
+    "ms": 55597
   },
   "M9 × S × acceptance": {
     "status": "rejected",
@@ -564,7 +526,6 @@
       "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r7",
       "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r3-merge",
       "DI11:flow-gw-route-r5-gw-route-r5-merge>gw-route-r4-merge",
-      "DI11:flow-gw-route-r6-gw-route-r6-merge>gw-route-r7",
       "DI11:flow-ev-fail-r6-gw-route-r6-merge>gw-route-r3-merge",
       "DI11:flow-ev-fail-r6-gw-route-r6-merge>gw-route-r4-merge",
       "DI11:flow-ev-fail-r6-gw-route-r6-merge>gw-route-r5-merge",
@@ -573,8 +534,8 @@
       "DI11:flow-ev-fail-r6-gw-route-r6-merge>item-r9",
       "DI11:flow-ev-fail-r6-gw-route-r6-merge>ev-fail-r7"
     ],
-    "strict": 31,
-    "ms": 48046
+    "strict": 30,
+    "ms": 52594
   },
   "M16 × S × acceptance": {
     "status": "rejected",
@@ -585,11 +546,9 @@
   },
   "M17 × P × baseline": {
     "status": "ok",
-    "di": [
-      "DI11:flow-gw-route-r3-gw-route-r3-merge>ev-fail-r3"
-    ],
-    "strict": 1,
-    "ms": 11038
+    "di": [],
+    "strict": 0,
+    "ms": 11557
   },
   "M17 × P × acceptance": {
     "status": "rejected",
