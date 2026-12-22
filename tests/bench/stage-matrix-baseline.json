@@ -215,7 +215,7 @@
       "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r4",
       "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r5",
       "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r6",
-      "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r7",
+      "DI11:flow-gw-route-r1-gw-route-r1-merge>ev-fail-r6",
       "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r3",
       "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r4",
       "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r5",
@@ -235,7 +235,7 @@
       "DI11:flow-gw-route-r4-gw-route-r4-merge>gw-route-r6"
     ],
     "strict": 24,
-    "ms": 86631
+    "ms": 88717
   },
   "M8 × S × acceptance": {
     "status": "rejected",
@@ -573,7 +573,7 @@
       "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r5",
       "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r6",
       "DI11:flow-gw-route-r3-gw-route-r3-merge>gw-route-r7",
-      "DI11:flow-gw-route-r3-gw-route-r3-merge>item-a0",
+      "DI11:flow-gw-route-r3-gw-route-r3-merge>ev-fail-r9",
       "DI11:flow-ev-fail-r6-gw-route-r6-merge>gw-route-r3-merge",
       "DI11:flow-ev-fail-r6-gw-route-r6-merge>gw-route-r4-merge",
       "DI11:flow-ev-fail-r6-gw-route-r6-merge>gw-route-r5-merge",
@@ -586,7 +586,7 @@
       "DI11:flow-ev-fail-r8-gw-route-r8-merge>ev-fail-r9"
     ],
     "strict": 24,
-    "ms": 62145
+    "ms": 75648
   },
   "M17 × S × acceptance": {
     "status": "rejected",
