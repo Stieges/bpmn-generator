@@ -284,7 +284,6 @@
       "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r3",
       "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r4",
       "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r5",
-      "DI11:flow-gw-route-r1-gw-route-r1-merge>gw-route-r7",
       "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r3",
       "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r4",
       "DI11:flow-gw-route-r2-gw-route-r2-merge>gw-route-r5",
@@ -319,8 +318,8 @@
       "DI11:flow-gw-route-r8-gw-route-r8-merge>gw-route-r9",
       "DI11:flow-gw-route-r8-gw-route-r8-merge>gw-route-r7-merge"
     ],
-    "strict": 40,
-    "ms": 45807
+    "strict": 39,
+    "ms": 47931
   },
   "M9 × S × acceptance": {
     "status": "rejected",
@@ -454,11 +453,9 @@
   },
   "M14 × P × baseline": {
     "status": "ok",
-    "di": [
-      "DI11:flow-gw-route-r2-gw-route-r2-merge>item-r2"
-    ],
-    "strict": 1,
-    "ms": 1784
+    "di": [],
+    "strict": 0,
+    "ms": 2065
   },
   "M14 × P × acceptance": {
     "status": "rejected",
@@ -482,11 +479,9 @@
   },
   "M14 × E × baseline": {
     "status": "ok",
-    "di": [
-      "DI11:flow-gw-route-r2-gw-route-r2-merge>item-r2"
-    ],
-    "strict": 1,
-    "ms": 1762
+    "di": [],
+    "strict": 0,
+    "ms": 2007
   },
   "M14 × E × acceptance": {
     "status": "rejected",
@@ -497,12 +492,9 @@
   },
   "M15 × P × baseline": {
     "status": "ok",
-    "di": [
-      "DI11:flow-gw-route-r6-gw-route-r6-merge>item-r6",
-      "DI11:flow-gw-route-r7-gw-route-r7-merge>item-r7"
-    ],
-    "strict": 2,
-    "ms": 5599
+    "di": [],
+    "strict": 0,
+    "ms": 6533
   },
   "M15 × P × acceptance": {
     "status": "rejected",
@@ -646,11 +638,9 @@
   },
   "M18 × P × baseline": {
     "status": "ok",
-    "di": [
-      "DI11:flow-gw-route-r3-gw-route-r3-merge>item-r3"
-    ],
-    "strict": 1,
-    "ms": 2602
+    "di": [],
+    "strict": 0,
+    "ms": 3128
   },
   "M18 × P × acceptance": {
     "status": "rejected",
@@ -682,11 +672,9 @@
   },
   "M19 × P × baseline": {
     "status": "ok",
-    "di": [
-      "DI11:flow-gw-route-r3-gw-route-r3-merge>item-r3"
-    ],
-    "strict": 1,
-    "ms": 3201
+    "di": [],
+    "strict": 0,
+    "ms": 3826
   },
   "M19 × P × acceptance": {
     "status": "rejected",
@@ -710,11 +698,9 @@
   },
   "M20 × P × baseline": {
     "status": "ok",
-    "di": [
-      "DI11:flow-gw-route-r5-gw-route-r5-merge>item-r5"
-    ],
-    "strict": 1,
-    "ms": 2359
+    "di": [],
+    "strict": 0,
+    "ms": 2979
   },
   "M20 × P × acceptance": {
     "status": "rejected",
