@@ -717,8 +717,10 @@ after a change to the layout or the renderer, then look at the SVGs.
    event itself stays put). It also runs `repairRemainingFlowDefects` at the end of the routing chain:
    a flow that still has a DI08, DI09 or DI11 finding there (`sequenceFlowDefects`, `di-check.js`) is
    searched once more, with artifacts as a cost instead of an obstacle and two more crossings
-   allowed, and moves only to a route with fewer findings; any other flow keeps its route. Off, the
-   stuck-end pass is the plain one and the second search does not run.
+   allowed, and moves only to a route with fewer findings; any other flow keeps its route. When no
+   route is found within the router's grid limit (`layout.orthogonalRouterMaxGridPoints`), it tries
+   once more with four times that limit. Off, the stuck-end pass is the plain one and the second
+   search does not run.
 2. Verify: `cd scripts && npm test -- --testPathPatterns=edge-simplify` and the `#91` block in
    `scripts/bpmn/pipeline.test.js` (`example-rechnungspruefung` clean of DI08/DI09/DI11 in every mode).
 
