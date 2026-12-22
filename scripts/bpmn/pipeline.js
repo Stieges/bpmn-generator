@@ -521,10 +521,11 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // reclipStuckEnds' `foreignShapes`. On by default (config.json -> layout.foreignShapeRepair); per
   // call `foreignShapeRepair`, CLI --no-foreign-shape-repair / --foreign-shape-repair.
   const foreignShapes = opts.foreignShapeRepair ?? (CFG.layout?.foreignShapeRepair === true);
+  const maxGridPoints = CFG.layout?.orthogonalRouterMaxGridPoints;
   const repairOpts = {
     maxPasses: CFG.layout?.crossingRepairMaxPasses ?? 2,
     orthogonalRouter: CFG.layout?.orthogonalRouterEnabled !== false,
-    orthogonalRouterMaxGridPoints: CFG.layout?.orthogonalRouterMaxGridPoints,
+    orthogonalRouterMaxGridPoints: maxGridPoints,
   };
   if (CFG.layout?.crossingRepair !== false) {
     // #52 guard: a new route must not cost a crossing the pre-#52 routes did not have — see
@@ -552,7 +553,7 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // midpoint — see reclipStuckEnds. A boundary event's endpoint never moves: its place on the host
   // is placeBoundaryEvents' contract.
   if (CFG.layout?.endpointReclip !== false) {
-    const reclipOpts = { ...reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || []))), foreignShapes };
+    const reclipOpts = { ...reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || []))), foreignShapes, maxGridPoints };
     const beforeReclip = coordMap.edgeCoords;
     coordMap.edgeCoords = reclipStuckEnds(beforeReclip, coordMap.coords, allEdges, skipSimplify, reclipOpts);
     refreshMovedLabels(coordMap, allEdges, beforeReclip, laneLines);
@@ -585,7 +586,7 @@ async function runPipeline(logicCore, callerOpts = {}) {
       repairOpts,
     });
     if (CFG.layout?.endpointReclip !== false) {
-      const reclipOpts = { ...reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || []))), foreignShapes };
+      const reclipOpts = { ...reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || []))), foreignShapes, maxGridPoints };
       coordMap.edgeCoords = reclipStuckEnds(coordMap.edgeCoords, coordMap.coords, allEdges, skipSimplify, reclipOpts);
     }
     refreshMovedLabels(coordMap, allEdges, beforeReroute, laneLines);
@@ -649,7 +650,7 @@ async function runPipeline(logicCore, callerOpts = {}) {
     const defects = sequenceFlowDefects(lc, coordMap, { alongOutlineMinPx: CFG.layout?.alongOutlineMinPx });
     const beforeRemaining = coordMap.edgeCoords;
     coordMap.edgeCoords = repairRemainingFlowDefects(beforeRemaining, coordMap.coords, allEdges, skipSimplify,
-      { ...reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || []))), defects });
+      { ...reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || []))), defects, maxGridPoints });
     if (coordMap.edgeCoords !== beforeRemaining) {
       refreshMovedLabels(coordMap, allEdges, beforeRemaining, laneLines, { avoidOtherRoutes: true });
       replaceLabelsUnderMovedRoutes(coordMap, allEdges, beforeRemaining, laneLines);

@@ -20,7 +20,7 @@
  * or single-bend (3 waypoints).
  */
 
-import { routeAroundObstacles, ROUTER_PAD } from './orthogonal-router.js';
+import { routeAroundObstacles, ROUTER_PAD, DEFAULT_MAX_GRID_POINTS } from './orthogonal-router.js';
 import { CFG } from '../shared/utils.js';
 import { isEvent, isGateway, isArtifact } from './types.js';
 
@@ -913,9 +913,10 @@ function sharedPorts(entry, entries, s, t) {
 /**
  * The orthogonal routes orthogonal-router.js finds between two sets of ports, one per pair and in
  * port order, each from a END_STUB_PX stub to a END_STUB_PX stub: `{ cand, s, t }` with the ports it
- * uses. `budget.calls`, when given, is counted down per router call; at 0 the search ends.
+ * uses. `maxGridPoints` is the router's limit on its search grid (its own default when undefined);
+ * `budget.calls`, when given, is counted down per router call; at 0 the search ends.
  */
-function* routesBetweenPorts(srcPorts, tgtPorts, obstacles, { softObstacles, endLines, budget = null }) {
+function* routesBetweenPorts(srcPorts, tgtPorts, obstacles, { softObstacles, endLines, maxGridPoints, budget = null }) {
   for (const s of srcPorts) {
     for (const t of tgtPorts) {
       if (budget && budget.calls-- <= 0) return;
@@ -923,7 +924,7 @@ function* routesBetweenPorts(srcPorts, tgtPorts, obstacles, { softObstacles, end
       const inn = INWARD[t.side];
       const s1 = { x: s.p.x + out[0] * END_STUB_PX, y: s.p.y + out[1] * END_STUB_PX };
       const e1 = { x: t.p.x - inn[0] * END_STUB_PX, y: t.p.y - inn[1] * END_STUB_PX };
-      const middle = routeAroundObstacles(s1, OUT_DIR_NAME[s.side], e1, IN_DIR_NAME[t.side], obstacles, { softObstacles, endLines });
+      const middle = routeAroundObstacles(s1, OUT_DIR_NAME[s.side], e1, IN_DIR_NAME[t.side], obstacles, { softObstacles, endLines, maxGridPoints });
       if (!middle) continue;
       const cand = withoutCollinear([s.p, ...middle, t.p]);
       if (isOrthogonal(cand)) yield { cand, s, t };
@@ -965,6 +966,8 @@ function* routesBetweenPorts(srcPorts, tgtPorts, obstacles, { softObstacles, end
  *    have been stuck only against a later edge's route through a shape.
  * Off, the pass is exactly the stuck-end pass above.
  *
+ * `maxGridPoints` (pipeline: layout.orthogonalRouterMaxGridPoints) is the router's grid limit.
+ *
  * An edge inside an expanded subprocess is never re-clipped: pathClearOfBoxes skips only the
  * edge's own source and target, so the container around both still counts as an obstacle and
  * rejects every candidate. Deliberate — a nested stuck end has not been measured in any fixture,
@@ -972,7 +975,7 @@ function* routesBetweenPorts(srcPorts, tgtPorts, obstacles, { softObstacles, end
  */
 export function reclipStuckEnds(edgeCoords, coords, edges, skipIds = new Set(), {
   shapeOf = () => 'rect', fixedEndpoints = new Set(), foreignShapes = false, isFlowNode = () => true,
-  hostOf = new Map(),
+  hostOf = new Map(), maxGridPoints,
 } = {}) {
   const entries = [];
   for (const e of edges || []) {
@@ -1012,7 +1015,7 @@ export function reclipStuckEnds(edgeCoords, coords, edges, skipIds = new Set(), 
 
       let best = null;
       for (const { cand, s, t } of routesBetweenPorts(ports(srcBox, start, entry.source), ports(tgtBox, end, entry.target),
-        obstacles, { softObstacles, endLines: foreignShapes ? END_STUB_PX : 0 })) {
+        obstacles, { softObstacles, endLines: foreignShapes ? END_STUB_PX : 0, maxGridPoints })) {
         if (endDefects(cand, srcBox, tgtBox, srcShape, tgtShape)) continue;
         if (!clear(cand, coords, entry.source, entry.target)) continue;
         const crossings = crossingsAgainstOthers(entry, cand, entries);
@@ -1048,6 +1051,10 @@ const REPAIR_ROUTER_CALLS = 64;
 /** Crossings a repaired route may add on top of the one per shape reclipStuckEnds trades: a crossing
  *  is no finding, a flow through a shape or along an outline is. */
 const REPAIR_EXTRA_CROSSINGS = 2;
+/** How many times the router's grid limit the repair may go to when it finds no route within it. Each
+ *  shape near a flow adds up to four grid lines: at the split of an eleven-branch stage nearly every
+ *  pair of ports needs about 5 000 to 13 000 points, against the 4 000 as shipped. */
+const REPAIR_GRID_FACTOR = 4;
 
 /** Number of artifacts (isFlowNode false) `points` runs through; a box holding an endpoint (a group
  *  around it) does not count. */
@@ -1074,7 +1081,10 @@ function artifactHits(points, coords, entry, isFlowNode) {
  *  - the route may cross REPAIR_EXTRA_CROSSINGS more flows;
  *  - a route lying on another one (collinearOverlap) is ranked, not refused;
  *  - a candidate counts only when it has fewer findings (end defects, which include the edge's own
- *    shapes, plus foreign shapes) than the current route — otherwise the current route stays.
+ *    shapes, plus foreign shapes) than the current route — otherwise the current route stays;
+ *  - when no candidate counts, the ports are tried once more with REPAIR_GRID_FACTOR times the
+ *    router's grid limit (`maxGridPoints`). Only then: the larger grid costs run time, and a flow the
+ *    usual one repairs keeps that route.
  * Best by: foreign shapes, end defects, own shapes; then ports where one flow leaves and another
  * enters (they read as one line through the node), another flow leaving a source gateway at the same
  * tip (its branches read as one; two flows entering at one tip read fine and do not count);
@@ -1092,6 +1102,7 @@ function artifactHits(points, coords, entry, isFlowNode) {
  */
 export function repairRemainingFlowDefects(edgeCoords, coords, edges, skipIds = new Set(), {
   defects = new Map(), shapeOf = () => 'rect', fixedEndpoints = new Set(), isFlowNode = () => true, hostOf = new Map(),
+  maxGridPoints = DEFAULT_MAX_GRID_POINTS,
 } = {}) {
   if (!defects.size) return edgeCoords;
   const entries = [];
@@ -1130,19 +1141,22 @@ export function repairRemainingFlowDefects(edgeCoords, coords, edges, skipIds = 
 
       const unrelated = entries.filter(o => !adjacent(entry, o));
       let best = null;
-      for (const { cand, s, t } of routesBetweenPorts(
-        ports(srcBox, entry.points[0], entry.source), ports(tgtBox, entry.points[entry.points.length - 1], entry.target),
-        obstacles, { softObstacles, endLines: END_STUB_PX, budget: entry.budget })) {
-        const then = measure(cand);
-        if (then.findings >= now.findings) continue;
-        if (!pathClearOfBoxesInclusive(cand, flowNodes, entry.source, entry.target)) continue;
-        const crossings = crossingsAgainstOthers(entry, cand, entries);
-        if (crossings > maxCrossings) continue;
-        const shared = sharedPorts(entry, entries, s, t);
-        const score = [then.foreign, then.ends, then.own, shared.inOut, srcShape === 'diamond' ? shared.out : 0,
-          collinearOverlap(cand, entry, unrelated), crossings, collinearOverlap(cand, entry, entries),
-          artifactHits(cand, coords, entry, isFlowNode), bendCount(cand), pathLength(cand)];
-        if (!best || lexLess(score, best.score)) best = { cand, score };
+      for (const gridPoints of [maxGridPoints, REPAIR_GRID_FACTOR * maxGridPoints]) {
+        if (best) break;
+        for (const { cand, s, t } of routesBetweenPorts(
+          ports(srcBox, entry.points[0], entry.source), ports(tgtBox, entry.points[entry.points.length - 1], entry.target),
+          obstacles, { softObstacles, endLines: END_STUB_PX, maxGridPoints: gridPoints, budget: entry.budget })) {
+          const then = measure(cand);
+          if (then.findings >= now.findings) continue;
+          if (!pathClearOfBoxesInclusive(cand, flowNodes, entry.source, entry.target)) continue;
+          const crossings = crossingsAgainstOthers(entry, cand, entries);
+          if (crossings > maxCrossings) continue;
+          const shared = sharedPorts(entry, entries, s, t);
+          const score = [then.foreign, then.ends, then.own, shared.inOut, srcShape === 'diamond' ? shared.out : 0,
+            collinearOverlap(cand, entry, unrelated), crossings, collinearOverlap(cand, entry, entries),
+            artifactHits(cand, coords, entry, isFlowNode), bendCount(cand), pathLength(cand)];
+          if (!best || lexLess(score, best.score)) best = { cand, score };
+        }
       }
       if (best) {
         entry.points = best.cand;
