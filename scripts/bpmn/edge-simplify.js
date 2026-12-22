@@ -893,6 +893,24 @@ function endpointPorts(box, point, fixed, host) {
 }
 
 /**
+ * Ports a route from port `s` to port `t` shares with the other flows of its two nodes: `inOut`, one
+ * flow leaving where another enters; `out`, another flow leaving the source there too; `in`, another
+ * flow entering the target there too.
+ */
+function sharedPorts(entry, entries, s, t) {
+  const shared = { inOut: 0, out: 0, in: 0 };
+  for (const o of entries) {
+    if (o.id === entry.id) continue;
+    const os = o.points[0], oe = o.points[o.points.length - 1];
+    if (o.source === entry.source && samePoint(os, s.p)) shared.out++;
+    if (o.target === entry.source && samePoint(oe, s.p)) shared.inOut++;
+    if (o.target === entry.target && samePoint(oe, t.p)) shared.in++;
+    if (o.source === entry.target && samePoint(os, t.p)) shared.inOut++;
+  }
+  return shared;
+}
+
+/**
  * The orthogonal routes orthogonal-router.js finds between two sets of ports, one per pair and in
  * port order, each from a END_STUB_PX stub to a END_STUB_PX stub: `{ cand, s, t }` with the ports it
  * uses. `budget.calls`, when given, is counted down per router call; at 0 the search ends.
@@ -991,19 +1009,6 @@ export function reclipStuckEnds(edgeCoords, coords, edges, skipIds = new Set(), 
         b === srcBox || b === tgtBox || (!contains(b, srcBox) && !contains(b, tgtBox)));
       const softObstacles = entries.filter(o => o.id !== entry.id && !adjacent(entry, o)).map(o => o.points);
       const clear = foreignShapes ? pathClearOfBoxesInclusive : pathClearOfBoxes;
-      // Ports this candidate shares with another flow of the same node: [in/out, same direction].
-      const sharedPorts = (s, t) => {
-        let inOut = 0, sameDir = 0;
-        for (const o of entries) {
-          if (o.id === entry.id) continue;
-          const os = o.points[0], oe = o.points[o.points.length - 1];
-          if (o.source === entry.source && samePoint(os, s.p)) sameDir++;
-          if (o.target === entry.source && samePoint(oe, s.p)) inOut++;
-          if (o.target === entry.target && samePoint(oe, t.p)) sameDir++;
-          if (o.source === entry.target && samePoint(os, t.p)) inOut++;
-        }
-        return [inOut, sameDir];
-      };
 
       let best = null;
       for (const { cand, s, t } of routesBetweenPorts(ports(srcBox, start, entry.source), ports(tgtBox, end, entry.target),
@@ -1016,8 +1021,8 @@ export function reclipStuckEnds(edgeCoords, coords, edges, skipIds = new Set(), 
         let score;
         if (foreignShapes) {
           if (collinearOverlap(cand, entry, entries) > overlapNow + 0.5) continue;
-          const [inOut, sameDir] = sharedPorts(s, t);
-          score = [crossings, inOut, moved, bendCount(cand), sameDir, pathLength(cand)];
+          const shared = sharedPorts(entry, entries, s, t);
+          score = [crossings, shared.inOut, moved, bendCount(cand), shared.out + shared.in, pathLength(cand)];
         } else {
           score = [crossings, moved, bendCount(cand), pathLength(cand)];
         }
@@ -1067,12 +1072,20 @@ function artifactHits(points, coords, entry, isFlowNode) {
  *    artifact right under a boundary event blocks the stub of its only way out, and DI11 does not
  *    count a flow through an artifact; here it is a cost in the ranking;
  *  - the route may cross REPAIR_EXTRA_CROSSINGS more flows;
+ *  - a route lying on another one (collinearOverlap) is ranked, not refused;
  *  - a candidate counts only when it has fewer findings (end defects, which include the edge's own
  *    shapes, plus foreign shapes) than the current route — otherwise the current route stays.
- * Best by: foreign shapes, end defects, own shapes, crossings, overlap with other routes, artifacts,
- * bends, length; a tie goes to the first pair in port order. As in reclipStuckEnds a candidate may
- * not lie on another route for longer than the current one does, and a second sweep runs when the
- * first moved anything. At most REPAIR_ROUTER_CALLS router calls per flow.
+ * Best by: foreign shapes, end defects, own shapes; then ports where one flow leaves and another
+ * enters (they read as one line through the node), another flow leaving a source gateway at the same
+ * tip (its branches read as one; two flows entering at one tip read fine and do not count);
+ * then crossings, overlap with other routes, artifacts, bends, length. A tie goes to the first pair
+ * in port order. The first three are 0 for every route the router and the clearance test let through
+ * — the flow's own shapes are obstacles too, and both ends start with a stub — and are ranked only
+ * so that the order holds should either of the two ever let more through. A second sweep runs when
+ * the first moved anything. At most REPAIR_ROUTER_CALLS router calls per flow.
+ *
+ * A flow inside an expanded subprocess is not repaired: the clearance test skips only the flow's own
+ * source and target, so the box around both rejects every candidate, as in reclipStuckEnds.
  *
  * Pure: returns a new edgeCoords object when a route changed, `edgeCoords` itself otherwise.
  */
@@ -1109,14 +1122,13 @@ export function repairRemainingFlowDefects(edgeCoords, coords, edges, skipIds = 
       if (!now.findings) continue;
 
       const maxCrossings = crossingsAgainstOthers(entry, entry.points, entries) + now.foreign + now.own + REPAIR_EXTRA_CROSSINGS;
-      const overlapNow = collinearOverlap(entry.points, entry, entries);
       const ports = (box, point, id) => endpointPorts(box, point, fixedEndpoints.has(id), coords[hostOf.get(id)]);
       const obstacles = Object.values(flowNodes).filter(b =>
         b === srcBox || b === tgtBox || (!contains(b, srcBox) && !contains(b, tgtBox)));
       const softObstacles = entries.filter(o => o.id !== entry.id && !adjacent(entry, o)).map(o => o.points);
 
       let best = null;
-      for (const { cand } of routesBetweenPorts(
+      for (const { cand, s, t } of routesBetweenPorts(
         ports(srcBox, entry.points[0], entry.source), ports(tgtBox, entry.points[entry.points.length - 1], entry.target),
         obstacles, { softObstacles, endLines: END_STUB_PX, budget: entry.budget })) {
         const then = measure(cand);
@@ -1124,10 +1136,9 @@ export function repairRemainingFlowDefects(edgeCoords, coords, edges, skipIds = 
         if (!pathClearOfBoxesInclusive(cand, flowNodes, entry.source, entry.target)) continue;
         const crossings = crossingsAgainstOthers(entry, cand, entries);
         if (crossings > maxCrossings) continue;
-        const overlap = collinearOverlap(cand, entry, entries);
-        if (overlap > overlapNow + 0.5) continue;
-        const score = [then.foreign, then.ends, then.own, crossings, overlap,
-          artifactHits(cand, coords, entry, isFlowNode), bendCount(cand), pathLength(cand)];
+        const shared = sharedPorts(entry, entries, s, t);
+        const score = [then.foreign, then.ends, then.own, shared.inOut, srcShape === 'diamond' ? shared.out : 0,
+          crossings, collinearOverlap(cand, entry, entries), artifactHits(cand, coords, entry, isFlowNode), bendCount(cand), pathLength(cand)];
         if (!best || lexLess(score, best.score)) best = { cand, score };
       }
       if (best) {

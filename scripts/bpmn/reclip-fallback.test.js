@@ -105,14 +105,78 @@ describe('repairRemainingFlowDefects', () => {
     expect(repairRemainingFlowDefects(before, COORDS, EDGES, new Set(), { ...reclipOptionsFor(nodes), defects })).toBe(before);
   });
 
-  test('a route clear of artifacts wins over one through them', () => {
-    // The note moved away from the stub onto the straight way down and right.
-    const coords = { ...COORDS, note: { x: 640, y: 225, w: 60, h: 100 } };
-    const note = coords.note;
-    const after = repair(routes(), coords).stuck;
-    const through = after.slice(1).some((p, i) => Math.max(p.x, after[i].x) > note.x && Math.min(p.x, after[i].x) < note.x + note.w
-      && Math.max(p.y, after[i].y) > note.y && Math.min(p.y, after[i].y) < note.y + note.h);
-    expect(through).toBe(false);
+  test('a flow that lies on another one is ranked, not refused: the only way out is taken', () => {
+    // Another flow runs down right under the event, so every route from its lower port lies on it.
+    const edges = [...EDGES, { id: 'down', source: 'above', target: 'below' }];
+    const nodes = [...NODES, { id: 'above', type: 'task' }, { id: 'below', type: 'task' }];
+    const before = { ...routes(), down: [P(596, 225), P(596, 600)] };
+    const defects = sequenceFlowDefects({ nodes, edges }, { coords: COORDS, edgeCoords: before });
+    const after = repairRemainingFlowDefects(before, COORDS, edges, new Set(), { ...reclipOptionsFor(nodes), defects });
+    expect(sequenceFlowDefects({ nodes, edges }, { coords: COORDS, edgeCoords: after })).toEqual(new Map());
+  });
+});
+
+describe('repairRemainingFlowDefects — what decides between the clean routes', () => {
+  const P = (x, y) => ({ x, y });
+  const run = (nodes, coords, edges, edgeCoords) => {
+    const defects = sequenceFlowDefects({ nodes, edges }, { coords, edgeCoords });
+    expect([...defects.keys()]).toEqual(['stuck']);
+    const after = repairRemainingFlowDefects(edgeCoords, coords, edges, new Set(), { ...reclipOptionsFor(nodes), defects });
+    expect(sequenceFlowDefects({ nodes, edges }, { coords, edgeCoords: after })).toEqual(new Map());
+    return after.stuck;
+  };
+
+  test('a route clear of artifacts wins over a shorter one through them', () => {
+    const nodes = [{ id: 'a', type: 'task' }, { id: 'b', type: 'task' }, { id: 'note', type: 'textAnnotation' }];
+    const coords = { a: { x: 0, y: 0, w: 100, h: 80 }, b: { x: 400, y: 0, w: 100, h: 80 }, note: { x: 200, y: 20, w: 60, h: 40 } };
+    const edges = [{ id: 'stuck', source: 'a', target: 'b' }];
+    const along = { stuck: [P(50, 0), P(450, 0)] };
+    const direct = [P(100, 40), P(400, 40)];
+    // without the note the straight line wins; with it the route goes round
+    expect(run(nodes.slice(0, 2), { a: coords.a, b: coords.b }, edges, along)).toEqual(direct);
+    const pts = run(nodes, coords, edges, along);
+    const n = coords.note;
+    expect(pts.slice(1).some((p, i) => Math.max(p.x, pts[i].x) > n.x && Math.min(p.x, pts[i].x) < n.x + n.w
+      && Math.max(p.y, pts[i].y) > n.y && Math.min(p.y, pts[i].y) < n.y + n.h)).toBe(false);
+  });
+
+  // A gateway whose left tip is the only one with a way out that crosses nothing: `fence` runs round
+  // the other three. Something else already docks on the left tip. The stuck route lies on `beside`
+  // for a long way, so overlap alone does not rule the left tip out.
+  const NODES = [{ id: 'gw', type: 'exclusiveGateway' }, ...['other', 'target', 'f1', 'f2', 's1', 's2'].map((id) => ({ id, type: 'task' }))];
+  const COORDS = {
+    gw: { x: 100, y: 100, w: 50, h: 50 }, other: { x: -300, y: 85, w: 100, h: 80 }, target: { x: -10, y: 500, w: 100, h: 80 },
+    f1: { x: 900, y: 0, w: 100, h: 80 }, f2: { x: 900, y: 200, w: 100, h: 80 },
+    s1: { x: 900, y: 400, w: 100, h: 80 }, s2: { x: 900, y: 600, w: 100, h: 80 },
+  };
+  const FLOWS = [{ id: 'stuck', source: 'gw', target: 'target' }, { id: 'fence', source: 'f1', target: 'f2' }, { id: 'beside', source: 's1', target: 's2' }];
+  const ROUTES = {
+    stuck: [P(125, 100), P(40, 100), P(40, 500)],
+    fence: [P(112, 92), P(170, 92), P(170, 158), P(112, 158)],
+    beside: [P(40, 180), P(40, 480)],
+  };
+  const LEFT_TIP = P(100, 125);
+
+  test('with the left tip free it is the way out', () => {
+    expect(run(NODES, COORDS, FLOWS, ROUTES)[0]).toEqual(LEFT_TIP);
+  });
+
+  test('a flow does not leave where another one arrives, even at the price of a crossing', () => {
+    const pts = run(NODES, COORDS, [...FLOWS, { id: 'in', source: 'other', target: 'gw' }], { ...ROUTES, in: [P(-200, 125), LEFT_TIP] });
+    expect(pts[0]).not.toEqual(LEFT_TIP);
+  });
+
+  test('two flows of one gateway do not leave at the same tip, even at the price of a crossing', () => {
+    const pts = run(NODES, COORDS, [...FLOWS, { id: 'yes', source: 'gw', target: 'other' }], { ...ROUTES, yes: [LEFT_TIP, P(-200, 125)] });
+    expect(pts[0]).not.toEqual(LEFT_TIP);
+  });
+
+  test('two flows arriving at one tip are no reason for a crossing', () => {
+    // the same picture with the stuck flow and the other one both coming in
+    const back = (pts) => [...pts].reverse();
+    const edges = [{ id: 'stuck', source: 'target', target: 'gw' }, ...FLOWS.slice(1), { id: 'in', source: 'other', target: 'gw' }];
+    const pts = run(NODES, COORDS, edges, { ...ROUTES, stuck: back(ROUTES.stuck), in: [P(-200, 125), LEFT_TIP] });
+    expect(pts[pts.length - 1]).toEqual(LEFT_TIP);
   });
 });
 

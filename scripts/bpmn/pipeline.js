@@ -612,10 +612,12 @@ async function runPipeline(logicCore, callerOpts = {}) {
 
   // Gateway tips (snapGatewayTips): every sequence flow of a gateway docks on a vertex of the
   // diamond, one flow per vertex — ELK spreads two flows of one side over that side and §5.1 clips
-  // them onto the facet. After the bend rule, so it judges the routes as they will be drawn; afterwards only
-  // the rerun of that rule and the repair of flows with a finding left (repairRemainingFlowDefects)
-  // move a route, and both dock on vertices. Before edge-label repair, which then sees the final routes. On by default (config.json -> layout.gatewayTips); per
-  // call `gatewayTips` (runPipeline only).
+  // them onto the facet. After the bend rule, so it judges the routes as they will be drawn. Two
+  // passes still move a route afterwards: the rerun of that rule below, which keeps one flow per
+  // vertex, and the repair of flows with a finding left (repairRemainingFlowDefects), which docks on
+  // a vertex too but may share it with another flow. Before edge-label repair, which then sees the
+  // final routes. On by default (config.json -> layout.gatewayTips); per call `gatewayTips`
+  // (runPipeline only).
   if (opts.gatewayTips ?? (CFG.layout?.gatewayTips !== false)) {
     const { shapeOf, isFlowNode } = reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || [])));
     const beforeTips = coordMap.edgeCoords;
