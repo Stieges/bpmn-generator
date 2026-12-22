@@ -178,6 +178,33 @@ describe('repairRemainingFlowDefects — what decides between the clean routes',
     const pts = run(NODES, COORDS, edges, { ...ROUTES, stuck: back(ROUTES.stuck), in: [P(-200, 125), LEFT_TIP] });
     expect(pts[pts.length - 1]).toEqual(LEFT_TIP);
   });
+
+  // Another flow already runs on the straight line from a to b, which counts as one crossing; every
+  // way round crosses two, `up1` and `up2` or `down1` and `down2`.
+  const lineNodes = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, type: 'task' }));
+  const lineCoords = {
+    a: { x: 0, y: 0, w: 100, h: 80 }, b: { x: 400, y: 0, w: 100, h: 80 }, c: { x: 1000, y: 0, w: 100, h: 80 },
+    d: { x: 1000, y: 200, w: 100, h: 80 }, e: { x: 1000, y: 400, w: 100, h: 80 },
+  };
+  const lineRoutes = {
+    stuck: [P(50, 0), P(450, 0)], line: [P(150, 40), P(350, 40)],
+    up1: [P(220, -900), P(220, 34)], down1: [P(220, 46), P(220, 900)],
+    up2: [P(280, -900), P(280, 34)], down2: [P(280, 46), P(280, 900)],
+  };
+  const lineEdges = (source, target) => [
+    { id: 'stuck', source: 'a', target: 'b' }, { id: 'line', source, target },
+    { id: 'up1', source: 'c', target: 'd' }, { id: 'down1', source: 'd', target: 'e' },
+    { id: 'up2', source: 'c', target: 'd' }, { id: 'down2', source: 'd', target: 'e' },
+  ];
+  const onLine = (pts) => pts.slice(1).some((p, i) => p.y === 40 && pts[i].y === 40 && Math.max(p.x, pts[i].x) > 150 && Math.min(p.x, pts[i].x) < 350);
+
+  test('a flow crosses another one rather than follow a flow between other nodes', () => {
+    expect(onLine(run(lineNodes, lineCoords, lineEdges('c', 'e'), lineRoutes))).toBe(false);
+  });
+
+  test('it may follow a flow to the same target: the two join', () => {
+    expect(onLine(run(lineNodes, lineCoords, lineEdges('c', 'b'), lineRoutes))).toBe(true);
+  });
 });
 
 describe('sequenceFlowDefects', () => {
