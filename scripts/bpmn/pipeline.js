@@ -600,9 +600,9 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // repair, which then sees the final routes. On by default (config.json -> layout.gatewayTips); per
   // call `gatewayTips` (runPipeline only).
   if (opts.gatewayTips ?? (CFG.layout?.gatewayTips !== false)) {
-    const { shapeOf } = reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || [])));
+    const { shapeOf, isFlowNode } = reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || [])));
     const beforeTips = coordMap.edgeCoords;
-    coordMap.edgeCoords = snapGatewayTips(beforeTips, coordMap.coords, allEdges, skipSimplify, { shapeOf });
+    coordMap.edgeCoords = snapGatewayTips(beforeTips, coordMap.coords, allEdges, skipSimplify, { shapeOf, isFlowNode });
     if (coordMap.edgeCoords !== beforeTips) {
       refreshMovedLabels(coordMap, allEdges, beforeTips, laneLines, { avoidOtherRoutes: true });
       // A route moved onto a vertex can now run through the label of a flow that stayed put (two

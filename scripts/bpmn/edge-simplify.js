@@ -1266,7 +1266,9 @@ function foreignBoxHits(points, coords, entry) {
  *
  * The moved end gets an orthogonal end segment (see tipCandidates). A candidate is taken only when
  * it is orthogonal, leaves the vertex on its side, has no more end defects (endDefects), runs
- * through no more foreign shapes, crosses no more flows — those sharing a node with it included,
+ * through no more foreign flow nodes (foreignShapeHits, the DI11 measure) and enters no more foreign
+ * boxes padded by shapeClearance (foreignBoxHits; that count alone takes a route through one shape
+ * for as good as one passing close to another), crosses no more flows — those sharing a node with it included,
  * so a flow handed to another vertex does not cut across its sibling — and lies on no more of
  * another flow's line than the current route, has at most one bend more per moved gateway end than the route as it came
  * into the pass (TIP_EXTRA_BENDS_PER_END) and, on a long back edge (LONG_BACK_EDGE_PX), no more
@@ -1274,10 +1276,11 @@ function foreignBoxHits(points, coords, entry) {
  * candidate: the end stays where it is — on its facet, which is the lesser defect than a detour.
  *
  * Ends already exactly on their vertex are not touched. A boundary event is never a gateway, so its
- * fixed endpoint is never moved. Pure: returns a new edgeCoords object when a route changed,
- * `edgeCoords` itself otherwise.
+ * fixed endpoint is never moved. `shapeOf` and `isFlowNode` come from reclipOptionsFor; without
+ * `isFlowNode` every box counts as a flow node. Pure: returns a new edgeCoords object when a route
+ * changed, `edgeCoords` itself otherwise.
  */
-export function snapGatewayTips(edgeCoords, coords, edges, skipIds = new Set(), { shapeOf = () => 'rect' } = {}) {
+export function snapGatewayTips(edgeCoords, coords, edges, skipIds = new Set(), { shapeOf = () => 'rect', isFlowNode = () => true } = {}) {
   const entries = [];
   for (const e of edges || []) {
     if (skipIds.has(e.id)) continue;
@@ -1349,8 +1352,10 @@ export function snapGatewayTips(edgeCoords, coords, edges, skipIds = new Set(), 
     const obstacles = Object.values(coords).filter(b => Number.isFinite(b?.x) &&
       (b === srcBox || b === tgtBox || (!contains(b, srcBox) && !contains(b, tgtBox))));
     const softObstacles = entries.filter(o => o.id !== entry.id && !adjacent(entry, o)).map(o => o.points);
+    const interiorHits = (pts) => foreignShapeHits(pts, coords, entry, shapeOf, isFlowNode).length;
     const now = {
       defects: endDefects(entry.points, srcBox, tgtBox, srcShape, tgtShape),
+      interior: interiorHits(entry.points),
       hits: foreignBoxHits(entry.points, coords, entry),
       crossings: crossingsAgainstOthers(entry, entry.points, entries),
       neighbourCrossings: crossingsWithNeighbours(entry, entry.points, entries),
@@ -1364,6 +1369,7 @@ export function snapGatewayTips(edgeCoords, coords, edges, skipIds = new Set(), 
       if (!isOrthogonal(cand) || leavingSide(cand) !== side || !isOnGatewayTip(cand[0], box, side)) continue;
       const pts = end.role === 'out' ? cand : [...cand].reverse();
       if (endDefects(pts, srcBox, tgtBox, srcShape, tgtShape) > now.defects) continue;
+      if (interiorHits(pts) > now.interior) continue;
       if (foreignBoxHits(pts, coords, entry) > now.hits) continue;
       const bends = bendCount(pts);
       if (bends > bendBudget(pts)) continue;
