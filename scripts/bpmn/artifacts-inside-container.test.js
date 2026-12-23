@@ -27,6 +27,7 @@ const printing = (extra = []) => ({
   ],
   edges: [['in', 'print'], ['print', 'out']].map(flow),
 });
+const RESERVE = { view: { view: 'v', version: '1.0', layout: { reserveAttachedSpace: true } } };
 const lending = (subprocess, associations) => ({
   id: 'lending', name: 'Lending',
   nodes: [
@@ -89,13 +90,101 @@ describe('an artifact at the border of an expanded subprocess', () => {
     expect(covered(map, ['short', 'free'], ['in', 'out', 'n1', 'n2', 'n3', 'short', 'free'])).toEqual([]);
   });
 
-  test.each([undefined, { view: 'v', version: '1.0', layout: { reserveAttachedSpace: true } }])('declared inside, linked to a step outside: inside, too (view %j)', async (view) => {
+  test.each([{}, RESERVE])('declared inside, linked to a step outside: inside, too (options %j)', async (options) => {
     for (const step of ['start', 'end', 'sub']) {
-      const map = await layout(lending(printing([note('n')]), [link('n', step)]), view ? { view } : {});
+      const map = await layout(lending(printing([note('n')]), [link('n', step)]), options);
       expect(map.findings).toEqual([]);
       expect(inside(map.coords.sub, map.coords.n)).toBe(true);
       expect(covered(map, ['n'], ['in', 'print', 'out'])).toEqual([]);
     }
+  });
+
+  // A timer lies on the top edge when its flow goes to a step above the subprocess, so a note below it is inside.
+  test('no room is added for one that fits: a note under a timer on the top edge', async () => {
+    const lc = lending(printing([note('n', 'By letter')]), [link('n', 'late')]);
+    lc.nodes = [
+      lc.nodes[0], { id: 'which', type: 'exclusiveGateway', name: 'Copy or loan?' },
+      { id: 'lend', type: 'userTask', name: 'Lend book' }, { id: 'answer', type: 'userTask', name: 'Send answer' }, lc.nodes[1],
+      { id: 'late', type: 'boundaryEvent', marker: 'timer', attachedTo: 'sub', name: 'Late' }, lc.nodes[2],
+      { id: 'done', type: 'endEvent', name: 'Book lent' },
+    ];
+    lc.edges = [['start', 'which'], ['which', 'lend', 'loan'], ['which', 'sub', 'copy'], ['lend', 'answer'], ['answer', 'done'], ['sub', 'end'], ['late', 'answer']]
+      .map(([source, target, label]) => ({ ...flow([source, target]), ...(label ? { label } : {}) }));
+    const map = await layout(lc, RESERVE);
+    expect(map.findings).toEqual([]);
+    const { sub, late, n } = map.coords;
+    expect(late.y).toBeLessThan(sub.y);
+    expect(inside(sub, n)).toBe(true);
+    expect([sub.w, sub.h]).toEqual([372, 140]);
+  });
+
+  // The timer lies where the group would go before there is room for it: that must not count as missing room.
+  test('a group linked to a timer on the bottom edge gets the room of one group', async () => {
+    const lc = lending(printing([{ id: 'n', type: 'group', name: 'Desk work' }]), [link('n', 'late')]);
+    lc.nodes.push({ id: 'late', type: 'boundaryEvent', marker: 'timer', attachedTo: 'sub', name: 'Late' });
+    lc.edges.push(flow(['late', 'end']));
+    const map = await layout(lc, RESERVE);
+    expect(map.findings).toEqual([]);
+    expect(map.coords.late.y).toBeGreaterThan(map.coords.sub.y);
+    expect(inside(map.coords.sub, map.coords.n)).toBe(true);
+    expect(map.coords.sub.h).toBe(140 + 120 + 30);
+  });
+
+  // The label of the data object reaches into the first room for the group, so there is a second further run.
+  test('a group whose place is partly taken by a label', async () => {
+    const extra = [{ id: 'n', type: 'group', name: 'Desk work' }, { id: 'slip', type: 'dataObjectReference', name: LONG }];
+    const map = await layout(lending(printing(extra), [link('n', 'start'), link('slip', 'print')]), RESERVE);
+    expect(map.findings).toEqual([]);
+    expect(inside(map.coords.sub, map.coords.n)).toBe(true);
+    expect(covered(map, ['n'], ['in', 'print', 'out', 'slip'])).toEqual([]);
+  });
+
+  test('the room kept below the subprocess for its own notes stays free', async () => {
+    const lc = lending(printing([note('n')]), [link('n', 'start'), ...['m1', 'm2', 'm3'].map((m) => link(m, 'sub'))]);
+    lc.nodes.push(...['m1', 'm2', 'm3'].map((m) => note(m)));
+    const map = await layout(lc, RESERVE);
+    expect(map.findings).toEqual([]);
+    expect(inside(map.coords.sub, map.coords.n)).toBe(true);
+    expect(covered(map, ['m1', 'm2', 'm3'], ['sub'])).toEqual([]);
+  });
+
+  test.each([['free', {}, null], ['linked to a step outside', RESERVE, 'start']])('a subprocess that holds nothing but notes, %s', async (_, options, step) => {
+    const ids = ['n1', 'n2', 'n3', 'n4', 'n5', 'n6'];
+    const map = await layout(lending(printing([{ id: 'hints', type: 'subProcess', name: 'Hints', isExpanded: true, nodes: ids.map((id) => note(id)), edges: [] }]), step ? ids.map((id) => link(id, step)) : []), options);
+    expect(map.findings).toEqual([]);
+    for (const id of ids) expect(inside(map.coords.hints, map.coords[id])).toBe(true);
+    expect(inside(map.coords.sub, map.coords.hints)).toBe(true);
+    if (!step) expect(map.coords.hints.h).toBe(40 + 6 * (43 + 30) + 20); // as high as its notes need
+    expect(covered(map, ids, ids)).toEqual([]);
+  });
+
+  // The note in the folded step has no place of its own and ends up below everything (a known limit). In
+  // the wider layout it would also leave the pool, so the group stays where it is.
+  test('a further layout with as many errors is not used', async () => {
+    const at = (type, id, name) => ({ id, type, name });
+    const box = (id, name, nodes, edges) => ({ id, type: 'subProcess', name, isExpanded: true, nodes, edges: edges.map(flow) });
+    const check = box('check', 'Check request', [
+      at('group', 'desk', 'Desk work'), at('startEvent', 'c-in', 'Copy requested'), at('userTask', 'c-read', 'Read request'),
+      box('hints', 'Hints', [note('h1'), note('h2', 'Slip'), note('h3', 'Slip')], []),
+    ], [['c-in', 'c-read']]);
+    const handle = box('handle', 'Handle request', [
+      at('startEvent', 'h-in', 'Go'), check,
+      { ...box('fold', 'Fold copy', [note('lost', 'By letter')], []), isExpanded: false },
+      at('endEvent', 'h-out', 'Done'), note('rule', 'Copies older than thirty years need the written consent of the archive and a second check at the desk'),
+    ], [['h-in', 'check'], ['h-in', 'fold'], ['check', 'h-out']]);
+    const fetch = box('fetch', 'Fetch book', [at('startEvent', 'f-in', 'Copy requested'), at('dataStoreReference', 'shelf', 'Shelf'), at('endEvent', 'f-out', 'Done')], [['f-in', 'f-out']]);
+    const map = await layout({
+      pools: [{
+        id: 'desk-pool', name: 'Lending',
+        nodes: [
+          at('startEvent', 'start', 'Go'), at('userTask', 'print', 'Print copy'), at('userTask', 'bind', 'Bind copy'), fetch, handle,
+          { ...at('boundaryEvent', 'late', 'Late'), marker: 'timer', attachedTo: 'handle' }, at('endEvent', 'end', 'Done'),
+        ],
+        edges: [['handle', 'end'], ['start', 'print'], ['start', 'bind'], ['start', 'fetch'], ['print', 'handle']].map(flow),
+      }],
+      associations: [link('desk', 'c-in')],
+    });
+    expect(map.findings.filter((f) => /^DI0[36]/.test(f))).toEqual(['DI06:lost>handle', 'DI06:desk>check']);
   });
 
   test('several, in stacks under both events', async () => {
@@ -170,7 +259,7 @@ describe('an artifact at the right border of a pool with lanes', () => {
     const map = await layout(desk('d', [note('n')], [link('n', 'd-out')]));
     expect(map.findings).toEqual([]);
     const pool = map.poolCoords.d ?? map.poolCoords._singlePool;
-    expect(inside(pool, map.coords.n)).toBe(true);
+    expect(right(pool) - right(map.coords.n)).toBeCloseTo(20, 6);
     expect(centre(map.coords.n)).toBeCloseTo(centre(map.coords['d-out']), 6);
     for (const lane of ['d-a', 'd-b']) expect(right(map.laneCoords[lane])).toBe(right(pool));
   });

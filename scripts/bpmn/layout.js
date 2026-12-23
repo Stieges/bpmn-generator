@@ -5,7 +5,7 @@
 
 import { isEvent, isGateway, isBoundaryEvent, isArtifact } from './types.js';
 import { SHAPE, LANE_HEADER_W, LANE_PADDING, EXTERNAL_LABEL_H, POOL_GAP, COLLAB_PADDING, ARTIFACT_GAP } from './constants.js';
-import { artifactSize, artifactPartners, dataRefSlot, flattenProcessNodes } from './coordinates.js';
+import { artifactSize, artifactPartners, dataRefSlot } from './coordinates.js';
 import { CFG } from '../shared/utils.js';
 import { boundText } from '../shared/safe-text.js';
 import ELK from 'elkjs/lib/elk.bundled.js';
@@ -110,9 +110,6 @@ function reserveAttachedSpace(graph, lc) {
   collect(graph);
   const { space, anchored } = attachedSpaceOf(lc, inGraph);
   const dataRows = dataRowsOf(lc);
-  const partnerOf = artifactPartners(lc.associations);
-  // Placed below a step of the container itself; one linked to a step outside goes into its band.
-  const hangsIn = (n, container) => anchored.has(n.id) && flattenProcessNodes(container.nodes).some(c => c.id === partnerOf[n.id]);
   const containers = new Map();
   const walk = (ns) => { for (const n of ns || []) { if (n.nodes) { containers.set(n.id, n); walk(n.nodes); } } };
   for (const p of lc.pools || [lc]) walk(p.nodes);
@@ -122,7 +119,7 @@ function reserveAttachedSpace(graph, lc) {
     // coordinates.js needs the shape's own width where it does not find the node's type.
     if (g._shapeH && !g._isExpanded) g._shapeW = g.width - 2 * (g._dataPadX || 0);
     if (g._isExpanded) {
-      g._artifactReserve = artifactReserveHeight(containers.get(g.id).nodes.filter(n => !hangsIn(n, containers.get(g.id))), dataRows);
+      g._artifactReserve = artifactReserveHeight(containers.get(g.id).nodes.filter(n => !anchored.has(n.id)), dataRows);
       g._reserveBottom = need?.below ?? 0;
       g.properties['elk.padding'] = expandedPadding(g._artifactReserve + g._reserveBottom);
     } else if (need) {
@@ -145,7 +142,7 @@ function expandedPadding(reserve, { left = 0, right = 0 } = {}) {
 }
 
 /**
- * Second layout of a diagram whose artifacts do not fit their subprocess (layout-stage.js): give each
+ * A further layout of a diagram whose artifacts do not fit their subprocess (layout-stage.js): give each
  * container in `room` that much more space. The space at the bottom joins the band for artifacts.
  *
  * @param {object} graph
@@ -155,8 +152,13 @@ function addContainerRoom(graph, room) {
   for (const g of graph.children || []) {
     const extra = room.get(g.id);
     if (extra) {
+      const reserve = g._artifactReserve + (g._reserveBottom ?? 0);
+      // Without a step inside, ELK takes the box as it is and ignores the padding. It is wide enough.
+      if (g.children.length === 0) {
+        g.height = Math.max(g.height, CFG.layout.subProcessTitleBand + reserve + 20) + extra.bottom;
+      }
       g._artifactReserve += extra.bottom;
-      g.properties['elk.padding'] = expandedPadding(g._artifactReserve + (g._reserveBottom ?? 0), extra);
+      g.properties['elk.padding'] = expandedPadding(reserve + extra.bottom, extra);
     }
     addContainerRoom(g, room);
   }

@@ -81,13 +81,11 @@ function buildCoordinateMap(elkResult, lc, { relaid = false } = {}) {
     if (reserved > 0) dataPadded.add(node.id);
     if (node._isExpanded) {
       coords[node.id] = { x: ax, y: ay, w: node.width, h: node.height - reserved };
-      if (node._artifactReserve > 0) {
-        // 20 = the container's left/right/bottom ELK padding in layout.js, outside the band.
-        artifactBands[node.id] = {
-          x: ax + 20, y: ay + node.height - reserved - 20 - node._artifactReserve,
-          w: node.width - 40, h: node._artifactReserve,
-        };
-      }
+      // 20 = the container's left/right/bottom ELK padding in layout.js, outside the band.
+      artifactBands[node.id] = {
+        x: ax + 20, y: ay + node.height - reserved - 20 - node._artifactReserve,
+        w: node.width - 40, h: node._artifactReserve,
+      };
     } else {
       const shapeH = node._shapeH || node.height;
       const lcNode = findNodeInAllProcesses(node.id, allProcesses);
@@ -1451,7 +1449,8 @@ function placeArtifacts(coords, allProcesses, lc, artifactBands = {}, relaid = f
         cur.x = band.x; cur.y += Math.max(cur.rowH, sz.h) + ARTIFACT_GAP; cur.rowH = 0;
       }
       const candidate = { x: cur.x, y: cur.y, w: sz.w, h: sz.h };
-      if (!collides(candidate)) { slot = candidate; break; }
+      // A band without height has no room yet: the place only tells artifactRoom how much is missing.
+      if (band.h === 0 || !collides(candidate)) { slot = candidate; break; }
       cur.x += ARTIFACT_GAP;
     }
     coords[node.id] = withLines(slot ?? { x: cur.x, y: cur.y, w: sz.w, h: sz.h }, sz);
@@ -1751,6 +1750,8 @@ function fitsIn(container, box) {
  * The room the expanded subprocesses of a laid out diagram lack for the artifacts they declare:
  * container id → px to add at its left, right and bottom, or null when every artifact lies inside.
  * An artifact gets the padding every node of a subprocess has (20 px) to the border it crossed.
+ * A subprocess without a step inside gets its height from its band in the next layout (addContainerRoom),
+ * so what is missing at its bottom counts only after that.
  *
  * @param {object} coords
  * @param {object} lc
@@ -1764,6 +1765,7 @@ function artifactRoom(coords, lc, given = new Map()) {
     if (!container.isExpanded || !box) continue;
     const { left = 0, right = 0, bottom = 0 } = given.get(container.id) ?? {};
     const add = { left: 0, right: 0, bottom: 0 };
+    const bandDecides = given.size === 0 && (container.nodes || []).every(n => isArtifact(n.type));
     for (const n of container.nodes || []) {
       const c = coords[n.id];
       if (!isArtifact(n.type) || !c || fitsIn(box, c)) continue;
@@ -1771,7 +1773,7 @@ function artifactRoom(coords, lc, given = new Map()) {
       const need = (over) => (over > BORDER_TOLERANCE ? over + 20 : 0);
       add.left = Math.max(add.left, need(box.x - c.x));
       add.right = Math.max(add.right, need(c.x + c.w - box.x - box.w));
-      add.bottom = Math.max(add.bottom, need(c.y + c.h - box.y - box.h));
+      if (!bandDecides) add.bottom = Math.max(add.bottom, need(c.y + c.h - box.y - box.h));
     }
     room.set(container.id, { left: left + add.left, right: right + add.right, bottom: bottom + add.bottom });
   }
