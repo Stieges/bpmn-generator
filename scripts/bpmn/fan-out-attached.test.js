@@ -104,13 +104,13 @@ describe('a split whose branch carries something, default output', () => {
     expect(centre(coords.late)).toBeCloseTo(centre(coords.decline), 6);
   });
 
-  test('a note stays under its step, whichever way the association points', async () => {
-    for (const [source, target] of [['note', 'decline'], ['decline', 'note']]) {
+  test.each(['textAnnotation', 'dataObjectReference', 'dataStoreReference', 'group'])('a linked %s stays under its step, whichever way the association points', async (type) => {
+    for (const [source, target] of [['linked', 'decline'], ['decline', 'linked']]) {
       const { coords } = await layout(loanRequest({
-        nodes: [{ id: 'note', type: 'textAnnotation', name: 'By letter' }],
+        nodes: [{ id: 'linked', type, name: 'Letter' }],
         associations: [{ id: 'a1', source, target }],
       }));
-      expect(centre(coords.note)).toBeCloseTo(centre(coords.decline), 6);
+      expect(centre(coords.linked)).toBeCloseTo(centre(coords.decline), 6);
     }
   });
 
