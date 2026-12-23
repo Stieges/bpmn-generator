@@ -712,6 +712,19 @@ describe('inside an expanded subprocess', () => {
     expect(Math.abs((left + right) / 2 - coords.a.x - coords.a.w / 2)).toBeLessThan(1);
   });
 
+  test.each([2, 3].flatMap((depth) => [1, 2, 3, 4].map((n) => [depth, n])))('without the key, depth %i: a step with %i data references, its neighbours and flows lie as at depth 1', async (depth, n) => {
+    const data = ['a', 'b', 'c', 'd'].slice(0, n).map((id) => ({ id: `d${id}`, name: `Ausleihdaten ${id}`, kind: 'object' }));
+    const step = { id: 'a', type: 'userTask', name: 'Buchen', dataAccess: data.map((d) => ({ data: d.id, access: 'read' })) };
+    const around = async (d) => {
+      const { coordMap: { coords, edgeCoords } } = await runPipeline({ $schemaVersion: '2.1', data, ...nested(d, step, {}) });
+      const rel = ({ x, y }) => [Math.round((x - coords.a.x) * 10) / 10, Math.round((y - coords.a.y) * 10) / 10];
+      const boxes = Object.entries(coords).filter(([id]) => ['s', 'a', 'e'].includes(id) || id.startsWith('a__')).map(([id, c]) => [id, rel(c), c.w, c.h]);
+      expect(boxes).toHaveLength(3 + n);
+      return { boxes, flows: ['f1', 'f2'].map((id) => edgeCoords[id].map(rel)) };
+    };
+    expect(await around(depth)).toEqual(await around(1));
+  });
+
   test('children, their notes and their flows stay inside the container: no DI finding', async () => {
     const lc = model();
     const r = await runPipeline(clone(lc), { view: VIEW });
