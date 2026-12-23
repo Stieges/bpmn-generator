@@ -72,14 +72,15 @@ Notiz über der Regel-Tabelle unten).
 
 Strukturelle Korrektheit. Blockiert die Pipeline bei Verletzung — mit Ausnahme von S04, S07, S08,
 S14, S15 und S17, die per Default `WARNING` sind und daher melden, ohne die Generierung zu stoppen. Die
-Severity steht pro Regel in `defaultSeverity` (`scripts/bpmn/rules.js`) und ist ueber Profile
-ueberschreibbar; `rules/strict-profile.json` hebt S14 auf `ERROR`.
+Severity steht pro Regel im Feld `severity` ihres Registereintrags
+(`references/rulesets/generator-bpmn/rules/<ID>.json`) und ist ueber Profile ueberschreibbar;
+`rules/strict-profile.json` hebt S14 auf `ERROR`.
 
-Die Spalte „Regel" ist eine **deutsche Zusammenfassung**, nicht der Wortlaut. Maßgeblich ist
-immer das Feld `description` der jeweiligen Regel in `scripts/bpmn/rules.js` — dort steht bei
-neueren Regeln englischer Text. Das ist Absicht: eine zweite, unabhängig gepflegte Formulierung
-wäre genau das, was auseinanderlaufen kann, eine als solche gekennzeichnete Zusammenfassung nicht.
-Wer eine Regel ändert, aktualisiert `description` und passt diese Zeile sinngemäß an.
+Die Spalte „Regel" ist eine **deutsche Zusammenfassung**, nicht der Wortlaut. Maßgeblich sind
+Titel und Beschreibung (deutsch und englisch) im Registereintrag der Regel unter
+`references/rulesets/`. Eine zweite, unabhängig gepflegte Formulierung kann auseinanderlaufen, eine
+als solche gekennzeichnete Zusammenfassung nicht. Wer eine Regel ändert, aktualisiert den
+Registereintrag und passt diese Zeile sinngemäß an.
 
 | ID | Regel | Referenz | Status |
 |----|-------|----------|--------|
@@ -335,7 +336,7 @@ Modellierungsrichtlinien. Warnt, blockiert nicht.
 | ID | Regel | Referenz | Status |
 |----|-------|----------|--------|
 | M01 | Tasks benennen mit Objekt+Verb-Pattern (Verb im Infinitiv) | 7PMG G6, Silver Ch.3 | implementiert (Heuristik; mit `language` die Sprachstrategie) |
-| M02 | Divergierende XOR-Gateways: Label als Frage formulieren | Silver Ch.5, MG.org | implementiert |
+| M02 | Divergierende XOR-Gateways: Label als Frage formulieren | Silver Ch.3 | implementiert |
 | M03 | Convergierende Gateways: kein Label an ausgehenden Kanten | Silver Ch.5 | implementiert |
 | M04 | Divergierende XOR-Gateways: Kanten muessen Labels haben | Silver Ch.5, OMG §10.5.1 | implementiert |
 | M05 | Message-Flow-Labels: Nominalphrase in der deklarierten Sprache (`language`) | Silver Ch.5 | implementiert (nur mit `language`) |
@@ -354,9 +355,9 @@ Komplexitaetsmetriken und Hinweise.
 
 | ID | Regel | Referenz | Status |
 |----|-------|----------|--------|
-| P01 | Modellgroesse: max. 30 Aktivitaeten pro Prozess | 7PMG G1 (30/50 Threshold), BEF4LLM | implementiert |
-| P02 | Gateway-Verschachtelungstiefe ≤ 3 | BEF4LLM | implementiert |
-| P03 | Control-Flow Complexity Score (CFC) | Cardoso 2005 | implementiert |
+| P01 | Modellgroesse: max. 50 Elemente je Prozess (oberste Ebene eines Pools), Schwelle aus 7PMG G7 | 7PMG G1 | implementiert |
+| P02 | Gateway-Verschachtelungstiefe ≤ 3 | keine | implementiert |
+| P03 | Control-Flow Complexity Score (CFC) | 7PMG Metrik | implementiert |
 
 ## Schicht 4: Workflow-Net Soundness (opt-in, ERROR/WARNING)
 
@@ -389,8 +390,8 @@ etwa 3 KB je Markierung (177.151 Markierungen: etwa 6 s und 540–590 MB; 1.594.
 (`node --max-old-space-size`). Der Abbruch wegen Speicher hängt von der Heap-Grenze der Maschine ab:
 Ein abgebrochenes Ergebnis kann sich darum zwischen Maschinen unterscheiden; eine vollständige Suche
 erreicht die Schwelle nie und bleibt deterministisch. Über HTTP, MCP und
-die Kommandozeile gilt der Standard. `WF_LIMIT` hat wie `WF_OR` keinen Katalogeintrag und bleibt
-INFO; es lässt `--strict` nicht scheitern. Die Kommandozeile meldet einen Abbruch mit einer
+die Kommandozeile gilt der Standard. `WF_LIMIT` steht wie `WF_OR` mit `export: false` im
+Register, also weder in der Ontologie noch in den Regelzahlen, und bleibt INFO; es lässt `--strict` nicht scheitern. Die Kommandozeile meldet einen Abbruch mit einer
 Informationszeile je Prozess (`ℹ [<Prozess>] workflow-net check stopped after N states: …`).
 
 ## Schicht 5: Process Optimization Advisory (opt-in, ADVISORY)
@@ -476,14 +477,46 @@ file, line and column.
 
 ## Regel-Objekt Schema
 
+Eine Regel besteht aus zwei Teilen mit derselben Id. Der **Registereintrag** sagt, wie die Regel
+heißt, was sie prüft, woher sie stammt und wie schwer ein Befund wiegt
+(`references/rulesets/<Satz>/rules/<ID>.json`, Schema `references/rule-schema.json`; hier S01):
+
+```json
+{
+  "id": "S01",
+  "title": {
+    "de": "Startereignis vorhanden",
+    "en": "Start event present"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "S01"
+  },
+  "description": {
+    "de": "Jeder Prozess hat auf der obersten Ebene mindestens ein Startereignis.",
+    "en": "Every process has at least one start event at its top level."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§10.4.2",
+        "pmg": "G3"
+      }
+    }
+  ]
+}
+```
+
+Der **Codeeintrag** im Regelmodul enthält die Prüfung:
+
 ```javascript
 {
-  id: 'S01',                              // Eindeutige ID
-  layer: 'soundness',                     // soundness | style | pragmatics
-  defaultSeverity: 'ERROR',               // ERROR | WARNING | INFO
-  scope: 'process',                       // process | global
-  description: 'Jeder Prozess hat mindestens ein Start-Event',
-  ref: { omg: '§10.4.2', pmg: 'G3' },    // Quellverweise
+  id: 'S01',
+  scope: 'process',                       // process | global (nur BPMN)
   check: (proc, lc, config) => {          // Prueffunktion
     const starts = (proc.nodes || []).filter(n => n.type === 'startEvent');
     return starts.length >= 1
@@ -493,22 +526,44 @@ file, line and column.
 }
 ```
 
-### Rule metadata lives in the ontology (since ontology 1.1)
+### Rule metadata lives in the rule register
 
-> Written in English: new content in this file is English (convention above). The German block just
-> above shows the rule object as it was before ontology 1.1 and is kept unchanged.
+> Written in English: new content in this file is English (convention above).
 
-A rule entry in code carries `id`, `description`, `ref`, `scope` (BPMN) and `check` — nothing else.
-Its notation, kind (`specific` or `crossNotation`), layer, default severity and run location
-(`runsIn`: `main` for `runRules`/`runDmnRules`, `scenario` for the scenario pipeline) stand in
-`references/ontology.jsonld` as a `bg:Rule`. When a rule module is imported, `buildRuleCatalog`
-(`scripts/shared/rule-catalog.js`) adds `layer` and `defaultSeverity` to each entry. A rule that
-exists on one side only, sits in the module of another rule set, or carries its own `layer` or
-`defaultSeverity` makes that import fail with the rule named.
+`references/rulesets/` holds one folder per rule set (`generator-bpmn`, `generator-dmn`,
+`generator-cross`), each with a `set.json` that lists its rules in order, and `layers.json` with the
+layers of all sets. A register entry carries title and description in German and English, category,
+notation, layer, default severity (`severity`), run location (`runsIn`: `main` for
+`runRules`/`runDmnRules`, `scenario` for the scenario pipeline), sources, parameters with their
+defaults and, for the optimization rules, the trade-off.
+
+- `scripts/shared/rule-register.js` reads the register at import and checks it against
+  `references/rule-schema.json` and `references/ruleset-schema.json`; a broken file stops the import
+  and is named.
+- `buildRuleCatalog` (`scripts/shared/rule-catalog.js`) joins it with the checks in code and adds
+  `layer` and `defaultSeverity` to each entry. A rule that exists on one side only, sits in the
+  module of another rule set, or carries its own `layer` or `defaultSeverity` in code makes that
+  import fail with the rule named.
+- The rule and layer nodes of `references/ontology.jsonld` are **derived**: change the register, then
+  run `node rulesets/derive.mjs --write` in `scripts/` (`--check` only compares).
+- `WF_OR` and `WF_LIMIT` are findings of the workflow-net analysis, not rules of their own. They are
+  registered with `export: false`: not in the ontology and not in the counts below.
+
+Existing code entries still carry a `description` and a `ref` from before the register. These are
+copies; the register entry is authoritative, and a new BPMN rule does not repeat them in code. A DMN
+rule still needs both, because `scripts/dmn/rules.test.js` asks for them.
 
 Three rule sets, one per notation plus one across notations: 42 BPMN rules, 5 layers; 19 DMN rules,
 3 layers; 2 cross-notation rules, 1 layer. Layers are named per notation (BPMN `soundness` and DMN
 `soundness` are two layers) and by purpose, never by where a rule runs.
+
+#### Known differences between the tables in this document and the register
+
+The register states the sources named in the code. Corrected in the tables: M02, P01, P02 and
+P03. Known and left as they are, until someone has checked which source is right:
+
+- Different sources: S03, S05, S07, S08, S09, S10, S11, M03, M04, M07, M08, M09 and M11.
+- Missing in the table of layer 1: S16 and S17.
 
 ---
 
@@ -1137,16 +1192,17 @@ and `itemDefinition`.
 
 ## Erweiterung
 
-### Step 0 — the ontology first (English, new)
+### Step 0 — the register first (English)
 
-Before step 1 below: add the rule to `references/ontology.jsonld` as a `bg:Rule` — `name` (the id),
-`kind` (`specific`), `notation`, `layer` (a `bg:Layer` of that notation), `defaultSeverity` (a
-`bg:Severity`) and `runsIn`. The code entry from step 1 then carries **no** `layer` and **no**
-`defaultSeverity`; the import of the rule module and the parity tests
+Before step 1 below: add the rule file `references/rulesets/<set>/rules/<ID>.json` (title and
+description in German and English, `category`, `notation`, `layer`, `runsIn`, `severity`, `check`,
+sources), list it in the `set.json` of that set, and run `node rulesets/derive.mjs --write` in
+`scripts/` so the ontology follows. The code entry from step 1 then carries only `id`, `scope` (BPMN)
+and `check`; the import of the rule module and the parity tests
 (`scripts/shared/rule-catalog.test.js`, `scripts/shared/rule-registers.test.js`) fail until both
 sides agree.
 
-1. Neues Regel-Objekt in `RULES`-Array in `rules.js` einfuegen
+1. Neues Regel-Objekt (`id`, `scope`, `check`) in das passende `*_CHECKS`-Array in `rules.js` einfuegen
 2. `check`-Funktion implementieren (Platzhalter: `() => ({ pass: true })`). Rueckgabe ist
    entweder `{ pass: true }` oder — bei einem Befund — `{ pass: false, message }` fuer **genau
    einen** Befund bzw. `{ pass: false, messages: [...] }` fuer **mehrere**. `message` wird
@@ -1167,5 +1223,5 @@ sides agree.
    **Sprache:** ein *neuer* Abschnitt ist englisch, eine *Änderung* an einem vorhandenen
    deutschen Abschnitt bleibt deutsch (Volltext der Konvention oben unter „Architektur"). Auch
    eine vollständige Neufassung eines Bestandsabschnitts ist eine Änderung, keine Neuanlage.
-   Die Tabellenzeile ist eine deutsche Zusammenfassung; maßgeblich ist `description` in
-   `rules.js`.
+   Die Tabellenzeile ist eine deutsche Zusammenfassung; maßgeblich ist der Registereintrag
+   unter `references/rulesets/`.

@@ -256,8 +256,9 @@ scripts/
 ├── cross/        Cross-notation: rules.js (SC02, SC03 — decisionRef ↔ DMN), decision-doc.js
 │                 (a Business Rule Task's decision table in its documentation)
 ├── shared/       Format-independent core: utils.js (config), ontology.js, rule-profile.js,
-│                 rule-catalog.js, resource-paths.js, geometry.js, text-layout.js, outbound-url.js (SSRF guard),
+│                 rule-register.js, rule-catalog.js, resource-paths.js, geometry.js, text-layout.js, outbound-url.js (SSRF guard),
 │                 safe-text.js, entry-point.js, png.js, version.js
+├── rulesets/     derive.mjs (rule register → rule and layer nodes of the ontology)
 ├── fonts/        Arimo-Regular.ttf + OFL.txt (the PNG preview's font)
 ├── agents/       Multi-agent orchestration: modeler.js, reviewer.js, layout.js, compliance.js,
 │                 chat.js, prompt-sections.js, llm-provider.js
@@ -294,9 +295,11 @@ bpmn-generator/
 │   ├── input-schema.json                 Logic-Core JSON Schema (draft 2020-12); prose in logic-core-schema.md
 │   ├── decision-core-schema.json         Decision-Core (DMN) JSON Schema
 │   ├── ontology.jsonld                   Vocabulary + rule catalog (node types, markers, rules, layers)
+│   ├── rulesets/                         Rule register: one file per rule (title, description, source, severity)
+│   ├── rule-schema.json, ruleset-schema.json   Schemas of the rule register
 │   ├── rule-profile-schema.json          Schema every rule profile must pass
 │   ├── api-reference.md, api-schema.json HTTP/MCP reference and the response contract
-│   ├── fachliches-regelwerk.md           Rule documentation (authoritative catalog, per-rule sources)
+│   ├── fachliches-regelwerk.md           Rule documentation (overview tables, reasoning per rule)
 │   ├── omg-compliance.md                 OMG BPMN 2.0.2 compliance mapping
 │   ├── prompt-template.md                LLM prompt templates + few-shot patterns
 │   ├── inline-template.md                HTML template for browser-side ElkJS

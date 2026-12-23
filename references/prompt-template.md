@@ -147,7 +147,7 @@ Extract a structured Logic-Core JSON from the process description below.
 - If multiple instances run sequentially → set "multiInstance": "sequential"
 
 ### Structure
-- Maximum 10 elements per level — use subProcess to collapse complexity
+- Maximum 10 elements per level — use subProcess to collapse complexity. (A guide for the model; rule P01 reports more than 50 elements per process, 7PMG G7.)
 - Every process path must end at an endEvent
 - No isolated nodes
 
