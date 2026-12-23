@@ -1,5 +1,11 @@
 import { describe, test, expect } from '@jest/globals';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { runPipeline } from '../bpmn/pipeline.js';
+import { loadNamedView } from '../shared/view.js';
 import { measureView, V4_FIXTURES } from './view-metrics.mjs';
+
+const sha = (x) => createHash('sha256').update(x).digest('hex');
 
 describe('view-metrics on the v4.0.0 fixture list', () => {
   test('the list is the 27 fixtures of v4.0.0 that lay out', () => {
@@ -35,4 +41,23 @@ describe('view-metrics on the v4.0.0 fixture list', () => {
     const r = await measureView({ fixtures: ['fernleihe-schleife.json'] });
     expect(r.perFixture['fernleihe-schleife.json'].fwdLeft).toBe(1);
   }, 60000);
+  test('schleifen-vorwaerts: no leftward forward flow; of the pinned list only example-schadenmeldung changes', async () => {
+    const view = loadNamedView('schleifen-vorwaerts');
+    const off = await measureView(), on = await measureView({ view: 'schleifen-vorwaerts' });
+    expect(on.total.fwdLeft).toBe(0);
+    const changed = V4_FIXTURES.filter((f) => JSON.stringify(on.perFixture[f]) !== JSON.stringify(off.perFixture[f]));
+    expect(changed).toEqual(['example-schadenmeldung.json']);
+    // the other 26 are byte-equal to the output without a view, not only equal in their figures
+    for (const f of V4_FIXTURES.filter((x) => x !== 'example-schadenmeldung.json')) {
+      const lc = () => JSON.parse(readFileSync(new URL(`../../tests/fixtures/${f}`, import.meta.url), 'utf8'));
+      const a = await runPipeline(lc()), b = await runPipeline(lc(), { view });
+      expect([f, sha(b.bpmnXml), sha(b.svg)]).toEqual([f, sha(a.bpmnXml), sha(a.svg)]);
+    }
+    const [before, after] = [off, on].map((r) => r.perFixture['example-schadenmeldung.json']);
+    expect(before).toMatchObject({ crossings: 0, bends: 13, len: 6477 });
+    expect(after).toMatchObject({ crossings: 1, bends: 9, len: 5707 });
+    expect(after.areaK / before.areaK).toBeCloseTo(1.008, 2);
+    const fl = await measureView({ view: 'schleifen-vorwaerts', fixtures: ['fernleihe-schleife.json'] });
+    expect(fl.perFixture['fernleihe-schleife.json'].fwdLeft).toBe(0);
+  }, 480000);
 });

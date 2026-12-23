@@ -23,7 +23,9 @@ import {
   collapseSubProcesses,
   extractSubProcessAsLogicCore,
 } from './pipeline.js';
-import { normalizeLaneAssignments, orderParticipantsByMessageFlow } from './topology.js';
+import { normalizeLaneAssignments, orderParticipantsByMessageFlow, backEdgeIdsOf } from './topology.js';
+import { forwardLeftwardFlows } from '../bench/layout-metrics.mjs';
+import { loadNamedView } from '../shared/view.js';
 import { repairCrossings } from './edge-simplify.js';
 import { wrapText, CFG } from '../shared/utils.js';
 
@@ -4225,6 +4227,13 @@ describe('cycleBreaking', () => {
     const greedy = { ...view, layout: { cycleBreaking: 'model-order-greedy' } };
     expect(await xmlOf('example-schadenmeldung.json', { view: greedy })).toBe(plain);
     expect(await xmlOf('example-schadenmeldung.json', { view, cycleBreaking: 'model-order-greedy' })).toBe(plain);
+  });
+
+  test('two entries into the loop: schleifen-vorwaerts leaves no forward flow leftward', async () => {
+    const lc = loadFixture('sichten/fernleihe-zwei-einstiege.json');
+    const r = await runPipeline(structuredClone(lc), { view: loadNamedView('schleifen-vorwaerts') });
+    expect(forwardLeftwardFlows(r.coordMap, lc)).toEqual([]);
+    expect([...backEdgeIdsOf(lc)]).toEqual(['f11']);
   });
 });
 
