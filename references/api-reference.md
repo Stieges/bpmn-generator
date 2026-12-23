@@ -200,7 +200,7 @@ through a shape (DI10) go from 34 to 0 and notes lying on a step or gateway from
 from 49 to 0, for +21.7 % area and +12.1 % length. More flows lie on top of each other (in length: message flows
 +43 % and sequence flows +81 % in the pooled shapes, sequence flows +24 % in the system views; sequence flows counted
 where less than 3 px apart), which `--strict` does not report. Other models can get more
-crossings and bends: over 900 generated ones +6.2 % and +18.6 %, and five of them got a DI08, DI09 or DI11 finding they
+crossings and bends: over 900 generated ones +15.4 % and +21.4 %, and five of them got a DI08, DI09 or DI11 finding they
 did not have, while the findings as a whole went down. So look at the result.
 
 Not covered: a boundary event on the upper edge of its host (its target lies above) gets no room of its own; the
