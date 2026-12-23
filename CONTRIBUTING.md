@@ -64,11 +64,17 @@ See [README.md](README.md) for the full module architecture and dependency graph
 
 ## Adding a New Rule
 
-1. Add a rule object to `scripts/bpmn/rules.js` → `RULES` array
-2. Fields: `id`, `layer`, `defaultSeverity`, `description`, `ref`, `check(proc)`
-3. `check` returns `{ pass: true }` or `{ pass: false, message: '...' }`
-4. Document in `references/fachliches-regelwerk.md`
-5. Add test in `pipeline.test.js`
+A rule has two halves: the check in code and its metadata in the rule register.
+
+1. Add the check to `scripts/bpmn/rules.js` (DMN: `scripts/dmn/rules.js`). The entry holds only
+   `id`, `check` and, for BPMN, `scope`; `check` returns `{ pass: true }` or `{ pass: false, message: '...' }`
+2. Add the metadata as `references/rulesets/<set>/rules/<ID>.json` (schema:
+   `references/rule-schema.json`) and list the ID in `references/rulesets/<set>/set.json`.
+   Layer, default severity, description and sources belong here. In code they make the import fail
+3. In `scripts/`, run `node rulesets/derive.mjs --write` to update the rule nodes of
+   `references/ontology.jsonld`
+4. Document it in `references/fachliches-regelwerk.md`, which also explains the register fields
+5. Add a test next to the checks
 
 ## Adding a New BPMN Element
 
