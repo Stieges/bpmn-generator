@@ -1,0 +1,26 @@
+{
+  "id": "WF02",
+  "title": {
+    "de": "Höchstens ein Token je Stelle (1-Boundedness)",
+    "en": "At most one token per place (1-boundedness)"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "workflow_net",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "WF02"
+  },
+  "description": {
+    "de": "Im Petrinetz des Prozesses liegt auf keiner Stelle mehr als ein Token. Mehr als eines heißt, dass derselbe Abschnitt mehrfach gleichzeitig läuft, zum Beispiel weil parallele Zweige an einem exklusiven Gateway zusammenlaufen.",
+    "en": "In the Petri net of the process no place ever holds more than one token. More than one means that the same section runs several times at once, for example because parallel branches meet at an exclusive gateway."
+  },
+  "source": [
+    {
+      "ref": {
+        "vdaalst": "Soundness Def. 2"
+      }
+    }
+  ]
+}

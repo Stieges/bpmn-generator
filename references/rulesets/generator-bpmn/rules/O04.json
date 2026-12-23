@@ -1,0 +1,42 @@
+{
+  "id": "O04",
+  "title": {
+    "de": "Aufgaben, die parallel laufen könnten",
+    "en": "Parallelism candidate"
+  },
+  "category": "domain",
+  "notation": "BPMN",
+  "layer": "optimization",
+  "runsIn": "main",
+  "severity": "ADVISORY",
+  "check": {
+    "impl": "O04"
+  },
+  "description": {
+    "de": "Schlägt vor zu prüfen, ob aufeinanderfolgende Aufgaben parallel laufen können. Der Hinweis erscheint bei mindestens 3 Aufgaben (Parameter `minParallelChain`), die in derselben Lane ohne Verzweigung aufeinander folgen; genannt wird die längste solche Folge je Prozess. Ob die Aufgaben voneinander abhängen, erkennt die Regel nicht. Betrachtet wird die oberste Ebene.",
+    "en": "Suggests checking whether consecutive tasks can run in parallel. The advice appears for at least 3 tasks (parameter `minParallelChain`) that follow each other in the same lane without branching; the longest such run of a process is named. The rule cannot tell whether the tasks depend on each other. It looks at the top level."
+  },
+  "params": {
+    "minParallelChain": {
+      "type": "integer",
+      "default": 3,
+      "min": 0,
+      "description": {
+        "de": "Zahl aufeinanderfolgender Aufgaben, ab der der Hinweis erscheint",
+        "en": "Number of consecutive tasks from which the advice appears"
+      }
+    }
+  },
+  "source": [
+    {
+      "ref": {
+        "reijers": "parallelism"
+      }
+    }
+  ],
+  "advisory": {
+    "tradeoff": {
+      "time": "−"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "id": "M11",
+  "title": {
+    "de": "Entscheidungsverweis nur an Geschäftsregelaufgaben",
+    "en": "Decision reference only on business rule tasks"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "style",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "M11"
+  },
+  "description": {
+    "de": "Das Feld `decisionRef` steht nur an einer Geschäftsregelaufgabe (`businessRuleTask`), denn nur sie ruft eine Entscheidung auf. An anderen Elementen fehlt es in der geschriebenen Datei. Geprüft werden alle Ebenen.",
+    "en": "The field `decisionRef` stands only on a business rule task (`businessRuleTask`), because only that task calls a decision. On other elements it is missing from the written file. The rule checks all levels."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§10.2.5 Business Rule Task",
+        "note": "generator extension, no OMG attribute exists"
+      }
+    }
+  ]
+}

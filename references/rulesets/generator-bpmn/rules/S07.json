@@ -1,0 +1,27 @@
+{
+  "id": "S07",
+  "title": {
+    "de": "Kein Weg bricht ab",
+    "en": "No path breaks off"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "S07"
+  },
+  "description": {
+    "de": "Auf der obersten Ebene eines Prozesses hat jeder Knoten außer den Endereignissen einen ausgehenden Sequenzfluss. Nicht geprüft werden Startereignisse, Randereignisse, Artefakte und Datenelemente, Kompensationsaktivitäten und Ereignis-Unterprozesse. Ein auslösendes Link-Ereignis braucht stattdessen auf seiner Ebene ein empfangendes Link-Ereignis mit demselben Linknamen.",
+    "en": "At the top level of a process, every node except the end events has an outgoing sequence flow. Start events, boundary events, artifacts and data elements, compensation activities and event subprocesses are not checked. A link throw event needs a link catch event with the same link name on its level instead."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§13.2",
+        "pmg": "G3"
+      }
+    }
+  ]
+}

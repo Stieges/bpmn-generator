@@ -1,0 +1,26 @@
+{
+  "id": "M10",
+  "title": {
+    "de": "Kurze Namen für Pools und Lanes",
+    "en": "Short names for pools and lanes"
+  },
+  "category": "wording",
+  "notation": "BPMN",
+  "layer": "style",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "M10"
+  },
+  "description": {
+    "de": "Der Name eines Pools oder einer Lane hat höchstens 25 Zeichen, damit er in der Kopfzeile lesbar bleibt. In einem Modell ohne Pools gilt das für den Namen des Prozesses. Unterlanes und Pools ohne Inhalt prüft die Regel nicht.",
+    "en": "The name of a pool or a lane has at most 25 characters, so that it stays readable in the header. In a model without pools this applies to the name of the process. Sub-lanes and pools without content are not checked."
+  },
+  "source": [
+    {
+      "ref": {
+        "silver": "§4.2"
+      }
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "id": "S09",
+  "title": {
+    "de": "Nachrichtenfluss nur zwischen Pools",
+    "en": "Message flows only between pools"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "S09"
+  },
+  "description": {
+    "de": "Quelle und Ziel eines Nachrichtenflusses liegen in verschiedenen Pools. Die Prüfung kennt die Pools und die Knoten ihrer obersten Ebene. Liegt ein Endpunkt in einem Unterprozess, erkennt sie nicht, zu welchem Pool er gehört, und meldet nichts.",
+    "en": "The source and the target of a message flow lie in different pools. The check knows the pools and the nodes at their top level. If an endpoint lies inside a subprocess, it does not recognise the pool the endpoint belongs to and reports nothing."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§7.6.2"
+      }
+    }
+  ]
+}

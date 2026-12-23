@@ -1,0 +1,27 @@
+{
+  "id": "D05",
+  "title": {
+    "de": "Regeln passen zu den Spalten",
+    "en": "Rules match the columns"
+  },
+  "category": "technical",
+  "notation": "DMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "D05"
+  },
+  "description": {
+    "de": "Jede Regel einer Entscheidungstabelle hat genau einen Eintrag je Eingabe- und je Ausgabespalte. Hat sie Anmerkungen, ist es genau eine je Anmerkungsspalte. Die Einträge gelten nach ihrer Position; fehlt einer, verschiebt sich die Bedeutung der übrigen.",
+    "en": "Every rule of a decision table has exactly one entry for each input column and each output column. If it has annotations, there is exactly one for each annotation column. Entries count by position; if one is missing, the meaning of the others shifts."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "DMN 1.3 §8.2",
+        "note": "Entries are positional — a short row silently shifts meaning"
+      }
+    }
+  ]
+}

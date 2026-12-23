@@ -1,0 +1,27 @@
+{
+  "id": "S10",
+  "title": {
+    "de": "Endpunkte von Nachrichtenflüssen sind gültig",
+    "en": "Message flow endpoints are valid"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "S10"
+  },
+  "description": {
+    "de": "Quelle und Ziel jedes Nachrichtenflusses gibt es im Modell, als Pool oder als Knoten auf beliebiger Ebene. Ein Knoten als Endpunkt ist eine Aufgabe oder ein Ereignis, kein Artefakt und kein Datenelement. Gateways als Endpunkt meldet S12, Container S14.",
+    "en": "The source and the target of every message flow exist in the model, as a pool or as a node on any level. A node used as an endpoint is a task or an event, not an artifact or a data element. Gateways as endpoints are reported by S12, containers by S14."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§7.6.2",
+        "cmof": "MessageFlow.sourceRef/targetRef type=InteractionNode. Per BPMN20.cmof the property is granted per class and never inherited: Task superClass=\"Activity InteractionNode\", Event superClass=\"FlowNode InteractionNode\", Participant superClass=\"InteractionNode BaseElement\", ConversationNode likewise — and nothing else. TextAnnotation and Group are superClass=\"Artifact\" (Artifact superClass=\"BaseElement\"), i.e. not even FlowNodes, and DataObjectReference/DataStoreReference are FlowElements, not InteractionNodes. Same argument S14 makes for the Activity container classes; the class and superclass names are the reference, not line numbers into the untracked references/omg-spec/."
+      }
+    }
+  ]
+}

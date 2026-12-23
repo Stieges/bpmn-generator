@@ -1,0 +1,27 @@
+{
+  "id": "S06",
+  "title": {
+    "de": "Kein Deadlock nach OR-Verzweigung",
+    "en": "No deadlock after an OR split"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "S06"
+  },
+  "description": {
+    "de": "Eine inklusive Verzweigung kann auch nur einen einzigen Zweig starten. Gemeldet wird ein Deadlock, wenn ein solcher Zweig nur einen Teil der Flüsse bedient, auf die ein paralleles Gateway dahinter wartet. Geprüft wird die oberste Ebene jedes Prozesses.",
+    "en": "An inclusive split may start a single branch only. The rule reports a deadlock when such a branch supplies only some of the flows a parallel gateway downstream waits for. It checks the top level of every process."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§10.5 Gateways",
+        "cmof": "InclusiveGateway superClass=\"Gateway\" with default : SequenceFlow — an inclusive split may activate a single outgoing flow, so one branch alone can starve a ParallelGateway superClass=\"Gateway\" join downstream."
+      }
+    }
+  ]
+}

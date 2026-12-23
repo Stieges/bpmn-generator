@@ -1,0 +1,26 @@
+{
+  "id": "M03",
+  "title": {
+    "de": "Keine Beschriftung nach einer Zusammenführung",
+    "en": "No label after a join"
+  },
+  "category": "wording",
+  "notation": "BPMN",
+  "layer": "style",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "M03"
+  },
+  "description": {
+    "de": "Die ausgehenden Flüsse eines Gateways, das als Zusammenführung gekennzeichnet ist (`has_join`), tragen keine Beschriftung. Beschriftungen gehören an Verzweigungen. Geprüft wird die oberste Ebene jedes Prozesses.",
+    "en": "The outgoing flows of a gateway marked as a join (`has_join`) carry no label. Labels belong at splits. The rule checks the top level of every process."
+  },
+  "source": [
+    {
+      "ref": {
+        "silver": "Ch.4"
+      }
+    }
+  ]
+}

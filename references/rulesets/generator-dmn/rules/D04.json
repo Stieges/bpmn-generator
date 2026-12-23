@@ -1,0 +1,26 @@
+{
+  "id": "D04",
+  "title": {
+    "de": "Entscheidungstabelle hat eine Ausgabe",
+    "en": "Decision table has an output"
+  },
+  "category": "technical",
+  "notation": "DMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "D04"
+  },
+  "description": {
+    "de": "Jede Entscheidungstabelle hat mindestens eine Ausgabespalte.",
+    "en": "Every decision table has at least one output column."
+  },
+  "source": [
+    {
+      "ref": {
+        "xsd": "tDecisionTable/output — no minOccurs, so it defaults to 1"
+      }
+    }
+  ]
+}

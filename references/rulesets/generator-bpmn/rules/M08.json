@@ -1,0 +1,26 @@
+{
+  "id": "M08",
+  "title": {
+    "de": "Standardfluss an großen XOR-Verzweigungen",
+    "en": "Default flow at large XOR splits"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "style",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "M08"
+  },
+  "description": {
+    "de": "Hat ein exklusives Gateway drei oder mehr ausgehende Flüsse, ist einer davon als Standardfluss gekennzeichnet (`isDefault`). Bei zwei Ausgängen, etwa Ja und Nein, verlangt die Regel keinen. Gateways, die als Zusammenführung gekennzeichnet sind (`has_join`), sind ausgenommen. Geprüft wird die oberste Ebene jedes Prozesses.",
+    "en": "If an exclusive gateway has three or more outgoing flows, one of them is marked as the default flow (`isDefault`). With two exits, such as yes and no, the rule asks for none. Gateways marked as a join (`has_join`) are exempt. The rule checks the top level of every process."
+  },
+  "source": [
+    {
+      "ref": {
+        "silver": "Ch.4"
+      }
+    }
+  ]
+}

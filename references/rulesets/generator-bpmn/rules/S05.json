@@ -1,0 +1,28 @@
+{
+  "id": "S05",
+  "title": {
+    "de": "Kein Deadlock nach XOR-Verzweigung oder Randereignis",
+    "en": "No deadlock after an XOR split or a boundary event"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "S05"
+  },
+  "description": {
+    "de": "Ein zusammenführendes paralleles Gateway wartet auf alle eingehenden Flüsse. Gemeldet wird ein Deadlock, wenn eine exklusive Verzweigung oder ein Randereignis davor dazu führt, dass ein Weg nur einen Teil dieser Flüsse bedient und das Gateway deshalb nie weiterläuft. Geprüft wird die oberste Ebene jedes Prozesses.",
+    "en": "A parallel gateway that joins waits for all its incoming flows. The rule reports a deadlock when an exclusive split or a boundary event upstream makes one path supply only some of these flows, so that the gateway never continues. It checks the top level of every process."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§10.5 Gateways",
+        "cmof": "ExclusiveGateway superClass=\"Gateway\", ParallelGateway superClass=\"Gateway\", Gateway isAbstract superClass=\"FlowNode\" with gatewayDirection : GatewayDirection {Unspecified, Converging, Diverging, Mixed} — \"Mixed\" is why this rule tests the outgoing degree instead of trusting the has_join hint.",
+        "pmg": "G4"
+      }
+    }
+  ]
+}

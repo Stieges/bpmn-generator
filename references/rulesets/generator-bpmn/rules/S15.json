@@ -1,0 +1,27 @@
+{
+  "id": "S15",
+  "title": {
+    "de": "Felder nur an passenden Elementen",
+    "en": "Fields only on matching elements"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "S15"
+  },
+  "description": {
+    "de": "Ein Feld steht nur an einem Element, für das BPMN oder die Erweiterung des Generators es vorsieht, und hat den richtigen Typ. Beispiele: `isCompensation`, `role` und Schleifen nur an Aktivitäten, `system` nur an Aufgaben, `calledElement` nur an Aufrufaktivitäten, `isInterrupting: false` nur am Startereignis eines Ereignis-Unterprozesses. Eine Bedingung steht nur an einem Fluss, der aus einer Aktivität oder einem exklusiven, inklusiven oder komplexen Gateway kommt und nicht der Standardfluss ist. Solche falsch gesetzten Angaben fehlen in der geschriebenen Datei. Gemeldet wird auch `marker: \"none\"` an einem Ereignis, das einen Auslöser braucht. Geprüft werden alle Ebenen.",
+    "en": "A field stands only on an element for which BPMN or the extension of the generator provides it, and it has the right type. Examples: `isCompensation`, `role` and loops only on activities, `system` only on tasks, `calledElement` only on call activities, `isInterrupting: false` only on the start event of an event subprocess. A condition stands only on a flow that leaves an activity or an exclusive, inclusive or complex gateway and is not the default flow. Such misplaced values are missing from the written file. The rule also reports `marker: \"none\"` on an event that needs a trigger. It checks all levels."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§10.2 (Activity), §10.2.2/§10.2.3 (Task attributes), §10.2.5 (SubProcess), §10.2.6 (CallActivity), §10.3.1 (Sequence Flow conditionExpression), §10.3.5 (StartEvent isInterrupting in an Event Sub-Process), §10.5 (a default flow's condition is ignored)",
+        "cmof": "Activity.isForCompensation (BPMN20.cmof:1095), SubProcess.triggeredByEvent (:1147, inherited by Transaction :1233), CallActivity.calledElement (:1188), ScriptTask.scriptFormat (:1251), DataObjectReference.isCollection (:641), ScriptTask.script (:1251), BoundaryEvent.cancelActivity (:301), EventBasedGateway.eventGatewayType (:1015), `instantiate` granted per class to EventBasedGateway (:1015) and ReceiveTask (:1214), Activity.loopCharacteristics (:1095), Activity.resources (the ResourceRole a `role` becomes), and `implementation` granted per class to UserTask (:1263), ServiceTask (:1240), SendTask (:1229), ReceiveTask (:1214) and BusinessRuleTask (:1177) — never inherited from Activity, which is why a plain Task, a scriptTask, a manualTask and every container may not carry it. The scopes live once in `OMG_NODE_FIELD_SCOPE` (types.js) and are shared with the serialiser."
+      }
+    }
+  ]
+}

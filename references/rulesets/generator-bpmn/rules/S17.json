@@ -1,0 +1,27 @@
+{
+  "id": "S17",
+  "title": {
+    "de": "Verweis auf eine Definition ist eindeutig",
+    "en": "Definition reference is unambiguous"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "S17"
+  },
+  "description": {
+    "de": "Ein Ereignis mit dem Marker Nachricht, Signal, Fehler oder Eskalation nennt seine Definition, sobald das Modell mehrere Definitionen dieser Art hat. Fehlt die Angabe, schreibt der Generator keinen Verweis. Gibt es nur eine Definition der Art, gilt sie ohne Angabe. Geprüft werden alle Ebenen.",
+    "en": "An event with a message, signal, error or escalation marker names its definition as soon as the model has several definitions of that kind. Without it the generator writes no reference. If there is only one definition of the kind, it applies without being named. The rule checks all levels."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§8.4.3, §8.4.4, §10.5.3 (the *Ref of an EventDefinition is optional, [0..1])",
+        "cmof": "MessageEventDefinition.messageRef, SignalEventDefinition.signalRef, ErrorEventDefinition.errorRef, EscalationEventDefinition.escalationRef (multiplicity 0..1) — which is why the XML stays valid and the finding is a WARNING."
+      }
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+[
+  {
+    "name": "soundness",
+    "label": "Soundness",
+    "notation": "BPMN",
+    "kind": "specific"
+  },
+  {
+    "name": "style",
+    "label": "Style",
+    "notation": "BPMN",
+    "kind": "specific"
+  },
+  {
+    "name": "pragmatics",
+    "label": "Pragmatics",
+    "notation": "BPMN",
+    "kind": "specific"
+  },
+  {
+    "name": "workflow_net",
+    "label": "Workflow-Net soundness",
+    "notation": "BPMN",
+    "kind": "specific"
+  },
+  {
+    "name": "optimization",
+    "label": "Optimization advisory",
+    "notation": "BPMN",
+    "kind": "specific"
+  },
+  {
+    "name": "soundness",
+    "label": "Soundness",
+    "notation": "DMN",
+    "kind": "specific"
+  },
+  {
+    "name": "semantics",
+    "label": "Semantics",
+    "notation": "DMN",
+    "kind": "specific"
+  },
+  {
+    "name": "best_practice",
+    "label": "Best practice",
+    "notation": "DMN",
+    "kind": "specific"
+  },
+  {
+    "name": "consistency",
+    "label": "Consistency between notations",
+    "notation": "cross",
+    "kind": "crossNotation"
+  }
+]

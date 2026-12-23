@@ -1,0 +1,27 @@
+{
+  "id": "S16",
+  "title": {
+    "de": "Verweis auf eine Definition ist gültig",
+    "en": "Definition reference is valid"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "S16"
+  },
+  "description": {
+    "de": "`messageRef`, `signalRef`, `errorRef` und `escalationRef` nennen eine Definition der passenden Art aus der Liste `definitions` des Modells. Der Verweis steht an einem Ereignis, dessen Marker zur Art passt; `messageRef` darf auch an einer Sende- oder Empfangsaufgabe stehen. Geprüft werden alle Ebenen.",
+    "en": "`messageRef`, `signalRef`, `errorRef` and `escalationRef` name a definition of the matching kind in the `definitions` list of the model. The reference stands on an event whose marker matches that kind; `messageRef` may also stand on a send or receive task. The rule checks all levels."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§8.4.3 (Message), §8.4.4 (Signal), §10.5.3 (Error, Escalation), §10.2.4 (SendTask, ReceiveTask)",
+        "cmof": "MessageEventDefinition.messageRef, SignalEventDefinition.signalRef, ErrorEventDefinition.errorRef and EscalationEventDefinition.escalationRef are IDREFs to the matching root element; SendTask.messageRef and ReceiveTask.messageRef likewise (bpmn-moddle bpmn.json). The domains live once in `OMG_NODE_FIELD_SCOPE` (types.js)."
+      }
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "id": "B02",
+  "title": {
+    "de": "Größe der Entscheidungstabelle",
+    "en": "Decision table size"
+  },
+  "category": "technical",
+  "notation": "DMN",
+  "layer": "best_practice",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "B02"
+  },
+  "description": {
+    "de": "Eine Entscheidungstabelle hat höchstens 20 Regeln (Parameter `maxRulesPerTable`). Größere Tabellen lassen sich meist in mehrere Entscheidungen aufteilen.",
+    "en": "A decision table has at most 20 rules (parameter `maxRulesPerTable`). Larger tables can usually be split into several decisions."
+  },
+  "params": {
+    "maxRulesPerTable": {
+      "type": "integer",
+      "default": 20,
+      "min": 0,
+      "description": {
+        "de": "Höchstzahl der Regeln je Entscheidungstabelle",
+        "en": "Maximum number of rules per decision table"
+      }
+    }
+  },
+  "source": [
+    {
+      "ref": {
+        "note": "Threshold in config.json → dmn.maxRulesPerTable (default 20)"
+      }
+    }
+  ]
+}

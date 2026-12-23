@@ -1,0 +1,20 @@
+{
+  "id": "WF_LIMIT",
+  "title": {
+    "de": "Prüfung an der Grenze abgebrochen",
+    "en": "Check stopped at its limit"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "workflow_net",
+  "runsIn": "main",
+  "severity": "INFO",
+  "check": {
+    "impl": "WF_LIMIT"
+  },
+  "description": {
+    "de": "Weist darauf hin, dass die Suche im Petrinetz aufgehört hat, bevor alle erreichbaren Zustände geprüft waren: an der Höchstzahl der Zustände oder weil der Speicher knapp wurde. WF01 und die Erreichbarkeit des Endes (WF03) sind dann nicht vollständig geprüft.",
+    "en": "Points out that the search in the Petri net stopped before all reachable states were checked: at the maximum number of states or because memory ran low. WF01 and whether the end can be reached (WF03) are then not fully checked."
+  },
+  "export": false
+}

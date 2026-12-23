@@ -1,0 +1,19 @@
+{
+  "id": "SC01",
+  "title": {
+    "de": "Zweig ohne Szenario",
+    "en": "Branch without a scenario"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "workflow_net",
+  "runsIn": "scenario",
+  "severity": "WARNING",
+  "check": {
+    "impl": "SC01"
+  },
+  "description": {
+    "de": "Jeder ausgehende Fluss eines verzweigenden exklusiven Gateways kommt in mindestens einem berechneten Szenario vor. Nicht beurteilt werden Gateways, an denen eine Schleife beginnt oder endet. Die Regel meldet nichts, wenn die Berechnung an der Höchstzahl der Szenarien oder an der Höchstlänge eines Wegs aufgehört hat oder ein Weg in einer Sackgasse endet.",
+    "en": "Every outgoing flow of an exclusive gateway that splits occurs in at least one computed scenario. Gateways where a loop starts or ends are not judged. The rule reports nothing when the computation stopped at the maximum number of scenarios or the maximum length of a path, or when a path ends in a dead end."
+  }
+}

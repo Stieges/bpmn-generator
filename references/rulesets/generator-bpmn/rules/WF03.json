@@ -1,0 +1,26 @@
+{
+  "id": "WF03",
+  "title": {
+    "de": "Prozess endet ordentlich (Proper Completion)",
+    "en": "Process ends properly (proper completion)"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "workflow_net",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "WF03"
+  },
+  "description": {
+    "de": "Im Petrinetz des Prozesses gibt es keinen erreichbaren Zustand, in dem der Ablauf vor dem Ende stecken bleibt (Deadlock). Das Ende ist erreichbar, und wenn es erreicht ist, läuft nirgends mehr etwas. Bricht die Suche an ihrer Grenze ab, meldet die Regel nur, was sie bis dahin gefunden hat.",
+    "en": "In the Petri net of the process there is no reachable state in which the flow is stuck before the end (deadlock). The end can be reached, and once it is reached nothing is still running. If the search stops at its limit, the rule reports only what it has found so far."
+  },
+  "source": [
+    {
+      "ref": {
+        "vdaalst": "Soundness Def. 3"
+      }
+    }
+  ]
+}

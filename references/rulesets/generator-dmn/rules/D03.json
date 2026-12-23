@@ -1,0 +1,26 @@
+{
+  "id": "D03",
+  "title": {
+    "de": "Anforderung passt zu den verbundenen Elementen",
+    "en": "Requirement matches the connected elements"
+  },
+  "category": "technical",
+  "notation": "DMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "D03"
+  },
+  "description": {
+    "de": "Eine Anforderung verbindet nur Elementarten, die DMN dafür vorsieht, und hat die Art, die sich aus dem Paar ergibt (Information, Wissen oder Autorität). In Eingabedaten führt keine Anforderung hinein.",
+    "en": "A requirement connects only element types that DMN permits and has the type that follows from the pair (information, knowledge or authority). No requirement leads into input data."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "DMN 1.3 §6.2.3, Table 2 \"Requirements connection rules\""
+      }
+    }
+  ]
+}

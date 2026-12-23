@@ -1,0 +1,26 @@
+{
+  "id": "S03",
+  "title": {
+    "de": "Kanten verbinden vorhandene Knoten",
+    "en": "Edges connect existing nodes"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "S03"
+  },
+  "description": {
+    "de": "Quelle und Ziel jeder Kante auf der obersten Ebene eines Prozesses sind Knoten dieser Ebene. Aufgeklappte Unterprozesse prüft S11.",
+    "en": "The source and the target of every edge at the top level of a process are nodes of that level. Expanded subprocesses are checked by S11."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§7.6.1"
+      }
+    }
+  ]
+}

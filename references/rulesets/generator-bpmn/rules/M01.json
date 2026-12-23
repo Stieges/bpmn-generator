@@ -1,0 +1,27 @@
+{
+  "id": "M01",
+  "title": {
+    "de": "Aufgaben mit Objekt und Verb benennen",
+    "en": "Name tasks with an object and a verb"
+  },
+  "category": "wording",
+  "notation": "BPMN",
+  "layer": "style",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "M01"
+  },
+  "description": {
+    "de": "Der Name einer Aufgabe nennt Objekt und Verb, im Deutschen mit dem Verb im Infinitiv am Ende („Antrag prüfen“), im Englischen mit dem Verb vorn („Review application“). Mit einer Modellsprache (`language`) prüft die Regel nach deren Konvention alle Ebenen, dazu die Namen von Unterprozessen und Aufrufaktivitäten: Sie nennen ein Thema, keine Tätigkeit und keinen Zustand. Ohne Modellsprache prüft eine einfache Heuristik nur die Aufgaben der obersten Ebene. Aufgaben ohne Namen meldet sie nicht, und für eine Sprache ohne Namensdaten prüft sie nichts.",
+    "en": "The name of a task states an object and a verb: in German with the verb as an infinitive at the end (\"Antrag prüfen\"), in English with the verb first (\"Review application\"). With a model language (`language`) the rule checks all levels by the convention of that language, and also the names of subprocesses and call activities: they name a topic, not an activity and not a state. Without a model language a simple heuristic checks only the tasks at the top level. It does not report tasks without a name, and for a language without naming data it checks nothing."
+  },
+  "source": [
+    {
+      "ref": {
+        "silver": "Ch.3",
+        "pmg": "G6"
+      }
+    }
+  ]
+}

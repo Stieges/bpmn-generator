@@ -1,0 +1,27 @@
+{
+  "id": "D11",
+  "title": {
+    "de": "Kreuztabelle ist eindeutig",
+    "en": "Crosstab is unique"
+  },
+  "category": "technical",
+  "notation": "DMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "D11"
+  },
+  "description": {
+    "de": "Eine Entscheidungstabelle in der Darstellung als Kreuztabelle (`CrossTable`) hat die Trefferrichtlinie UNIQUE oder nennt keine.",
+    "en": "A decision table shown as a crosstab (`CrossTable`) has the hit policy UNIQUE or names none."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "DMN 1.3 §8.1",
+        "quote": "Crosstab tables are always Unique and need no indicator"
+      }
+    }
+  ]
+}

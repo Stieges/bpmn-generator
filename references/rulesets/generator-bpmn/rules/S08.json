@@ -1,0 +1,26 @@
+{
+  "id": "S08",
+  "title": {
+    "de": "Weg eines Randereignisses erreicht ein Ende",
+    "en": "Path of a boundary event reaches an end"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "S08"
+  },
+  "description": {
+    "de": "Der Weg, der von einem Randereignis ausgeht, erreicht ein Endereignis auf derselben Ebene, auch über ein Link-Ereignispaar. Ein Randereignis ohne ausgehenden Fluss meldet die Regel nicht. Geprüft wird die oberste Ebene jedes Prozesses.",
+    "en": "The path that leaves a boundary event reaches an end event on the same level, also across a pair of link events. A boundary event without an outgoing flow is not reported. The rule checks the top level of every process."
+  },
+  "source": [
+    {
+      "ref": {
+        "silver": "M14"
+      }
+    }
+  ]
+}

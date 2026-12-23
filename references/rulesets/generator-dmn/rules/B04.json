@@ -1,0 +1,26 @@
+{
+  "id": "B04",
+  "title": {
+    "de": "Eingabedaten haben einen Typ",
+    "en": "Input data has a type"
+  },
+  "category": "technical",
+  "notation": "DMN",
+  "layer": "best_practice",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "B04"
+  },
+  "description": {
+    "de": "Jedes Eingabedatum nennt in `typeRef` seinen Datentyp. Ohne Typ lassen sich die Bedingungen in den Tabellen nicht dagegen prüfen.",
+    "en": "Every input data element names its data type in `typeRef`. Without a type the conditions in the tables cannot be checked against it."
+  },
+  "source": [
+    {
+      "ref": {
+        "note": "Untyped input makes the unary tests in every table that uses it unverifiable"
+      }
+    }
+  ]
+}
