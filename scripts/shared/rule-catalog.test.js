@@ -63,14 +63,14 @@ describe('the BPMN main catalog', () => {
 
   test('a rule only in code aborts the build and names it "only in code"', () => {
     const register = { ...BPMN_MAIN, entries: [...BPMN_MAIN.entries, { id: 'S99', check: () => ({ pass: true }) }] };
-    expect(registerFindings(register)).toEqual(['S99: only in code — the ontology has no rule S99']);
+    expect(registerFindings(register)).toEqual(['S99: only in code — the rule register has no rule S99']);
     expect(() => buildRuleCatalog(register)).toThrow(/scripts\/bpmn\/rules\.js: the rule catalog does not match .*S99: only in code/);
   });
 
-  test('a BPMN main rule only in the ontology aborts the build and names it "only in the ontology"', () => {
+  test('a BPMN main rule only in the vocabulary aborts the build and names it "only in the rule register"', () => {
     const v = buildVocabulary(withRule(raw(), 'S98', 'BPMN', 'soundness'));
-    expect(registerFindings(BPMN_MAIN, v)).toEqual(['S98: only in the ontology — scripts/bpmn/rules.js registers no check for it']);
-    expect(() => buildRuleCatalog(BPMN_MAIN, v)).toThrow(/S98: only in the ontology/);
+    expect(registerFindings(BPMN_MAIN, v)).toEqual(['S98: only in the rule register — scripts/bpmn/rules.js registers no check for it']);
+    expect(() => buildRuleCatalog(BPMN_MAIN, v)).toThrow(/S98: only in the rule register/);
   });
 
   test('bpmn/rules.js checks only BPMN rules that run in main: SC01 is not "missing" there', () => {
@@ -80,7 +80,7 @@ describe('the BPMN main catalog', () => {
 
   test('a code entry still carrying a metadata literal names rule and field', () => {
     const entries = BPMN_MAIN.entries.map((e) => (e.id === 'S04' ? { ...e, defaultSeverity: 'WARNING' } : e));
-    expect(registerFindings({ ...BPMN_MAIN, entries })).toEqual(['S04: carries its own defaultSeverity literal — that belongs to references/ontology.jsonld']);
+    expect(registerFindings({ ...BPMN_MAIN, entries })).toEqual(['S04: carries its own defaultSeverity literal — that belongs to references/rulesets']);
   });
 
   test('a rule in the wrong module names the rule and the module\'s rule set', () => {
@@ -181,8 +181,9 @@ describe('net-analysis issues carry the ontology severity of their rule', () => 
 
 describe('import graph — no cycle', () => {
   const importsOf = (rel) => [...readFileSync(join(__dirname, '..', rel), 'utf8').matchAll(/^\s*(?:import|export)\s[^;]*?from\s+'([^']+)'/gm)].map((m) => m[1]);
-  test('rule-catalog.js imports only ontology.js', () => {
-    expect(importsOf('shared/rule-catalog.js')).toEqual(['./ontology.js']);
+  test('rule-catalog.js imports only ontology.js and rule-register.js; the register never imports the catalog', () => {
+    expect(importsOf('shared/rule-catalog.js')).toEqual(['./ontology.js', './rule-register.js']);
+    expect(importsOf('shared/rule-register.js').filter((p) => p.startsWith('.'))).toEqual(['./resource-paths.js', './ontology.js']);
   });
 });
 
@@ -198,7 +199,7 @@ describe('the DMN main catalog', () => {
 
   test('a DMN gap names D99 for dmn/rules.js and leaves the BPMN catalog untouched', () => {
     const v = buildVocabulary(withRule(raw(), 'D99', 'DMN', 'soundness'));
-    expect(registerFindings(DMN_MAIN, v)).toEqual(['D99: only in the ontology — scripts/dmn/rules.js registers no check for it']);
+    expect(registerFindings(DMN_MAIN, v)).toEqual(['D99: only in the rule register — scripts/dmn/rules.js registers no check for it']);
     expect(registerFindings(BPMN_MAIN, v)).toEqual([]);
   });
 

@@ -1,21 +1,23 @@
 /**
- * Rule catalogs — joining a module's rule logic (code) with the rule's metadata (ontology).
+ * Rule catalogs — joining a module's rule logic (code) with the rule's metadata (rule register).
  *
- * references/ontology.jsonld says which rules exist and, for each, its rule set (notation, or
- * cross-notation), layer, default severity and run location (`main` = runRules/runDmnRules,
- * `scenario` = scripts/scenarios/pipeline.js). The code says only how a rule checks. Each rule
- * module declares a REGISTER — its own path, the partition (rule set + run location) that path
- * stands for, and its entries `{ id, description, ref?, scope?, check }` — and builds its catalog
- * here when it is imported.
+ * The rule register (references/rulesets/, read by rule-register.js) says which rules exist and, for
+ * each, its rule set (notation, or cross-notation), layer, default severity and run location (`main` =
+ * runRules/runDmnRules, `scenario` = scripts/scenarios/pipeline.js), its texts and its source. The
+ * code says only how a rule checks. Each rule module declares a REGISTER — its own path, the
+ * partition (rule set + run location) that path stands for, and its entries `{ id, scope?, check }` —
+ * and builds its catalog here when it is imported.
  *
- * A gap in either direction (a rule only in code, a rule only in the ontology), a rule in the wrong
- * module, or an entry still carrying its own metadata literal aborts the build of THAT module only
- *: bpmn/ never imports dmn/, so a DMN gap can never break the BPMN pipeline.
- * The ontology loader knows nothing of this module (no import cycle).
+ * A gap in either direction (a rule only in code, a rule only in the rule register), a rule in the
+ * wrong module, or an entry still carrying its own metadata literal aborts the build of THAT module
+ * only: bpmn/ never imports dmn/, so a DMN gap can never break the BPMN pipeline. A broken shipped
+ * file is different: rule-register.js throws at import, for every module, as a broken ontology does.
+ * Neither the ontology loader nor the register loader knows this module (no import cycle).
  */
-import { VOCABULARY, CROSS_NOTATION } from './ontology.js';
+import { CROSS_NOTATION } from './ontology.js';
+import { REGISTER_VOCABULARY } from './rule-register.js';
 
-/** Metadata the ontology owns. A rule entry in code must not carry any of these. */
+/** Metadata the rule register owns. A rule entry in code must not carry any of these. */
 export const RULE_METADATA_FIELDS = Object.freeze(['layer', 'defaultSeverity', 'notation', 'notations', 'kind', 'runsIn', 'ruleSet']);
 
 /**
@@ -36,21 +38,21 @@ export function partitionForModule(module) {
 const describe = (p) => `rule set ${p.ruleSet}, runs in ${p.runsIn}`;
 
 /**
- * Ontology rules a module with this partition must implement. Rules of an announced notation
+ * Registered rules a module with this partition must implement. Rules of an announced notation
  * (ArchiMate) are never expected in code.
  */
-export function rulesExpectedIn(partition, vocabulary = VOCABULARY) {
+export function rulesExpectedIn(partition, vocabulary = REGISTER_VOCABULARY) {
   const status = new Map(vocabulary.notations.map((n) => [n.name, n.status]));
   return vocabulary.rules.filter((r) => r.ruleSet === partition.ruleSet && r.runsIn === partition.runsIn
     && r.notations.every((n) => status.get(n) === 'supported'));
 }
 
 /**
- * Everything wrong with a register against the ontology, as messages; `[]` when it matches.
+ * Everything wrong with a module's register against the rule register, as messages; `[]` when it matches.
  * Pure — the parity tests call it with synthetic registers and vocabularies.
  * @param {{ module: string, partition: { ruleSet: string, runsIn: string }, entries: Array<{ id: string }> }} register
  */
-export function registerFindings(register, vocabulary = VOCABULARY) {
+export function registerFindings(register, vocabulary = REGISTER_VOCABULARY) {
   const { module, partition, entries } = register;
   const out = [];
   const fromPath = partitionForModule(module);
@@ -62,29 +64,29 @@ export function registerFindings(register, vocabulary = VOCABULARY) {
   ids.forEach((id, i) => { if (ids.indexOf(id) !== i) out.push(`${id}: registered twice`); });
   for (const e of entries) {
     const rule = byId.get(e.id);
-    if (!rule) out.push(`${e.id}: only in code — the ontology has no rule ${e.id}`);
+    if (!rule) out.push(`${e.id}: only in code — the rule register has no rule ${e.id}`);
     else if (rule.ruleSet !== fromPath.ruleSet || rule.runsIn !== fromPath.runsIn) {
       out.push(`${e.id}: lies in ${module} (${describe(fromPath)}), but the ontology puts it in ${describe(rule)}`);
     }
     for (const field of RULE_METADATA_FIELDS) {
-      if (Object.hasOwn(e, field)) out.push(`${e.id}: carries its own ${field} literal — that belongs to references/ontology.jsonld`);
+      if (Object.hasOwn(e, field)) out.push(`${e.id}: carries its own ${field} literal — that belongs to references/rulesets`);
     }
   }
   for (const r of rulesExpectedIn(fromPath, vocabulary)) {
-    if (!ids.includes(r.id)) out.push(`${r.id}: only in the ontology — ${module} registers no check for it`);
+    if (!ids.includes(r.id)) out.push(`${r.id}: only in the rule register — ${module} registers no check for it`);
   }
   return out;
 }
 
 /**
  * The catalog a runner walks: the register's entries in register order, each completed with
- * `layer` and `defaultSeverity` from the ontology. Throws, naming the module and every finding,
+ * `layer` and `defaultSeverity` from the rule register. Throws, naming the module and every finding,
  * when the register does not match — there is no fallback to metadata embedded in code.
  */
-export function buildRuleCatalog(register, vocabulary = VOCABULARY) {
+export function buildRuleCatalog(register, vocabulary = REGISTER_VOCABULARY) {
   const findings = registerFindings(register, vocabulary);
   if (findings.length) {
-    throw new Error(`${register.module}: the rule catalog does not match references/ontology.jsonld — ${findings.join('; ')}`);
+    throw new Error(`${register.module}: the rule catalog does not match references/rulesets — ${findings.join('; ')}`);
   }
   const byId = new Map(vocabulary.rules.map((r) => [r.id, r]));
   return register.entries.map((e) => ({ ...e, layer: byId.get(e.id).layer, defaultSeverity: byId.get(e.id).defaultSeverity }));
@@ -96,7 +98,7 @@ export function buildRuleCatalog(register, vocabulary = VOCABULARY) {
  * scenario rules (named, so a profile touching one gets a precise warning), and each rule's layer
  * and default severity.
  */
-export function profileContext(ruleSet, vocabulary = VOCABULARY) {
+export function profileContext(ruleSet, vocabulary = REGISTER_VOCABULARY) {
   const own = vocabulary.rules.filter((r) => r.ruleSet === ruleSet);
   return {
     ruleSet,
