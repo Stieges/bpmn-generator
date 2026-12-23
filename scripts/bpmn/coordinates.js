@@ -675,7 +675,7 @@ function buildCoordinateMap(elkResult, lc) {
   // geometry.
 
   // §5.7  Node label boxes — see placeNodeLabels. A pass that moves a node afterwards
-  //        (lane compaction) re-derives them; pipeline.js does so once, after the last one.
+  //        (lane compaction) re-derives them; layout-stage.js does so once, after the last one.
   const nodeLabels = placeNodeLabels(coords, lc);
 
   return { coords, laneCoords, poolCoords, edgeCoords, edgeLabels, nodeLabels };
@@ -920,7 +920,7 @@ function boxesOverlap(a, b) {
  * that wraps the candidate whole; a boundary event's host therefore always does. No free candidate:
  * the default box stays, so the result is never worse than without the pass.
  *
- * Runs after routeMessageFlows (pipeline.js), because a message flow's port at a node's bottom is
+ * Runs after routeMessageFlows (layout-stage.js), because a message flow's port at a node's bottom is
  * only known then. That does not break "message flows last": a label box is not route geometry and
  * nothing routes around node labels after this point; only the two renderers read them.
  *
@@ -1202,7 +1202,7 @@ function placeEdgeLabel(text, pts, { preferred = null, fallback = null, avoidLin
  * Extracted from §5.6 so that a pass which re-routes an edge after
  * buildCoordinateMap has returned can refresh that edge's label instead of
  * leaving it stranded on a segment the route no longer has — see
- * pipeline.js's refreshMovedLabels.
+ * layout-stage.js's refreshMovedLabels.
  */
 function computeSequenceFlowLabel(edge, pts, coords, { laneLines = [], avoidRoutes = [] } = {}) {
   const obstacles = laneLines.length ? Object.values(coords) : [];

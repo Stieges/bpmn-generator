@@ -480,7 +480,7 @@ function candidateRoutes(points) {
  *
  * Returns a new edgeCoords map. Routes it did not change keep their original
  * array reference, so a caller can detect what moved with `old[id] !== new[id]`
- * — pipeline.js uses exactly that to refresh only the affected edge labels.
+ * — layout-stage.js uses exactly that to refresh only the affected edge labels.
  * When there is no crossing at all the input map is returned untouched, which
  * is what keeps every crossing-free fixture (all seven golden fixtures among
  * them) byte-identical.
@@ -598,7 +598,7 @@ export function repairCrossings(edgeCoords, coords, edges, skipIds = new Set(), 
  * and not every subset. Returns the routes to hand to repairCrossings, and the reverted edge ids.
  * No blanket exception for any class of edge: whatever is reverted was measured to cost a crossing.
  *
- * Runs only when `layout.crossingRepair` is enabled: it sits inside that block in pipeline.js, so
+ * Runs only when `layout.crossingRepair` is enabled: it sits inside that block in layout-stage.js, so
  * with crossingRepair off the #52 routes go unguarded.
  *
  * Cost: two extra repairCrossings runs on every call (one for `routes`, one for `legacyRoutes`),

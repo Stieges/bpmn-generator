@@ -30,7 +30,7 @@ const DEFAULT_ALONG_MIN_PX = 5; // bpmn-js arrowhead length — see DI08; the pi
  * @param lc        Logic-Core
  * @param opts.tolerance  overlap slack in px (default 1) — abutting edges are fine
  * @param opts.alongOutlineMinPx  DI08 threshold in px (default 5); config `layout.alongOutlineMinPx`,
- *        passed in by pipeline.js so this pass reads no config (its only import is types.js)
+ *        passed in by the caller so this pass reads no config (its only import is types.js)
  * @returns { ok, issues: [{ code, severity, message, elements }] }
  */
 function checkDiagramIntegrity(coordMap, lc, opts = {}) {
@@ -382,7 +382,7 @@ function sequenceFlowIssues(lc, coordMap, { tol, alongMinPx }) {
 
 /**
  * Which sequence flows have a DI08, DI09 or DI11 finding, and which of the three: the very findings
- * checkDiagramIntegrity reports, as a map. pipeline.js asks it at the end of the routing chain and
+ * checkDiagramIntegrity reports, as a map. layout-stage.js asks it at the end of the routing chain and
  * hands the answer to repairRemainingFlowDefects (edge-simplify.js).
  *
  * @param lc        Logic-Core

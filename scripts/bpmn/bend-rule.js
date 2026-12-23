@@ -51,7 +51,7 @@
  * each replacement lowers 3 × bends + side penalty of one edge and touches no other edge's, so it
  * ends — which makes it idempotent: a second run finds nothing to do.
  *
- * Where it runs (pipeline.js): after every pass that moves a shape or a route — lane compaction, its
+ * Where it runs (layout-stage.js): after every pass that moves a shape or a route — lane compaction, its
  * re-route and the stuck-end pass — so it judges final geometry; before edge-label repair and
  * routeMessageFlows. Switched by layout.bendRule (default on).
  *

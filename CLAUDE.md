@@ -24,7 +24,7 @@ Used as a Claude Code Skill (SKILL.md) — the LLM extracts Logic-Core JSON from
 
 ## Architecture
 
-7 top-level scripts (standalone tooling) + 44 bpmn-pipeline + 20 dmn (growing) + 17 shared + 2 cross-notation + 7 agent +
+7 top-level scripts (standalone tooling) + 46 bpmn-pipeline + 20 dmn (growing) + 17 shared + 2 cross-notation + 7 agent +
 11 robustness + 6 scenarios (growing) modules under `scripts/`. Verify current inventory with
 `find scripts -name '*.js' -not -path '*/node_modules/*' -not -name '*.test.js' | wc -l`.
 
@@ -35,6 +35,9 @@ scripts/bpmn/ — Core Pipeline (run on every generate call)
   │                            fenced in shared/rule-registers.test.js and shared/rule-catalog.test.js — and
   │                            ../shared/catalog.js (`loadCliCatalog`, for `--catalog`); its import within bpmn/
   │                            for format 2.0 is model-v2.js: resolveFields before the rules, formLanes after them)
+    ├── layout-stage.js      ← layout.js, coordinates.js, edge-simplify.js, bend-rule.js, visual-refinement.js,
+    │                          di-check.js (sequenceFlowDefects), ../shared/utils.js (layoutStage: every layout
+    │                          pass of one diagram, from ELK to the finished coordMap; called by pipeline.js)
     ├── validate.js          ← rules.js
     ├── rules.js             ← types.js, workflow-net.js, optimize.js, icons.js (markerOf), naming/index.js (M01/M02 follow the model's `language`)
     ├── scenario-rules.js    ← workflow-net.js, ../shared/rule-catalog.js (SC01, SC06 — the BPMN rules of the scenario pipeline; called only by scenarios/pipeline.js)
@@ -334,7 +337,7 @@ layout and rendering. Two rules make it hold:
    `layout.bendRuleLimits.portCornerMarginPx` clear of the corners, which lies on the outline as
    exactly as a midpoint does.
    External node labels (events incl. boundary events, gateways, data objects and stores) are boxes
-   in `coordMap.nodeLabels` (`placeNodeLabels`, `coordinates.js` §5.7), re-derived in `pipeline.js`
+   in `coordMap.nodeLabels` (`placeNodeLabels`, `coordinates.js` §5.7), re-derived in `layout-stage.js`
    after the last pass that moves a node; `bpmn-xml.js` writes the box as the `BPMNLabel` bounds and
    `svg.js` draws its `lines` into it. The bounds are the box widened about its centre (`coordinates.js`
    `labelBounds`, edge labels too): one line to a whole pixel plus 1 px, several lines to the 90 px
@@ -347,7 +350,7 @@ layout and rendering. Two rules make it hold:
    size source for both `layout.js` (`artifactReserveHeight`) and `placeArtifacts`; `bpmn-xml.js`
    writes the box, `svg.js` draws `lines` into it and never re-wraps.
 2. **Anything depending on final geometry runs last.** Message flow routes must lie in the gap
-   between participants, so `routeMessageFlows()` runs in `pipeline.js` *after* visual refinement —
+   between participants, so `routeMessageFlows()` runs in `layout-stage.js` *after* visual refinement —
    the last pass that can still move a participant. Two label passes run after it, in this order:
    1. `repairMessageFlowLabels` (`layout.messageFlowLabelRepair`, on by default, #88): a message-flow
       label that overlaps a route (its own or another flow's), a shape, a node label, another edge
@@ -397,6 +400,7 @@ membership instead of coordinates.
 | File | Purpose |
 |------|---------|
 | `scripts/bpmn/pipeline.js` | Orchestrator + CLI + Public API (`runPipeline`) |
+| `scripts/bpmn/layout-stage.js` | `layoutStage(lc, opts, refine)` → `{ coordMap, layoutInfos }` — the order of the layout passes: ELK graph, coordinates, edge simplification and repair, lane compaction, bend rule, gateway tips, label and message-flow passes. Changes `lc` in place (`logicCoreToElk` sorts `proc.nodes`) |
 | `scripts/bpmn/rules.js` | Rule engine of the BPMN rule set: 42 BPMN rules, 5 layers (Soundness/Style/Pragmatics/Workflow-Net/Optimization; last two opt-in) — 40 run here, SC01/SC06 in the scenario pipeline; M05 and M06 judge message flow and event names only under a declared `language`. Counts per rule set: `VOCABULARY.ruleSets` (`scripts/shared/ontology.js`). Layer and default severity of every rule come from `references/ontology.jsonld` via `buildRuleCatalog`; the code keeps only the checks (`RULE_REGISTER`). |
 | `scripts/bpmn/optimize.js` | `runOptimizationAnalysis` — graph-heuristic redesign advisories (O01–O04) + Lean metrics; opt-in via `optimize`/`soll` mode |
 | `scripts/bpmn/redesign.js` | Five deterministic redesign transforms (`parallelize`, `mergeTasks`, `relane`, `reorderKnockouts`, `isolateException`), each as a `preview*` (feasible? why/why not) + `apply*` pair; no LLM |
