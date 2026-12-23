@@ -33,8 +33,8 @@
  * - E (1.x): one pool without partners, lanes or systems; no catalogue. A view with `lanes` is refused
  *   for it (ViewRejectedError), so it runs without a view or with one that sets `layout` only.
  * Views: `baselineView` is what the adapter calls today (P and E: none; S: lanes by system);
- * `acceptanceView` the view with the keys planned for 4.1.0 (`layout.reserveAttachedSpace`, and for S
- * `lanes.mergeLane`). Until those keys exist the view gate refuses the acceptance views.
+ * `acceptanceView` the view with the keys new in 4.1.0 (`layout.reserveAttachedSpace`, and for S
+ * `lanes.mergeLane`).
  */
 
 const KEYS = new Set(['routes', 'autos', 'fallbacks', 'neighbours', 'abortNote', 'errorNotes', 'variant', 'reverseRouteExits']);
@@ -45,8 +45,9 @@ export const ERROR_NOTE = 'on failure: error state; step ends unless later manua
 export const SYSTEMS_VIEW = Object.freeze({ view: 'systems', version: '1.0', lanes: 'system' });
 /** The system view with merge gateways in the lane their predecessors agree on, no other key: what is valid today. */
 export const MERGE_LANE_VIEW = Object.freeze({ view: 'systems', version: '1.0', lanes: Object.freeze({ by: 'system', mergeLane: 'predecessors' }) });
+/** The two acceptance views. */
 const POOLED_ACCEPTANCE = { view: 'pooled', version: '1.0', layout: { reserveAttachedSpace: true } };
-const SYSTEMS_ACCEPTANCE = {
+export const SYSTEMS_ACCEPTANCE = {
   view: 'systems', version: '1.0',
   lanes: { by: 'system', mergeLane: 'predecessors' },
   layout: { reserveAttachedSpace: true },

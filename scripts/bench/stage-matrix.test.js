@@ -116,6 +116,14 @@ describe('stage matrix', () => {
     expect(MERGE_LANE_FENCE_CELLS.map((c) => baseline[cellKey({ ...c, view: 'baseline' })].strict)).toEqual([1, 2]);
   });
 
+  test('with the acceptance views every shape is pinned free of --strict findings, except the declared order of M22 (DI05)', () => {
+    const cells = CELLS.filter((c) => c.view === 'acceptance');
+    expect(cells).toHaveLength(45);
+    const failing = cells.filter((c) => baseline[cellKey(c)].status !== 'ok' || baseline[cellKey(c)].strict !== 0);
+    expect(failing.map(cellKey)).toEqual(['M22 × P × acceptance']);
+    expect(baseline['M22 × P × acceptance'].di.map((d) => d.split(':')[0])).toEqual(Array(6).fill('DI05'));
+  });
+
   test.each([...FENCE_CELLS, ...MERGE_LANE_FENCE_CELLS].map((c) => [cellKey(c), c]))('%s gives the pinned findings', (key, cell) => {
     const got = runCellInChild(cell);
     times.push(`${key} ${got.ms ?? got.status}`);

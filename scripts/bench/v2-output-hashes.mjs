@@ -16,6 +16,8 @@
  * One more entry has a hash but no golden files: the system view with `lanes.mergeLane: 'predecessors'`, which no
  * shipped view sets, on a generated stage (tests/support/stage-builder.mjs) of one route, whose merge has
  * agreeing predecessors and moves, and one fallback pair, whose merge has disagreeing ones and stays.
+ * A second such entry adds `layout.reserveAttachedSpace` on a stage with an abort note, an error note and two
+ * boundary events: the larger ELK boxes, the docks and the boundary flows it changes.
  * No more pairs than these five: the flat level view adds no layout path the two flat goldens do
  * not already draw, and is pinned by unit tests instead.
  *
@@ -31,7 +33,7 @@ import { runPipeline } from '../bpmn/pipeline.js';
 import { loadCatalog } from '../shared/catalog.js';
 import { loadNamedView } from '../shared/view.js';
 import { isMainModule } from '../shared/entry-point.js';
-import { buildStage, MERGE_LANE_VIEW } from '../../tests/support/stage-builder.mjs';
+import { buildStage, MERGE_LANE_VIEW, SYSTEMS_ACCEPTANCE } from '../../tests/support/stage-builder.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const FIXTURES_V2_DIR = join(__dirname, '..', '..', 'tests', 'fixtures-v2');
@@ -60,7 +62,15 @@ export async function generateMergeLane(view = MERGE_LANE_VIEW) {
   return { bpmnXml, svg };
 }
 
-/** { "<model> × <view>": { xml, svg } } for every pair, then the mergeLane entry. */
+/** The `reserveAttachedSpace` entry; `view` as above. */
+export const RESERVE_ENTRY = 'stage r1 a1 f1, error note × systems, lanes.mergeLane predecessors, layout.reserveAttachedSpace';
+export async function generateReserve(view = SYSTEMS_ACCEPTANCE) {
+  const { model, catalog } = buildStage({ routes: 1, autos: 1, fallbacks: 1, errorNotes: 1, variant: 'S' });
+  const { bpmnXml, svg } = await runPipeline(model, { catalog, view });
+  return { bpmnXml, svg };
+}
+
+/** { "<model> × <view>": { xml, svg } } for every pair, then the mergeLane and the reserveAttachedSpace entry. */
 export async function computeV2Hashes() {
   const out = {};
   for (const [name, viewName] of V2_PAIRS) {
@@ -69,6 +79,8 @@ export async function computeV2Hashes() {
   }
   const m = await generateMergeLane();
   out[MERGE_LANE_ENTRY] = { xml: sha(m.bpmnXml), svg: sha(m.svg) };
+  const a = await generateReserve();
+  out[RESERVE_ENTRY] = { xml: sha(a.bpmnXml), svg: sha(a.svg) };
   return out;
 }
 

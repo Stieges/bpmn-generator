@@ -5,7 +5,7 @@
 
 import { isEvent, isGateway, isBoundaryEvent, isArtifact } from './types.js';
 import { SHAPE, LANE_HEADER_W, LANE_PADDING, EXTERNAL_LABEL_H, POOL_GAP, COLLAB_PADDING, ARTIFACT_GAP } from './constants.js';
-import { artifactSize, dataRefSlot } from './coordinates.js';
+import { artifactSize, artifactPartners, dataRefSlot } from './coordinates.js';
 import { CFG } from '../shared/utils.js';
 import { boundText } from '../shared/safe-text.js';
 import ELK from 'elkjs/lib/elk.bundled.js';
@@ -26,12 +26,116 @@ function logicCoreToElk(lc, opts = {}) {
   const wrappingOpts = resolveWrappingOpts(lc, opts);
   const layered = layeredOverrides(opts);
 
-  // Multi-pool mode
-  if (lc.pools && lc.pools.length > 0) {
-    return buildMultiPoolElk(lc, wrappingOpts, dataRowsOf(lc), layered);
+  const graph = lc.pools && lc.pools.length > 0
+    ? buildMultiPoolElk(lc, wrappingOpts, dataRowsOf(lc), layered)
+    : buildSingleProcessElk(lc, wrappingOpts, dataRowsOf(lc), layered);
+  if (opts.reserveAttachedSpace === true) reserveAttachedSpace(graph, lc);
+  return graph;
+}
+
+/**
+ * What hangs off the nodes of the ELK graph but is not in it: the artifacts linked to a node
+ * (placeArtifacts stacks them below it) and its boundary events (placeBoundaryEvents puts them on its
+ * border, half outside).
+ *
+ * @param {object} lc
+ * @param {Set<string>} inGraph - ids of the ELK graph's nodes
+ * @returns {{ space: Map<string, { w: number, below: number }>, anchored: Set<string> }} per node the
+ *   width of the widest artifact, centred on the shape, and the px below the shape's bottom edge: the
+ *   artifact stack or the lower half of a boundary event with what is linked to that event, whichever is
+ *   longer, for both start at that edge. `anchored`: the artifacts linked directly to a node or to one of
+ *   its boundary events, i.e. those sure to be placed there.
+ */
+function attachedSpaceOf(lc, inGraph) {
+  const nodes = new Map();
+  const walk = (ns) => { for (const n of ns || []) { nodes.set(n.id, n); walk(n.nodes); } };
+  for (const p of lc.pools || [lc]) walk(p.nodes);
+  const eventsOf = new Map();
+  for (const n of nodes.values()) {
+    if (!isBoundaryEvent(n) || !inGraph.has(n.attachedTo)) continue;
+    if (!eventsOf.has(n.attachedTo)) eventsOf.set(n.attachedTo, []);
+    eventsOf.get(n.attachedTo).push(n);
   }
-  // Single-pool mode
-  return buildSingleProcessElk(lc, wrappingOpts, dataRowsOf(lc), layered);
+
+  const partnerOf = artifactPartners(lc.associations);
+  const carries = (id) => inGraph.has(id) || inGraph.has(nodes.get(id)?.attachedTo);
+  const stacks = new Map(); // node or boundary event -> { w, h } of the artifacts below it
+  const anchored = new Set();
+  for (const n of nodes.values()) {
+    // The data references of a format 2.1 step have their own reservation (dataRowsOf).
+    if (!isArtifact(n.type) || n._dataRef) continue;
+    if (carries(partnerOf[n.id])) anchored.add(n.id);
+    // An artifact linked to another artifact ends up below that one, so below the same node.
+    let anchor = partnerOf[n.id];
+    for (const seen = new Set([n.id]); isArtifact(nodes.get(anchor)?.type) && !seen.has(anchor); anchor = partnerOf[anchor]) seen.add(anchor);
+    if (!carries(anchor)) continue;
+    const size = artifactSize(n);
+    const stack = stacks.get(anchor) ?? { w: 0, h: 0 };
+    stacks.set(anchor, { w: Math.max(stack.w, size.w), h: stack.h + size.h + ARTIFACT_GAP });
+  }
+
+  const space = new Map();
+  for (const id of inGraph) {
+    let { w, h: below } = stacks.get(id) ?? { w: 0, h: 0 };
+    const events = eventsOf.get(id) ?? [];
+    events.forEach((ev, i) => {
+      const own = stacks.get(ev.id);
+      below = Math.max(below, SHAPE[ev.type].h / 2 + (own?.h ?? 0));
+      // Off the shape's middle, by its slot on the bottom edge (placeBoundaryEvents).
+      const offCentre = Math.abs((i + 1) / (events.length + 1) - 0.5) * (SHAPE[nodes.get(id)?.type] ?? SHAPE.task).w;
+      if (own) w = Math.max(w, own.w + 2 * offCentre);
+    });
+    if (below > 0) space.set(id, { w, below });
+  }
+  return { space, anchored };
+}
+
+/**
+ * `layout.reserveAttachedSpace`: grow the ELK box of every node that carries something (attachedSpaceOf),
+ * so ELK keeps the neighbouring branches and columns clear of it. The shape stays at the top of the box
+ * (coordinates.js, `_reserveBottom`), in the middle of its width (`_dataPadX`). ELK spreads the docks over
+ * the longer side of the box; edge-simplify.js centreCornerDocks brings back those the clip onto the shape
+ * leaves at its corners. An expanded subprocess, whose size ELK computes, gets the room as bottom
+ * padding; the artifacts its children carry are reserved at the children, so they leave the band
+ * artifactReserveHeight keeps for the artifacts of the container.
+ *
+ * The room is always below the shape. A boundary event on the host's top edge (placeBoundaryEvents: when
+ * its target lies above) is not reserved for: that side is only known once ELK has placed the target, and
+ * the event's upper half fits into the distance ELK keeps between two boxes anyway.
+ */
+function reserveAttachedSpace(graph, lc) {
+  const inGraph = new Set();
+  const collect = (g) => { for (const c of g.children || []) { inGraph.add(c.id); collect(c); } };
+  collect(graph);
+  const { space, anchored } = attachedSpaceOf(lc, inGraph);
+  const dataRows = dataRowsOf(lc);
+  const containers = new Map();
+  const walk = (ns) => { for (const n of ns || []) { if (n.nodes) { containers.set(n.id, n); walk(n.nodes); } } };
+  for (const p of lc.pools || [lc]) walk(p.nodes);
+
+  const visit = (g) => {
+    const need = space.get(g.id);
+    if (g._isExpanded) {
+      g._artifactReserve = artifactReserveHeight(containers.get(g.id).nodes.filter(n => !anchored.has(n.id)), dataRows);
+      g._reserveBottom = need?.below ?? 0;
+      g.properties['elk.padding'] = expandedPadding(g._artifactReserve + g._reserveBottom);
+    } else if (need) {
+      // The box of an event or a gateway already holds its label's height, half of it below the shape.
+      g._reserveBottom = Math.max(0, need.below - (g.height - g._shapeH) / 2);
+      g.height += g._reserveBottom;
+      if (need.w > g.width) {
+        g._dataPadX = (g._dataPadX || 0) + (need.w - g.width) / 2;
+        g.width = need.w;
+      }
+    }
+    for (const c of g.children || []) visit(c);
+  };
+  visit(graph);
+}
+
+/** Padding of an expanded subprocess, with `reserve` px kept free at its bottom. */
+function expandedPadding(reserve) {
+  return `[top=${CFG.layout.subProcessTitleBand},left=20,bottom=${20 + reserve},right=20]`;
 }
 
 /** View value of `layout.cycleBreaking` → ELK's cycle breaking strategy. */
@@ -310,7 +414,7 @@ function buildElkNode(node, dataRows = NO_DATA_ROWS, layered = {}) {
         ...props,
         ...elkDefaults(),
         ...layered,
-        'elk.padding': `[top=${CFG.layout.subProcessTitleBand},left=20,bottom=${20 + artifactReserve},right=20]`,
+        'elk.padding': expandedPadding(artifactReserve),
       },
       children: childNodes,
       edges: childEdges,
