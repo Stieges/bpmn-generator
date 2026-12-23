@@ -10,13 +10,14 @@
 import { CFG } from '../shared/utils.js';
 import { logicCoreToElk, runElkLayout } from './layout.js';
 import { buildCoordinateMap, artifactRoom, placeNodeLabels, placeNodeLabelsAvoidingFlows, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, computeSequenceFlowLabel, flattenProcessEdges, flattenProcessNodes, edgeLabelBox, labelHitsRoute } from './coordinates.js';
-import { sequenceFlowDefects } from './di-check.js';
+import { sequenceFlowDefects, checkDiagramIntegrity } from './di-check.js';
+import { isArtifact } from './types.js';
 import { simplifyAllEdges, repairCrossings, guardAgainstLegacy, reclipStuckEnds, reclipOptionsFor, repairRemainingFlowDefects, centreCornerDocks, rerouteAfterCompaction, snapGatewayTips } from './edge-simplify.js';
 import { applyBendRule } from './bend-rule.js';
 import { compactLanes, repairEdgeLabels, resolveRefinement, innerLaneLines, laneLabelFloor } from './visual-refinement.js';
 
 /** Most further layouts for artifacts that do not fit their subprocess (artifactRoom). */
-const MAX_ROOM_RUNS = 5;
+const MAX_ROOM_RUNS = 2;
 
 /**
  * Re-derive the label of every edge whose route `beforeRoutes` → `coordMap.edgeCoords` replaced.
@@ -70,31 +71,34 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
 
   const { elkWrapping, cycleBreaking, layerSpacing } = opts;
   const reserveAttachedSpace = opts.reserveAttachedSpace === true;
-  // A run changes the model: logicCoreToElk sorts nodes and lanes, placeArtifacts gives an artifact the
-  // lane of its step, which then counts in the order of the lanes. Every run starts from the given model.
-  const given = allProcesses.map(p => ({ proc: p, nodes: [...(p.nodes || [])], lanes: p.lanes && [...p.lanes] }));
-  const withoutLane = given.flatMap(({ nodes }) => flattenProcessNodes(nodes)).filter(n => n.lane === undefined);
+  // placeArtifacts gives an artifact the lane of its step, which then counts in the order of the lanes:
+  // every run starts without it. The order logicCoreToElk gives nodes and lanes is the same when repeated.
+  const allNodes = allProcesses.flatMap(p => flattenProcessNodes(p.nodes));
+  const withoutLane = allNodes.filter(n => n.lane === undefined);
   const layOut = async (containerRoom) => {
-    if (containerRoom) {
-      for (const n of withoutLane) delete n.lane;
-      for (const { proc, nodes, lanes } of given) {
-        proc.nodes = [...nodes];
-        if (lanes) proc.lanes = [...lanes];
-      }
-    }
+    for (const n of withoutLane) delete n.lane;
     const elkResult = await runElkLayout(logicCoreToElk(lc,
       { elkWrapping, poolOrder, cycleBreaking, layerSpacing, reserveAttachedSpace, containerRoom }));
     return { elkResult, coordMap: buildCoordinateMap(elkResult, lc, { relaid: containerRoom !== undefined }) };
   };
+  const artifacts = new Set(allNodes.filter(n => isArtifact(n.type)).map(n => n.id));
+  const artifactErrors = (map) => checkDiagramIntegrity(map, lc).issues
+    .filter(({ code, elements }) => (code === 'DI03' || code === 'DI06') && artifacts.has(elements[0])).length;
   let { elkResult, coordMap } = await layOut();
   // ELK does not know the artifacts, so one centred under a step near the border of an expanded
   // subprocess can reach beyond it (DI06). Only then: lay the diagram out again with the missing room in
-  // that subprocess. One more run is the rule; the limit only bounds a case that would never settle.
+  // that subprocess. One more run is the rule; a second one where the band turns out to be taken.
   let room = artifactRoom(coordMap.coords, lc);
+  let best = { room: undefined, errors: room ? artifactErrors(coordMap) : 0 };
+  let last = best;
   for (let run = 0; room && run < MAX_ROOM_RUNS; run++) {
     ({ elkResult, coordMap } = await layOut(room));
+    last = { room, errors: artifactErrors(coordMap) };
+    if (last.errors < best.errors) best = last;
     room = artifactRoom(coordMap.coords, lc, room);
   }
+  // More room must not leave more errors than there were: then the better run counts, once more.
+  if (last !== best) ({ elkResult, coordMap } = await layOut(best.room));
   const layoutInfos = elkResult.layoutInfos ?? [];
 
   // Edge simplification: collapse ELK's layer-column jogs into clean L-shapes
