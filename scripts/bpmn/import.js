@@ -195,14 +195,9 @@ function readLegacy(xml) {
   // infer from a subprocess having content — see the same collection in
   // moddle-import.js.
   const expandedIds = new Set();
-  const diDiagram = findChild(defs, 'BPMNDiagram');
-  const diPlane = diDiagram ? findChild(diDiagram, 'BPMNPlane') : null;
-  if (diPlane) {
-    for (const shape of findChildren(diPlane, 'BPMNShape')) {
-      if (shape.attrs.isExpanded === 'true' && shape.attrs.bpmnElement) {
-        expandedIds.add(shape.attrs.bpmnElement);
-      }
-    }
+  const shapes = diagramShapes(defs);
+  for (const shape of shapes) {
+    if (shape.attrs.isExpanded === 'true') expandedIds.add(shape.attrs.bpmnElement);
   }
 
   // Convert each process; `prefixes` are those `definitions` binds to the extension namespace.
@@ -250,22 +245,18 @@ function readLegacy(xml) {
   for (const proc of processes) associations.push(...readDataAssociations(proc, dataRefIds, usedIds));
 
   // Parse bioc: color attributes from DI shapes
-  const diagram = findChild(defs, 'BPMNDiagram');
-  const plane = diagram ? findChild(diagram, 'BPMNPlane') : null;
-  if (plane) {
-    for (const shape of findChildren(plane, 'BPMNShape')) {
-      const bpmnElement = shape.attrs.bpmnElement;
-      const biocStroke = shape.attrs['bioc:stroke'];
-      const biocFill = shape.attrs['bioc:fill'];
-      if (bpmnElement && (biocStroke || biocFill)) {
-        for (const pool of pools) {
-          const node = findNodeDeep(pool.nodes, bpmnElement);
-          if (node) {
-            node.color = {};
-            if (biocStroke) node.color.stroke = biocStroke;
-            if (biocFill) node.color.fill = biocFill;
-            break;
-          }
+  for (const shape of shapes) {
+    const bpmnElement = shape.attrs.bpmnElement;
+    const biocStroke = shape.attrs['bioc:stroke'];
+    const biocFill = shape.attrs['bioc:fill'];
+    if (biocStroke || biocFill) {
+      for (const pool of pools) {
+        const node = findNodeDeep(pool.nodes, bpmnElement);
+        if (node) {
+          node.color = {};
+          if (biocStroke) node.color.stroke = biocStroke;
+          if (biocFill) node.color.fill = biocFill;
+          break;
         }
       }
     }
@@ -285,6 +276,25 @@ function readLegacy(xml) {
   }
 
   return { id: 'Process_1', name: 'Empty', nodes: [], edges: [], lanes: [] };
+}
+
+/**
+ * The shapes of every BPMNDiagram, in document order. A file can hold several, e.g. one more plane
+ * for the content of a collapsed sub-process. An element drawn in more than one of them keeps the
+ * shapes of the first. The twin of `diagramShapesOf` in moddle-import.js.
+ */
+function diagramShapes(defs) {
+  const seen = new Set();
+  const out = [];
+  for (const diagram of findChildren(defs, 'BPMNDiagram')) {
+    const shapes = findChildren(findChild(diagram, 'BPMNPlane'), 'BPMNShape')
+      .filter(s => s.attrs.bpmnElement && !seen.has(s.attrs.bpmnElement));
+    for (const s of shapes) {
+      seen.add(s.attrs.bpmnElement);
+      out.push(s);
+    }
+  }
+  return out;
 }
 
 /**

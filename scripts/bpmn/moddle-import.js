@@ -137,6 +137,26 @@ function readDerivedMarker(el) {
 }
 
 /**
+ * The BPMNShapes of every BPMNDiagram, in document order. A file can hold several, e.g. one more
+ * plane for the content of a collapsed sub-process. An element drawn in more than one of them keeps
+ * the shapes of the first. The twin of `diagramShapes` in import.js.
+ */
+function diagramShapesOf(definitions) {
+  const seen = new Set();
+  const out = [];
+  const keyOf = (s) => s.bpmnElement?.id ?? s.bpmnElement;
+  for (const diagram of definitions.diagrams ?? []) {
+    const shapes = (diagram.plane?.planeElement ?? [])
+      .filter(s => s.$type === 'bpmndi:BPMNShape' && keyOf(s) && !seen.has(keyOf(s)));
+    for (const s of shapes) {
+      seen.add(keyOf(s));
+      out.push(s);
+    }
+  }
+  return out;
+}
+
+/**
  * Find a converted Logic-Core node by id ANYWHERE in a node tree, not only at the top level.
  *
  * The DI plane is FLAT: `buildDI` pushes a `<bpmndi:BPMNShape>` for a nested container's children
@@ -349,11 +369,9 @@ function moddleToLogicCore(definitions) {
   // legitimately collapsed-but-drillable subprocess into an expanded one on
   // re-import, and silently changes the diagram.
   const expandedIds = new Set();
-  for (const diElement of definitions.diagrams?.[0]?.plane?.planeElement || []) {
-    if (diElement.$type === 'bpmndi:BPMNShape' && diElement.isExpanded === true) {
-      const id = diElement.bpmnElement?.id ?? diElement.bpmnElement;
-      if (id) expandedIds.add(id);
-    }
+  const shapes = diagramShapesOf(definitions);
+  for (const diElement of shapes) {
+    if (diElement.isExpanded === true) expandedIds.add(diElement.bpmnElement?.id ?? diElement.bpmnElement);
   }
 
   // Convert each process
@@ -402,35 +420,29 @@ function moddleToLogicCore(definitions) {
   for (const proc of processes) associations.push(...readDataAssociations(proc, dataRefIds, usedIds));
 
   // Parse bioc: colors from DI
-  const diagram = definitions.diagrams?.[0];
-  const plane = diagram?.plane;
-  if (plane) {
-    for (const diElement of plane.planeElement || []) {
-      if (diElement.$type === 'bpmndi:BPMNShape') {
-        const bpmnElement = diElement.bpmnElement?.id;
-        // Read the PARSED properties first, `$attrs` only as a fallback — and that order is the
-        // whole fix. bpmn-moddle ships the bpmn.io colour package as a registered extension
-        // (`resources/bpmn-io/json/bioc.json`: `ColoredShape extends bpmndi:BPMNShape` with
-        // `stroke` and `fill`), so a `bioc:`-prefixed attribute is a KNOWN property and moddle
-        // materialises it under its local name on the shape itself. `$attrs` is the bag for
-        // attributes moddle does not recognise, and it is therefore `{}` here — measured:
-        // `Object.keys(shape)` is `$type,id,stroke,fill,bounds` and `$attrs` is empty, whether or
-        // not the file declares `xmlns:bioc`. So the `$attrs`-only read could never match, and
-        // `color` was lost on this path — the primary one — while `import.js`'s own DOM parser
-        // (which sees raw attribute names) recovered it. The `$attrs` fallback stays for a file
-        // written against some other colour namespace that moddle has no package for.
-        const biocStroke = diElement.stroke ?? diElement.$attrs?.['bioc:stroke'];
-        const biocFill = diElement.fill ?? diElement.$attrs?.['bioc:fill'];
-        if (bpmnElement && (biocStroke || biocFill)) {
-          for (const pool of pools) {
-            const node = findNodeDeep(pool.nodes, bpmnElement);
-            if (node) {
-              node.color = {};
-              if (biocStroke) node.color.stroke = biocStroke;
-              if (biocFill) node.color.fill = biocFill;
-              break;
-            }
-          }
+  for (const diElement of shapes) {
+    const bpmnElement = diElement.bpmnElement?.id;
+    // Read the PARSED properties first, `$attrs` only as a fallback — and that order is the
+    // whole fix. bpmn-moddle ships the bpmn.io colour package as a registered extension
+    // (`resources/bpmn-io/json/bioc.json`: `ColoredShape extends bpmndi:BPMNShape` with
+    // `stroke` and `fill`), so a `bioc:`-prefixed attribute is a KNOWN property and moddle
+    // materialises it under its local name on the shape itself. `$attrs` is the bag for
+    // attributes moddle does not recognise, and it is therefore `{}` here — measured:
+    // `Object.keys(shape)` is `$type,id,stroke,fill,bounds` and `$attrs` is empty, whether or
+    // not the file declares `xmlns:bioc`. So the `$attrs`-only read could never match, and
+    // `color` was lost on this path — the primary one — while `import.js`'s own DOM parser
+    // (which sees raw attribute names) recovered it. The `$attrs` fallback stays for a file
+    // written against some other colour namespace that moddle has no package for.
+    const biocStroke = diElement.stroke ?? diElement.$attrs?.['bioc:stroke'];
+    const biocFill = diElement.fill ?? diElement.$attrs?.['bioc:fill'];
+    if (bpmnElement && (biocStroke || biocFill)) {
+      for (const pool of pools) {
+        const node = findNodeDeep(pool.nodes, bpmnElement);
+        if (node) {
+          node.color = {};
+          if (biocStroke) node.color.stroke = biocStroke;
+          if (biocFill) node.color.fill = biocFill;
+          break;
         }
       }
     }
