@@ -34,13 +34,20 @@ const inline = () => ({ id: 'p', name: 'Medium zurückgeben', nodes: [
   { id: 's', type: 'startEvent', name: 'Medium abgegeben' }, { id: 't', type: 'task', name: 'Rückgabe buchen' }, { id: 'e', type: 'endEvent', name: 'Rückgabe gebucht' }],
   edges: [{ id: 'f1', source: 's', target: 't' }, { id: 'f2', source: 't', target: 'e' }] });
 
-// `ids`: the ELK ids that must carry the overrides. Together the rows reach all four places that build a layered graph.
+// An expanded subprocess in an expanded subprocess, without lanes; as a process or as a pool.
+const sub = (id, nodes) => ({ id, type: 'subProcess', name: 'Rückgabe bearbeiten', isExpanded: true, nodes, edges: [] });
+const nested = () => ({ id: 'p', name: 'Medium zurückgeben', nodes: [sub('outer', [sub('inner', [{ id: 't', type: 'task', name: 'Rückgabe buchen' }])])], edges: [] });
+
+// `ids`: the ELK ids that must carry the overrides. Together the rows reach all four places that build a layered graph,
+// and every call that hands the overrides on to a subprocess.
 describe.each([
   ['single process without pools and lanes', inline, ['root']],
   ['single process with lanes', () => fx('nested-lanes-role-system.json'), ['pool']],
   ['pool with lanes', () => fx('example-schadenmeldung.json'), ['Process_Schaden']],
   ['pool without lanes', () => fx('wrapping-back-edge.json'), ['Process_Rework']],
   ['expanded subprocess in a pool', () => fx('expanded-subprocess.json'), ['sub1']],
+  ['nested subprocess in a process without pools and lanes', nested, ['root', 'outer', 'inner']],
+  ['nested subprocess in a pool without lanes', () => ({ pools: [nested()] }), ['p', 'outer', 'inner']],
 ])('logicCoreToElk on a %s', (_k, make, ids) => {
   test('every layered graph carries the overrides, including the named ones; no expanded subprocess gets wrapping', () => {
     const g = logicCoreToElk(make(), { cycleBreaking: 'depth-first', layerSpacing: 110, elkWrapping: 'always' });
