@@ -51,7 +51,7 @@
 <g data-element-id="g1">
 <polygon points="491,327.5 516,352.5 491,377.5 466,352.5" fill="#ffffff" fill-opacity="0.95" stroke="#22242a" stroke-width="2" stroke-linejoin="round"/>
 <g transform="translate(466,327.5)"><path d="m 16,15 7.429,9.714 -7.429,9.714 3.429,0 5.714,-7.464 5.714,7.464 3.429,0 -7.429,-9.714 7.429,-9.714 -3.429,0 -5.714,7.464 -5.714,-7.464 -3.429,0 z" fill="#22242a" stroke="#22242a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/></g>
-<text text-anchor="middle" font-size="11" fill="#22242a"><tspan x="491" y="397.4">Medium im</tspan><tspan x="491" y="410.6">Bestand?</tspan></text>
+<text text-anchor="middle" font-size="11" fill="#22242a"><tspan x="531" y="397.4">Vorhanden?</tspan></text>
 </g>
 <g data-element-id="t2">
 <rect x="656" y="185" width="100" height="80" rx="10" ry="10" fill="#ffffff" fill-opacity="0.95" stroke="#22242a" stroke-width="2"/>

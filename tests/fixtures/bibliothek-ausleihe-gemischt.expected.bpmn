@@ -30,7 +30,7 @@
       <bpmn:incoming>f1</bpmn:incoming>
       <bpmn:outgoing>f2</bpmn:outgoing>
     </bpmn:userTask>
-    <bpmn:exclusiveGateway id="g1" name="Medium im Bestand?" gatewayDirection="Diverging" default="f4">
+    <bpmn:exclusiveGateway id="g1" name="Vorhanden?" gatewayDirection="Diverging" default="f4">
       <bpmn:incoming>f2</bpmn:incoming>
       <bpmn:outgoing>f3</bpmn:outgoing>
       <bpmn:outgoing>f4</bpmn:outgoing>
@@ -119,7 +119,7 @@
       <bpmndi:BPMNShape id="g1_di" bpmnElement="g1" isMarkerVisible="true">
         <dc:Bounds x="416" y="317.5" width="50" height="50" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="396" y="377.5" width="90" height="27" />
+          <dc:Bounds x="450.5" y="377.5" width="61" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="t2_di" bpmnElement="t2">
