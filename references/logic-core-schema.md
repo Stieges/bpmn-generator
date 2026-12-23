@@ -630,7 +630,8 @@ still are.
 
 **Lanes by view.** The view's `lanes` (`role`, `unit`, `system`, `none`, or the object form
 `{ "by": "role" | "unit", "level"?: 1–16, "nested"?: boolean, "automatic"?: "neighbour" | "lane",
-"automaticName"?: string }`, where `level` and `nested` belong to `unit`; `{ "by": "system" }` is refused, use the
+"automaticName"?: string }`, where `level` and `nested` belong to `unit`; or
+`{ "by": "system", "mergeLane": "successor" | "predecessors" }`; `{ "by": "system" }` without `mergeLane` is refused, use the
 string) forms the lanes. Shipped:
 `views/rollen-view.json` (`role`), `views/einheiten-view.json` (`unit`),
 `views/organigramm-view.json` (`{ "by": "unit", "nested": true }`) and `views/systeme-view.json`
@@ -654,6 +655,15 @@ every surface.
   lane of its neighbours by the inheritance rule below, a boundary event the lane of its host; what
   has no neighbour lane goes to `(System nicht erhoben)` (H08). A process in which no task has a
   system gets no lanes (H06). The view needs a format 2.x model, as the other lanes views.
+- `{ "by": "system", "mergeLane": "predecessors" }`: the system lanes, but a merge gateway (two or more
+  incoming flows, loops not counted, and at most one outgoing) goes into the lane its predecessors agree on. By
+  default (`"successor"`, what the string `"system"` does) it goes into the lane of its successor. Only recorded
+  keys count: an activity counts with its system (without one, with `(System nicht erhoben)`), a boundary
+  event with its host's; a gateway or another event among the predecessors does not count. When the
+  predecessors that count name different lanes, or none counts, the default rule applies. A gateway or event
+  next to a boundary event also reads the host's lane in the inheritance rounds. Activities never move, so no hint
+  but H18 (labels) and no table changes. Use it when automatic steps with an error path or a bypass merge
+  before a manual step in another system. No shipped view sets it: pass a view file or an inline view.
 - `{ "by": "unit", "nested": true }` (shipped as `views/organigramm-view.json`): the unit lanes nest
   along the organigram. Each unit a step is keyed on gets a lane for every unit of its `partOf` chain,
   as child lanes (`childLaneSet`), siblings in catalogue order; the layout may stack them along the
@@ -673,7 +683,7 @@ every surface.
   the view's `automaticName`, 1–25 characters with a non-blank one, and only with `automatic: "lane"` (else the
   view is refused). It is declared after the other placeholders and then sorted by flow like every lane; in
   the nested organigram view it is a top-level lane after the tree. A process without any performer still
-  gets no lanes (H06). The system view takes only its string form, so it never runs the move. The default,
+  gets no lanes (H06). The system view does not take `automatic`, so it never runs the move. The default,
   `"neighbour"`, is the behaviour described above. Known limit: the switch comes with a view file or an inline
   view (CLI `--view <path>`, HTTP, `runPipeline`); the MCP tools take a shipped view name or an inline view
   object, and no shipped view sets it, so over MCP you reach it with an inline view.

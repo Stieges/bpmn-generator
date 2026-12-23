@@ -648,8 +648,13 @@ function keyRank(resolved, key, laneBy) {
  * written once the lanes exist). Boundary events on it follow in step 7, and `formLanes` puts a
  * text annotation (artefact) associated with it into the automatic lane too. Every other node keeps
  * the key it has without the switch: the placeholder is never passed on by inheritance.
+ *
+ * With `mergeLane === 'predecessors'` (system view only) a merge gateway takes the key its
+ * predecessors agree on (step 4b) before the preferred directions of step 5 are fixed, and in the
+ * rounds a boundary event counts as its host. Every activity has its key from step 3 in this view, so
+ * only gateways and events can move and no hint depends on it.
  */
-function inheritKeys(proc, resolved, laneBy, level, performerOf, prefix, automatic = 'neighbour') {
+function inheritKeys(proc, resolved, laneBy, level, performerOf, prefix, { automatic = 'neighbour', mergeLane = 'successor' } = {}) {
   const hints = [];
   const flowNodes = proc.container.nodes.filter(isFlowNode);
   const ids = new Set(flowNodes.map((n) => n.id));
@@ -711,6 +716,20 @@ function inheritKeys(proc, resolved, laneBy, level, performerOf, prefix, automat
     if (!isGateway(n.type)) return false;
     return preds.get(n.id).length >= 2 && succs.get(n.id).length <= 1;
   };
+  // step 4b: only the keys of steps 2 and 3 vote, not those given here, so the node order plays no part.
+  // A gateway among the predecessors has none and does not count; a boundary event counts as its host
+  // (without step 4b it has no key before step 7).
+  const byPredecessors = mergeLane === 'predecessors' && laneBy === 'system';
+  const hostOf = new Map(byPredecessors ? flowNodes.filter(isBoundaryEvent).map((n) => [n.id, n.attachedTo]) : []);
+  const voter = (id) => hostOf.get(id) ?? id;
+  if (byPredecessors) {
+    const recorded = new Map(key);
+    for (const n of inner) {
+      if (recorded.has(n.id) || !isGateway(n.type) || !successorFirst(n)) continue;
+      const agreed = new Set(preds.get(n.id).map((m) => recorded.get(voter(m))).filter((k) => k !== undefined));
+      if (agreed.size === 1) key.set(n.id, [...agreed][0]);
+    }
+  }
   const keyless = inner.filter((n) => !key.has(n.id));
   const preferred = new Map(keyless.map((n) => [n.id, (successorFirst(n) ? succs : preds).get(n.id)]));
   const other = new Map(keyless.map((n) => [n.id, (successorFirst(n) ? preds : succs).get(n.id)]));
@@ -722,7 +741,7 @@ function inheritKeys(proc, resolved, laneBy, level, performerOf, prefix, automat
       if (key.has(n.id)) continue;
       const counts = new Map();
       for (const m of new Set(direction.get(n.id))) {
-        const k = key.get(m);
+        const k = key.get(voter(m));
         if (k !== undefined) counts.set(k, (counts.get(k) ?? 0) + 1);
       }
       let best;
@@ -771,14 +790,20 @@ function inheritKeys(proc, resolved, laneBy, level, performerOf, prefix, automat
 /**
  * The lanes option of a view in one shape: the strings `role`, `unit`, `system`, `none` or the
  * object `{ by: 'role'|'unit', level?, nested?, automatic?, automaticName? }` (`level` and `nested`
- * for `unit` only; `automaticName` only with `automatic: 'lane'`); `undefined` means `role`.
+ * for `unit` only; `automaticName` only with `automatic: 'lane'`), or
+ * `{ by: 'system', mergeLane: 'successor'|'predecessors' }` (`mergeLane` required: without it the
+ * string `system` is the form); `undefined` means `role`.
  * Anything else is an unknown option and throws instead of being treated as a default.
- * @returns {{ by: 'role'|'unit'|'system'|'none', level: number|null, nested: boolean, automatic: 'neighbour'|'lane', automaticName: string|null }}
+ * @returns {{ by: 'role'|'unit'|'system'|'none', level: number|null, nested: boolean, automatic: 'neighbour'|'lane', automaticName: string|null, mergeLane?: 'successor'|'predecessors' }} `mergeLane` only for its own form
  */
 export function normalizeLanesOption(lanes) {
   const plain = { level: null, nested: false, automatic: 'neighbour', automaticName: null };
   if (lanes === undefined) return { by: 'role', ...plain };
   if (lanes === 'role' || lanes === 'unit' || lanes === 'system' || lanes === 'none') return { by: lanes, ...plain };
+  if (isPlainObject(lanes) && lanes.by === 'system' && Object.keys(lanes).every((k) => k === 'by' || k === 'mergeLane')
+    && (lanes.mergeLane === 'successor' || lanes.mergeLane === 'predecessors')) {
+    return { by: 'system', ...plain, mergeLane: lanes.mergeLane };
+  }
   if (isPlainObject(lanes) && (lanes.by === 'unit' || lanes.by === 'role')
     && Object.keys(lanes).every((k) => k === 'by' || k === 'automatic' || k === 'automaticName' || (lanes.by === 'unit' && (k === 'level' || k === 'nested')))
     && (lanes.level === undefined || (Number.isInteger(lanes.level) && lanes.level >= 1 && lanes.level <= 16))
@@ -887,11 +912,12 @@ export function placeArtefacts(top, associations, flowLane, fallbackLane) {
  * (role and unit view) every automatic task without performer is in the lane
  * `L.<process>._automatic`, named `automaticName` or `laneFormation.automaticName`, with one H19
  * each where H03 would be; its boundary events and the artefacts associated with it follow it.
- * Without it such a task goes with its neighbour (H03).
+ * Without it such a task goes with its neighbour (H03). With `{ by: 'system', mergeLane: 'predecessors' }`
+ * a merge gateway is in the system lane its predecessors agree on instead of its successor's.
  * Neither argument is changed. A C10 collision stops the run: `{ lc: null, hints: [], errors }`.
  */
 export function formLanes(lc, resolved, { lanes: lanesOption } = {}) {
-  const { by: lanes, level, nested, automatic, automaticName } = normalizeLanesOption(lanesOption);
+  const { by: lanes, level, nested, automatic, automaticName, mergeLane } = normalizeLanesOption(lanesOption);
   const out = clone(lc);
   if (lanes === 'none') return { lc: out, hints: [], errors: [] };
 
@@ -914,7 +940,7 @@ export function formLanes(lc, resolved, { lanes: lanesOption } = {}) {
       hints.push({ code: 'H06', message: `${proc.prefix}${what} in process "${proc.label}": no lanes.`, elements: [proc.id] });
       continue;
     }
-    const { key, hints: found, inherited, moved } = inheritKeys(proc, resolved, lanes, level, performerOf, proc.prefix, automatic);
+    const { key, hints: found, inherited, moved } = inheritKeys(proc, resolved, lanes, level, performerOf, proc.prefix, { automatic, mergeLane });
 
     // step 8: one lane per key used, in declaration order; nested, the tree along the organigram
     const keys = [...new Set(key.values())].sort((a, b) => keyRank(resolved, a, lanes) - keyRank(resolved, b, lanes));

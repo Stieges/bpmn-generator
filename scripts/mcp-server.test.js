@@ -238,6 +238,16 @@ describe('view over MCP is a name inside views/ or an inline object, never a pat
     expect(err.message).toBe('view "einheiten" forms lanes from assignments; this model (format 1.x) carries its own lanes — translate it with node bpmn/migrate.js');
   });
 
+  test('generate_bpmn takes lanes.mergeLane in an inline view, and names the accepted values or the wrong key', async () => {
+    const v2 = (f) => JSON.parse(readFileSync(new URL(`../tests/fixtures-v2/${f}`, import.meta.url), 'utf8'));
+    const send = (lanes) => call('generate_bpmn', {
+      logicCore: v2('bestellung-systeme.json'), catalog: v2('bestellung-systeme-catalog.json'), view: { view: 'mine', version: '1.0', lanes },
+    });
+    expect(parse(await send({ by: 'system', mergeLane: 'predecessors' })).bpmnXml).toContain('bg:view="mine"');
+    await expect(send({ by: 'system', mergeLane: 'x' })).rejects.toThrow('view "mine" does not match the view schema: "/lanes/mergeLane" must be one of successor, predecessors');
+    await expect(send({ by: 'role', mergeLane: 'predecessors' })).rejects.toThrow('view "mine" does not match the view schema: "/lanes" has an unknown key "mergeLane"');
+  });
+
   test('orchestrate_bpmn forwards the view to the layout agent', async () => {
     const r = parse(await call('orchestrate_bpmn', { logicCore: lc, view: 'explicit-joins' }));
     expect(r.bpmnXml).toContain('gw_join_task1');

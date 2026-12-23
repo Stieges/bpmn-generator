@@ -347,6 +347,30 @@ lane. `automaticName` is optional (1-25 characters, not blank) and only valid wi
 `systeme` does not take the switch. Known limit: you reach it with `--view <path>`, an inline view over
 HTTP or `runPipeline`; the MCP tools take a shipped view name or an inline view object, and no shipped view sets it.
 
+In the system lanes a gateway that merges paths sits with the step **after** it. That is awkward when automatic
+steps can fail or be bypassed and the paths meet before a manual step: the merge is drawn in the lane of the
+manual step, and every error path crosses into that lane. A view of your own can put the merge with the steps
+**before** it:
+
+```jsonc
+// my-systems-view.json
+{
+  "view": "my-systems",
+  "version": "1.0",
+  "lanes": { "by": "system", "mergeLane": "predecessors" }
+}
+```
+
+- It needs predecessors that agree: every step that leads into the merge must have the same system. An error or
+  timer event on a step counts as that step; a gateway in front of the merge does not count. If the steps have
+  different systems, the merge stays with the step after it.
+- Only gateways and events can change their lane, never a step. The default is `"successor"`, the same as
+  `"lanes": "system"`.
+- It is valid with `"by": "system"` only, and `{ "by": "system" }` alone is refused: write `"system"`.
+- In wide parallel stages it shortens the flows and removes lines drawn through other shapes. Look at the picture
+  all the same: some diagrams get more bends or more labels in the way (hint H18), and an error path can leave its
+  event along the lower edge of the step, which `--strict` does not report.
+
 ## 7. Data objects and data stores (format 2.1)
 
 A step can record which data it reads or writes. The data items come from the catalogue, in the list
