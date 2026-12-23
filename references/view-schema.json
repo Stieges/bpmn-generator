@@ -38,7 +38,8 @@
           ]
         },
         "poolOrder": { "enum": ["auto", "declared"] },
-        "elkWrapping": { "enum": ["off", "auto", "always"] }
+        "elkWrapping": { "enum": ["off", "auto", "always"] },
+        "cycleBreaking": { "enum": ["model-order-greedy", "depth-first"], "description": "How ELK breaks cycles: model-order-greedy (default, as before) or depth-first (a loop reads left to right)." }
       }
     },
     "lanes": {
