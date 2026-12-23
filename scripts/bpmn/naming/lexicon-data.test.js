@@ -195,7 +195,7 @@ const fixturesRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '
 function germanFixtureVerbs() {
   const languages = JSON.parse(readFileSync(join(fixturesRoot, 'rules-characterization', 'fixture-languages.json'), 'utf8'));
   const files = Object.entries(languages).filter(([, l]) => l === 'de').map(([f]) => f);
-  expect(files).toHaveLength(13);
+  expect(files).toHaveLength(14);
   const words = new Set();
   const walk = (nodes) => {
     for (const n of nodes ?? []) {

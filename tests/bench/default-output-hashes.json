@@ -191,6 +191,22 @@
     "xml": "0afdfd223c286cc9c4b10a3ef55839ef8a990a33f7e86210e7faf2657d7aa80e",
     "svg": "50616ceb99ba68705a94240a8ddadddd1fa981d820a2a36f153724b5e0f85104"
   },
+  "fernleihe-schleife.json × default": {
+    "xml": "42bdcadb87c240fd343b412047ff81cdb090986b0635bba5b3e21b8182134133",
+    "svg": "d2664dd7e81c07d07034cff7da31a8022dafaf7166aad10e1c8107ef5ae32118"
+  },
+  "fernleihe-schleife.json × no-refine": {
+    "xml": "0381c739f88e0a34731085d7ac19e95b93a12b0ad08ac7bbbbc8631b5b12e6bd",
+    "svg": "f839d7e4d8f90fd7a8e2d337e0f0b7b8b83d01242a1f250f7591fc60af699445"
+  },
+  "fernleihe-schleife.json × refine": {
+    "xml": "42bdcadb87c240fd343b412047ff81cdb090986b0635bba5b3e21b8182134133",
+    "svg": "d2664dd7e81c07d07034cff7da31a8022dafaf7166aad10e1c8107ef5ae32118"
+  },
+  "fernleihe-schleife.json × refine+wrap": {
+    "xml": "42bdcadb87c240fd343b412047ff81cdb090986b0635bba5b3e21b8182134133",
+    "svg": "d2664dd7e81c07d07034cff7da31a8022dafaf7166aad10e1c8107ef5ae32118"
+  },
   "long-lane-names.json × default": {
     "xml": "f45328757d1f1e7e90b52dcf410c7a855c0ddd221b1acb46567198c53e4af9b8",
     "svg": "fea1ccbccc44e16e350c40455362bc5986cb90a4f292430ded975cb7b496f554"

@@ -164,6 +164,16 @@ Our post-processing introduces no crossings beyond ELK's own result.
 
 Our post-processing introduces no crossings beyond ELK's own result.
 
+## fernleihe-schleife.json
+
+| Variant | Crossings | Bends | Edges <=1 bend | Diag | Area (w×h) | Aspect | Chain alignment | Excluded (not alignable) | Edge-through-node | Along outline | Lane gap max | MF through node | Labels own/L-L/L-N |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ELK raw (pre-postprocess) | 0 | 10 | 6/11 | 0 | 1020×506 (46920/node) | 2.02 | 2/2 (100%) | 3 branch | 0 | — | — | — | — |
+| unrefined | 0 | 8 | 11/11 | 0 | 1020×966 (89575/node) | 1.06 | 2/2 (100%) | 3 branch | 0 | 0 | 0 | 0 | 0/0/0 |
+| everything on (refine + wrap) | 0 | 8 | 11/11 | 0 | 1020×901 (83547/node) | 1.13 | 2/2 (100%) | 3 branch | 0 | 0 | 0 | 0 | 0/0/0 |
+
+Our post-processing introduces no crossings beyond ELK's own result.
+
 ## long-lane-names.json
 
 | Variant | Crossings | Bends | Edges <=1 bend | Diag | Area (w×h) | Aspect | Chain alignment | Excluded (not alignable) | Edge-through-node | Along outline | Lane gap max | MF through node | Labels own/L-L/L-N |

@@ -1,5 +1,5 @@
 {
-  "corpus": 28,
+  "corpus": 29,
   "excluded": {},
   "fixtures": {
     "all-element-classes.json": {
@@ -128,6 +128,15 @@
       "laneMatches": 4,
       "codes": {
         "H07": 1
+      }
+    },
+    "fernleihe-schleife.json": {
+      "status": "translated",
+      "statusWithDrop": "translated",
+      "activities": 6,
+      "laneMatches": 11,
+      "codes": {
+        "H07": 2
       }
     },
     "long-lane-names.json": {

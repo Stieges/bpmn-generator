@@ -37,9 +37,9 @@ const FIXTURES = join(ROOT, 'tests/fixtures');
 const TABLE = join(ROOT, 'tests/bench/migrate-fixtures.json');
 const UPDATE = process.env.UPDATE_MIGRATE_TABLE === '1';
 // Floor of the corpus, so it cannot shrink silently. Raise it when fixtures are added; never lower it.
-const MIN_CORPUS = 28;
+const MIN_CORPUS = 29;
 // The pinned summary line (i); it must agree with the pinned table.
-const SUMMARY = 'translated 28 of 28 (100.0 %), 28 of 28 with --drop-unsupported; MG03 3, MG04 16, MG05 0';
+const SUMMARY = 'translated 29 of 29 (100.0 %), 29 of 29 with --drop-unsupported; MG03 3, MG04 16, MG05 0';
 
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const processesOf = (model) => (Array.isArray(model.pools) ? model.pools : [model]);
@@ -481,8 +481,8 @@ describe('migrate over every 1.x fixture', () => {
           .toEqual({ file, version, keys: dataNodes ? ['actors', 'data'] : ['actors'] });
       }
     }
-    // 20 fixtures have no data node; nested-lanes-role-system.json has systems and is "2.1" for them ((j))
-    expect(plain20).toBe(19);
+    // 21 fixtures have no data node; nested-lanes-role-system.json has systems and is "2.1" for them ((j))
+    expect(plain20).toBe(20);
   });
 
   test('(i) the summary', () => {
