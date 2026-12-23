@@ -192,8 +192,7 @@ With the key, late steps change routes as well:
 - a boundary event's flow drawn along the edge of its host is re-routed, but not through a note it did not
   touch before (part of `foreignShapeRepair`; `false` switches this off and leaves more flows along an outline, DI08).
 
-Each can leave a flow as it is when no clear route exists. Branches behind an exclusive gateway are not aligned in
-one column when something is attached to one of them or to a step behind them.
+Each can leave a flow as it is when no clear route exists.
 
 What it brings and costs, measured on generated wide parallel stages: over 23 pooled shapes, message flows
 through a shape (DI10) go from 34 to 0 and notes lying on a step or gateway from 61 to 0, for an area of +23.0 % and
