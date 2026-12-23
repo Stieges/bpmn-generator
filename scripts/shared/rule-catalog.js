@@ -69,7 +69,7 @@ export function registerFindings(register, vocabulary = REGISTER_VOCABULARY) {
     const rule = byId.get(e.id);
     if (!rule) out.push(`${e.id}: only in code — the rule register has no rule ${e.id}`);
     else if (rule.ruleSet !== fromPath.ruleSet || rule.runsIn !== fromPath.runsIn) {
-      out.push(`${e.id}: lies in ${module} (${describe(fromPath)}), but the ontology puts it in ${describe(rule)}`);
+      out.push(`${e.id}: lies in ${module} (${describe(fromPath)}), but the rule register puts it in ${describe(rule)}`);
     }
     for (const field of [...RULE_METADATA_FIELDS, ...CODE_RETIRED_FIELDS]) {
       if (Object.hasOwn(e, field)) out.push(`${e.id}: carries its own ${field} literal — that belongs to references/rulesets`);

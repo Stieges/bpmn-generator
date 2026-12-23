@@ -345,7 +345,7 @@ export const RULE_REGISTER = {
   entries: DMN_CHECKS,
 };
 
-/** The checks above, each completed with `layer` and `defaultSeverity` from the ontology. */
+/** The checks above, each completed with `layer` and `defaultSeverity` from the rule register. */
 export const DMN_RULES = buildRuleCatalog(RULE_REGISTER);
 const PROFILE_CONTEXT = profileContext('DMN');
 
