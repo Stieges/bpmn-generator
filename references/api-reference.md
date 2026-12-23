@@ -167,6 +167,41 @@ set it for the diagram you have and look at the result. A small example
 to try is `tests/fixtures/sichten/bibliothek-uebergaben.json` in the repository: one crossing at 80 px,
 none at 110 px, at the price of two more bends and a diagram 180 px wider.
 
+`layout.reserveAttachedSpace` exists in views only as well (no request field, no CLI flag). `true` keeps room
+in the layout for what is attached to a step: the notes and data objects linked to it, below it, and the lower half of its boundary
+events. Without it (default `false`) both are placed after the layout, in whatever space is left, so a note
+can reach into the next parallel branch or close the gap a message flow needs. It works on models of every
+format and on expanded subprocesses. Anything but `true` or `false` is refused with `view_error`, and the
+message names `/layout/reserveAttachedSpace`. No shipped view sets it. Two examples, for a diagram with
+partner pools and for a system view (format 2.x) with merge gateways in the lane of their predecessors:
+
+```json
+{ "view": "pooled", "version": "1.0", "layout": { "reserveAttachedSpace": true } }
+```
+
+```json
+{ "view": "systems", "version": "1.0",
+  "lanes": { "by": "system", "mergeLane": "predecessors" },
+  "layout": { "reserveAttachedSpace": true } }
+```
+
+With the key, two late steps change routes as well: a flow that would end less than 15 px from a corner of an
+activity docks nearer to the middle of that side, and a boundary event's flow drawn along the edge of its host is
+re-routed (part of `foreignShapeRepair`; `false` switches that part off). Either can leave a flow as it is when no
+clear route exists.
+
+What it brings and costs, measured on generated wide parallel stages: over 23 pooled shapes, message flows
+through a shape (DI10) go from 34 to 0 and notes lying on a step or gateway from 61 to 0, for an area of +23.0 % and
++10.5 % length of the sequence flows; over 21 system views with `mergeLane`, notes lying on a step or gateway go
+from 49 to 0, for +21.7 % area and +12.2 % length. Message flows share a column more often (flows on top of each
+other +43 % in the pooled shapes), which `--strict` does not report. In a diagram without
+linked artifacts and boundary events there is nothing to keep room for.
+
+Not covered: a boundary event on the upper edge of its host (its target lies above) gets no room of its own; the
+data references of a format 2.1 step keep their width as before, but no height; an artifact without an
+association is placed as before. A note keeps the layout's node distance to a step below it only within one
+layer; between steps of different layers it can be less (21 px measured).
+
 A view may also carry `hide` (format 2.x models only), which leaves steps out of the diagram: `/generate` and `/orchestrate` apply it, `/validate` accepts it and derives nothing from it, and a 1.x model refuses it with `view_error`. Its hints are `H22`, `H23` and `H24`, and the import notice of such a diagram is `N02` (see "Message codes" and `references/logic-core-schema.md`, "Hiding steps").
 
 Ten views ship: `default`, `explicit-joins`, `centered-ports` (sets `layout.alignParticipantPorts` to `false`: a message flow to or from a participant docks at the middle of its band, not level with its other end as by default), `aligned-ports` (sets it to `true`, the default; a compatibility alias), `rollen`, `einheiten`, `organigramm`, `systeme`, `ueberblick` (lanes per performer, automatic steps hidden; format 2.x models only) and `schleifen-vorwaerts` (sets `layout.cycleBreaking` to `"depth-first"`; over HTTP: `{"view":"schleifen-vorwaerts","version":"1.0","layout":{"cycleBreaking":"depth-first"}}`). The MCP tools are not described in this file: they take `view` as a shipped view name or as an inline view object (a `ruleProfile` inside it is refused; give the profile in the tool argument `ruleProfile`), see the MCP table in
