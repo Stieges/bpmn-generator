@@ -60,4 +60,26 @@ describe('view-metrics on the v4.0.0 fixture list', () => {
     const fl = await measureView({ view: 'schleifen-vorwaerts', fixtures: ['fernleihe-schleife.json'] });
     expect(fl.perFixture['fernleihe-schleife.json'].fwdLeft).toBe(0);
   }, 480000);
+  const spaced = { view: 'probe', version: '1.0', layout: { layerSpacing: 110 } };
+  test('layerSpacing 110 on a neutral library model: a crossing at 80 px is gone', async () => {
+    const fixtures = ['sichten/bibliothek-uebergaben.json'];
+    const off = await measureView({ fixtures });
+    const on = await measureView({ fixtures, view: spaced });
+    expect(off.total.crossings).toBeGreaterThanOrEqual(1);
+    expect(on.total.crossings).toBe(0);
+  }, 60000);
+  test('layerSpacing 110 over the v4.0.0 list', async () => {
+    const off = await measureView();
+    const r = await measureView({ view: spaced });
+    expect(r.total.crossings).toBe(3);
+    expect(r.total.bends).toBe(147);
+    expect(r.perFixture['example-kreditantrag.json'].crossings).toBe(0);
+    expect(r.perFixture['example-rechnungspruefung.json'].crossings).toBe(0);
+    expect(r.total.len / off.total.len).toBeCloseTo(1.183, 2);
+    expect(r.total.areaK / off.total.areaK).toBeCloseTo(1.187, 2);
+    // the price the docs name: the rerouted flow of this fixture lies on a message flow
+    expect(off.perFixture['example-kreditantrag.json'].overlapLen).toBe(0);
+    expect(r.perFixture['example-kreditantrag.json'].overlapLen).toBe(343);
+    expect([off.total.overlapLen, r.total.overlapLen]).toEqual([326, 466]);
+  }, 240000);
 });

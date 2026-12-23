@@ -4237,6 +4237,18 @@ describe('cycleBreaking', () => {
   });
 });
 
+describe('layerSpacing', () => {
+  const view = { view: 'probe', version: '1.0', layout: { layerSpacing: 110 } };
+  const xmlOf = async (opts) => (await runPipeline(loadFixture('simple-approval.json'), opts)).bpmnXml;
+
+  test('it changes a process without lanes, 80 is the default, and an option of the call wins over the view', async () => {
+    const plain = await xmlOf();
+    expect(await xmlOf({ view })).not.toBe(plain);
+    expect(await xmlOf({ view: { ...view, layout: { layerSpacing: 80 } } })).toBe(plain);
+    expect(await xmlOf({ view, layerSpacing: 80 })).toBe(plain);
+  });
+});
+
 describe('CLI --view', () => {
   const cli = async (args, fixture = 'simple-approval.json') => {
     const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');

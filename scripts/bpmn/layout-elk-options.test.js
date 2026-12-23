@@ -27,6 +27,7 @@ describe('layeredOverrides', () => {
     expect(() => layeredOverrides({ cycleBreaking: 'DEPTH_FIRST' })).toThrow(TypeError);
     expect(() => layeredOverrides({ layerSpacing: '110' })).toThrow(TypeError);
     expect(() => layeredOverrides({ layerSpacing: 19 })).toThrow(RangeError);
+    expect(() => layeredOverrides({ layerSpacing: 401 })).toThrow(RangeError);
   });
 });
 

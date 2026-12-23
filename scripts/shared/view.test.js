@@ -244,4 +244,15 @@ describe('number and enum layout keys', () => {
   test('an ELK spelling is refused and names the key', () => {
     expect(() => assertView({ ...base, layout: { cycleBreaking: 'DEPTH_FIRST' } })).toThrow(/\/layout\/cycleBreaking/);
   });
+  test('layerSpacing passes the gate and reaches the options', () => {
+    const v = assertView({ ...base, layout: { layerSpacing: 110 } });
+    expect(resolveViewOptions(v, {}).layerSpacing).toBe(110);
+    expect(resolveViewOptions(v, { layerSpacing: 90 }).layerSpacing).toBe(90);
+  });
+  test('layerSpacing as a string or outside 20 to 400 is refused and names the key', () => {
+    for (const layerSpacing of ['110', 19, 401]) {
+      expect(() => assertView({ ...base, layout: { layerSpacing } })).toThrow(/\/layout\/layerSpacing/);
+    }
+    for (const layerSpacing of [20, 400]) expect(() => assertView({ ...base, layout: { layerSpacing } })).not.toThrow();
+  });
 });

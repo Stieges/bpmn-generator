@@ -146,6 +146,22 @@ the layout breaks the cycles of a process: `"model-order-greedy"` (default) or `
 a loop reads from left to right and only the flow that really goes back runs leftward. Any other value is
 refused with `view_error`, and the message names `/layout/cycleBreaking`.
 
+`layout.layerSpacing` exists in views only as well (no request field, no CLI flag). It is the distance
+between two layers of the layout in px, a number from 20 to 400; unset it is 80. It works on every
+process and expanded subprocess, also without lanes and without handovers. A value outside the range,
+or a string, is refused with `view_error`, and the message names `/layout/layerSpacing`. No shipped view
+sets it: put it in a view of your own, for example
+`{"view":"weit","version":"1.0","layout":{"layerSpacing":110}}`.
+
+A wider spacing can give a route room and remove a crossing, and it always has a price. At 110 px, over
+the 27 fixtures of 4.0.0 that lay out: sequence-flow crossings 5 to 3, bends 149 to 147, length of the
+sequence flows +18.3 %, area of the nodes +18.7 % (a wider diagram). Not every diagram gains: in
+`example-kreditantrag` the crossing goes, but the rerouted flow then runs on top of a message flow for
+343 px, which `--strict` does not report. More is not better: 140 px leaves the same 3 crossings at
++36 % length and +38 % area. So set it for the diagram you have and look at the result. A small example
+to try is `tests/fixtures/sichten/bibliothek-uebergaben.json` in the repository: one crossing at 80 px,
+none at 110 px, at the price of two more bends and a diagram 180 px wider.
+
 A view may also carry `hide` (format 2.x models only), which leaves steps out of the diagram: `/generate` and `/orchestrate` apply it, `/validate` accepts it and derives nothing from it, and a 1.x model refuses it with `view_error`. Its hints are `H22`, `H23` and `H24`, and the import notice of such a diagram is `N02` (see "Message codes" and `references/logic-core-schema.md`, "Hiding steps").
 
 Ten views ship: `default`, `explicit-joins`, `centered-ports` (sets `layout.alignParticipantPorts` to `false`: a message flow to or from a participant docks at the middle of its band, not level with its other end as by default), `aligned-ports` (sets it to `true`, the default; a compatibility alias), `rollen`, `einheiten`, `organigramm`, `systeme`, `ueberblick` (lanes per performer, automatic steps hidden; format 2.x models only) and `schleifen-vorwaerts` (sets `layout.cycleBreaking` to `"depth-first"`; over HTTP: `{"view":"schleifen-vorwaerts","version":"1.0","layout":{"cycleBreaking":"depth-first"}}`). The MCP tools are not described in this file: they take `view` as a shipped view name or as an inline view object (a `ruleProfile` inside it is refused; give the profile in the tool argument `ruleProfile`), see the MCP table in
