@@ -52,7 +52,7 @@ import { modelFormat, validateModelSchema, formatV2RefusalMessage } from '../bpm
  *
  * @typedef {object} ScenarioRuleIssue
  * @property {'SC01'|'SC02'|'SC03'|'SC04'|'SC05'|'SC06'} rule
- * @property {string} severity - the rule's default severity from references/ontology.jsonld
+ * @property {string} severity - the rule's default severity from the rule register (references/rulesets/)
  *   (WARNING for all six today; see scripts/bpmn/scenario-rules.js for why). Not profile-switchable.
  * @property {string} message - human-readable, self-contained.
  * (Structured fields beyond `rule`/`severity`/`message` vary per rule — see each `check*`

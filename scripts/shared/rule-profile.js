@@ -15,7 +15,7 @@
  *
  * Profile format:
  *   { layers:    { <layer>: { enabled: false } },
- *     overrides: { <ruleId>: { severity: <a severity of references/ontology.jsonld> } } }
+ *     overrides: { <ruleId>: { severity: <ERROR | WARNING | INFO | ADVISORY | OFF> } } }
  *
  * This module never prints. What a profile says that its rule set cannot honour is computed by
  * `auditProfile` and REPORTED by the runner that owns the rule set.

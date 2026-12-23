@@ -1,8 +1,9 @@
 /**
  * The vocabulary of every notation this generator speaks — loaded from references/ontology.jsonld,
- * the single source of the BPMN node types, event markers, definition kinds and element fields, the DMN terms, and
- * of the rule catalog: which rules exist, which notation(s) and layer each belongs to, its default
- * severity and where it runs (`main` pipeline or `scenario` pipeline).
+ * the single source of the BPMN node types, event markers, definition kinds and element fields and of
+ * the DMN terms. Its rule and layer nodes (which rules exist, notation, layer, default severity, `main`
+ * or `scenario` pipeline) are derived from the rule register, references/rulesets/, by
+ * scripts/rulesets/derive.mjs; the rule modules take them from the register, not from here.
  *
  * The file is JSON-LD so that other tools can read it as linked data, but this module reads it as
  * plain JSON: no RDF tooling at runtime. Loading validates in two steps — the ajv schema below
@@ -11,8 +12,7 @@
  * importer fail loudly instead of deriving empty classes or an empty rule catalog.
  *
  * Lives in shared/ because bpmn/ and dmn/ both derive from it and dmn/ must not import bpmn/.
- * Must not import types.js or any rule module: they all derive from here (the rule modules through
- * shared/rule-catalog.js). Everything is derived once, at import — never per rule call.
+ * Must not import types.js, any rule module or shared/rule-register.js: they all build on this one. Everything is derived once, at import — never per rule call.
  */
 import { readFileSync } from 'node:fs';
 import Ajv from 'ajv';

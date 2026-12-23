@@ -96,7 +96,7 @@ describe('the BPMN main catalog', () => {
     const register = { module: 'scripts/bpmn/scenario-rules.js', partition: { ruleSet: 'BPMN', runsIn: 'scenario' },
       entries: [{ id: 'SC01', check: () => [] }, { id: 'SC06', check: () => [] }, { id: 'SC04', check: () => [] }] };
     expect(registerFindings(register)).toEqual([
-      'SC04: lies in scripts/bpmn/scenario-rules.js (rule set BPMN, runs in scenario), but the ontology puts it in rule set DMN, runs in scenario']);
+      'SC04: lies in scripts/bpmn/scenario-rules.js (rule set BPMN, runs in scenario), but the rule register puts it in rule set DMN, runs in scenario']);
   });
 
   test('a register whose declared partition contradicts its path is named', () => {
