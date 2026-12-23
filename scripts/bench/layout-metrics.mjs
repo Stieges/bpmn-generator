@@ -321,7 +321,7 @@ export function seqThroughOwnShape(coordMap, lc, edgeList) {
 
 // ─────────────────────────────────────────────────────────────────────────
 // Logic-Core traversal (gather every sequence-flow edge, incl. nested
-// subprocess children, the way pipeline.js does for simplifyAllEdges)
+// subprocess children, the way layout-stage.js does for simplifyAllEdges)
 // ─────────────────────────────────────────────────────────────────────────
 
 function collectAllEdges(lc) {
@@ -631,9 +631,13 @@ export function edgeLabelHits(coordMap, lc) {
   return out;
 }
 
-/** One fixture × mode, every readability measure. `null` when the pipeline blocks the model. */
-export async function measureLayout(lc, opts = {}) {
-  const r = await runPipeline(lc, opts);
+/**
+ * One fixture × mode, every readability measure. `null` when the pipeline blocks the model.
+ * `drawn` is the model the measures read; a caller whose options change what is drawn (a view with
+ * derivations or hidden steps) passes that form, everyone else leaves it at the input model.
+ */
+export async function measureLayout(input, opts = {}, lc = input) {
+  const r = await runPipeline(input, opts);
   if (!r.coordMap) return null;
   const edgeList = collectAllEdges(lc);
   const cm = r.coordMap;
