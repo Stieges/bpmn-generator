@@ -187,3 +187,101 @@ describe('mixedGateways through the pipeline', () => {
       expect(kept).not.toContain('gw_mixed_gM');
     });
 });
+
+describe('mixedGateways in a collaboration', () => {
+  test('a mixed gateway of the second pool is split there, and H01 names that pool', async () => {
+    const pool = (key, name, middle) => ({ id: `P_${key}`, name,
+      nodes: [{ id: `${key}s`, type: 'startEvent', name: 'Eingegangen' }, ...middle.nodes, { id: `${key}e`, type: 'endEvent', name: 'Fertig' }],
+      edges: middle.edges });
+    const model = { pools: [
+      pool('a', 'Ausleihtheke', { nodes: [], edges: [{ id: 'a1', source: 'as', target: 'ae' }] }),
+      pool('b', 'Fernleihstelle', {
+        nodes: [{ id: 'x', type: 'exclusiveGateway', name: 'x' }, ...small('exclusiveGateway').nodes.map((n) => ({ ...n, name: n.id }))],
+        edges: [{ id: 'q1', source: 'bs', target: 'x' }, { id: 'q2', source: 'x', target: 'a' }, { id: 'q3', source: 'x', target: 'b' },
+          ...small('exclusiveGateway').edges, { id: 'q4', source: 'c', target: 'be' }, { id: 'q5', source: 'd', target: 'be' }] }),
+    ] };
+    const { lc, derived } = applyDerivations(model, MIXED);
+    expect(derived).toEqual([{ kind: 'mixedGatewayJoin', id: 'gw_mixed_g', target: 'g', edge: 'flow_gw_mixed_g_g', process: 'P_b' }]);
+    expect(lc.pools[0]).toEqual(model.pools[0]);
+    expect([ins(lc.pools[1], 'g'), outs(lc.pools[1], 'g'), ins(lc.pools[1], 'gw_mixed_g')]).toEqual([1, 2, 2]);
+    expect(removeDerivedElements(lc)).toEqual(model);
+
+    const r = await runPipeline(model, { view: { view: 'mixed', version: '1.0', derivations: MIXED } });
+    expect(r.validation.hints.filter((h) => h.code === 'H01')).toEqual([{ code: 'H01',
+      message: '[Fernleihstelle] Join gateway "gw_mixed_g" split off the mixed gateway "g", which more than one flow enters and leaves.',
+      elements: ['gw_mixed_g', 'g', 'flow_gw_mixed_g_g'] }]);
+  });
+});
+
+// The lane of a derived join is the lane of the node behind it; anywhere else a person put it there.
+describe('a derived join moved to another lane stays', () => {
+  const BOTH = { joinGateways: true, mixedGateways: true };
+  const READERS = [['bpmnToLogicCore', bpmnToLogicCore], ['bpmnToLogicCoreLegacy', bpmnToLogicCoreLegacy]];
+  const ids = (lc) => proc(lc).nodes.map((n) => n.id);
+
+  test.each(['gw_mixed_gM', 'gw_join_t6'])('node.lane: %s', (id) => {
+    const { lc } = applyDerivations(fx('bibliothek-ausleihe-gemischt.json'), BOTH);
+    proc(lc).nodes.find((n) => n.id === id).lane = 'L_fern';
+    const back = removeDerivedElements(lc);
+    expect(ids(back).filter((x) => x.startsWith('gw_'))).toEqual([id]);
+    expect(proc(back).nodes.find((n) => n.id === id).lane).toBe('L_fern');
+  });
+
+  test.each([['mixedGateways', 'exclusiveGateway', 'gw_mixed_g'], ['joinGateways', 'task', 'gw_join_g']])(
+    'lanes[].nodeIds, nested: %s', (key, type, id) => {
+      const model = { ...small(type), lanes: [{ id: 'L1', name: 'Theke', nodeIds: ['a', 'b'] },
+        { id: 'L2', name: 'Haus', children: [{ id: 'L3', name: 'Fern', nodeIds: ['g', 'c', 'd'] }] }] };
+      const { lc } = applyDerivations(model, { [key]: true });
+      expect(removeDerivedElements(lc)).toEqual(model); // where the derivation put it, it folds
+      lc.lanes[1].children[0].nodeIds = lc.lanes[1].children[0].nodeIds.filter((x) => x !== id);
+      lc.lanes[0].nodeIds.push(id);
+      const back = removeDerivedElements(lc);
+      expect(ids(back)).toContain(id);
+      expect(back.lanes[0].nodeIds).toContain(id);
+    });
+
+  describe.each(READERS)('%s', (_name, read) => {
+    test.each(['gw_mixed_gM', 'gw_join_t6'])('flowNodeRef of %s moved in the XML', async (id) => {
+      const { bpmnXml } = await runPipeline(fx('bibliothek-ausleihe-gemischt.json'), { view: { view: 'both', version: '1.0', derivations: BOTH } });
+      const ref = `<bpmn:flowNodeRef>${id}</bpmn:flowNodeRef>`;
+      expect(bpmnXml.split(ref)).toHaveLength(2);
+      const moved = bpmnXml.replace(ref, '').replace(/(<bpmn:lane id="L_fern"[^>]*>)/, `$1${ref}`);
+      const back = await read(moved);
+      expect(ids(back).filter((x) => x.startsWith('gw_'))).toEqual([id]);
+      expect(proc(back).nodes.find((n) => n.id === id).lane).toBe('L_fern');
+    });
+
+    // Lanes a view forms (format 2.x): untouched output still folds, whatever forms them.
+    test.each([
+      ['role', { lanes: 'role' }],
+      ['unit, nested', { lanes: { by: 'unit', nested: true } }],
+      ['role, automatic lane', { lanes: { by: 'role', automatic: 'lane' } }],
+      ['system', { lanes: 'system' }],
+      ['system, mergeLane', { lanes: { by: 'system', mergeLane: 'predecessors' } }],
+      ['hidden automatic steps', { lanes: 'role', hide: { automatic: true } }],
+    ])('format 2.x, %s: an untouched file folds', async (_view, extra) => {
+      const catalog = JSON.parse(readFileSync(new URL('../../tests/fixtures-v2/automatic-steps-catalog.json', import.meta.url), 'utf8'));
+      catalog.systems = [{ id: 'shop', name: 'Shop' }, { id: 'archive', name: 'Archive' }];
+      const by = (actor) => ({ assignments: [{ type: 'D', actor }] });
+      const model = { $schemaVersion: '2.1', id: 'Process_Order', name: 'Handle order', nodes: [
+        { id: 'start', type: 'startEvent', name: 'Order received' },
+        { id: 'way', type: 'exclusiveGateway', name: 'Digital?' },
+        { id: 'scan', type: 'serviceTask', name: 'Scan order', system: 'shop' },
+        { id: 'enter', type: 'userTask', name: 'Enter order', system: 'shop', ...by('clerk') },
+        { id: 'type', type: 'userTask', name: 'Type order', system: 'shop', ...by('clerk') },
+        { id: 'g', type: 'exclusiveGateway', name: 'Approval needed?' },
+        { id: 'approve', type: 'userTask', name: 'Approve order', system: 'archive', ...by('teamlead') },
+        { id: 'note', type: 'userTask', name: 'Note order', system: 'archive', ...by('clerk') },
+        { id: 'file', type: 'userTask', name: 'File order', system: 'archive', ...by('clerk') },
+        { id: 'end', type: 'endEvent', name: 'Order handled' }],
+      edges: [['start', 'way'], ['way', 'scan', 'yes'], ['way', 'enter', 'no'], ['way', 'type', 'partly'], ['scan', 'g'], ['enter', 'g'], ['type', 'g'],
+        ['g', 'approve', 'yes'], ['g', 'note', 'no'], ['approve', 'file'], ['note', 'file'], ['file', 'end']]
+        .map(([source, target, label], i) => ({ id: `f${i}`, source, target, ...(label ? { label } : {}) })) };
+      const { bpmnXml } = await runPipeline(model, { catalog, view: { view: 'both', version: '1.0', derivations: BOTH, ...extra } });
+      for (const id of ['gw_mixed_g', 'gw_join_file']) expect(bpmnXml).toContain(`<bpmn:exclusiveGateway id="${id}"`);
+      const back = await read(bpmnXml);
+      expect(ids(back).filter((x) => x.startsWith('gw_'))).toEqual([]);
+      expect(proc(back).lanes.length).toBeGreaterThan(0);
+    });
+  });
+});
