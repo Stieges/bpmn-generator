@@ -18,6 +18,7 @@
 
 import { isGateway, TASK_TYPES, MARKER_GROUPS } from './types.js';
 import { resolveLaneId, findBackEdges } from './topology.js';
+import { registerRule } from '../shared/rule-register.js';
 
 const EXCEPTION_MARKERS = MARKER_GROUPS.exception;
 // German-first exception stems (match inflected forms: eskaliert/eskalation,
@@ -30,6 +31,12 @@ const DEFAULTS = {
   minKnockoutChain: 2,   // O02: consecutive knock-out gateways to flag
   maxHandoffs: 6,        // O03: lane-crossing edges above which to advise
   minExceptionEnds: 2,   // O01: interleaved exception ends to advise
+};
+
+/** What an advisory takes from its rule in the register, as copies: the trade-off and the source. */
+const adviceOf = (id) => {
+  const { advisory, source } = registerRule(id);
+  return { tradeoff: { ...advisory.tradeoff }, ref: { ...source[0].ref } };
 };
 
 const out = (edges) => { const m = {}; for (const e of edges) (m[e.source] ??= []).push(e); return m; };
@@ -85,8 +92,7 @@ function checkExceptionIsolation(proc, cfg) {
       transform: 'isolateException',
       targets: excEndIds,
       message: `${interleaved} Ausnahme-Enden zweigen aus dem Hauptfluss ab — Exception-Isolation prüfen (Boundary-Event/Event-Subprocess statt inline) [Reijers 2005: exception]. Trade-off: Klarheit ↑.`,
-      tradeoff: { quality: '+' },
-      ref: { reijers: 'exception' },
+      ...adviceOf('O01'),
       judgment: true,
     };
   }
@@ -113,8 +119,7 @@ function checkKnockoutOrdering(proc, cfg) {
       transform: 'reorderKnockouts',
       targets: chainIds,
       message: `Knock-out-Kette erkannt (${chain} Prüfungen, die den Fall je beenden können) — Reihenfolge nach steigendem Aufwand / sinkender Durchlaufwahrscheinlichkeit prüfen [Reijers 2005: knock-out]. Trade-off: Kosten ↓.`,
-      tradeoff: { cost: '−' },
-      ref: { reijers: 'knock-out' },
+      ...adviceOf('O02'),
       judgment: true,
     };
   }
@@ -129,8 +134,7 @@ function checkHandoffs(proc, cfg, handoffCount, handoffTargetIds) {
       transform: 'relane',
       targets: handoffTargetIds,
       message: `${handoffCount} Rollen-Übergaben (Lane-wechselnde Flüsse) — Übergaben reduzieren / Aufgaben je Rolle bündeln [BABOK §10.34 Lean; Reijers 2005: task composition]. Trade-off: Zeit ↓, Fehler ↓.`,
-      tradeoff: { time: '−' },
-      ref: { reijers: 'task-composition', babok: '§10.34' },
+      ...adviceOf('O03'),
       judgment: true,
     };
   }
@@ -170,8 +174,7 @@ function checkParallelismCandidate(proc, cfg) {
       transform: 'parallelize',
       targets: best,
       message: `Sequenz gleicher Rolle ohne Verzweigung (${names}) — Parallelisierung prüfen; keine Datenabhängigkeit im Modell erkennbar (Kandidat, prüfen) [Reijers 2005: parallelism]. Trade-off: Zeit ↓.`,
-      tradeoff: { time: '−' },
-      ref: { reijers: 'parallelism' },
+      ...adviceOf('O04'),
       judgment: true,
     };
   }
