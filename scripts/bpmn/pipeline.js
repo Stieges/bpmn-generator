@@ -47,7 +47,7 @@ import { resolveRefinement } from './visual-refinement.js';
 import { isMainModule } from '../shared/entry-point.js';
 import { buildTables, formatTablesMarkdown } from './tables.js';
 import { loadView, loadNamedView, isViewName, ViewRejectedError, resolveViewOptions } from '../shared/view.js';
-import { applyDerivations } from './derivations.js';
+import { applyDerivations, DERIVED_MIXED_JOIN } from './derivations.js';
 import { layoutStage } from './layout-stage.js';
 import { reduceView } from './view-reduce.js';
 import { languageTag, modelLanguage, resolveEventMarkers, namingHints } from './naming/index.js';
@@ -125,10 +125,13 @@ function restoreEdgeLabelText(edgeLabels, lc, originals) {
  */
 function derivationHints(derived, lc) {
   const poolName = new Map((lc.pools || []).map(p => [p.id, p.name || p.id]));
-  return derived.map(({ id, target, edge, process }) => ({
+  const text = ({ kind, id, target }) => (kind === DERIVED_MIXED_JOIN
+    ? `Join gateway "${id}" split off the mixed gateway "${target}", which more than one flow enters and leaves.`
+    : `Join gateway "${id}" derived in front of "${target}", which more than one flow enters.`);
+  return derived.map((entry) => ({
     code: 'H01',
-    message: `${process === null ? '' : `[${poolName.get(process)}] `}Join gateway "${id}" derived in front of "${target}", which more than one flow enters.`,
-    elements: [id, target, edge],
+    message: `${entry.process === null ? '' : `[${poolName.get(entry.process)}] `}${text(entry)}`,
+    elements: [entry.id, entry.target, entry.edge],
   }));
 }
 
@@ -281,7 +284,7 @@ function workflowNetStopLines(validation) {
  *     is not drawn or a lane that was removed), then the hints of that view's reduction (reduceView:
  *     H22 a step that stays visible or an unknown id, H23 a moved message flow or a dropped text
  *     annotation, H24 a gateway whose branches all lead to one node), then one entry per element the view derived — H01 a join
- *     gateway and its onward flow, `elements: [gatewayId, targetId, flowId]` —, then, for a model
+ *     gateway (in front of a node, or split off a mixed gateway) and its onward flow, `elements: [gatewayId, targetId, flowId]` —, then, for a model
  *     with a supported `language`, H10 per event marker inferred from the name and H11 per event
  *     whose name gave a marker before a language was declared and gives none or another one now
  *     (naming/index.js namingHints), `elements: [eventId]`; under a view with `hide` they judge the

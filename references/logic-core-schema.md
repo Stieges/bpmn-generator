@@ -663,8 +663,8 @@ every surface.
   predecessors that count name different lanes, or none counts, the default rule applies. A gateway or event
   next to a boundary event also reads the host's lane in the inheritance rounds. Activities never move, so no hint
   but H18 (labels) and no table changes. Use it when automatic steps with an error path or a bypass merge
-  before a manual step in another system. It does not reach the joins `derivations.joinGateways` adds: they stay
-  in the lane of the step they lead into. No shipped view sets it: pass a view file or an inline view.
+  before a manual step in another system. It does not reach the joins `derivations.joinGateways` and `derivations.mixedGateways` add: they stay
+  in the lane of the step or gateway they lead into. No shipped view sets it: pass a view file or an inline view.
 - `{ "by": "unit", "nested": true }` (shipped as `views/organigramm-view.json`): the unit lanes nest
   along the organigram. Each unit a step is keyed on gets a lane for every unit of its `partOf` chain,
   as child lanes (`childLaneSet`), siblings in catalogue order; the layout may stack them along the
@@ -796,7 +796,7 @@ lane id, or of its `<lane-id>_di`, with another id of the document is error C10,
 **Hints.** Hints go to `validation.hints` and never fail `--strict`. H02 (activity without
 performer), H03 (automatic step placed with its neighbour; its text points to the view option `lanes.automatic`), H04 (unit not recorded), H05 (lane name
 over 25 characters), H06 (process without performer; in the system view, without a system), H09 (a catalogue entry, actor, system or data item, replaced by the process file), H08 (node without a neighbour with a lane, or boundary event without a host with a lane: the step-7 fallback, reached only without prior validation; in the system view it places the node in `(System nicht erhoben)`), H19 (automatic step without performer placed in the lane `(automatisch)`, only with that option) and H20 (an activity without a recorded system, system view only)
-come from the lane formation; H21 (a data item a step uses has no `kind`, drawn as a data object; once per item, `elements` is `[dataId]`) is raised when the data is resolved; H01 is the view's join-gateway derivation.
+come from the lane formation; H21 (a data item a step uses has no `kind`, drawn as a data object; once per item, `elements` is `[dataId]`) is raised when the data is resolved; H01 is a join gateway the view derived (`derivations.joinGateways` or `derivations.mixedGateways`).
 
 **Output of a 2.0 model (XML).** The assignments and the origin are kept in the XML so that the
 diagram can be read back:
@@ -933,10 +933,12 @@ shared by two activities is drawn once per activity (its position is not kept). 
 
 A view is not part of the Logic-Core. It is a separate file that decides how a model is processed
 (rule profile, layout switches, derivations) and adds no knowledge about the process, so the author
-never writes one into the model. Its one derivation that changes the diagram,
-`derivations.joinGateways`, makes an implicit join (a task several flows enter) an explicit
-exclusive join gateway in the output only, at the top level and inside subprocesses. The gateway and its onward flow are both marked in the
-XML (`<bg:derived>`); the model keeps its implicit join, and import removes the gateway and its
+never writes one into the model. Two derivations change the diagram.
+`derivations.joinGateways` makes an implicit join (a task several flows enter) an explicit
+exclusive join gateway in the output only, at the top level and inside subprocesses.
+`derivations.mixedGateways` splits a gateway that several flows enter and several leave into a join of the
+fitting type and the gateway itself (a complex gateway stays as it is). The gateway and its onward flow are both marked in the
+XML (`<bg:derived>`); the model keeps its implicit join or mixed gateway, and import removes the gateway and its
 onward flow again unless someone edited them in a modeler. Each derivation is reported as hint
 `H01` with `elements: [gatewayId, targetId, flowId]`. Format: `references/view-schema.json`;
 see the README section [Views](../README.md#views).
