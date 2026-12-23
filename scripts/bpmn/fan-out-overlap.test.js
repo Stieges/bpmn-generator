@@ -51,6 +51,20 @@ const checkAgain = ({ pools = false, more = false } = {}) => {
   return pools ? { pools: [process], collapsedPools: [{ id: 'member', name: 'Member' }], messageFlows: [{ id: 'm1', source: 'member', target: 'start' }] } : process;
 };
 
+/** A process from its flows alone; the nodes used in the two smallest models below. */
+const small = (flows) => {
+  const all = {
+    start: ['startEvent', 'Book returned'], look: ['userTask', 'Inspect book'], g: ['exclusiveGateway', 'Condition of the book?'],
+    a: ['userTask', 'Repair book'], b: ['userTask', 'Ask reader'], c: ['userTask', 'Record answer'], j: ['exclusiveGateway'],
+    end: ['endEvent', 'Return completed'], gone: ['endEvent', 'Book repaired'],
+  };
+  return {
+    id: 'return', name: 'Book return',
+    nodes: [...new Set(flows.flatMap(([source, target]) => [source, target]))].map((id) => ({ id, type: all[id][0], ...(all[id][1] ? { name: all[id][1] } : {}) })),
+    edges: flows.map(([source, target, label]) => ({ id: `${source}-${target}`, source, target, ...(label ? { label } : {}) })),
+  };
+};
+
 describe('a split with branches of different lengths, default output', () => {
   test('three branches of three, one and one steps: no step on another, every flow to the right', async () => {
     const lc = fixture('rueckgabe-drei-wege.json');
@@ -69,6 +83,21 @@ describe('a split with branches of different lengths, default output', () => {
     const lc = checkAgain();
     const { coords } = await layout(lc);
     expect(leftward(lc, coords)).toEqual(['again>check']); // the loop back, drawn that way on purpose
+  });
+
+  // The next two models each trip only one of the checks: without it the other checks let the alignment through.
+  test('only an overlap: a branch of two steps beside one of one step and a direct flow', async () => {
+    const lc = small([['start', 'g'], ['g', 'a', 'damaged'], ['g', 'b', 'lost'], ['b', 'c'], ['a', 'j'], ['g', 'j', 'fine'], ['c', 'j'], ['j', 'end']]);
+    const { coords, findings } = await layout(lc);
+    expect(findings).toEqual([]);
+    expect(leftward(lc, coords)).toEqual([]);
+  });
+
+  test('only a flow turned round: a branch leads back to the step before the split', async () => {
+    const lc = small([['start', 'look'], ['look', 'g'], ['g', 'a', 'damaged'], ['g', 'b', 'unclear'], ['b', 'look'], ['g', 'c', 'fine'], ['c', 'end'], ['a', 'gone']]);
+    const { coords, findings } = await layout(lc);
+    expect(findings).toEqual([]);
+    expect(leftward(lc, coords)).toEqual(['b>look']); // the loop back, drawn that way on purpose
   });
 
   test('steps of different layers are still aligned where that does no harm', async () => {
