@@ -12,6 +12,10 @@ import { mkdtempSync, rmSync, readdirSync, readFileSync, existsSync } from 'node
 import { join, dirname, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const SCRIPTS_DIR = fileURLToPath(new URL('.', import.meta.url));
 
 let root;
 let deadLetterDir;
@@ -113,3 +117,15 @@ describe('delivery connects only where it was allowed to', () => {
     expect(hits.target).not.toContain('/followed');
   });
 });
+
+// `npm pack` can take longer than Jest's five seconds on a busy machine.
+test('the packed tarball ships the rule register', () => {
+  const out = execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: SCRIPTS_DIR, encoding: 'utf8' });
+  const files = JSON.parse(out)[0].files.map((f) => f.path);
+  expect(files).toEqual(expect.arrayContaining([
+    'references/rule-schema.json', 'references/ruleset-schema.json', 'references/rulesets/layers.json',
+    'references/rulesets/generator-bpmn/set.json', 'references/rulesets/generator-bpmn/rules/WF_OR.json',
+    'references/rulesets/generator-bpmn/rules/WF_LIMIT.json', 'references/rulesets/generator-dmn/rules/B06.json',
+    'references/rulesets/generator-cross/rules/SC03.json',
+  ]));
+}, 60000);

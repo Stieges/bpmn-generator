@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Behaviour change of existing output: both importers read `isExpanded` and colours from every `BPMNDiagram`, not only the first; an element drawn in two diagrams keeps what the first says. This fixes the loss for files with sub-planes, as bpmn.io writes them for the content of a collapsed sub-process. A file with one diagram imports as before. Without a sub-plane an expanded container inside a collapsed one still comes back without `isExpanded` (known limitation).
+- Rule metadata (titles, descriptions, sources, tradeoffs, parameter defaults) now lives in a rule register under `references/rulesets/`; the ontology's rule and layer nodes are derived from it. No output changes.
 
 ### Fixed
 
@@ -45,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - In a very wide stage the search grid can exceed `layout.orthogonalRouterMaxGridPoints` (4 000). The second search then tries once more with four times the limit when it finds nothing within it, which clears a flow that started along the lower side of a split with twelve branches, and the flows drawn through a column of gateways in the lane view of a ten-route stage. Both stuck-end passes now also follow a changed `orthogonalRouterMaxGridPoints`; before, they always used 4 000.
   - What it costs: a repaired flow can be longer, cross more flows or run close beside another line, and the hints about labels crossed by a flow (H18) can increase on a repaired diagram (of nine measured stages one went from 12 to 16, six went down, two stayed the same). A few findings stay where a boundary event has no free way out.
 - The obstacle-aware router tests each step of its search grid once instead of once per direction it is reached from. Same routes. With the larger grid above included, the widest measured stages take a third to a half of the time they took before (ten routes in the lane view: 82 s to 36 s).
+- Docs: P01 threshold is 50 elements (7PMG G7), not 30; M02, P02 and P03 sources now match the code.
 
 ### Security
 

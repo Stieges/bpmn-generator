@@ -24,7 +24,7 @@ Used as a Claude Code Skill (SKILL.md) — the LLM extracts Logic-Core JSON from
 
 ## Architecture
 
-7 top-level scripts (standalone tooling) + 46 bpmn-pipeline + 20 dmn (growing) + 17 shared + 2 cross-notation + 7 agent +
+7 top-level scripts (standalone tooling) + 46 bpmn-pipeline + 20 dmn (growing) + 18 shared + 2 cross-notation + 7 agent +
 11 robustness + 6 scenarios (growing) modules under `scripts/`. Verify current inventory with
 `find scripts -name '*.js' -not -path '*/node_modules/*' -not -name '*.test.js' | wc -l`.
 
@@ -135,7 +135,9 @@ scripts/shared/ — format-independent core (used by both bpmn/ and dmn/)
   utils.js                   (reads ../config.json)
   rule-profile.js            (profile machinery: assertRuleProfile schema gate, loadRuleProfile, loadNamedRuleProfile,
                                isRuleEnabled, getEffectiveSeverity, auditProfile)
-  rule-catalog.js            ← ontology.js (buildRuleCatalog: rule registers ⋈ ontology metadata, checked at import)
+  rule-register.js           ← resource-paths.js, ontology.js, ajv (reads + validates references/rulesets/ at import; `REGISTER`,
+                               `REGISTER_VOCABULARY`, `registerRule`, `paramDefaults`)
+  rule-catalog.js            ← ontology.js, rule-register.js (buildRuleCatalog: checks in code ⋈ register metadata, checked at import)
   view.js                    ← rule-profile.js, resource-paths.js, ajv (view schema gate `assertView`, `loadView`,
                                `loadNamedView`: a view is a small named file outside the model that selects rule
                                profile, layout switches and derivations; `ViewRejectedError`)
@@ -401,7 +403,7 @@ membership instead of coordinates.
 |------|---------|
 | `scripts/bpmn/pipeline.js` | Orchestrator + CLI + Public API (`runPipeline`) |
 | `scripts/bpmn/layout-stage.js` | `layoutStage(lc, opts, refine)` → `{ coordMap, layoutInfos }` — the order of the layout passes: ELK graph, coordinates, edge simplification and repair, lane compaction, bend rule, gateway tips, label and message-flow passes. Changes `lc` in place (`logicCoreToElk` sorts `proc.nodes`) |
-| `scripts/bpmn/rules.js` | Rule engine of the BPMN rule set: 42 BPMN rules, 5 layers (Soundness/Style/Pragmatics/Workflow-Net/Optimization; last two opt-in) — 40 run here, SC01/SC06 in the scenario pipeline; M05 and M06 judge message flow and event names only under a declared `language`. Counts per rule set: `VOCABULARY.ruleSets` (`scripts/shared/ontology.js`). Layer and default severity of every rule come from `references/ontology.jsonld` via `buildRuleCatalog`; the code keeps only the checks (`RULE_REGISTER`). |
+| `scripts/bpmn/rules.js` | Rule engine of the BPMN rule set: 42 BPMN rules, 5 layers (Soundness/Style/Pragmatics/Workflow-Net/Optimization; last two opt-in) — 40 run here, SC01/SC06 in the scenario pipeline; M05 and M06 judge message flow and event names only under a declared `language`. Counts per rule set: `VOCABULARY.ruleSets` (`scripts/shared/ontology.js`). Layer and default severity of every rule come from the register (`references/rulesets/generator-bpmn/`) via `buildRuleCatalog`; the checks stand in `RULE_REGISTER`. |
 | `scripts/bpmn/optimize.js` | `runOptimizationAnalysis` — graph-heuristic redesign advisories (O01–O04) + Lean metrics; opt-in via `optimize`/`soll` mode |
 | `scripts/bpmn/redesign.js` | Five deterministic redesign transforms (`parallelize`, `mergeTasks`, `relane`, `reorderKnockouts`, `isolateException`), each as a `preview*` (feasible? why/why not) + `apply*` pair; no LLM |
 | `scripts/bpmn/redesign-core.js` | Shared redesign kernel: profile-independent soundness gate (`SOUNDNESS_GATE`/`checkGate`), deterministic collision-free IDs (`nextId`), protection-list matching by id/name (`isProtected`), cross-format lane resolution (re-exported `resolveLaneId` from `topology.js`) |
@@ -409,7 +411,9 @@ membership instead of coordinates.
 | `scripts/bpmn/validate.js` | Thin wrapper around `runRules()`; `validateModel(model, profile, { catalog })` is the one verdict for both formats (1.x: `validateLogicCore` unchanged; 2.0: `resolveFields` errors, else the rules on the resolved model with `findings`; no `formLanes`, so no C10; the C09 lines of `responsibilityNotes` lead `infos` and `findings` once resolve succeeded, also beside rule errors) |
 | `scripts/shared/message-codes.js` | `MESSAGE_CODES`: the registry of message codes (C, F, H, N families) of a format 2.x run; `coded(code, text)`, `codeOf(text)`, `withCode(err, code)`. `message-codes.test.js` fences unregistered codes in the sources and codes missing from the "Message codes" section of `references/api-reference.md`. `format1-responses.test.js` pins the 1.x responses on every surface |
 | `scripts/shared/ontology.js` | Loader for `references/ontology.jsonld` (read as plain JSON, ajv-validated at import — an invalid ontology fails the process, a missing file names both paths tried). `buildVocabulary`/`VOCABULARY`: class members, node types and their status (`supported`/`announced`), markers (incl. lossy ones, which need a reason), definition kinds, per-field domains. Exported as `bpmn-generator/ontology`. `ontology-audit.js` finds vocabulary lists outside it; `ontology.test.js` fences schema enums equal to it |
-| `references/ontology.jsonld` | The vocabulary and rule catalog, one JSON-LD file: BPMN classes, 26 node types (announced ones such as `adHocSubProcess` included), 13 markers, 4 definition kinds, one `rdf:Property` per schema field with `allowedOn` (`bg:allowedOn`, not `rdfs:domain`) — BPMN fields only: the `rdf:Property` schema admits the Decision-Core element names (the `decision-core-schema.json` `$defs` names `Requirement`, `DecisionTable`, `InputClause`, `OutputClause`, `DecisionRule`, plus `DecisionCore` for the root; `Node` is shared with BPMN, a DMN property being told apart by its notation) but no per-field DMN `rdf:Property` entries exist yet; the DMN terms (node kinds, requirement kinds, hit policies, aggregations, orientations, expression kinds — `context`/`invocation`/`list`/`relation` announced); notations (BPMN, DMN; ArchiMate announced), severities, layers and every rule. Linked to the OMG metamodel (BPMN20.cmof), the DMN 1.3 XSD namespace, SHACL and BBO via `rdfs:seeAlso` only — no import, no reasoner. Labels are proper element names |
+| `references/rulesets/` | The rule register: one folder per rule set (`generator-bpmn`, `generator-dmn`, `generator-cross`) with `set.json` and one `rules/<ID>.json` per rule (titles and descriptions in German and English, category, layer, severity, run location, sources, parameter defaults, trade-off), plus `layers.json`. Schemas: `references/rule-schema.json`, `references/ruleset-schema.json`. Authoritative for rule metadata; `WF_OR` and `WF_LIMIT` stand here with `export: false` |
+| `scripts/rulesets/derive.mjs` | Writes the rule and layer nodes of `references/ontology.jsonld` from the register: `--write`, or `--check` (exit 1 when they differ) |
+| `references/ontology.jsonld` | The vocabulary and rule catalog, one JSON-LD file (its rule and layer nodes are derived from `references/rulesets/`, never edited by hand): BPMN classes, 26 node types (announced ones such as `adHocSubProcess` included), 13 markers, 4 definition kinds, one `rdf:Property` per schema field with `allowedOn` (`bg:allowedOn`, not `rdfs:domain`) — BPMN fields only: the `rdf:Property` schema admits the Decision-Core element names (the `decision-core-schema.json` `$defs` names `Requirement`, `DecisionTable`, `InputClause`, `OutputClause`, `DecisionRule`, plus `DecisionCore` for the root; `Node` is shared with BPMN, a DMN property being told apart by its notation) but no per-field DMN `rdf:Property` entries exist yet; the DMN terms (node kinds, requirement kinds, hit policies, aggregations, orientations, expression kinds — `context`/`invocation`/`list`/`relation` announced); notations (BPMN, DMN; ArchiMate announced), severities, layers and every rule. Linked to the OMG metamodel (BPMN20.cmof), the DMN 1.3 XSD namespace, SHACL and BBO via `rdfs:seeAlso` only — no import, no reasoner. Labels are proper element names |
 | `scripts/bpmn/types.js` | `isEvent`, `isGateway` (all type sets derive from `references/ontology.jsonld` via `scripts/shared/ontology.js` — no list of its own), `isArtifact` (layout sense — kept out of the ELK graph; wider than the BPMN class, includes data references), `isBpmnArtifact` (the actual OMG Artifact class — TextAnnotation, Group; use this one for anything that has to be right against the XSD), `bpmnXmlTag` (strict: an unknown or announced type throws), plus `OMG_NODE_FIELD_SCOPE`/`isFieldOutOfScope` — the single table of which node classes may carry which OMG-scoped per-node field (`isCompensation`, `implementation`, `isEventSubProcess`, `calledElement`, `scriptFormat`, `isCollection`). Read by **both** `bpmn-xml.js`'s `buildFlowNode` (drops an out-of-scope field, so the XML stays valid) and `rules.js`'s S15 (reports the drop, so it is not silent). Add a scoped field here, never inline in either consumer — the two disagreeing is the defect the table exists to prevent. Note `implementation`'s scope is narrower than `Activity` (five invoking Task types only), which is why the table is per-field rather than one `isActivity` test |
 | `scripts/shared/utils.js` | `loadConfig`, `CFG`, `esc`, `wrapText`, `EXTENSION_NS` (our own `extensionElements` namespace — always create those via `moddle.createAny(name, EXTENSION_NS, …)`; setting a prefixed attribute in `$attrs` without a matching `xmlns:` declaration makes moddle **drop the value silently**, logging to stderr while `warnings` stays empty). Carries only what both `bpmn/` and `dmn/` use — the 15 BPMN-only constants live in `scripts/bpmn/constants.js` |
 | `scripts/bpmn/constants.js` | The 15 BPMN-only constants (`SHAPE`, `SW`, `CLR`, `SYM` — the renderer's look from `config.json → symbols` —, `FIRST_BASELINE` (Text.js's ¾-line baseline), `LANE_HEADER_W`, `LANE_PADDING`, `LABEL_DISTANCE`, `TASK_RX`, `INNER_OUTER_GAP`, `EXTERNAL_LABEL_H`, `POOL_GAP`, `COLLAB_PADDING`, `MESSAGE_FLOW_FAN`, `ARTIFACT_GAP`), derived from `CFG` (`../shared/utils.js`) — never imported by `dmn/` |
@@ -466,9 +470,10 @@ membership instead of coordinates.
 | `scripts/bpmn/import.js` | BPMN XML Parser → Logic-Core JSON; `readModelMarker` (the 2.0 origin, N01) and `readModelLanguage` (`bg:language`, read by both importers into `language`) |
 | `scripts/config.json` | Externalized constants (shapes, colors, spacing) |
 | `scripts/shared/rule-profile.js` | `assertRuleProfile`, `loadRuleProfile`, `loadNamedRuleProfile`, `isRuleEnabled`, `getEffectiveSeverity`, `auditProfile` — what a profile *means*, shared by both rule engines. Nothing here prints or knows about processes or decisions. **Every profile passes `assertRuleProfile` before any rule logic reads it** — a 64 KiB / 4-level bound (an early-exit walk, never a full stringify), then `references/rule-profile-schema.json` (ajv strict; top-level keys exactly those of the committed profiles, severities fenced equal to the ontology); both runners and both `profileForMode` variants call it. `loadRuleProfile` (CLI/library, a path) and `loadNamedRuleProfile` (MCP, a name inside `rules/`) open the file non-blocking and refuse anything that is not a regular file of at most 256 KiB; a missing path is an empty profile marked missing (the runner warns), a file that is not JSON throws `ProfileRejectedError` naming line and column, never content. Provenance travels out of band (`profileProvenance`), so a client cannot forge it with `$source`/`$missing` keys (the schema refuses those). `auditProfile` lists unknown rule ids, unknown layers and scenario-rule overrides (warnings), and unknown severities and an `ADVISORY` override outside the optimization layer (errors — `classifyResult` would drop the finding) — capped at 20 plus a count, every client token through `quoteForMessage`; the runner reports them. `assertLayerNotWeakened` is the HTTP API's refusal to let a client disable the soundness layer or set a soundness rule below its default severity (`profileContext().ruleDefaultSeverity`). The HTTP API maps `ProfileRejectedError` to `400 profile_error` |
-| `scripts/shared/rule-catalog.js` | `buildRuleCatalog(register)` — joins a rule module's register (`{ module, partition, entries }`, checks only) with the ontology's rule metadata at import, and aborts that module's import on a rule only in code, only in the ontology, in the wrong module, or carrying its own `layer`/`defaultSeverity`; `registerFindings`, `rulesExpectedIn`, `partitionForModule` (path ⇒ rule set + run location). Imports only `ontology.js` |
+| `scripts/shared/rule-register.js` | `REGISTER`, `REGISTER_VOCABULARY`, `loadShippedRegister`, `registerVocabulary`, `registerRule`, `paramDefaults` — reads `references/rulesets/` at import, checks every file against its schema and throws a `RegisterDataError` naming a broken one. Imports only `resource-paths.js`, `ontology.js` and ajv |
+| `scripts/shared/rule-catalog.js` | `buildRuleCatalog(register)` — joins a rule module's checks (`{ module, partition, entries }`) with the metadata of the rule register at import, and aborts that module's import on a rule only in code, only in the register, in the wrong module, or carrying its own `layer`/`defaultSeverity`; `registerFindings`, `rulesExpectedIn`, `partitionForModule` (path ⇒ rule set + run location). Imports only `ontology.js` and `rule-register.js` |
 | `scripts/dmn/schema-gate.js` | `validateDecisionCoreSchema` — ajv gate for `references/decision-core-schema.json` |
-| `scripts/dmn/rules.js` | `DMN_RULES`, `runDmnRules`, `dmnProfileForMode` — 19 DMN rules, 3 layers, 2 modes (17 run here, SC04/SC05 in the scenario pipeline). **Counted separately from the BPMN rule set** — see the DMN section under Rule Engine. Layer and default severity come from `references/ontology.jsonld` via `buildRuleCatalog` (`RULE_REGISTER`), not from literals in code |
+| `scripts/dmn/rules.js` | `DMN_RULES`, `runDmnRules`, `dmnProfileForMode` — 19 DMN rules, 3 layers, 2 modes (17 run here, SC04/SC05 in the scenario pipeline). **Counted separately from the BPMN rule set** — see the DMN section under Rule Engine. Layer and default severity come from the register (`references/rulesets/generator-dmn/`) via `buildRuleCatalog` (`RULE_REGISTER`), not from literals in code |
 | `scripts/dmn/dmn-xml.js` | `generateDmnXml`, `validateDmnXml` — DMN 1.3 XML + DMNDI via dmn-moddle, mirroring `bpmn-xml.js` |
 | `scripts/dmn/import.js` | `dmnToDecisionCore(xml)` → `{ dc, report }` — DMN 1.3 XML → Decision-Core plus a structured loss report (`IM01`–`IM09`, positional paths); `report.lossless` is the one bit a caller branches on, and a failure is a shaped result, never a throw. Reads no DMNDI: Decision-Core is coordinate-free and `layout.js` recomputes the layout on every emit, so every diagram is an IM06 finding. **Consequence worth knowing: a `.dmn` this generator wrote imports as not lossless** (it also generates the `<variable>`/`<literalExpression>` ids it then reports as IM05), so `--strict` on the import CLI or on `scenarios/pipeline.js --decisions` aborts on our own output. The claimable statement is "no finding outside IM05/IM06", asserted by `roundtrip.test.js`. The CLI is `node dmn/import.js <input.dmn \| -> [output.json] [--strict]`: not-XML and not-DMN input exit with a message, `--strict` aborts on a lossy import and writes nothing, and the output passes the Decision-Core schema gate |
 | `scripts/dmn/import-scope.js` | The importer's coverage table — one row per non-abstract global element in `DMN13.xsd`/`DMNDI13.xsd` (`mapped`/`reported`/`parser-blind`), nested-type coverage, XSD defaults and the `IM01`–`IM09` codes. The only exclusion list; `import-coverage.test.js` fences it against the XSDs |
@@ -530,14 +535,14 @@ After every change: `npm test` must pass.
 
 ### Adding a New Rule
 
-1. Add a `bg:Rule` to `references/ontology.jsonld`: `name` (the id), `kind` (`specific`), `notation`
-   (`["bg:notation-BPMN"]`), `layer` (a `bg:Layer` of that notation, e.g. `bg:layer-BPMN-style`),
-   `defaultSeverity` (`bg:severity-ERROR` … `bg:severity-OFF`) and `runsIn` (`main`, or `scenario`
-   for a rule of the scenario pipeline)
-2. Add the check to the matching array in `scripts/bpmn/rules.js`: `id`, `description`, `ref`,
-   `scope`, `check(proc, lc)` — **no** `layer`, **no** `defaultSeverity`; `buildRuleCatalog`
-   (`scripts/shared/rule-catalog.js`) takes them from the ontology and refuses the import while the
-   two sides disagree
+1. Add the register entry `references/rulesets/<set>/rules/<ID>.json` (`references/rule-schema.json`):
+   title and description in German and English, `category`, `notation`, `layer`, `severity`, `runsIn`
+   (`main`, or `scenario` for a rule of the scenario pipeline), `check`, sources; list the file in that
+   set's `set.json`
+2. In `scripts/`, run `node rulesets/derive.mjs --write`: it writes the `bg:Rule` node of
+   `references/ontology.jsonld`. Then add the check to the matching array in `scripts/bpmn/rules.js`:
+   only `id`, `scope`, `check(proc, lc)`; `buildRuleCatalog` (`scripts/shared/rule-catalog.js`) takes
+   `layer` and `defaultSeverity` from the register and refuses the import while the two sides disagree
 3. `check` returns `{ pass: true }`, or `{ pass: false, message: '...' }` for exactly **one**
    finding, or `{ pass: false, messages: ['...', '...'] }` for **several**. `message` is taken
    verbatim as a single finding — never join several findings into one string, which is what
@@ -646,8 +651,8 @@ Workflows that come up repeatedly in this codebase. Each lists the file(s) to op
 
 ### Extend the rule engine
 
-1. Declare the rule in `references/ontology.jsonld` (`bg:Rule`: notation, kind, layer, default severity, run location).
-2. Add its check to the matching `*_CHECKS` array of `scripts/bpmn/rules.js` (collected in `RULE_REGISTER`; `RULES` is the catalog built from it) (`id`, `description`, `ref`, `scope`, `check(proc) → { pass: true } | { pass: false, message }`) — never `layer` or `defaultSeverity`.
+1. Declare the rule in the register: `references/rulesets/<set>/rules/<ID>.json`, listed in that set's `set.json`; then `node rulesets/derive.mjs --write` in `scripts/`.
+2. Add its check to the matching `*_CHECKS` array of `scripts/bpmn/rules.js` (collected in `RULE_REGISTER`; `RULES` is the catalog built from it) (`id`, `scope`, `check(proc) → { pass: true } | { pass: false, message }`) — never `layer` or `defaultSeverity`.
 3. Document the rule in `references/fachliches-regelwerk.md` with source citation.
 4. Add a positive and a negative fixture under `tests/fixtures/` and assertions in `pipeline.test.js`.
 5. Verify: `npm test -- --testPathPatterns=pipeline`.
@@ -854,9 +859,10 @@ it without a code change (README, "Naming languages").
 
 ## Rule Engine
 
-Rules, their layers, default severities and run locations live in `references/ontology.jsonld`
-(`bg:Rule`, `bg:Layer`, `bg:Severity`, `bg:Notation`); the code holds only each rule's check. Three
-rule sets — one per notation plus one across notations — and every count below is per rule set.
+Rules, their titles, descriptions, sources, layers, default severities and run locations live in the
+rule register `references/rulesets/`; the rule and layer nodes of `references/ontology.jsonld` are
+derived from it. The code holds each rule's check (existing entries still carry a copy of
+`description` and `ref`; the register is authoritative). Three rule sets — one per notation plus one across notations — and every count below is per rule set.
 
 ### BPMN rule set — 42 BPMN rules, 5 layers
 
