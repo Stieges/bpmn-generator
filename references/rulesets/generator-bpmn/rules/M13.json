@@ -4,7 +4,7 @@
     "de": "Jeder Schritt gehört zu einer Lane",
     "en": "Every step belongs to a lane"
   },
-  "category": "technical",
+  "category": "domain",
   "notation": "BPMN",
   "layer": "style",
   "runsIn": "main",

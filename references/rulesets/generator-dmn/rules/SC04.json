@@ -4,7 +4,7 @@
     "de": "Lücke in einer Entscheidungstabelle",
     "en": "Gap in a decision table"
   },
-  "category": "technical",
+  "category": "domain",
   "notation": "DMN",
   "layer": "semantics",
   "runsIn": "scenario",

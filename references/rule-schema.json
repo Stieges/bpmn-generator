@@ -34,7 +34,7 @@
         "symbol",
         "wording"
       ],
-      "description": "What the rule judges: the subject matter, the technical structure, the drawing, the choice of symbols or the wording."
+      "description": "What the rule judges. domain: the process itself, its responsibilities and its decisions. technical: structure, executability, size and form of the model. graphical: the drawing. symbol: the choice of symbols. wording: names and labels. It changes no finding."
     },
     "notation": {
       "enum": [
