@@ -1,0 +1,38 @@
+{
+  "id": "P01",
+  "title": {
+    "de": "Modellgröße",
+    "en": "Model size"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "pragmatics",
+  "runsIn": "main",
+  "severity": "INFO",
+  "check": {
+    "impl": "P01"
+  },
+  "description": {
+    "de": "Ein Prozess hat auf der obersten Ebene höchstens 50 Knoten (Parameter `threshold`). Gezählt werden alle Knoten, auch Ereignisse, Gateways, Artefakte und Datenelemente, nicht aber Kanten und der Inhalt von Unterprozessen.",
+    "en": "A process has at most 50 nodes at its top level (parameter `threshold`). All nodes count, including events, gateways, artifacts and data elements, but not edges and not the content of subprocesses."
+  },
+  "params": {
+    "threshold": {
+      "type": "integer",
+      "default": 50,
+      "min": 0,
+      "description": {
+        "de": "Höchstzahl der Knoten je Prozess",
+        "en": "Maximum number of nodes per process"
+      },
+      "source": "7PMG G7"
+    }
+  },
+  "source": [
+    {
+      "ref": {
+        "pmg": "G1"
+      }
+    }
+  ]
+}

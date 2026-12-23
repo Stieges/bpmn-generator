@@ -1,0 +1,26 @@
+{
+  "id": "S11",
+  "title": {
+    "de": "Aufgeklappter Unterprozess ist vollständig",
+    "en": "Expanded subprocess is complete"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "S11"
+  },
+  "description": {
+    "de": "Ein aufgeklappter Unterprozess auf der obersten Ebene eines Prozesses enthält mindestens ein Start- und ein Endereignis, und seine Kanten verbinden nur Knoten, die direkt in ihm liegen. Tiefer verschachtelte Unterprozesse prüft die Regel nicht.",
+    "en": "An expanded subprocess at the top level of a process contains at least one start event and one end event, and its edges connect only nodes that lie directly inside it. Subprocesses nested more deeply are not checked."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§10.2"
+      }
+    }
+  ]
+}

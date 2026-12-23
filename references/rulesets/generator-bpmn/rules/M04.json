@@ -1,0 +1,26 @@
+{
+  "id": "M04",
+  "title": {
+    "de": "Ausgänge einer XOR-Verzweigung beschriften",
+    "en": "Label the exits of an XOR split"
+  },
+  "category": "wording",
+  "notation": "BPMN",
+  "layer": "style",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "M04"
+  },
+  "description": {
+    "de": "Hat ein exklusives Gateway mehrere ausgehende Flüsse, trägt jeder davon eine Beschriftung. Gateways, die als Zusammenführung gekennzeichnet sind (`has_join`), sind ausgenommen. Geprüft wird die oberste Ebene jedes Prozesses.",
+    "en": "If an exclusive gateway has several outgoing flows, each of them carries a label. Gateways marked as a join (`has_join`) are exempt. The rule checks the top level of every process."
+  },
+  "source": [
+    {
+      "ref": {
+        "silver": "Ch.4"
+      }
+    }
+  ]
+}

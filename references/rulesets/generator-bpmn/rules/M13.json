@@ -1,0 +1,27 @@
+{
+  "id": "M13",
+  "title": {
+    "de": "Jeder Schritt gehört zu einer Lane",
+    "en": "Every step belongs to a lane"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "style",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "M13"
+  },
+  "description": {
+    "de": "Hat ein Prozess Lanes, gehört jeder Schritt der obersten Ebene zu einer Lane, die der Prozess auch angibt. Hat er keine Lanes, nennt auch kein Schritt eine. Randereignisse, Artefakte und Datenelemente sind ausgenommen.",
+    "en": "If a process has lanes, every step at the top level belongs to a lane that the process declares. If it has no lanes, no step names one. Boundary events, artifacts and data elements are exempt."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§10.8 Lanes",
+        "note": "generator convention: node.lane / lane.nodeIds must resolve to a declared lane"
+      }
+    }
+  ]
+}

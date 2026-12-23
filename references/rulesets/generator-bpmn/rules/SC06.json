@@ -1,0 +1,19 @@
+{
+  "id": "SC06",
+  "title": {
+    "de": "Szenario endet mehrfach",
+    "en": "Scenario ends more than once"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "workflow_net",
+  "runsIn": "scenario",
+  "severity": "WARNING",
+  "check": {
+    "impl": "SC06"
+  },
+  "description": {
+    "de": "In jedem berechneten Szenario erreicht höchstens ein Token das Ende eines Pools. Mehrere Token heißen, dass parallele Zweige getrennt enden, statt vorher zusammenzulaufen.",
+    "en": "In every computed scenario at most one token reaches the end of a pool. Several tokens mean that parallel branches end separately instead of joining first."
+  }
+}

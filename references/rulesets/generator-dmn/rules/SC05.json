@@ -1,0 +1,19 @@
+{
+  "id": "SC05",
+  "title": {
+    "de": "Überschneidung in einer eindeutigen Tabelle",
+    "en": "Overlap in a unique table"
+  },
+  "category": "technical",
+  "notation": "DMN",
+  "layer": "semantics",
+  "runsIn": "scenario",
+  "severity": "WARNING",
+  "check": {
+    "impl": "SC05"
+  },
+  "description": {
+    "de": "In einer Entscheidungstabelle mit der Trefferrichtlinie UNIQUE, die der Prozess aufruft, treffen nie zwei Regeln auf dieselbe Eingabe zu. Bei anderen Trefferrichtlinien sind Überschneidungen erlaubt.",
+    "en": "In a decision table with the hit policy UNIQUE that the process calls, no two rules match the same input. Other hit policies allow overlaps."
+  }
+}

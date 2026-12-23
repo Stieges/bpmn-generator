@@ -1,0 +1,27 @@
+{
+  "id": "S14",
+  "title": {
+    "de": "Kein Nachrichtenfluss an einem Container",
+    "en": "No message flow at a container"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "S14"
+  },
+  "description": {
+    "de": "Weder Quelle noch Ziel eines Nachrichtenflusses ist ein Unterprozess, eine Transaktion, eine Aufrufaktivität oder ein anderer Knoten, der selbst Knoten enthält. Der Nachrichtenfluss gehört an eine Aufgabe oder ein Nachrichtenereignis im Container oder an einen Pool ohne Inhalt.",
+    "en": "Neither the source nor the target of a message flow is a subprocess, a transaction, a call activity or any other node that contains nodes itself. The message flow belongs at a task or a message event inside the container, or at a pool without content."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§7.6.2 Table 7.4",
+        "cmof": "MessageFlow.sourceRef/targetRef type=InteractionNode (BPMN20.cmof:851-852). Task superClass=\"Activity InteractionNode\" (:1191) and Event superClass=\"FlowNode InteractionNode\" (:287) get it by an explicit second superclass; Participant is superClass=\"InteractionNode BaseElement\" (:863). Activity is superClass=\"FlowNode\" only (:1095), and SubProcess (:1147, superClass=\"Activity FlowElementsContainer\"), CallActivity (:1188, superClass=\"Activity\"), AdHocSubProcess (:1222, superClass=\"SubProcess\") and Transaction (:1233, superClass=\"SubProcess\") inherit from it — none of them is an InteractionNode. The line numbers are a convenience for a local copy of BPMN20.cmof (references/omg-spec/ is not tracked); the class and superclass names are the reference, and hold in any copy of the file. The rule also covers the structural case — a node of any type carrying its own `nodes` array, which `references/input-schema.json` permits and which `bpmnToPN` translates into an entry/exit pair, i.e. a container whatever it calls itself."
+      }
+    }
+  ]
+}

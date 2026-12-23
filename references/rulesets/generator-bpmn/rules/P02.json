@@ -1,0 +1,30 @@
+{
+  "id": "P02",
+  "title": {
+    "de": "Gateways hintereinander",
+    "en": "Gateways in a row"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "pragmatics",
+  "runsIn": "main",
+  "severity": "INFO",
+  "check": {
+    "impl": "P02"
+  },
+  "description": {
+    "de": "Auf einem Weg ab einem Startereignis liegen höchstens 3 Gateways (Parameter `threshold`). Gezählt wird jedes Gateway auf dem Weg, auch ein zusammenführendes. Die Prüfung besucht je Startereignis jeden Knoten der obersten Ebene nur einmal; einen längeren Weg kann sie deshalb übersehen.",
+    "en": "A path from a start event passes at most 3 gateways (parameter `threshold`). Every gateway on the path counts, joins included. For each start event the check visits every node of the top level only once, so it can miss a longer path."
+  },
+  "params": {
+    "threshold": {
+      "type": "integer",
+      "default": 3,
+      "min": 0,
+      "description": {
+        "de": "Höchstzahl der Gateways auf einem Weg",
+        "en": "Maximum number of gateways on a path"
+      }
+    }
+  }
+}

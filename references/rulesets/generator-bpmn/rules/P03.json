@@ -1,0 +1,37 @@
+{
+  "id": "P03",
+  "title": {
+    "de": "Komplexität des Kontrollflusses",
+    "en": "Control-flow complexity"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "pragmatics",
+  "runsIn": "main",
+  "severity": "INFO",
+  "check": {
+    "impl": "P03"
+  },
+  "description": {
+    "de": "Die Kennzahl für die Komplexität des Kontrollflusses (CFC) beträgt je Prozess höchstens 30 (Parameter `threshold`). Sie addiert für jedes Gateway mit mehreren ausgehenden Flüssen: bei exklusiven und ereignisbasierten Gateways die Zahl n der Ausgänge, bei parallelen 1, bei inklusiven 2^n − 1. Komplexe Gateways zählen nicht. Geprüft wird die oberste Ebene.",
+    "en": "The control-flow complexity (CFC) of a process is at most 30 (parameter `threshold`). For every gateway with several outgoing flows it adds the number n of exits for exclusive and event-based gateways, 1 for parallel ones and 2^n − 1 for inclusive ones. Complex gateways do not count. The rule checks the top level."
+  },
+  "params": {
+    "threshold": {
+      "type": "integer",
+      "default": 30,
+      "min": 0,
+      "description": {
+        "de": "Höchstwert der Kennzahl CFC je Prozess",
+        "en": "Maximum CFC value per process"
+      }
+    }
+  },
+  "source": [
+    {
+      "ref": {
+        "pmg": "Metrik"
+      }
+    }
+  ]
+}

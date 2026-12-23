@@ -1,0 +1,27 @@
+{
+  "id": "S01",
+  "title": {
+    "de": "Startereignis vorhanden",
+    "en": "Start event present"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "S01"
+  },
+  "description": {
+    "de": "Jeder Prozess hat auf der obersten Ebene mindestens ein Startereignis.",
+    "en": "Every process has at least one start event at its top level."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§10.4.2",
+        "pmg": "G3"
+      }
+    }
+  ]
+}

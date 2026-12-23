@@ -1,0 +1,27 @@
+{
+  "id": "M12",
+  "title": {
+    "de": "Keine leere Lane",
+    "en": "No empty lane"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "style",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "M12"
+  },
+  "description": {
+    "de": "Jede Lane ohne Unterlanes enthält mindestens ein Element der obersten Ebene ihres Prozesses. Artefakte und Datenelemente zählen nicht. Eine leere Lane zeigt eine Rolle, deren Arbeit fehlt oder in einem Unterprozess verborgen ist.",
+    "en": "Every lane without sub-lanes holds at least one element of the top level of its process. Artifacts and data elements do not count. An empty lane shows a role whose work is missing or hidden in a subprocess."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§10.8 Lanes",
+        "note": "generator convention: a role without a step is a modelling gap"
+      }
+    }
+  ]
+}

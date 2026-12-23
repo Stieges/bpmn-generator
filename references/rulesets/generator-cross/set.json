@@ -1,0 +1,16 @@
+{
+  "set": "generator-cross",
+  "title": {
+    "de": "Regeln des Generators zwischen BPMN und DMN",
+    "en": "Rules of the generator between BPMN and DMN"
+  },
+  "version": "4.0.0",
+  "languages": [
+    "de",
+    "en"
+  ],
+  "rules": [
+    "rules/SC02.json",
+    "rules/SC03.json"
+  ]
+}

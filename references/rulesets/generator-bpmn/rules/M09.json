@@ -1,0 +1,19 @@
+{
+  "id": "M09",
+  "title": {
+    "de": "Lane-Zuordnung an Lane und Knoten gleich",
+    "en": "Lane assignment agrees on lane and node"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "style",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "M09"
+  },
+  "description": {
+    "de": "Nennt eine Lane in `nodeIds` einen Knoten der obersten Ebene, nennt dieser Knoten in `lane` dieselbe Lane. Geprüft werden die Lanes der ersten Ebene, nicht ihre Unterlanes.",
+    "en": "If a lane names a node of the top level in `nodeIds`, that node names the same lane in `lane`. The rule checks the first level of lanes, not their sub-lanes."
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "id": "S13",
+  "title": {
+    "de": "Randereignis hängt an einer Aktivität",
+    "en": "Boundary event is attached to an activity"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "S13"
+  },
+  "description": {
+    "de": "Jedes Randereignis nennt in `attachedTo` eine vorhandene Aktivität, also eine Aufgabe, einen Unterprozess, eine Transaktion oder eine Aufrufaktivität. Beide liegen auf derselben Ebene, im Prozess oder im selben Unterprozess. Geprüft werden alle Ebenen.",
+    "en": "Every boundary event names an existing activity in `attachedTo`: a task, a subprocess, a transaction or a call activity. Both lie on the same level, in the process or in the same subprocess. The rule checks all levels."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§10.4.3 Table 10.86",
+        "cmof": "BoundaryEvent.attachedToRef : Activity [1..1]"
+      }
+    }
+  ]
+}

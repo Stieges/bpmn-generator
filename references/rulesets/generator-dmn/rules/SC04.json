@@ -1,0 +1,19 @@
+{
+  "id": "SC04",
+  "title": {
+    "de": "Lücke in einer Entscheidungstabelle",
+    "en": "Gap in a decision table"
+  },
+  "category": "technical",
+  "notation": "DMN",
+  "layer": "semantics",
+  "runsIn": "scenario",
+  "severity": "WARNING",
+  "check": {
+    "impl": "SC04"
+  },
+  "description": {
+    "de": "Eine Entscheidungstabelle, die der Prozess aufruft, deckt alle Kombinationen ihrer Eingaben ab. Gemeldet wird jede gefundene Lücke. Lässt sich die Tabelle nicht auswerten, meldet die Regel nichts.",
+    "en": "A decision table that the process calls covers all combinations of its inputs. Every gap found is reported. If the table cannot be analysed, the rule reports nothing."
+  }
+}

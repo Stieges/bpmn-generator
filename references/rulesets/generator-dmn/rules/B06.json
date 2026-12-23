@@ -1,0 +1,37 @@
+{
+  "id": "B06",
+  "title": {
+    "de": "Tiefe der Anforderungskette",
+    "en": "Depth of the requirement chain"
+  },
+  "category": "technical",
+  "notation": "DMN",
+  "layer": "best_practice",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "B06"
+  },
+  "description": {
+    "de": "Die längste Kette von Anforderungen, die zu einem Element führt, umfasst höchstens 5 Elemente (Parameter `maxDrgDepth`), das Element selbst mitgezählt.",
+    "en": "The longest chain of requirements that leads to an element has at most 5 elements (parameter `maxDrgDepth`), the element itself included."
+  },
+  "params": {
+    "maxDrgDepth": {
+      "type": "integer",
+      "default": 5,
+      "min": 0,
+      "description": {
+        "de": "Höchstzahl der Elemente in einer Kette",
+        "en": "Maximum number of elements in a chain"
+      }
+    }
+  },
+  "source": [
+    {
+      "ref": {
+        "note": "Threshold in config.json → dmn.maxDrgDepth (default 5)"
+      }
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "id": "S12",
+  "title": {
+    "de": "Kein Nachrichtenfluss an einem Gateway",
+    "en": "No message flow at a gateway"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "S12"
+  },
+  "description": {
+    "de": "Weder Quelle noch Ziel eines Nachrichtenflusses ist ein Gateway, auf keiner Ebene. Nachrichten senden und empfangen Aufgaben, Ereignisse und Pools.",
+    "en": "Neither the source nor the target of a message flow is a gateway, on any level. Messages are sent and received by tasks, events and pools."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§7.6.2 Table 7.4",
+        "cmof": "MessageFlow.sourceRef/targetRef type=InteractionNode; Gateway extends FlowNode (not InteractionNode)"
+      }
+    }
+  ]
+}
