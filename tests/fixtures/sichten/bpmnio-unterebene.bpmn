@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0" id="Defs_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="p" name="Medium ausleihen" isExecutable="false">
+    <bpmn:startEvent id="s" name="Ausleihwunsch erfasst"><bpmn:outgoing>f1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:subProcess id="chk" name="Ausweis prüfen"><bpmn:incoming>f1</bpmn:incoming><bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:startEvent id="c_s" name="Ausweis vorgelegt"><bpmn:outgoing>ce1</bpmn:outgoing></bpmn:startEvent>
+      <bpmn:subProcess id="inner" name="Gebühr kassieren"><bpmn:incoming>ce1</bpmn:incoming><bpmn:outgoing>ce2</bpmn:outgoing>
+        <bpmn:task id="i_t" name="Gebühr buchen" />
+      </bpmn:subProcess>
+      <bpmn:endEvent id="c_e" name="Ausweis geprüft"><bpmn:incoming>ce2</bpmn:incoming></bpmn:endEvent>
+      <bpmn:sequenceFlow id="ce1" sourceRef="c_s" targetRef="inner" />
+      <bpmn:sequenceFlow id="ce2" sourceRef="inner" targetRef="c_e" />
+    </bpmn:subProcess>
+    <bpmn:task id="t" name="Medium verbuchen"><bpmn:incoming>f2</bpmn:incoming></bpmn:task>
+    <bpmn:sequenceFlow id="f1" sourceRef="s" targetRef="chk" />
+    <bpmn:sequenceFlow id="f2" sourceRef="chk" targetRef="t" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1"><bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="p">
+    <bpmndi:BPMNShape id="s_di" bpmnElement="s"><dc:Bounds x="100" y="100" width="36" height="36" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="chk_di" bpmnElement="chk" isExpanded="false"><dc:Bounds x="200" y="78" width="100" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="t_di" bpmnElement="t" bioc:fill="#fff3e0"><dc:Bounds x="360" y="78" width="100" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1"><di:waypoint x="136" y="118" /><di:waypoint x="200" y="118" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2"><di:waypoint x="300" y="118" /><di:waypoint x="360" y="118" /></bpmndi:BPMNEdge>
+  </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_0x7f"><bpmndi:BPMNPlane id="chk_plane" bpmnElement="chk">
+    <bpmndi:BPMNShape id="c_s_di" bpmnElement="c_s"><dc:Bounds x="100" y="100" width="36" height="36" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="inner_di" bpmnElement="inner" isExpanded="true" bioc:fill="#e3f2fd"><dc:Bounds x="180" y="60" width="200" height="120" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="i_t_di" bpmnElement="i_t" bioc:stroke="#1e88e5"><dc:Bounds x="230" y="80" width="100" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="c_e_di" bpmnElement="c_e"><dc:Bounds x="430" y="100" width="36" height="36" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="t_dup_di" bpmnElement="t" bioc:fill="#ffcdd2"><dc:Bounds x="500" y="78" width="100" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNEdge id="ce1_di" bpmnElement="ce1"><di:waypoint x="136" y="118" /><di:waypoint x="180" y="118" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="ce2_di" bpmnElement="ce2"><di:waypoint x="380" y="118" /><di:waypoint x="430" y="118" /></bpmndi:BPMNEdge>
+  </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
+</bpmn:definitions>
