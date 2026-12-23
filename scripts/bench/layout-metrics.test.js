@@ -574,7 +574,8 @@ describe('forwardLeftwardFlows', () => {
   test('flows inside a subprocess count too, and a flow without an id gets the one the pipeline gives it', () => {
     const nested = { id: 'P', nodes: [{ id: 'sub', type: 'subProcess', isExpanded: true, nodes: lc.nodes,
       edges: lc.edges.map(({ source, target }) => ({ source, target })) }], edges: [] };
-    expect(forwardLeftwardFlows(at(0, 400, 200), nested)).toHaveLength(1);
+    expect(forwardLeftwardFlows(at(0, 400, 200), nested)).toEqual(['flow_a_b']);
+    expect(forwardLeftwardFlows(at(0, 200, 400), nested)).toEqual([]); // the back edge has no id either
     expect(nested.nodes[0].edges.every((e) => e.id === undefined)).toBe(true); // the caller's model is not changed
   });
 });
