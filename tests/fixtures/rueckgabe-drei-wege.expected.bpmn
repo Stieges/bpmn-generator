@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="Process_1" name="Rückgabe bearbeiten" isExecutable="false">
+    <bpmn:documentation>Drei Wege verschiedener Länge hinter einem exklusiven Gateway: drei Schritte, ein Schritt, ein Schritt mit eigenem Ende. Die Schritte liegen in verschiedenen Spalten.</bpmn:documentation>
+    <bpmn:startEvent id="s1" name="Medium zurückgegeben">
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:exclusiveGateway id="g1" name="Welcher Zustand?" gatewayDirection="Diverging" default="f6">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+      <bpmn:outgoing>f8</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="t1" name="Schaden aufnehmen">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="t4" name="Rückgabe buchen">
+      <bpmn:incoming>f6</bpmn:incoming>
+      <bpmn:outgoing>f7</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="t5" name="Ersatz bestellen">
+      <bpmn:incoming>f8</bpmn:incoming>
+      <bpmn:outgoing>f9</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="t2" name="Medium reparieren">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="g2" name="" gatewayDirection="Converging">
+      <bpmn:incoming>f5</bpmn:incoming>
+      <bpmn:incoming>f7</bpmn:incoming>
+      <bpmn:outgoing>f10</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="e2" name="Ersatz bestellt">
+      <bpmn:incoming>f9</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:userTask id="t3" name="Reparatur prüfen">
+      <bpmn:incoming>f4</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="e1" name="Medium verfügbar">
+      <bpmn:incoming>f10</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="g1" />
+    <bpmn:sequenceFlow id="f2" name="beschädigt" sourceRef="g1" targetRef="t1">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">beschädigt</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f3" sourceRef="t1" targetRef="t2" />
+    <bpmn:sequenceFlow id="f4" sourceRef="t2" targetRef="t3" />
+    <bpmn:sequenceFlow id="f5" sourceRef="t3" targetRef="g2" />
+    <bpmn:sequenceFlow id="f6" name="gut" sourceRef="g1" targetRef="t4" />
+    <bpmn:sequenceFlow id="f7" sourceRef="t4" targetRef="g2" />
+    <bpmn:sequenceFlow id="f8" name="unbrauchbar" sourceRef="g1" targetRef="t5">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">unbrauchbar</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f9" sourceRef="t5" targetRef="e2" />
+    <bpmn:sequenceFlow id="f10" sourceRef="g2" targetRef="e1" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Process_1">
+      <bpmndi:BPMNShape id="s1_di" bpmnElement="s1">
+        <dc:Bounds x="12" y="133.5" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="-15" y="179.5" width="90" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g1_di" bpmnElement="g1" isMarkerVisible="true">
+        <dc:Bounds x="128" y="126.5" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="162.1" y="186.5" width="91" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t1_di" bpmnElement="t1">
+        <dc:Bounds x="318" y="12" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t4_di" bpmnElement="t4">
+        <dc:Bounds x="614" y="152" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t5_di" bpmnElement="t5">
+        <dc:Bounds x="318" y="219" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t2_di" bpmnElement="t2">
+        <dc:Bounds x="498" y="12" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g2_di" bpmnElement="g2" isMarkerVisible="true">
+        <dc:Bounds x="858" y="39.5" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e2_di" bpmnElement="e2">
+        <dc:Bounds x="498" y="240.5" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="480.5" y="286.5" width="71" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t3_di" bpmnElement="t3">
+        <dc:Bounds x="678" y="12" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e1_di" bpmnElement="e1">
+        <dc:Bounds x="988" y="46.5" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="961" y="92.5" width="90" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="48" y="151.5" />
+        <di:waypoint x="128" y="151.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="153" y="126.5" />
+        <di:waypoint x="153" y="52" />
+        <di:waypoint x="318" y="52" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="208" y="34" width="55" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="418" y="52" />
+        <di:waypoint x="498" y="52" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="598" y="52" />
+        <di:waypoint x="678" y="52" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="778" y="64.5" />
+        <di:waypoint x="858" y="64.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
+        <di:waypoint x="178" y="151.5" />
+        <di:waypoint x="395.8" y="151.5" />
+        <di:waypoint x="395.8" y="192" />
+        <di:waypoint x="614" y="192" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="278.4" y="133.5" width="17" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7">
+        <di:waypoint x="714" y="192" />
+        <di:waypoint x="883" y="192" />
+        <di:waypoint x="883" y="89.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f8_di" bpmnElement="f8">
+        <di:waypoint x="153" y="176.5" />
+        <di:waypoint x="153" y="259" />
+        <di:waypoint x="318" y="259" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="204" y="241" width="63" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f9_di" bpmnElement="f9">
+        <di:waypoint x="418" y="259" />
+        <di:waypoint x="498" y="259" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f10_di" bpmnElement="f10">
+        <di:waypoint x="908" y="64.5" />
+        <di:waypoint x="988" y="64.5" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

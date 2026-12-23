@@ -922,12 +922,12 @@ and MG04). Under `einheiten` a migrated top-level lane's actor has no `unit`, so
 placeholder lane "(Einheit nicht erhoben)"; child lanes appear under their parent's actor. That is
 expected: add units to the catalogue to get unit lanes.
 
-**Measured on the 31 1.x fixtures** (`tests/bench/migrate-fixtures.json`): `translated 31 of 31
-(100.0 %), 31 of 31 with --drop-unsupported; MG03 3, MG04 16, MG05 0`. No fixture is refused any more.
+**Measured on the 32 1.x fixtures** (`tests/bench/migrate-fixtures.json`): `translated 32 of 32
+(100.0 %), 32 of 32 with --drop-unsupported; MG03 3, MG04 16, MG05 0`. No fixture is refused any more.
 Under `rollen` the lane names and the placement of the nodes equal
-the 1.x model for 23 of 31; the other 8 differ only by events or gateways that moved (each with MG04) or
+the 1.x model for 24 of 32; the other 8 differ only by events or gateways that moved (each with MG04) or
 by role lanes (MG03). A translated model draws its data again, one reference per step, so a data node
-shared by two activities is drawn once per activity (its position is not kept). The errors of the rules are identical to the 1.x run for all 31.
+shared by two activities is drawn once per activity (its position is not kept). The errors of the rules are identical to the 1.x run for all 32.
 
 ## Views (outside the model)
 

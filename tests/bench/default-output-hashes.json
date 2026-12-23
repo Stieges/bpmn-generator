@@ -367,6 +367,22 @@
     "xml": "7070e56a9e773516701629f99c4cc7b267913e5d8271cafa4d7870fc449532b1",
     "svg": "ba3d15ae99bd05a2013d479c533b9559efd44c1d8cfe1b85ed86dfc168767f09"
   },
+  "rueckgabe-drei-wege.json × default": {
+    "xml": "325822990352e6094b73a3198a237136eb2d5315ee474cb2f7e09af212691681",
+    "svg": "db99eeb8c9dcc7fc3e23ee7c3db66f5f68473c16270c0f71b306fa7ca05c6ca8"
+  },
+  "rueckgabe-drei-wege.json × no-refine": {
+    "xml": "325822990352e6094b73a3198a237136eb2d5315ee474cb2f7e09af212691681",
+    "svg": "db99eeb8c9dcc7fc3e23ee7c3db66f5f68473c16270c0f71b306fa7ca05c6ca8"
+  },
+  "rueckgabe-drei-wege.json × refine": {
+    "xml": "325822990352e6094b73a3198a237136eb2d5315ee474cb2f7e09af212691681",
+    "svg": "db99eeb8c9dcc7fc3e23ee7c3db66f5f68473c16270c0f71b306fa7ca05c6ca8"
+  },
+  "rueckgabe-drei-wege.json × refine+wrap": {
+    "xml": "325822990352e6094b73a3198a237136eb2d5315ee474cb2f7e09af212691681",
+    "svg": "db99eeb8c9dcc7fc3e23ee7c3db66f5f68473c16270c0f71b306fa7ca05c6ca8"
+  },
   "simple-approval.json × default": {
     "xml": "b925ac716e55b9e770fcd558cff021298d36f67d3158ee1de83e6c6f58e30f04",
     "svg": "c9388aab7947629141cac1a476dcf92aff48b32e168ba6e2c6967ea5c09c692c"

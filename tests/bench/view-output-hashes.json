@@ -95,6 +95,10 @@
         "xml": "554e97dc7f47adb8a2fbf4466120ca4ada4f2cedbe81f3ee78789d57ed7afc7a",
         "svg": "a976597b70fed6f58bfaba04311d766a46069d5c5d461f8e07c0d974f9cc3cab"
       },
+      "rueckgabe-drei-wege.json": {
+        "xml": "db26b01be163a1c1862fcece809321d7bd7ae355bdda5208548ddeb72c5fc00e",
+        "svg": "615997f8cc28142cded34fd34bffae968b067669d0d832cfbf397bdddb7da813"
+      },
       "simple-approval.json": {
         "xml": "4298ee571f6e010369b654d57f274528c15114f3578d5753092eafb2ce6b48b2",
         "svg": "c1ef863cd48d13526d96980a4a28a85b5234b63906e83889bca743ac6cf695ec"
@@ -217,6 +221,10 @@
       "realistic-collaboration.json": {
         "xml": "554e97dc7f47adb8a2fbf4466120ca4ada4f2cedbe81f3ee78789d57ed7afc7a",
         "svg": "a976597b70fed6f58bfaba04311d766a46069d5c5d461f8e07c0d974f9cc3cab"
+      },
+      "rueckgabe-drei-wege.json": {
+        "xml": "db26b01be163a1c1862fcece809321d7bd7ae355bdda5208548ddeb72c5fc00e",
+        "svg": "615997f8cc28142cded34fd34bffae968b067669d0d832cfbf397bdddb7da813"
       },
       "simple-approval.json": {
         "xml": "4298ee571f6e010369b654d57f274528c15114f3578d5753092eafb2ce6b48b2",

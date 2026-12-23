@@ -1,0 +1,28 @@
+{
+  "name": "Rückgabe bearbeiten",
+  "documentation": "Drei Wege verschiedener Länge hinter einem exklusiven Gateway: drei Schritte, ein Schritt, ein Schritt mit eigenem Ende. Die Schritte liegen in verschiedenen Spalten.",
+  "nodes": [
+    {"id": "s1", "type": "startEvent", "name": "Medium zurückgegeben"},
+    {"id": "g1", "type": "exclusiveGateway", "name": "Welcher Zustand?"},
+    {"id": "t1", "type": "userTask", "name": "Schaden aufnehmen"},
+    {"id": "t2", "type": "userTask", "name": "Medium reparieren"},
+    {"id": "t3", "type": "userTask", "name": "Reparatur prüfen"},
+    {"id": "t4", "type": "userTask", "name": "Rückgabe buchen"},
+    {"id": "t5", "type": "userTask", "name": "Ersatz bestellen"},
+    {"id": "g2", "type": "exclusiveGateway"},
+    {"id": "e1", "type": "endEvent", "name": "Medium verfügbar"},
+    {"id": "e2", "type": "endEvent", "name": "Ersatz bestellt"}
+  ],
+  "edges": [
+    {"id": "f1", "source": "s1", "target": "g1"},
+    {"id": "f2", "source": "g1", "target": "t1", "label": "beschädigt"},
+    {"id": "f3", "source": "t1", "target": "t2"},
+    {"id": "f4", "source": "t2", "target": "t3"},
+    {"id": "f5", "source": "t3", "target": "g2"},
+    {"id": "f6", "source": "g1", "target": "t4", "label": "gut", "isDefault": true},
+    {"id": "f7", "source": "t4", "target": "g2"},
+    {"id": "f8", "source": "g1", "target": "t5", "label": "unbrauchbar"},
+    {"id": "f9", "source": "t5", "target": "e2"},
+    {"id": "f10", "source": "g2", "target": "e1"}
+  ]
+}

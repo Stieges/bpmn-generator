@@ -276,6 +276,16 @@ Our post-processing introduces no crossings beyond ELK's own result.
 
 Our post-processing introduces no crossings beyond ELK's own result.
 
+## rueckgabe-drei-wege.json
+
+| Variant | Crossings | Bends | Edges <=1 bend | Diag | Area (w×h) | Aspect | Chain alignment | Excluded (not alignable) | Edge-through-node | Along outline | Lane gap max | MF through node | Labels own/L-L/L-N |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ELK raw (pre-postprocess) | 0 | 8 | 6/10 | 0 | 1012×287 (29044/node) | 3.53 | 3/3 (100%) | 2 branch | 0 | — | — | — | — |
+| unrefined | 0 | 5 | 9/10 | 0 | 1012×287 (29044/node) | 3.53 | 3/3 (100%) | 2 branch | 0 | 0 | 0 | 0 | 0/0/0 |
+| everything on (refine + wrap) | 0 | 5 | 9/10 | 0 | 1012×287 (29044/node) | 3.53 | 3/3 (100%) | 2 branch | 0 | 0 | 0 | 0 | 0/0/0 |
+
+Our post-processing introduces no crossings beyond ELK's own result.
+
 ## simple-approval.json
 
 | Variant | Crossings | Bends | Edges <=1 bend | Diag | Area (w×h) | Aspect | Chain alignment | Excluded (not alignable) | Edge-through-node | Along outline | Lane gap max | MF through node | Labels own/L-L/L-N |

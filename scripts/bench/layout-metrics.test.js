@@ -346,6 +346,7 @@ const BUDGET_PLAIN = {
   'raumbuchung-gemischt-parallel.json': same(r({ bendsMax: 2, offOver5: 4, overlapLen: 124 })),
   'realistic-collaboration.json':       { default: r({ bendsMax: 2, offOver5: 4, overlapLen: 386 }),
                                           on: r({ bendsMax: 4, mfCrowd: 7, offOver5: 4, overlapLen: 646 }) },
+  'rueckgabe-drei-wege.json':           same(r({ bendsMax: 2, offOver5: 4 })),
   'simple-approval.json':               same(r({ bendsMax: 2, offOver5: 6 })),
   'sparse-lanes.json':                  { default: r({ bendsMax: 2, offOver5: 4, overlapLen: 184 }),
                                           on: r({ bendsMax: 2, offOver5: 4, overlapLen: 184 }) },
@@ -414,6 +415,7 @@ const BUDGET_DEFAULT = {
   'parallel-split-join.json':           r({ bendsMax: 1 }),
   'raumbuchung-gemischt-parallel.json': r({ bendsMax: 2, offOver5: 4, overlapLen: 41 }),
   'realistic-collaboration.json':       r({ bendsMax: 2, offOver5: 3 }),
+  'rueckgabe-drei-wege.json':           r({ bendsMax: 2, offOver5: 1 }),
   'simple-approval.json':               r({ bendsMax: 1, offOver5: 4 }),
   'sparse-lanes.json':                  r({ bendsMax: 1, offOver5: 4 }),
   'subprocess-child-fidelity.json':     r({ bendsMax: 2, offOver5: 3 }),
@@ -509,6 +511,7 @@ const DIRECTION = {
   // which the timer leaves free, with a bend and a top entry the rule would trade for a left one.
   'raumbuchung-gemischt-parallel.json': dir(d(4, 2)),
   'realistic-collaboration.json':       dir(d(3, 5), d(6, 2)),
+  'rueckgabe-drei-wege.json':           dir(NONE),
   'simple-approval.json':               dir(d(1, 0)),
   'sparse-lanes.json':                  dir(d(3, 3)),
   'subprocess-child-fidelity.json':     dir(d(2, 0)),

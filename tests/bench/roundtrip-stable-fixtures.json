@@ -10,7 +10,8 @@
       "multi-pool-collaboration.json",
       "nested-lanes-role-system.json",
       "raumbuchung-gemischt-parallel.json",
-      "realistic-collaboration.json"
+      "realistic-collaboration.json",
+      "rueckgabe-drei-wege.json"
     ],
     "explicit-joins": [
       "artifacts-laneless-pool.json",
@@ -21,7 +22,8 @@
       "multi-pool-collaboration.json",
       "nested-lanes-role-system.json",
       "raumbuchung-gemischt-parallel.json",
-      "realistic-collaboration.json"
+      "realistic-collaboration.json",
+      "rueckgabe-drei-wege.json"
     ]
   }
 }

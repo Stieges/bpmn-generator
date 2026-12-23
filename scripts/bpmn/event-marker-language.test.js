@@ -114,8 +114,8 @@ describe('proof (b): the legacy inference has one home', () => {
 });
 
 describe('proof (c): without a language both helpers are the legacy expression', () => {
-  test('the map names 31 fixtures', () => {
-    expect(Object.keys(LANGUAGES)).toHaveLength(31);
+  test('the map names 32 fixtures', () => {
+    expect(Object.keys(LANGUAGES)).toHaveLength(32);
   });
 
   test.each(Object.keys(LANGUAGES))('%s', (file) => {
