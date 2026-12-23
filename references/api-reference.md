@@ -148,7 +148,8 @@ refused with `view_error`, and the message names `/layout/cycleBreaking`.
 
 `layout.layerSpacing` exists in views only as well (no request field, no CLI flag). It is the distance
 between two layers of the layout in px, a number from 20 to 400; unset it is 80. It works on every
-process and expanded subprocess, also without lanes and without handovers. A value outside the range,
+process and expanded subprocess, also without lanes and without handovers. The gap you see between two
+shapes can differ from the value. A value outside the range,
 or a string, is refused with `view_error`, and the message names `/layout/layerSpacing`. No shipped view
 sets it: put it in a view of your own, for example
 `{"view":"weit","version":"1.0","layout":{"layerSpacing":110}}`.
@@ -158,7 +159,11 @@ the 27 fixtures of 4.0.0 that lay out: sequence-flow crossings 5 to 3, bends 149
 sequence flows +18.3 %, area of the nodes +18.7 % (a wider diagram). Not every diagram gains: in
 `example-kreditantrag` the crossing goes, but the rerouted flow then runs on top of a message flow for
 343 px, which `--strict` does not report. More is not better: 140 px leaves the same 3 crossings at
-+36 % length and +38 % area. So set it for the diagram you have and look at the result. A small example
++36 % length and +38 % area. Below 80 px a diagram gets narrower, not clearer: at 20, 40 and 60 px the
+crossings stay at 5 and more flows lie on top of each other, and at 20 px event labels reach into
+neighbouring tasks, which `--strict` does not report either. With `elkWrapping: "always"` another spacing
+can bring new findings (`example-bestellung-versand` at 110 px: a message flow through two shapes, DI10). So
+set it for the diagram you have and look at the result. A small example
 to try is `tests/fixtures/sichten/bibliothek-uebergaben.json` in the repository: one crossing at 80 px,
 none at 110 px, at the price of two more bends and a diagram 180 px wider.
 
