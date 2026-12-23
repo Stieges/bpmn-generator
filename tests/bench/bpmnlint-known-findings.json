@@ -17,6 +17,38 @@
       "reason": "the fixture is an element inventory: this gateway has one incoming and one outgoing flow"
     },
     {
+      "fixture": "bibliothek-ausleihe-gemischt",
+      "rule": "fake-join",
+      "id": "t6",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
+      "fixture": "bibliothek-ausleihe-gemischt",
+      "rule": "no-gateway-join-fork",
+      "id": "g2",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "model",
+      "reason": "mixed gateway on purpose (several flows in, several out): the fixture exists to test such gateways"
+    },
+    {
+      "fixture": "bibliothek-ausleihe-gemischt",
+      "rule": "no-gateway-join-fork",
+      "id": "gM",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "model",
+      "reason": "mixed gateway on purpose (several flows in, several out): the fixture exists to test such gateways"
+    },
+    {
       "fixture": "boundary-event-shapes",
       "rule": "fake-join",
       "id": "C",

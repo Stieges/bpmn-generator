@@ -1,5 +1,5 @@
 {
-  "corpus": 29,
+  "corpus": 30,
   "excluded": {},
   "fixtures": {
     "all-element-classes.json": {
@@ -20,6 +20,16 @@
       "laneMatches": 0,
       "codes": {
         "MG09": 3
+      }
+    },
+    "bibliothek-ausleihe-gemischt.json": {
+      "status": "translated",
+      "statusWithDrop": "translated",
+      "activities": 7,
+      "laneMatches": 12,
+      "codes": {
+        "H07": 2,
+        "MG06": 1
       }
     },
     "boundary-event-shapes.json": {

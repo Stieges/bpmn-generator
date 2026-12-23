@@ -83,6 +83,27 @@ describe('a gateway\'s lone outgoing flow never gets an empty condition', () => 
   });
 });
 
+describe('the flows leaving a mixed gateway', () => {
+  // f1 and f2 enter gw, f3 and f4 leave it
+  const mixed = (type, last = {}) => resolveFlowSemantics(
+    [{ id: 'a', type: 'task' }, { id: 'b', type: 'task' }, { id: 'gw', type }, { id: 'c', type: 'task' }, { id: 'd', type: 'task' }],
+    [{ id: 'f1', source: 'a', target: 'gw' }, { id: 'f2', source: 'b', target: 'gw' },
+      { id: 'f3', source: 'gw', target: 'c', label: 'yes' }, { id: 'f4', source: 'gw', target: 'd', label: 'no', ...last }]);
+
+  test.each(['exclusiveGateway', 'inclusiveGateway'])('a mixed %s conditions its flows like a split', (type) => {
+    const { conditionById, defaultBySource } = mixed(type);
+    expect([...conditionById]).toEqual([['f3', 'yes']]);
+    expect([...defaultBySource]).toEqual([['gw', 'f4']]);
+    expect(mixed(type, { condition: 'x > 1' }).conditionById.get('f4')).toBe('x > 1');
+    expect(mixed(type, { condition: 'x > 1' }).defaultBySource.get('gw')).toBe('f3');
+  });
+
+  test.each(['parallelGateway', 'eventBasedGateway', 'complexGateway'])('a mixed %s gets neither', (type) => {
+    const { conditionById, defaultBySource } = mixed(type);
+    expect([conditionById.size, defaultBySource.size]).toEqual([0, 0]);
+  });
+});
+
 describe('an order process whose joins carry no has_join', () => {
   // Neutral domain: order handling. The XOR join `gw_merge` and the AND join `gw_sync` have no
   // `has_join`; both used to be written Diverging, and `gw_merge`'s outgoing flow got an empty

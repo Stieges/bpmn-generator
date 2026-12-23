@@ -9,6 +9,10 @@
       "default": [],
       "explicit-joins": []
     },
+    "bibliothek-ausleihe-gemischt.json": {
+      "default": [],
+      "explicit-joins": []
+    },
     "boundary-event-shapes.json": {
       "default": [],
       "explicit-joins": []

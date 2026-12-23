@@ -1,0 +1,38 @@
+{
+  "name": "Medium ausleihen",
+  "documentation": "Zwei gemischte XOR: gM sammelt f5/f6 und teilt nach f7/f8, g2 sammelt f11/f14 (Schleife über t7) und teilt nach f12/f13. Bedingungen und Default an f7/f8 und f12/f13 sind der Prüfgegenstand.",
+  "nodes": [
+    {"id": "s1", "type": "startEvent", "name": "Leihwunsch eingegangen", "lane": "L_theke"},
+    {"id": "t1", "type": "userTask", "name": "Bestand prüfen", "lane": "L_theke"},
+    {"id": "g1", "type": "exclusiveGateway", "name": "Medium im Bestand?", "lane": "L_theke"},
+    {"id": "t2", "type": "userTask", "name": "Medium bereitstellen", "lane": "L_theke"},
+    {"id": "t3", "type": "userTask", "name": "Fernleihe bestellen", "lane": "L_fern"},
+    {"id": "gM", "type": "exclusiveGateway", "name": "Abholung gewünscht?", "lane": "L_theke"},
+    {"id": "t4", "type": "sendTask", "name": "Abholung ankündigen", "lane": "L_theke"},
+    {"id": "t5", "type": "userTask", "name": "Medium versenden", "lane": "L_fern"},
+    {"id": "t6", "type": "userTask", "name": "Leihfrist prüfen", "lane": "L_theke"},
+    {"id": "g2", "type": "exclusiveGateway", "name": "Frist verlängern?", "lane": "L_theke"},
+    {"id": "t7", "type": "userTask", "name": "Verlängerung buchen", "lane": "L_theke"},
+    {"id": "e1", "type": "endEvent", "name": "Ausleihe abgeschlossen", "lane": "L_theke"}
+  ],
+  "edges": [
+    {"id": "f1", "source": "s1", "target": "t1"},
+    {"id": "f2", "source": "t1", "target": "g1"},
+    {"id": "f3", "source": "g1", "target": "t2", "label": "ja"},
+    {"id": "f4", "source": "g1", "target": "t3", "label": "nein"},
+    {"id": "f5", "source": "t2", "target": "gM"},
+    {"id": "f6", "source": "t3", "target": "gM"},
+    {"id": "f7", "source": "gM", "target": "t4", "label": "ja"},
+    {"id": "f8", "source": "gM", "target": "t5", "label": "nein"},
+    {"id": "f9", "source": "t4", "target": "t6"},
+    {"id": "f10", "source": "t5", "target": "t6"},
+    {"id": "f11", "source": "t6", "target": "g2"},
+    {"id": "f12", "source": "g2", "target": "t7", "label": "ja"},
+    {"id": "f13", "source": "g2", "target": "e1", "label": "nein"},
+    {"id": "f14", "source": "t7", "target": "g2"}
+  ],
+  "lanes": [
+    {"id": "L_theke", "name": "Ausleihtheke"},
+    {"id": "L_fern", "name": "Fernleihstelle"}
+  ]
+}

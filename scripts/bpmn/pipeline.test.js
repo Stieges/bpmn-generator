@@ -3789,7 +3789,7 @@ describe('Round-Trip XML Validation', () => {
 // ═══════════════════════════════════════════════════════════════
 
 describe('SVG Golden-File Regression', () => {
-  const goldenFixtures = ['simple-approval', 'multi-pool-collaboration', 'expanded-subprocess', 'fernleihe-schleife'];
+  const goldenFixtures = ['simple-approval', 'multi-pool-collaboration', 'expanded-subprocess', 'fernleihe-schleife', 'bibliothek-ausleihe-gemischt'];
 
   for (const name of goldenFixtures) {
     test(`${name}: SVG matches golden file`, async () => {
@@ -7877,5 +7877,29 @@ describe('M12 / M13 — lanes partition the top-level steps', () => {
         .map((w) => `${f}: ${w}`);
     });
     expect(hits).toEqual([]);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Mixed gateways (several flows in, several out)
+// ═══════════════════════════════════════════════════════════════
+
+describe('mixed gateways keep their conditions', () => {
+  const lc = () => loadFixture('bibliothek-ausleihe-gemischt.json');
+  const edgesOf = (m) => (m.pools ? m.pools.flatMap((p) => p.edges) : m.edges);
+  const importers = { bpmnToLogicCore, bpmnToLogicCoreLegacy };
+
+  test.each(Object.keys(importers))('%s: conditions and default survive the round trip', async (reader) => {
+    const r = await runPipeline(lc());
+    const back = await importers[reader](r.bpmnXml);
+    const edge = (id) => edgesOf(back).find((e) => e.id === id);
+    expect([edge('f7').condition, edge('f12').condition]).toEqual(['ja', 'ja']);
+    expect([edge('f8').isDefault, edge('f13').isDefault]).toEqual([true, true]);
+  });
+
+  test('the SVG marks the default flows', async () => {
+    const { svg } = await runPipeline(lc());
+    const marked = [...svg.matchAll(/<path data-element-id="([^"]*)"[^>]*marker-start="url\(#seq-default-src\)"/g)].map((m) => m[1]);
+    expect(marked.sort()).toEqual(['f13', 'f4', 'f8']); // the default of g2, g1 and gM
   });
 });

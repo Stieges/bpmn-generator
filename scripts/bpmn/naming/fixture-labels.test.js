@@ -38,11 +38,11 @@ const english = Object.entries(languages).filter(([, l]) => l === 'en').map(([f]
 const judge = { task: s.taskName, container: s.containerName, event: s.eventName, message: s.messageName };
 
 describe('fixture language map', () => {
-  test('covers exactly the top-level fixtures, 14 German and 15 English', async () => {
+  test('covers exactly the top-level fixtures, 15 German and 15 English', async () => {
     const { readdirSync } = await import('node:fs');
     const top = readdirSync(root).filter((f) => f.endsWith('.json') && !f.endsWith('.expected.json')).sort();
     expect(Object.keys(languages).sort()).toEqual(top);
-    expect(Object.values(languages).filter((l) => l === 'de')).toHaveLength(14);
+    expect(Object.values(languages).filter((l) => l === 'de')).toHaveLength(15);
     expect(english).toHaveLength(15);
   });
 });
