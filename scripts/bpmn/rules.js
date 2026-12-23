@@ -3,9 +3,10 @@
  *
  * The BPMN rule set's `main` partition: S01–S17, M01–M13, P01–P03, WF01–WF03, O01–O04 (SC01/SC06
  * belong to the same rule set but run in the scenario pipeline, scripts/bpmn/scenario-rules.js).
- * Each entry here carries id, description, ref, scope and check — never layer or defaultSeverity:
- * those come from references/ontology.jsonld via buildRuleCatalog (scripts/shared/rule-catalog.js),
- * which aborts this module's import when code and ontology disagree.
+ * Each entry here carries id, scope and check, nothing else. Title, description, source, trade-off,
+ * layer and default severity stand in the rule register (references/rulesets/generator-bpmn/);
+ * buildRuleCatalog (scripts/shared/rule-catalog.js) adds layer and defaultSeverity from there and
+ * aborts this module's import when code and register disagree.
  *
  * Quellen:
  *   - OMG BPMN 2.0.2 (ISO/IEC 19510:2013)
@@ -437,8 +438,6 @@ function starvedJoinsAfterBoundary(proc, adj) {
 const SOUNDNESS_CHECKS = [
   {
     id: 'S01',
-    description: 'Jeder Prozess hat mindestens ein Start-Event',
-    ref: { omg: '§10.4.2', pmg: 'G3' },
     scope: 'process',
     check: (proc) => {
       const starts = (proc.nodes || []).filter(n => n.type === 'startEvent');
@@ -449,8 +448,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S02',
-    description: 'Jeder Prozess hat mindestens ein End-Event',
-    ref: { omg: '§10.4.2', pmg: 'G3' },
     scope: 'process',
     check: (proc) => {
       const ends = (proc.nodes || []).filter(n => n.type === 'endEvent');
@@ -461,8 +458,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S03',
-    description: 'Edge referential integrity — alle Quellen und Ziele existieren',
-    ref: { omg: '§7.6.1' },
     scope: 'process',
     check: (proc) => {
       const nodeIds = new Set((proc.nodes || []).map(n => n.id));
@@ -478,11 +473,8 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S04',
-    description: 'Every node is reached by an incoming sequence flow — no isolated and no '
-      + 'unreachable nodes; a link catch event is reached by a link throw event with its link name '
-      + 'on the same level, and on every level at most one link catch event has a given link name '
-      + '(Severity WARNING)',
-    // The old citation was `{ pmg: 'G2' }`, and it did not survive scrutiny. 7PMG G2 is
+    // The source of this rule (references/rulesets/generator-bpmn/rules/S04.json) once was
+    // `{ pmg: 'G2' }`, and that did not survive scrutiny. 7PMG G2 is
     // "minimize the routing paths per element" — a complexity guideline about how many arcs are
     // incident on an element, which says nothing about an element having none, and therefore did
     // not support even the narrow reading of this rule. What does support it is the
@@ -501,13 +493,6 @@ const SOUNDNESS_CHECKS = [
     // the spec expressly declines to require an incoming flow. So there is no clause to cite, and
     // citing one anyway would be the third S04 misattribution of this phase rather than the fix
     // for the second.
-    ref: {
-      wfnet: 'van der Aalst (1997), "Verification of Workflow Nets" — a WF-net requires every '
-        + 'node to lie on a directed path from source to sink, so a node no sequence flow '
-        + 'reaches lies on none. Exhaustively checked by WF01 (opt-in). S04 is the always-on '
-        + 'local case. Deliberately no OMG clause: §7.6.1/Table 7.3 constrains which pairs may '
-        + 'be connected and expressly leaves the quantity of connections unspecified.',
-    },
     scope: 'process',
     check: (proc) => {
       const edges = proc.edges || [];
@@ -555,20 +540,12 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S05',
-    description: 'Deadlock: XOR-Split oder Randereignis darf keinen AND-Join auf exklusiven Pfaden speisen',
-    ref: {
-      omg: '§10.5 Gateways',
-      // Cited by class rather than by page: an ExclusiveGateway activates exactly
-      // one of its outgoing flows, a ParallelGateway join consumes one token from
-      // every incoming flow. Combining the two on paths that are still mutually
-      // exclusive at the join is the deadlock 7PMG G4 warns about.
-      cmof: 'ExclusiveGateway superClass="Gateway", ParallelGateway superClass="Gateway", '
-        + 'Gateway isAbstract superClass="FlowNode" with gatewayDirection : GatewayDirection '
-        + '{Unspecified, Converging, Diverging, Mixed} — "Mixed" is why this rule tests the '
-        + 'outgoing degree instead of trusting the has_join hint.',
-      pmg: 'G4',
-    },
     scope: 'process',
+    // The register cites OMG by class rather than by page: an ExclusiveGateway
+    // activates exactly one of its outgoing flows, a ParallelGateway join consumes one token from
+    // every incoming flow. Combining the two on paths that are still mutually
+    // exclusive at the join is the deadlock 7PMG G4 warns about.
+    //
     // See starvedParallelJoins() above for why this is asked per incoming flow
     // and not per join node.
     check: (proc) => {
@@ -582,19 +559,12 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S06',
-    description: 'Deadlock: Inclusive-Split darf keinen AND-Join auf exklusiven Pfaden speisen',
     // Same shape as S05: an InclusiveGateway may activate a single outgoing
     // flow, so any branch that can fire alone can starve the join exactly as an
     // exclusive branch does. What S06 does NOT cover is the opposite inclusive
     // hazard — several branches firing and re-converging at an XOR merge, which
     // puts several tokens into the parallel block. That is a boundedness /
     // proper-completion defect (WF02/WF03), not a deadlock.
-    ref: {
-      omg: '§10.5 Gateways',
-      cmof: 'InclusiveGateway superClass="Gateway" with default : SequenceFlow — an inclusive '
-        + 'split may activate a single outgoing flow, so one branch alone can starve a '
-        + 'ParallelGateway superClass="Gateway" join downstream.',
-    },
     scope: 'process',
     check: (proc) => {
       const msgs = starvedParallelJoins(proc, 'inclusiveGateway', 'Inclusive');
@@ -603,9 +573,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S07',
-    description: 'Pfade terminieren — Nodes ohne ausgehende Kante (außer EndEvents; ein '
-      + 'Link-Throw-Event wird vom Link-Catch-Event gleichen Namens auf derselben Ebene fortgesetzt)',
-    ref: { omg: '§13.2', pmg: 'G3' },
     scope: 'process',
     check: (proc) => {
       const nodes = proc.nodes || [], edges = proc.edges || [];
@@ -645,8 +612,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S08',
-    description: 'Boundary-Event-Pfade müssen ein EndEvent erreichen',
-    ref: { silver: 'M14' },
     scope: 'process',
     check: (proc) => {
       const nodes = proc.nodes || [], edges = proc.edges || [];
@@ -676,8 +641,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S09',
-    description: 'Message Flows nur zwischen Pools (nie innerhalb)',
-    ref: { omg: '§7.6.2' },
     scope: 'global',
     check: (proc, lc) => {
       if (!lc.messageFlows || !lc.pools) return { pass: true };
@@ -697,20 +660,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S10',
-    description: 'Message Flow referential integrity — the endpoint exists, and (where it is a '
-      + 'node) it is an InteractionNode',
-    ref: {
-      omg: '§7.6.2',
-      cmof: 'MessageFlow.sourceRef/targetRef type=InteractionNode. Per BPMN20.cmof the property '
-        + 'is granted per class and never inherited: Task superClass="Activity InteractionNode", '
-        + 'Event superClass="FlowNode InteractionNode", Participant superClass="InteractionNode '
-        + 'BaseElement", ConversationNode likewise — and nothing else. TextAnnotation and Group '
-        + 'are superClass="Artifact" (Artifact superClass="BaseElement"), i.e. not even '
-        + 'FlowNodes, and DataObjectReference/DataStoreReference are FlowElements, not '
-        + 'InteractionNodes. Same argument S14 makes for the Activity container classes; the '
-        + 'class and superclass names are the reference, not line numbers into the untracked '
-        + 'references/omg-spec/.',
-    },
     scope: 'global',
     check: (proc, lc) => {
       if (!lc.messageFlows) return { pass: true };
@@ -768,8 +717,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S11',
-    description: 'Expanded SubProcess muss Start- und End-Event haben',
-    ref: { omg: '§10.2' },
     scope: 'process',
     check: (proc) => {
       const msgs = [];
@@ -794,8 +741,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S12',
-    description: 'Message Flow source/target darf kein Gateway sein (OMG §7.6.2 Table 7.4)',
-    ref: { omg: '§7.6.2 Table 7.4', cmof: 'MessageFlow.sourceRef/targetRef type=InteractionNode; Gateway extends FlowNode (not InteractionNode)' },
     scope: 'global',
     check: (proc, lc) => {
       if (!lc.messageFlows) return { pass: true };
@@ -825,8 +770,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S13',
-    description: 'Boundary Event muss an einer existierenden Aktivität hängen (OMG §10.4.3)',
-    ref: { omg: '§10.4.3 Table 10.86', cmof: 'BoundaryEvent.attachedToRef : Activity [1..1]' },
     scope: 'process',
     check: (proc) => {
       // attachedToRef is mandatory in the OMG schema. Without this check a
@@ -882,25 +825,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S14',
-    description: 'Message Flow source/target darf kein Container sein — weder der Klasse nach '
-      + '(SubProcess/Transaction/AdHocSubProcess/CallActivity) noch der Struktur nach (ein Knoten '
-      + 'mit eigenem `nodes`-Array) (OMG §7.6.2 Table 7.4)',
-    ref: {
-      omg: '§7.6.2 Table 7.4',
-      cmof: 'MessageFlow.sourceRef/targetRef type=InteractionNode (BPMN20.cmof:851-852). '
-        + 'Task superClass="Activity InteractionNode" (:1191) and Event superClass="FlowNode '
-        + 'InteractionNode" (:287) get it by an explicit second superclass; Participant is '
-        + 'superClass="InteractionNode BaseElement" (:863). Activity is superClass="FlowNode" '
-        + 'only (:1095), and SubProcess (:1147, superClass="Activity FlowElementsContainer"), '
-        + 'CallActivity (:1188, superClass="Activity"), AdHocSubProcess (:1222, '
-        + 'superClass="SubProcess") and Transaction (:1233, superClass="SubProcess") inherit '
-        + 'from it — none of them is an InteractionNode. The line numbers are a convenience '
-        + 'for a local copy of BPMN20.cmof (references/omg-spec/ is not tracked); the class '
-        + 'and superclass names are the reference, and hold in any copy of the file. The rule '
-        + 'also covers the structural case — a node of any type carrying its own `nodes` array, '
-        + 'which `references/input-schema.json` permits and which `bpmnToPN` translates into an '
-        + 'entry/exit pair, i.e. a container whatever it calls itself.',
-    },
     scope: 'global',
     // Why WARNING and not ERROR: the soundness layer already carries WARNING-severity rules
     // (S04, S07, S08), so this is consistent with the layer rather than an exception to it; it
@@ -953,35 +877,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S15',
-    description: 'A per-node or per-edge field must sit where OMG defines it — isForCompensation '
-      + 'is an Activity attribute, implementation belongs to the five invoking Task types, '
-      + 'triggeredByEvent to SubProcess and its Transaction specialization, calledElement to '
-      + 'CallActivity, scriptFormat and the script body to ScriptTask, isCollection to '
-      + 'DataObjectReference, cancelActivity to BoundaryEvent, eventGatewayType to '
-      + 'EventBasedGateway, instantiate to EventBasedGateway and ReceiveTask, loop and '
-      + 'multi-instance characteristics to an Activity, a role (performer) to an Activity, a '
-      + 'system (generator extension) to a Task, and decisionRef to a businessRuleTask; '
-      + 'isInterrupting means something only on the start event of an event subprocess, a '
-      + 'sequence-flow condition only on a non-default flow leaving an Activity or an exclusive, '
-      + 'inclusive or complex Gateway, and marker "none" (a plain event) only on an end or '
-      + 'intermediate throw event and a start event outside an event subprocess',
-    ref: {
-      omg: '§10.2 (Activity), §10.2.2/§10.2.3 (Task attributes), §10.2.5 (SubProcess), §10.2.6 (CallActivity), '
-        + '§10.3.1 (Sequence Flow conditionExpression), §10.3.5 (StartEvent isInterrupting in an Event '
-        + 'Sub-Process), §10.5 (a default flow\'s condition is ignored)',
-      cmof: 'Activity.isForCompensation (BPMN20.cmof:1095), SubProcess.triggeredByEvent (:1147, '
-        + 'inherited by Transaction :1233), '
-        + 'CallActivity.calledElement (:1188), ScriptTask.scriptFormat (:1251), '
-        + 'DataObjectReference.isCollection (:641), ScriptTask.script (:1251), '
-        + 'BoundaryEvent.cancelActivity (:301), EventBasedGateway.eventGatewayType (:1015), '
-        + '`instantiate` granted per class to EventBasedGateway (:1015) and ReceiveTask (:1214), '
-        + 'Activity.loopCharacteristics (:1095), Activity.resources (the ResourceRole a `role` '
-        + 'becomes), and `implementation` granted per class to '
-        + 'UserTask (:1263), ServiceTask (:1240), SendTask (:1229), ReceiveTask (:1214) and '
-        + 'BusinessRuleTask (:1177) — never inherited from Activity, which is why a plain Task, '
-        + 'a scriptTask, a manualTask and every container may not carry it. The scopes live once '
-        + 'in `OMG_NODE_FIELD_SCOPE` (types.js) and are shared with the serialiser.',
-    },
     scope: 'process',
     // Why this rule exists at all, given that the serialiser now drops these fields: because the
     // serialiser now drops these fields. Before the guards, an out-of-scope field reached the XML
@@ -1113,16 +1008,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S16',
-    description: 'A definition reference (messageRef, signalRef, errorRef, escalationRef) must name '
-      + 'a top-level definition of the matching type, on a node whose marker matches the field '
-      + '(messageRef also on sendTask and receiveTask)',
-    ref: {
-      omg: '§8.4.3 (Message), §8.4.4 (Signal), §10.5.3 (Error, Escalation), §10.2.4 (SendTask, ReceiveTask)',
-      cmof: 'MessageEventDefinition.messageRef, SignalEventDefinition.signalRef, '
-        + 'ErrorEventDefinition.errorRef and EscalationEventDefinition.escalationRef are IDREFs to '
-        + 'the matching root element; SendTask.messageRef and ReceiveTask.messageRef likewise '
-        + '(bpmn-moddle bpmn.json). The domains live once in `OMG_NODE_FIELD_SCOPE` (types.js).',
-    },
     scope: 'global',
     // ERROR, unlike S15: a reference the writer cannot honour is not "ignored but harmless" — the
     // author pointed an event at a specific message and the file would say something else (no
@@ -1165,15 +1050,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S17',
-    description: 'An event with a message, signal, error or escalation marker and no definition '
-      + 'reference is ambiguous when several top-level definitions of that type exist — no '
-      + 'reference is written',
-    ref: {
-      omg: '§8.4.3, §8.4.4, §10.5.3 (the *Ref of an EventDefinition is optional, [0..1])',
-      cmof: 'MessageEventDefinition.messageRef, SignalEventDefinition.signalRef, '
-        + 'ErrorEventDefinition.errorRef, EscalationEventDefinition.escalationRef (multiplicity '
-        + '0..1) — which is why the XML stays valid and the finding is a WARNING.',
-    },
     scope: 'global',
     // WARNING: the file is valid and generates; what is lost is the link the author presumably
     // wanted. Before #53 the writer picked the LAST definition here, silently; it now refuses to
@@ -1249,8 +1125,6 @@ function legacyM01(proc) {
 const STYLE_CHECKS = [
   {
     id: 'M01',
-    description: 'Activity-Labels: Objekt + Verb (Verb im Infinitiv)',
-    ref: { silver: 'Ch.3', pmg: 'G6' },
     scope: 'process',
     check: (proc, lc) => {
       const language = modelLanguage(lc);
@@ -1273,8 +1147,6 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M02',
-    description: 'XOR-Gateway-Labels: Frageform (endet mit ?)',
-    ref: { silver: 'Ch.3' },
     scope: 'process',
     check: (proc, lc) => {
       const language = modelLanguage(lc);
@@ -1293,8 +1165,6 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M03',
-    description: 'Converging Gateway: keine Labels an ausgehenden Kanten',
-    ref: { silver: 'Ch.4' },
     scope: 'process',
     check: (proc) => {
       const nodes = proc.nodes || [], edges = proc.edges || [];
@@ -1312,8 +1182,6 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M04',
-    description: 'XOR-Gateway ausgehende Kanten müssen Labels haben',
-    ref: { silver: 'Ch.4' },
     scope: 'process',
     check: (proc) => {
       const nodes = proc.nodes || [], edges = proc.edges || [];
@@ -1333,8 +1201,6 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M09',
-    description: 'Lane-Node-Zuweisung: Format B (lane.nodeIds) ohne Format A (node.lane)',
-    ref: {},
     scope: 'process',
     check: (proc) => {
       const lanes = proc.lanes || [], nodes = proc.nodes || [];
@@ -1355,8 +1221,6 @@ const STYLE_CHECKS = [
   // M05: under a declared language, message flow names are noun phrases; without one, nothing runs.
   {
     id: 'M05',
-    description: 'Message-Flow-Labels: Nominalphrase (Sprache des Modells)',
-    ref: { silver: 'Ch.5' },
     scope: 'global',
     check: (_proc, lc) => {
       const language = modelLanguage(lc);
@@ -1373,8 +1237,6 @@ const STYLE_CHECKS = [
   // M06: under a declared language, event names are a state or a noun; without one, nothing runs.
   {
     id: 'M06',
-    description: 'Event-Labels: Zustand oder Substantiv (Sprache des Modells)',
-    ref: { silver: 'Ch.3' },
     scope: 'process',
     check: (proc, lc) => {
       const language = modelLanguage(lc);
@@ -1394,8 +1256,6 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M07',
-    description: 'Vermeide OR-Gateways (inclusive)',
-    ref: { pmg: 'G5' },
     scope: 'process',
     check: (proc) => {
       const orGateways = (proc.nodes || []).filter(n => n.type === 'inclusiveGateway');
@@ -1406,8 +1266,6 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M08',
-    description: 'Jeder XOR-Split hat einen Default-Flow',
-    ref: { silver: 'Ch.4' },
     scope: 'process',
     check: (proc) => {
       const nodes = proc.nodes || [], edges = proc.edges || [];
@@ -1426,8 +1284,6 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M10',
-    description: 'Lane and pool names should be ≤ 25 characters for readable swimlane headers',
-    ref: { silver: '§4.2' },
     scope: 'global',
     check: (proc, lc) => {
       const offenders = [];
@@ -1454,7 +1310,6 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M11',
-    description: 'decisionRef belongs on a businessRuleTask — that is the element that invokes a decision',
     // Our own convention, not Bruce Silver: `decisionRef` is a generator extension
     // (see EXTENSION_NS in utils.js) and BPMN has no attribute for it at all, which
     // is why the scope cannot come from OMG and this rule rather than S15 is the one
@@ -1467,7 +1322,6 @@ const STYLE_CHECKS = [
     // businessRuleTask, so the message is not merely "this is meaningless" but
     // "this was ignored". Still WARNING, not ERROR, for the reason it always was:
     // the emitted file is valid, the modelling is not.
-    ref: { omg: '§10.2.5 Business Rule Task', note: 'generator extension, no OMG attribute exists' },
     scope: 'process',
     check: (proc) => {
       const offenders = [];
@@ -1488,14 +1342,12 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M12',
-    description: 'Every lane holds at least one element at the top level of its process',
     // Our own convention. A lane is a role (OMG §10.8: lanes partition the flow nodes of a process);
     // a lane with nothing in it at the top level shows a role that does no work in the diagram. In
     // practice that is the work of the role hidden in a collapsed subprocess, or a role the model
     // names but forgot — found after an LLM extraction that every other check called fine.
     // In format 2.0 lanes come from assignments, not from the model (references/input-schema-v2.json):
     // the rules judge the lane-less form, so this check sees lanes only in a 1.x model.
-    ref: { omg: '§10.8 Lanes', note: 'generator convention: a role without a step is a modelling gap' },
     scope: 'process',
     check: (proc) => {
       const empty = emptyLeafLanes(proc);
@@ -1506,12 +1358,10 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M13',
-    description: 'In a process with lanes, every top-level step belongs to a declared lane',
     // The layout places a node by its lane. A node in an undeclared lane, or in none, lands in no
     // band and the diagram says nobody does it; a `lane` on a node of a process with no lanes is
     // dropped without a word. Artifacts are not steps, a boundary event goes with its host, and a
     // subprocess's children are not laned.
-    ref: { omg: '§10.8 Lanes', note: 'generator convention: node.lane / lane.nodeIds must resolve to a declared lane' },
     scope: 'process',
     check: (proc) => {
       const steps = (proc.nodes || []).filter(n => !isArtifact(n.type) && !isBoundaryEvent(n));
@@ -1543,8 +1393,6 @@ const STYLE_CHECKS = [
 const PRAGMATICS_CHECKS = [
   {
     id: 'P01',
-    description: 'Modellgröße ≤ 50 Elemente pro Prozess',
-    ref: { pmg: 'G1' },
     scope: 'process',
     check: (proc, lc, config) => {
       const threshold = config?.overrides?.P01?.threshold || 50;
@@ -1556,8 +1404,6 @@ const PRAGMATICS_CHECKS = [
   },
   {
     id: 'P02',
-    description: 'Gateway-Verschachtelungstiefe ≤ 3',
-    ref: {},
     scope: 'process',
     check: (proc, lc, config) => {
       const threshold = config?.overrides?.P02?.threshold || 3;
@@ -1583,8 +1429,6 @@ const PRAGMATICS_CHECKS = [
   },
   {
     id: 'P03',
-    description: 'Control-Flow Complexity Score (CFC)',
-    ref: { pmg: 'Metrik' },
     scope: 'process',
     check: (proc, lc, config) => {
       const threshold = config?.overrides?.P03?.threshold || 30;
@@ -1612,22 +1456,16 @@ const PRAGMATICS_CHECKS = [
 const WORKFLOW_NET_CHECKS = [
   {
     id: 'WF01',
-    description: 'Liveness — jede Transition feuert mindestens einmal',
-    ref: { vdaalst: 'Soundness Def. 1' },
     scope: 'global',
     check: () => ({ pass: true }), // Handled by runWfNetRules
   },
   {
     id: 'WF02',
-    description: '1-Boundedness — kein Place akkumuliert mehr als 1 Token',
-    ref: { vdaalst: 'Soundness Def. 2' },
     scope: 'global',
     check: () => ({ pass: true }), // Handled by runWfNetRules
   },
   {
     id: 'WF03',
-    description: 'Proper Completion — keine Deadlocks, Sink erreichbar',
-    ref: { vdaalst: 'Soundness Def. 3' },
     scope: 'global',
     check: () => ({ pass: true }), // Handled by runWfNetRules
   },
@@ -1644,26 +1482,18 @@ const WORKFLOW_NET_CHECKS = [
 const OPTIMIZATION_CHECKS = [
   {
     id: 'O01',
-    description: 'Exception isolation — Ausnahmen vom Hauptfluss trennen',
-    ref: { reijers: 'exception' }, tradeoff: { quality: '+' },
     scope: 'global', check: () => ({ pass: true }), // handled by runOptimizationAnalysis
   },
   {
     id: 'O02',
-    description: 'Knock-out ordering — Prüfungen nach Aufwand/Wahrscheinlichkeit ordnen',
-    ref: { reijers: 'knock-out' }, tradeoff: { cost: '−' },
     scope: 'global', check: () => ({ pass: true }),
   },
   {
     id: 'O03',
-    description: 'Handoffs / task composition — Rollen-Übergaben reduzieren',
-    ref: { reijers: 'task-composition', babok: '§10.34' }, tradeoff: { time: '−' },
     scope: 'global', check: () => ({ pass: true }),
   },
   {
     id: 'O04',
-    description: 'Parallelism candidate — sequentielle Aufgaben ggf. parallelisieren',
-    ref: { reijers: 'parallelism' }, tradeoff: { time: '−' },
     scope: 'global', check: () => ({ pass: true }),
   },
 ];

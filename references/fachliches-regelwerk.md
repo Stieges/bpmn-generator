@@ -542,20 +542,40 @@ defaults and, for the optimization rules, the trade-off.
   and is named.
 - `buildRuleCatalog` (`scripts/shared/rule-catalog.js`) joins it with the checks in code and adds
   `layer` and `defaultSeverity` to each entry. A rule that exists on one side only, sits in the
-  module of another rule set, or carries its own `layer` or `defaultSeverity` in code makes that
-  import fail with the rule named.
+  module of another rule set, or carries metadata in code (`layer`, `defaultSeverity`, or the former
+  fields `description`, `ref` and `tradeoff`) makes that import fail with the rule named.
 - The rule and layer nodes of `references/ontology.jsonld` are **derived**: change the register, then
   run `node rulesets/derive.mjs --write` in `scripts/` (`--check` only compares).
 - `WF_OR` and `WF_LIMIT` are findings of the workflow-net analysis, not rules of their own. They are
   registered with `export: false`: not in the ontology and not in the counts below.
 
-Existing code entries still carry a `description` and a `ref` from before the register. These are
-copies; the register entry is authoritative, and a new BPMN rule does not repeat them in code. A DMN
-rule still needs both, because `scripts/dmn/rules.test.js` asks for them.
-
 Three rule sets, one per notation plus one across notations: 42 BPMN rules, 5 layers; 19 DMN rules,
 3 layers; 2 cross-notation rules, 1 layer. Layers are named per notation (BPMN `soundness` and DMN
 `soundness` are two layers) and by purpose, never by where a rule runs.
+
+#### What the source keys and the trade-off signs mean
+
+Each entry of `source` has a `ref` with one or more of these keys:
+
+| Key | Points to |
+|-----|-----------|
+| `omg` | A clause of OMG BPMN 2.0.2 (formal/2013-12-09); of OMG DMN 1.3 (formal/21-01-01) when the value begins with `DMN 1.3` |
+| `cmof` | A class or property of the BPMN metamodel, `BPMN20.cmof` |
+| `xsd` | A type or attribute of the DMN 1.3 schema, `DMN13.xsd` |
+| `pmg` | A guideline of the Seven Process Modeling Guidelines (7PMG; Mendling/Reijers/van der Aalst, 2010), `G1` to `G7`; P03 has `Metrik`, which names no guideline |
+| `silver` | A chapter or section of Bruce Silver: BPMN Method & Style, 2nd Ed. |
+| `reijers` | The name of a redesign practice in Reijers & Limam Mansar 2005 (*Omega* 33(4)) |
+| `babok` | A section of BABOK v3 (2015); §10.34 is Process Analysis |
+| `vdaalst` | A part of the soundness definition for workflow nets by van der Aalst ("Workflow Nets", 1998; "Soundness of WF-Nets", 2011) |
+| `wfnet` | van der Aalst (1997), *Verification of Workflow Nets* |
+| `quote` | Words taken from the cited work |
+| `note` | A remark of the generator itself, not a citation |
+
+`advisory.tradeoff` stands only on the optimization rules. It names one or more sides of the devil's
+quadrangle (time, cost, quality, flexibility) and says which way that value moves when the suggested
+redesign is done: `−` it falls, `+` it rises. The sign is a direction, not a judgement. `cost: "−"`
+means lower cost, so a gain; `time: "−"` means less time, also a gain; `quality: "+"` means better
+quality.
 
 #### Known differences between the tables in this document and the register
 
@@ -996,7 +1016,7 @@ that nothing legitimate trips it, is a reasonable later step.
 | schlecht | `{ type: "userTask", implementation: 42 }` | right class, wrong type — a number, not a string |
 
 **Referenz:** OMG BPMN 2.0.2 §10.2 (Activity), §10.2.2/§10.2.3 (Task attributes), §10.2.5
-(SubProcess), §10.2.6 (CallActivity); `BPMN20.cmof` lines as tabulated in the rule's `ref`.
+(SubProcess), §10.2.6 (CallActivity); `BPMN20.cmof` lines as listed in the rule's register entry.
 
 ---
 

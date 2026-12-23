@@ -1,4 +1,6 @@
 import { runOptimizationAnalysis } from './optimize.js';
+import { RULE_REGISTER } from './rules.js';
+import { registerFindings } from '../shared/rule-catalog.js';
 
 const lc = { id: 'p', lanes: [{ id: 'L1', name: 'Ausleihe' }, { id: 'L2', name: 'Magazin' }],
   nodes: [
@@ -17,4 +19,9 @@ test('advisories keep tradeoff and ref of 4.0.0, now read from the register', ()
   expect([byId.O03.tradeoff, byId.O03.ref]).toEqual([{ time: '−' }, { reijers: 'task-composition', babok: '§10.34' }]);
   expect([byId.O04.tradeoff, byId.O04.ref]).toEqual([{ time: '−' }, { reijers: 'parallelism' }]);
   for (const a of Object.values(byId)) expect(Object.keys(a).slice(0, 7)).toEqual(['id', 'transform', 'targets', 'message', 'tradeoff', 'ref', 'judgment']);
+});
+
+test('a code entry with a ref literal is refused', () => {
+  const reg = { ...RULE_REGISTER, entries: [...RULE_REGISTER.entries.slice(1), { ...RULE_REGISTER.entries[0], ref: { omg: 'x' } }] };
+  expect(registerFindings(reg)).toContain('S01: carries its own ref literal — that belongs to references/rulesets');
 });

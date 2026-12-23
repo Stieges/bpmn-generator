@@ -1,8 +1,8 @@
 /**
  * BPMN scenario rules — SC01 and SC06, the two rules of the BPMN rule set that run in the scenario
  * pipeline (scripts/scenarios/pipeline.js) instead of in runRules. Their layer (workflow_net) and
- * default severity come from references/ontology.jsonld via buildRuleCatalog; they are not
- * profile-switchable yet, because the scenario pipeline takes no profile. The scenario results
+ * default severity come from references/rulesets/ via buildRuleCatalog, and their texts stand there
+ * too; they are not profile-switchable yet, because the scenario pipeline takes no profile. The scenario results
  * arrive as `context`; nothing here imports from scripts/scenarios/.
  *
  * The rationale below was written for all six SC rules when they lived together in
@@ -358,9 +358,9 @@ export const RULE_REGISTER = {
   module: 'scripts/bpmn/scenario-rules.js',
   partition: { ruleSet: 'BPMN', runsIn: 'scenario' },
   entries: [
-    { id: 'SC01', description: 'A branch of an acyclic exclusive gateway that no enumerated scenario takes',
+    { id: 'SC01',
       check: (context, rule) => checkUnreachableBranches(context.lc, context.enumerationResult, context.formatted, rule.defaultSeverity) },
-    { id: 'SC06', description: 'Improper completion: more than one token left on a pool\'s shared sink in one scenario',
+    { id: 'SC06',
       check: (context, rule) => checkImproperCompletion(context.enumerationResult, rule.defaultSeverity) },
   ],
 };
