@@ -663,7 +663,8 @@ every surface.
   predecessors that count name different lanes, or none counts, the default rule applies. A gateway or event
   next to a boundary event also reads the host's lane in the inheritance rounds. Activities never move, so no hint
   but H18 (labels) and no table changes. Use it when automatic steps with an error path or a bypass merge
-  before a manual step in another system. No shipped view sets it: pass a view file or an inline view.
+  before a manual step in another system. It does not reach the joins `derivations.joinGateways` adds: they stay
+  in the lane of the step they lead into. No shipped view sets it: pass a view file or an inline view.
 - `{ "by": "unit", "nested": true }` (shipped as `views/organigramm-view.json`): the unit lanes nest
   along the organigram. Each unit a step is keyed on gets a lane for every unit of its `partOf` chain,
   as child lanes (`childLaneSet`), siblings in catalogue order; the layout may stack them along the

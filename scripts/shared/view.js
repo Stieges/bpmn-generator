@@ -41,14 +41,19 @@ const LAYOUT_KEYS = Object.freeze(Object.keys(VIEW_SCHEMA.properties.layout.prop
 
 /**
  * The schema errors worth showing. `lanes` is a `oneOf`, so a wrong object fails every form and the
- * validator lists the reasons of all of them; when `by` names a form, only that form's reasons apply.
+ * validator lists the reasons of all of them. When `by` names an object form, only that form's reasons
+ * apply; when it is missing or names none, that is the one reason.
  */
 function relevantErrors(errors, view) {
+  if (!isPlainObject(view.lanes)) return errors;
   const at = '#/properties/lanes/oneOf';
-  const branch = isPlainObject(view.lanes)
-    ? VIEW_SCHEMA.properties.lanes.oneOf.findIndex((s) => s.properties?.by?.const === view.lanes.by) : -1;
-  if (branch === -1) return errors;
-  return errors.filter((e) => !e.schemaPath.startsWith(at) || e.schemaPath.startsWith(`${at}/${branch}/`));
+  const forms = VIEW_SCHEMA.properties.lanes.oneOf;
+  const branch = forms.findIndex((s) => s.properties !== undefined && s.properties.by.const === view.lanes.by);
+  if (branch !== -1) return errors.filter((e) => !e.schemaPath.startsWith(at) || e.schemaPath.startsWith(`${at}/${branch}/`));
+  const reason = Object.hasOwn(view.lanes, 'by')
+    ? { keyword: 'enum', instancePath: '/lanes/by', params: { allowedValues: forms.flatMap((s) => s.properties?.by.const ?? []) } }
+    : { keyword: 'required', instancePath: '/lanes', message: "must have required property 'by'" };
+  return [...errors.filter((e) => !e.schemaPath.startsWith(at)), reason];
 }
 
 /** Refuse anything that is not a view: not a plain object, too deep or large, or off the schema. Returns the view. */

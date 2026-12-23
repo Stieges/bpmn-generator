@@ -366,6 +366,8 @@ manual step, and every error path crosses into that lane. A view of your own can
   different systems, the merge stays with the step after it.
 - Only gateways and events can change their lane, never a step. The default is `"successor"`, the same as
   `"lanes": "system"`.
+- It reads the gateways of the model. A join added by the view option `joinGateways` stays in the lane of the step
+  it leads into.
 - It is valid with `"by": "system"` only, and `{ "by": "system" }` alone is refused: write `"system"`.
 - In wide parallel stages it shortens the flows and removes lines drawn through other shapes. Look at the picture
   all the same: some diagrams get more bends or more labels in the way (hint H18), and an error path can leave its
