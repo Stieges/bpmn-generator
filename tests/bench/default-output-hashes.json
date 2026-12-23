@@ -335,6 +335,22 @@
     "xml": "ddba178e1c68e9822f806b1a5c98823bb8d6066b92c28a285d6c03a2b73e90e5",
     "svg": "629eb28e2e8e7ea1122debb375c7fb191fc9353fe0be88ce39612dcce6b962ec"
   },
+  "raumbuchung-gemischt-parallel.json × default": {
+    "xml": "eaa574927e530446353db09a00fd62c139c2d79b9c8938b8326a8710ce6fee99",
+    "svg": "9ca17bdf61c80b730a281526ee50d63ee6f823713173ced0d362b35ef901bb8c"
+  },
+  "raumbuchung-gemischt-parallel.json × no-refine": {
+    "xml": "0aa09fa3ca422d04a7387cc97571bd1e7365908d87f20ef850f548a1381c871d",
+    "svg": "010943267feff208432c19d1bec26455ffa6597eb9624bad0f44aca8051268e1"
+  },
+  "raumbuchung-gemischt-parallel.json × refine": {
+    "xml": "eaa574927e530446353db09a00fd62c139c2d79b9c8938b8326a8710ce6fee99",
+    "svg": "9ca17bdf61c80b730a281526ee50d63ee6f823713173ced0d362b35ef901bb8c"
+  },
+  "raumbuchung-gemischt-parallel.json × refine+wrap": {
+    "xml": "eaa574927e530446353db09a00fd62c139c2d79b9c8938b8326a8710ce6fee99",
+    "svg": "9ca17bdf61c80b730a281526ee50d63ee6f823713173ced0d362b35ef901bb8c"
+  },
   "realistic-collaboration.json × default": {
     "xml": "e79d91700b1da0cda4ee18f25a3730e6f80984c24d02040157c79e24cc7f86b9",
     "svg": "0a7f01248e410acbadd72270167eb3f90b7480743e6855adbdeb59ce62bba829"

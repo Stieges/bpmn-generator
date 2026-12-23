@@ -448,7 +448,7 @@ where `elements` is `[gatewayId, targetId, flowId]`, `flowId` being its onward f
 it as `ℹ [H01] …`. Hints never fail `--strict`, and `validation.infos` is unchanged.
 
 For every example model, importing the diagram generated with `explicit-joins` gives the same model
-as importing the one generated with the default view. 15 of the 29 example models get at least one
+as importing the one generated with the default view. 15 of the 30 example models get at least one
 derived gateway (19 in total, two of them inside a subprocess).
 
 ### The mixed-gateway derivation
@@ -475,6 +475,18 @@ The join gets the id `gw_mixed_<gateway>`, the gateway's lane and the marker
 import work as for the join-gateway derivation. The import folds the join back only while nobody changed it:
 it still has the type from the table and at least two flows in, and its onward flow is the only one into
 the gateway, which still splits.
+
+What it costs: one more gateway and flow per mixed gateway, so the drawing gets larger and its flows longer.
+Measured on the three test models with such a gateway, `mixedGateways` alone against no view:
+
+| Model | Bends | Length of the sequence flows | Area of the nodes |
+|---|---|---|---|
+| `bibliothek-ausleihe-gemischt` (two exclusive) | 8 to 10 | +8.7 % | +17.0 % |
+| `raumbuchung-gemischt-parallel` (one parallel) | 5 to 4 | +5.1 % | +14.8 % |
+| `sichten/bibliothek-ereignis-gemischt` (one event-based) | 4 to 4 | +24.9 % | +20.3 % |
+
+In the parallel model two flows no longer run on top of each other (41 px before). Where a loop returns to the
+gateway, the flow from the join to the gateway is not straight. A model without a mixed gateway does not change.
 
 ### Format 2.0: catalogue and lane views
 
@@ -515,7 +527,7 @@ its lane (or role), each `system` on a task becomes a system of the catalogue (t
 check (hint H07, codes MG01-MG10). A data object or data store becomes a data item of the catalogue and
 each association to an activity becomes a `dataAccess` entry of that activity (the model is then format
 `"2.1"`). What format 2.x cannot hold, such as a `system` off a task, is refused (MG02) unless you pass
-`--drop-unsupported`. All 30 of the 30 1.x test fixtures translate as they are.
+`--drop-unsupported`. All 31 of the 31 1.x test fixtures translate as they are.
 Under `einheiten` a migrated top-level lane has no unit, so its nodes land in "(Einheit nicht erhoben)"
 until you add units to the catalogue. `migrate` is a CLI (`node bpmn/migrate.js`); in a checkout the
 function `migrateModel` of `scripts/bpmn/migrate.js` does the same. There is no package export, MCP tool or

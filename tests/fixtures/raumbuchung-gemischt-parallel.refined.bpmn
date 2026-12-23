@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:collaboration id="Collaboration_1">
+    <bpmn:participant id="Participant_Process_1" name="Raum buchen" processRef="Process_1" />
+  </bpmn:collaboration>
+  <bpmn:process id="Process_1" name="Raum buchen" isExecutable="false">
+    <bpmn:documentation>Gemischtes AND pM: sammelt f4/f5 und teilt nach f6/f7. Mit der Ableitung mixedGateways steht ein AND-Join davor.</bpmn:documentation>
+    <bpmn:laneSet id="LaneSet_Process_1">
+      <bpmn:lane id="L_buch" name="Raumverwaltung">
+        <bpmn:flowNodeRef>s1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>p1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>pM</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t3</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>p3</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>e1</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="L_haus" name="Haustechnik">
+        <bpmn:flowNodeRef>t2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t4</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="s1" name="Buchungswunsch eingegangen">
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:parallelGateway id="p1" name="" gatewayDirection="Diverging">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:userTask id="t1" name="Raum reservieren">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="t2" name="Technik anfragen">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:parallelGateway id="pM" name="" gatewayDirection="Mixed">
+      <bpmn:incoming>f4</bpmn:incoming>
+      <bpmn:incoming>f5</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+      <bpmn:outgoing>f7</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:sendTask id="t3" name="Buchung bestätigen">
+      <bpmn:incoming>f6</bpmn:incoming>
+      <bpmn:outgoing>f8</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:userTask id="t4" name="Raum vorbereiten">
+      <bpmn:incoming>f7</bpmn:incoming>
+      <bpmn:outgoing>f9</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:parallelGateway id="p3" name="" gatewayDirection="Converging">
+      <bpmn:incoming>f8</bpmn:incoming>
+      <bpmn:incoming>f9</bpmn:incoming>
+      <bpmn:outgoing>f10</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:endEvent id="e1" name="Raum gebucht">
+      <bpmn:incoming>f10</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="p1" />
+    <bpmn:sequenceFlow id="f2" sourceRef="p1" targetRef="t1" />
+    <bpmn:sequenceFlow id="f3" sourceRef="p1" targetRef="t2" />
+    <bpmn:sequenceFlow id="f4" sourceRef="t1" targetRef="pM" />
+    <bpmn:sequenceFlow id="f5" sourceRef="t2" targetRef="pM" />
+    <bpmn:sequenceFlow id="f6" sourceRef="pM" targetRef="t3" />
+    <bpmn:sequenceFlow id="f7" sourceRef="pM" targetRef="t4" />
+    <bpmn:sequenceFlow id="f8" sourceRef="t3" targetRef="p3" />
+    <bpmn:sequenceFlow id="f9" sourceRef="t4" targetRef="p3" />
+    <bpmn:sequenceFlow id="f10" sourceRef="p3" targetRef="e1" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1">
+      <bpmndi:BPMNShape id="Participant_Process_1_di" bpmnElement="Participant_Process_1" isHorizontal="true">
+        <dc:Bounds x="0" y="40" width="1082" height="280" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_buch_di" bpmnElement="L_buch" isHorizontal="true">
+        <dc:Bounds x="30" y="40" width="1052" height="120" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_haus_di" bpmnElement="L_haus" isHorizontal="true">
+        <dc:Bounds x="30" y="160" width="1052" height="160" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="s1_di" bpmnElement="s1">
+        <dc:Bounds x="120" y="94.5" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="93" y="140.5" width="90" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="p1_di" bpmnElement="p1">
+        <dc:Bounds x="236" y="87.5" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t1_di" bpmnElement="t1">
+        <dc:Bounds x="366" y="60" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t2_di" bpmnElement="t2">
+        <dc:Bounds x="366" y="220" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="pM_di" bpmnElement="pM">
+        <dc:Bounds x="546" y="87.5" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t3_di" bpmnElement="t3">
+        <dc:Bounds x="676" y="60" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t4_di" bpmnElement="t4">
+        <dc:Bounds x="676" y="220" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="p3_di" bpmnElement="p3">
+        <dc:Bounds x="856" y="87.5" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e1_di" bpmnElement="e1">
+        <dc:Bounds x="986" y="94.5" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="967.5" y="140.5" width="73" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="156" y="112.5" />
+        <di:waypoint x="236" y="112.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="286" y="112.5" />
+        <di:waypoint x="366" y="112.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="261" y="137.5" />
+        <di:waypoint x="261" y="260" />
+        <di:waypoint x="366" y="260" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="466" y="112.5" />
+        <di:waypoint x="546" y="112.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="466" y="260" />
+        <di:waypoint x="571" y="260" />
+        <di:waypoint x="571" y="137.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
+        <di:waypoint x="596" y="112.5" />
+        <di:waypoint x="676" y="112.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7">
+        <di:waypoint x="571" y="137.5" />
+        <di:waypoint x="571" y="178.8" />
+        <di:waypoint x="726" y="178.8" />
+        <di:waypoint x="726" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f8_di" bpmnElement="f8">
+        <di:waypoint x="776" y="112.5" />
+        <di:waypoint x="856" y="112.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f9_di" bpmnElement="f9">
+        <di:waypoint x="776" y="260" />
+        <di:waypoint x="881" y="260" />
+        <di:waypoint x="881" y="137.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f10_di" bpmnElement="f10">
+        <di:waypoint x="906" y="112.5" />
+        <di:waypoint x="986" y="112.5" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -1,5 +1,5 @@
 {
-  "_": "Known bpmnlint findings on the generated fixtures, compared by scripts/bench/bpmnlint-fixtures.test.js. One entry per (fixture, rule, element id) and the settings it occurs in: \"default\" (no view) and \"explicit-joins\" (that view). class \"model\": the fixture models it that way, the entry stays. class \"generator\": the generator causes it, the entry should go when the generator is fixed. A new finding and a pinned finding that no longer occurs both fail the test; edit this list by hand, with a reason per entry.",
+  "_": "Known bpmnlint findings on the generated fixtures, compared by scripts/bench/bpmnlint-fixtures.test.js. One entry per (fixture, rule, element id) and the settings it occurs in: \"default\" (no view), \"explicit-joins\" (that view) and \"mixed-gateways\" (an inline view with joinGateways and mixedGateways). class \"model\": the fixture models it that way, the entry stays. class \"generator\": the generator causes it, the entry should go when the generator is fixed. A new finding and a pinned finding that no longer occurs both fail the test; edit this list by hand, with a reason per entry.",
   "linter": "bpmnlint 12.2.0",
   "skipped": [
     "deadlock-process"
@@ -11,7 +11,8 @@
       "id": "g",
       "settings": [
         "default",
-        "explicit-joins"
+        "explicit-joins",
+        "mixed-gateways"
       ],
       "class": "model",
       "reason": "the fixture is an element inventory: this gateway has one incoming and one outgoing flow"
@@ -189,6 +190,17 @@
       "reason": "2 sequence flows enter this endEvent in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
     },
     {
+      "fixture": "raumbuchung-gemischt-parallel",
+      "rule": "no-gateway-join-fork",
+      "id": "pM",
+      "settings": [
+        "default",
+        "explicit-joins"
+      ],
+      "class": "model",
+      "reason": "mixed gateway on purpose (several flows in, several out): the fixture exists to test such gateways"
+    },
+    {
       "fixture": "simple-approval",
       "rule": "fake-join",
       "id": "task1",
@@ -214,7 +226,8 @@
       "id": "B",
       "settings": [
         "default",
-        "explicit-joins"
+        "explicit-joins",
+        "mixed-gateways"
       ],
       "class": "model",
       "reason": "the fixture gives this collapsed subprocess two tasks and one flow, no end event (optional in BPMN)"
@@ -225,7 +238,8 @@
       "id": "a_end",
       "settings": [
         "default",
-        "explicit-joins"
+        "explicit-joins",
+        "mixed-gateways"
       ],
       "class": "generator",
       "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
@@ -236,7 +250,8 @@
       "id": "a_start",
       "settings": [
         "default",
-        "explicit-joins"
+        "explicit-joins",
+        "mixed-gateways"
       ],
       "class": "generator",
       "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
@@ -247,7 +262,8 @@
       "id": "a_task",
       "settings": [
         "default",
-        "explicit-joins"
+        "explicit-joins",
+        "mixed-gateways"
       ],
       "class": "generator",
       "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
@@ -258,7 +274,8 @@
       "id": "af1",
       "settings": [
         "default",
-        "explicit-joins"
+        "explicit-joins",
+        "mixed-gateways"
       ],
       "class": "generator",
       "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
@@ -269,7 +286,8 @@
       "id": "af2",
       "settings": [
         "default",
-        "explicit-joins"
+        "explicit-joins",
+        "mixed-gateways"
       ],
       "class": "generator",
       "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
@@ -280,7 +298,8 @@
       "id": "b_task1",
       "settings": [
         "default",
-        "explicit-joins"
+        "explicit-joins",
+        "mixed-gateways"
       ],
       "class": "generator",
       "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
@@ -291,7 +310,8 @@
       "id": "b_task2",
       "settings": [
         "default",
-        "explicit-joins"
+        "explicit-joins",
+        "mixed-gateways"
       ],
       "class": "generator",
       "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
@@ -302,7 +322,8 @@
       "id": "bf1",
       "settings": [
         "default",
-        "explicit-joins"
+        "explicit-joins",
+        "mixed-gateways"
       ],
       "class": "generator",
       "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
@@ -313,7 +334,8 @@
       "id": "b_task2",
       "settings": [
         "default",
-        "explicit-joins"
+        "explicit-joins",
+        "mixed-gateways"
       ],
       "class": "model",
       "reason": "last task of a subprocess the fixture models without an end event"
@@ -324,7 +346,8 @@
       "id": "b_task1",
       "settings": [
         "default",
-        "explicit-joins"
+        "explicit-joins",
+        "mixed-gateways"
       ],
       "class": "model",
       "reason": "first task of a subprocess the fixture models without a start event"
@@ -335,7 +358,8 @@
       "id": "B",
       "settings": [
         "default",
-        "explicit-joins"
+        "explicit-joins",
+        "mixed-gateways"
       ],
       "class": "model",
       "reason": "the fixture gives this collapsed subprocess two tasks and one flow, no start event (optional in BPMN)"
@@ -356,7 +380,8 @@
       "id": "batch",
       "settings": [
         "default",
-        "explicit-joins"
+        "explicit-joins",
+        "mixed-gateways"
       ],
       "class": "model",
       "reason": "the fixture gives this subprocess two unconditional outgoing flows (a parallel split in BPMN)"
@@ -367,7 +392,8 @@
       "id": "batch",
       "settings": [
         "default",
-        "explicit-joins"
+        "explicit-joins",
+        "mixed-gateways"
       ],
       "class": "model",
       "reason": "the fixture gives this subprocess two plain start events"

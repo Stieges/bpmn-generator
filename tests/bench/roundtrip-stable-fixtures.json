@@ -9,6 +9,7 @@
       "messageflow-to-subprocess.json",
       "multi-pool-collaboration.json",
       "nested-lanes-role-system.json",
+      "raumbuchung-gemischt-parallel.json",
       "realistic-collaboration.json"
     ],
     "explicit-joins": [
@@ -19,6 +20,7 @@
       "messageflow-to-subprocess.json",
       "multi-pool-collaboration.json",
       "nested-lanes-role-system.json",
+      "raumbuchung-gemischt-parallel.json",
       "realistic-collaboration.json"
     ]
   }

@@ -1,0 +1,31 @@
+{
+  "name": "Raum buchen",
+  "documentation": "Gemischtes AND pM: sammelt f4/f5 und teilt nach f6/f7. Mit der Ableitung mixedGateways steht ein AND-Join davor.",
+  "nodes": [
+    {"id": "s1", "type": "startEvent", "name": "Buchungswunsch eingegangen", "lane": "L_buch"},
+    {"id": "p1", "type": "parallelGateway", "lane": "L_buch"},
+    {"id": "t1", "type": "userTask", "name": "Raum reservieren", "lane": "L_buch"},
+    {"id": "t2", "type": "userTask", "name": "Technik anfragen", "lane": "L_haus"},
+    {"id": "pM", "type": "parallelGateway", "lane": "L_buch"},
+    {"id": "t3", "type": "sendTask", "name": "Buchung bestätigen", "lane": "L_buch"},
+    {"id": "t4", "type": "userTask", "name": "Raum vorbereiten", "lane": "L_haus"},
+    {"id": "p3", "type": "parallelGateway", "lane": "L_buch"},
+    {"id": "e1", "type": "endEvent", "name": "Raum gebucht", "lane": "L_buch"}
+  ],
+  "edges": [
+    {"id": "f1", "source": "s1", "target": "p1"},
+    {"id": "f2", "source": "p1", "target": "t1"},
+    {"id": "f3", "source": "p1", "target": "t2"},
+    {"id": "f4", "source": "t1", "target": "pM"},
+    {"id": "f5", "source": "t2", "target": "pM"},
+    {"id": "f6", "source": "pM", "target": "t3"},
+    {"id": "f7", "source": "pM", "target": "t4"},
+    {"id": "f8", "source": "t3", "target": "p3"},
+    {"id": "f9", "source": "t4", "target": "p3"},
+    {"id": "f10", "source": "p3", "target": "e1"}
+  ],
+  "lanes": [
+    {"id": "L_buch", "name": "Raumverwaltung"},
+    {"id": "L_haus", "name": "Haustechnik"}
+  ]
+}
