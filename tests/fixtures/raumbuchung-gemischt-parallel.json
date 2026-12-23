@@ -2,7 +2,7 @@
   "name": "Raum buchen",
   "documentation": "Gemischtes AND pM: sammelt f4/f5 und teilt nach f6/f7. Mit der Ableitung mixedGateways steht ein AND-Join davor.",
   "nodes": [
-    {"id": "s1", "type": "startEvent", "name": "Buchungswunsch eingegangen", "lane": "L_buch"},
+    {"id": "s1", "type": "startEvent", "name": "Raum angefragt", "lane": "L_buch"},
     {"id": "p1", "type": "parallelGateway", "lane": "L_buch"},
     {"id": "t1", "type": "userTask", "name": "Raum reservieren", "lane": "L_buch"},
     {"id": "t2", "type": "userTask", "name": "Technik anfragen", "lane": "L_haus"},
