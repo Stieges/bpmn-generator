@@ -12,7 +12,8 @@ import { resolveFields, formLanes } from '../bpmn/model-v2.js';
 import { bpmnToLogicCore } from '../bpmn/import.js';
 import { loadCatalog } from '../shared/catalog.js';
 import { loadNamedView } from '../shared/view.js';
-import { V2_PAIRS, V2_SNAPSHOT_PATH, FIXTURES_V2_DIR, goldenBase, generateV2, computeV2Hashes } from './v2-output-hashes.mjs';
+import { SYSTEMS_VIEW } from '../../tests/support/stage-builder.mjs';
+import { V2_PAIRS, V2_SNAPSHOT_PATH, FIXTURES_V2_DIR, goldenBase, generateV2, computeV2Hashes, generateMergeLane, MERGE_LANE_ENTRY } from './v2-output-hashes.mjs';
 
 /** The fingerprint of each pair's catalogue: bestellung-catalog.json, organigramm-catalog.json, bestellung-systeme-catalog.json, bestellung-daten-catalog.json. */
 const CATALOG_HASH = {
@@ -163,6 +164,17 @@ describe('format 2.x golden diagrams', () => {
       expect(xml).toContain(`bpmnElement="${id}"`);
     }
   });
+
+  test('the mergeLane entry: the route merge is with the automatic steps, the fallback merge stays, and the diagram differs from the plain system view', async () => {
+    const lanes = (xml) => Object.fromEntries([...xml.matchAll(/<bpmn:lane id="[^"]+" name="([^"]*)"[^>]*>([\s\S]*?)<\/bpmn:lane>/g)]
+      .flatMap(([, name, body]) => [...body.matchAll(/<bpmn:flowNodeRef>([^<]+)</g)].map((m) => [m[1], name])));
+    const plain = await generateMergeLane(SYSTEMS_VIEW), merged = await generateMergeLane();
+    expect(merged.svg).not.toBe(plain.svg);
+    const before = lanes(plain.bpmnXml), after = lanes(merged.bpmnXml);
+    expect(Object.keys(before).filter((id) => before[id] !== after[id])).toEqual(['gw-route-r0-merge']);
+    expect(after['gw-route-r0-merge']).toBe('Automatisierung');
+    expect(Object.keys(JSON.parse(readFileSync(V2_SNAPSHOT_PATH, 'utf8')))).toContain(MERGE_LANE_ENTRY);
+  }, 60000);
 
   test('every pair hashes to the committed snapshot', async () => {
     const expected = JSON.parse(readFileSync(V2_SNAPSHOT_PATH, 'utf8'));
