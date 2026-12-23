@@ -255,4 +255,12 @@ describe('number and enum layout keys', () => {
     }
     for (const layerSpacing of [20, 400]) expect(() => assertView({ ...base, layout: { layerSpacing } })).not.toThrow();
   });
+  test('reserveAttachedSpace passes the gate and reaches the options; anything but a boolean is refused and names the key', () => {
+    const v = assertView({ ...base, layout: { reserveAttachedSpace: true } });
+    expect(resolveViewOptions(v, {}).reserveAttachedSpace).toBe(true);
+    expect(resolveViewOptions(v, { reserveAttachedSpace: false }).reserveAttachedSpace).toBe(false);
+    for (const reserveAttachedSpace of ['true', 1, null, {}]) {
+      expect(() => assertView({ ...base, layout: { reserveAttachedSpace } })).toThrow(/\/layout\/reserveAttachedSpace/);
+    }
+  });
 });

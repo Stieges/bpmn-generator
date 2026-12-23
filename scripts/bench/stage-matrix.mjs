@@ -5,7 +5,7 @@
  * The stage matrix: wide parallel stages drawn the way a downstream adapter draws them
  * (tests/support/stage-builder.mjs), each shape in up to three variants (P pooled with two partners,
  * S system view with lanes, E 1.x) and with two views (the adapter's call today, `baseline`; the view
- * with the view keys planned for 4.1.0, `acceptance`). S has a third view, `mergeLane`: the system view with
+ * with the view keys new in 4.1.0, `acceptance`). S has a third view, `mergeLane`: the system view with
  * `lanes: { by: 'system', mergeLane: 'predecessors' }` and nothing else. Every cell runs in its own child process with a
  * limit of 120 s, the limit of the adapter; a cell over it is `timeout`.
  *

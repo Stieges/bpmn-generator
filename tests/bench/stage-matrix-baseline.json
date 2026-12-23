@@ -6,11 +6,10 @@
     "ms": 260
   },
   "M1 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 313
   },
   "M1 × S × baseline": {
     "status": "ok",
@@ -19,11 +18,10 @@
     "ms": 265
   },
   "M1 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 334
   },
   "M1 × S × mergeLane": {
     "status": "ok",
@@ -38,11 +36,10 @@
     "ms": 462
   },
   "M2 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 532
   },
   "M2 × S × baseline": {
     "status": "ok",
@@ -53,11 +50,10 @@
     "ms": 646
   },
   "M2 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 582
   },
   "M2 × S × mergeLane": {
     "status": "ok",
@@ -72,11 +68,10 @@
     "ms": 820
   },
   "M3 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 656
   },
   "M3 × S × baseline": {
     "status": "ok",
@@ -85,11 +80,10 @@
     "ms": 1297
   },
   "M3 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 823
   },
   "M3 × S × mergeLane": {
     "status": "ok",
@@ -104,11 +98,10 @@
     "ms": 918
   },
   "M4 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 833
   },
   "M4 × S × baseline": {
     "status": "ok",
@@ -119,11 +112,10 @@
     "ms": 2359
   },
   "M4 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 1016
   },
   "M4 × S × mergeLane": {
     "status": "ok",
@@ -138,11 +130,10 @@
     "ms": 1770
   },
   "M5 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 773
   },
   "M5 × S × baseline": {
     "status": "ok",
@@ -151,11 +142,10 @@
     "ms": 4026
   },
   "M5 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 1128
   },
   "M5 × S × mergeLane": {
     "status": "ok",
@@ -170,11 +160,10 @@
     "ms": 3760
   },
   "M6 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 2111
   },
   "M6 × S × baseline": {
     "status": "ok",
@@ -183,11 +172,10 @@
     "ms": 18653
   },
   "M6 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 2931
   },
   "M6 × S × mergeLane": {
     "status": "ok",
@@ -202,11 +190,10 @@
     "ms": 2385
   },
   "M7 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 1439
   },
   "M7 × S × baseline": {
     "status": "ok",
@@ -223,11 +210,10 @@
     "ms": 11713
   },
   "M7 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 1866
   },
   "M7 × S × mergeLane": {
     "status": "ok",
@@ -242,11 +228,10 @@
     "ms": 9272
   },
   "M8 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 3166
   },
   "M8 × S × baseline": {
     "status": "ok",
@@ -257,11 +242,10 @@
     "ms": 35117
   },
   "M8 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 8212
   },
   "M8 × S × mergeLane": {
     "status": "ok",
@@ -276,11 +260,10 @@
     "ms": 10485
   },
   "M9 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 3998
   },
   "M9 × S × baseline": {
     "status": "ok",
@@ -291,11 +274,10 @@
     "ms": 27894
   },
   "M9 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 8640
   },
   "M9 × S × mergeLane": {
     "status": "ok",
@@ -319,11 +301,10 @@
     "ms": 611
   },
   "M10 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 623
   },
   "M10 × S × baseline": {
     "status": "ok",
@@ -335,11 +316,10 @@
     "ms": 1322
   },
   "M10 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 574
   },
   "M10 × S × mergeLane": {
     "status": "ok",
@@ -354,11 +334,10 @@
     "ms": 1631
   },
   "M11 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 1104
   },
   "M11 × S × baseline": {
     "status": "ok",
@@ -367,11 +346,10 @@
     "ms": 8916
   },
   "M11 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 1708
   },
   "M11 × S × mergeLane": {
     "status": "ok",
@@ -386,11 +364,10 @@
     "ms": 990
   },
   "M12 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 848
   },
   "M12 × S × baseline": {
     "status": "ok",
@@ -399,11 +376,10 @@
     "ms": 26134
   },
   "M12 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 10579
   },
   "M12 × S × mergeLane": {
     "status": "ok",
@@ -418,11 +394,10 @@
     "ms": 1129
   },
   "M13 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 1202
   },
   "M13 × S × baseline": {
     "status": "ok",
@@ -433,11 +408,10 @@
     "ms": 3668
   },
   "M13 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 1224
   },
   "M13 × S × mergeLane": {
     "status": "ok",
@@ -452,11 +426,10 @@
     "ms": 2065
   },
   "M14 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 850
   },
   "M14 × S × baseline": {
     "status": "ok",
@@ -465,11 +438,10 @@
     "ms": 2549
   },
   "M14 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 1282
   },
   "M14 × S × mergeLane": {
     "status": "ok",
@@ -484,11 +456,10 @@
     "ms": 2007
   },
   "M14 × E × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 823
   },
   "M15 × P × baseline": {
     "status": "ok",
@@ -497,11 +468,10 @@
     "ms": 6533
   },
   "M15 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 3061
   },
   "M15 × S × baseline": {
     "status": "ok",
@@ -517,11 +487,10 @@
     "ms": 56895
   },
   "M15 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 14781
   },
   "M15 × S × mergeLane": {
     "status": "ok",
@@ -536,11 +505,10 @@
     "ms": 9922
   },
   "M16 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 3367
   },
   "M16 × S × baseline": {
     "status": "ok",
@@ -557,11 +525,10 @@
     "ms": 23731
   },
   "M16 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 14195
   },
   "M16 × S × mergeLane": {
     "status": "ok",
@@ -576,11 +543,10 @@
     "ms": 11557
   },
   "M17 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 3540
   },
   "M17 × S × baseline": {
     "status": "ok",
@@ -600,11 +566,10 @@
     "ms": 70967
   },
   "M17 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 14383
   },
   "M17 × S × mergeLane": {
     "status": "ok",
@@ -619,11 +584,10 @@
     "ms": 3128
   },
   "M18 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 1975
   },
   "M18 × S × baseline": {
     "status": "ok",
@@ -640,11 +604,10 @@
     "ms": 8107
   },
   "M18 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 2471
   },
   "M18 × S × mergeLane": {
     "status": "ok",
@@ -659,11 +622,10 @@
     "ms": 3826
   },
   "M19 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 1538
   },
   "M19 × S × baseline": {
     "status": "ok",
@@ -672,11 +634,10 @@
     "ms": 17579
   },
   "M19 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 5216
   },
   "M19 × S × mergeLane": {
     "status": "ok",
@@ -691,11 +652,10 @@
     "ms": 2979
   },
   "M20 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 1468
   },
   "M20 × S × baseline": {
     "status": "ok",
@@ -713,11 +673,10 @@
     "ms": 11157
   },
   "M20 × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 3377
   },
   "M20 × S × mergeLane": {
     "status": "ok",
@@ -732,11 +691,10 @@
     "ms": 1025
   },
   "Z × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 884
   },
   "Z × S × baseline": {
     "status": "ok",
@@ -745,11 +703,10 @@
     "ms": 4815
   },
   "Z × S × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"systems\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 1513
   },
   "Z × S × mergeLane": {
     "status": "ok",
@@ -791,11 +748,10 @@
     "ms": 1732
   },
   "M21 × P × acceptance": {
-    "status": "rejected",
+    "status": "ok",
     "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "strict": 0,
+    "ms": 930
   },
   "M22 × P × baseline": {
     "status": "ok",
@@ -811,10 +767,16 @@
     "ms": 1168
   },
   "M22 × P × acceptance": {
-    "status": "rejected",
-    "di": [],
-    "strict": null,
-    "ms": 1,
-    "message": "view \"pooled\" does not match the view schema: \"/layout\" has an unknown key \"reserveAttachedSpace\""
+    "status": "ok",
+    "di": [
+      "DI05:msg-verbund-out-item-r0-manual>partner-katalog",
+      "DI05:msg-verbund-in-item-r0-manual>partner-katalog",
+      "DI05:msg-verbund-out-item-r1-manual>partner-katalog",
+      "DI05:msg-verbund-in-item-r1-manual>partner-katalog",
+      "DI05:msg-verbund-out-item-f0-manual>partner-katalog",
+      "DI05:msg-verbund-in-item-f0-manual>partner-katalog"
+    ],
+    "strict": 6,
+    "ms": 886
   }
 }

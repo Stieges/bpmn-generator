@@ -35,8 +35,9 @@ function buildCoordinateMap(elkResult, lc) {
   // containerId → the band at the bottom of an expanded subprocess that layout.js kept free for
   // the artifacts it declares (see artifactReserveHeight there). placeArtifacts fills it.
   const artifactBands = {};
-  // Steps whose ELK box is wider than their shape (data references, layout.js `_dataPadX`): ELK
-  // ends their flows on the box, so §5.1 clips them onto the shape at any depth.
+  // Steps whose ELK box is wider or longer than their shape (data references and reserved space,
+  // layout.js `_dataPadX`, `_reserveBottom`): ELK ends their flows on the box, so §5.1 clips them onto
+  // the shape at any depth.
   const dataPadded = new Set();
 
   const collectNodes = (node, offX = 0, offY = 0) => {
@@ -73,12 +74,16 @@ function buildCoordinateMap(elkResult, lc) {
     // Regular node — use actual shape dimensions, not ELK dimensions
     // Exception: expanded subprocesses use ELK-computed dimensions
     // (ELK sizes compound nodes to encompass their children)
+    // `_reserveBottom` (layout.js reserveAttachedSpace): the part of the box below the shape that is
+    // kept for what hangs there; the shape sits above it, and its flows are clipped onto the shape.
+    const reserved = node._reserveBottom || 0;
+    if (reserved > 0) dataPadded.add(node.id);
     if (node._isExpanded) {
-      coords[node.id] = { x: ax, y: ay, w: node.width, h: node.height };
+      coords[node.id] = { x: ax, y: ay, w: node.width, h: node.height - reserved };
       if (node._artifactReserve > 0) {
         // 20 = the container's left/right/bottom ELK padding in layout.js, outside the band.
         artifactBands[node.id] = {
-          x: ax + 20, y: ay + node.height - 20 - node._artifactReserve,
+          x: ax + 20, y: ay + node.height - reserved - 20 - node._artifactReserve,
           w: node.width - 40, h: node._artifactReserve,
         };
       }
@@ -92,7 +97,7 @@ function buildCoordinateMap(elkResult, lc) {
       // is above a task's shape-center in the same row by EXTERNAL_LABEL_H/2.
       // Fix: shift the shape down by half the label-height padding so the
       // shape-center coincides with the bbox-center, which is what ELK aligns.
-      const bboxH = node.height;
+      const bboxH = node.height - reserved;
       const yOffset = Math.max(0, (bboxH - specSz.h) / 2);
       // A step with data references has an ELK box as wide as their row (layout.js): the shape sits
       // in its middle, `_dataPadX` from the box's left edge.
@@ -1267,6 +1272,19 @@ function enforceOrthogonal(pts) {
 }
 
 /**
+ * What each end of an association is linked to: id → the other end of its first association. An
+ * association may point either way; an artifact's partner is whichever end is not the artifact itself.
+ */
+function artifactPartners(associations) {
+  const partnerOf = {};
+  for (const a of associations || []) {
+    partnerOf[a.source] ??= a.target;
+    partnerOf[a.target] ??= a.source;
+  }
+  return partnerOf;
+}
+
+/**
  * Place artifacts (text annotations, data objects, data stores, groups).
  *
  * They are kept out of the ELK graph on purpose: an artifact without an
@@ -1288,14 +1306,7 @@ function enforceOrthogonal(pts) {
  * one owned them (#86).
  */
 function placeArtifacts(coords, allProcesses, lc, artifactBands = {}) {
-  const associations = lc.associations || [];
-  const partnerOf = {};
-  for (const a of associations) {
-    // An association may point either way; the partner is whichever end is not
-    // the artifact itself.
-    partnerOf[a.source] ??= a.target;
-    partnerOf[a.target] ??= a.source;
-  }
+  const partnerOf = artifactPartners(lc.associations);
 
   const stackBelow = {};    // anchorId → px already taken below it by stacked artifacts
   const orphans = [];
@@ -3011,4 +3022,4 @@ function besideDistance(L, a, b, horizontal) {
   return Math.hypot(L.x - a.x, dy);
 }
 
-export { buildCoordinateMap, artifactSize, dataRefSlot, textAnnotationTextStyle, placeNodeLabels, placeNodeLabelsAvoidingFlows, nodeLabelCandidates, enforceOrthogonal, findNodeInAllProcesses, clipOrthogonal, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, unclearMessageFlowLabels, participantHeaders, participantOutlines, participantBoxes, computeSequenceFlowLabel, edgeLabelLayout, edgeLabelTextStyle, edgeLabelBox, labelBounds, placeEdgeLabel, labelHitsRoute, boxWithin, boxCrossesLines, innerLaneLines, flattenProcessNodes, flattenProcessEdges, messageFlowKey };
+export { buildCoordinateMap, artifactSize, artifactPartners, dataRefSlot, textAnnotationTextStyle, placeNodeLabels, placeNodeLabelsAvoidingFlows, nodeLabelCandidates, enforceOrthogonal, findNodeInAllProcesses, clipOrthogonal, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, unclearMessageFlowLabels, participantHeaders, participantOutlines, participantBoxes, computeSequenceFlowLabel, edgeLabelLayout, edgeLabelTextStyle, edgeLabelBox, labelBounds, placeEdgeLabel, labelHitsRoute, boxWithin, boxCrossesLines, innerLaneLines, flattenProcessNodes, flattenProcessEdges, messageFlowKey };

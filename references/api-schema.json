@@ -117,6 +117,10 @@
               "minimum": 20,
               "maximum": 400,
               "description": "Distance between ELK layers in px; unset: 80 (config.json elk.layered spacing.nodeNodeBetweenLayers)."
+            },
+            "reserveAttachedSpace": {
+              "type": "boolean",
+              "description": "Room in the layout for the artifacts linked to a step (notes, data objects) and for the lower half of its boundary events (default false: they are placed afterwards, in whatever space is left)."
             }
           }
         },

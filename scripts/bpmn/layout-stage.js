@@ -11,7 +11,7 @@ import { CFG } from '../shared/utils.js';
 import { logicCoreToElk, runElkLayout } from './layout.js';
 import { buildCoordinateMap, placeNodeLabels, placeNodeLabelsAvoidingFlows, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, computeSequenceFlowLabel, flattenProcessEdges, flattenProcessNodes, edgeLabelBox, labelHitsRoute } from './coordinates.js';
 import { sequenceFlowDefects } from './di-check.js';
-import { simplifyAllEdges, repairCrossings, guardAgainstLegacy, reclipStuckEnds, reclipOptionsFor, repairRemainingFlowDefects, rerouteAfterCompaction, snapGatewayTips } from './edge-simplify.js';
+import { simplifyAllEdges, repairCrossings, guardAgainstLegacy, reclipStuckEnds, reclipOptionsFor, repairRemainingFlowDefects, centreCornerDocks, rerouteAfterCompaction, snapGatewayTips } from './edge-simplify.js';
 import { applyBendRule } from './bend-rule.js';
 import { compactLanes, repairEdgeLabels, resolveRefinement, innerLaneLines, laneLabelFloor } from './visual-refinement.js';
 
@@ -55,7 +55,7 @@ function replaceLabelsUnderMovedRoutes(coordMap, edges, beforeRoutes, laneLines 
 
 /**
  * @param {object} lc - the Logic-Core to lay out (changed in place)
- * @param {object} opts - runPipeline's effective options (layout switches, `elkWrapping`, `poolOrder`, `cycleBreaking`, `layerSpacing`)
+ * @param {object} opts - runPipeline's effective options (layout switches, `elkWrapping`, `poolOrder`, `cycleBreaking`, `layerSpacing`, `reserveAttachedSpace`)
  * @param {object} [refine] - the refinement passes to run (resolveRefinement)
  * @returns {Promise<{ coordMap: object, layoutInfos: string[] }>}
  */
@@ -66,7 +66,8 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
   const poolOrder = opts.poolOrder ?? CFG.layout?.poolOrder ?? 'auto';
 
   const { elkWrapping, cycleBreaking, layerSpacing } = opts;
-  const elkGraph  = logicCoreToElk(lc, { elkWrapping, poolOrder, cycleBreaking, layerSpacing });
+  const reserveAttachedSpace = opts.reserveAttachedSpace === true;
+  const elkGraph  = logicCoreToElk(lc, { elkWrapping, poolOrder, cycleBreaking, layerSpacing, reserveAttachedSpace });
   const elkResult = await runElkLayout(elkGraph);
   const layoutInfos = elkResult.layoutInfos ?? [];
   const coordMap  = buildCoordinateMap(elkResult, lc);
@@ -220,14 +221,27 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
   // after it moves a sequence flow against the shapes. Judged by di-check's own measure, so a diagram
   // without such a finding is left exactly as it is. Part of layout.foreignShapeRepair, and like the
   // first search off with layout.endpointReclip: false, because it moves ends too.
+  // With reserveAttachedSpace it also takes the boundary flows drawn along their host's edge, which no
+  // DI code reports: below the host there is room for them then.
   if (foreignShapes && CFG.layout?.endpointReclip !== false) {
     const defects = sequenceFlowDefects(lc, coordMap, { alongOutlineMinPx: CFG.layout?.alongOutlineMinPx });
     const beforeRemaining = coordMap.edgeCoords;
     coordMap.edgeCoords = repairRemainingFlowDefects(beforeRemaining, coordMap.coords, allEdges, skipSimplify,
-      { ...reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || []))), defects, maxGridPoints });
+      { ...reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || []))), defects, maxGridPoints, hostRuns: reserveAttachedSpace });
     if (coordMap.edgeCoords !== beforeRemaining) {
       refreshMovedLabels(coordMap, allEdges, beforeRemaining, laneLines, { avoidOtherRoutes: true });
       replaceLabelsUnderMovedRoutes(coordMap, allEdges, beforeRemaining, laneLines);
+    }
+  }
+  // With reserveAttachedSpace ELK docks flows on a box that is longer than the shape, and the clip onto
+  // the shape (coordinates.js §5.1) leaves some of them at its lower corners: move those along the side.
+  if (reserveAttachedSpace) {
+    const { shapeOf, isFlowNode } = reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || [])));
+    const beforeCentring = coordMap.edgeCoords;
+    coordMap.edgeCoords = centreCornerDocks(beforeCentring, coordMap.coords, allEdges, skipSimplify, { shapeOf, isFlowNode });
+    if (coordMap.edgeCoords !== beforeCentring) {
+      refreshMovedLabels(coordMap, allEdges, beforeCentring, laneLines, { avoidOtherRoutes: true });
+      replaceLabelsUnderMovedRoutes(coordMap, allEdges, beforeCentring, laneLines);
     }
   }
   if (refine.edgeLabelCollisionRepair) {

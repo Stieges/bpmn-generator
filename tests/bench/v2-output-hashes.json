@@ -22,5 +22,9 @@
   "stage r1 f1 × systems, lanes.mergeLane predecessors": {
     "xml": "4e792374d28d6b98f2fdbae61776798cc602dd9112f31db150511f6f77730185",
     "svg": "b91f7c81a31b620658a28db0ebbe0588b9e139108ba4451e2cc28e0fad751c13"
+  },
+  "stage r1 a1 f1, error note × systems, lanes.mergeLane predecessors, layout.reserveAttachedSpace": {
+    "xml": "f3fe9b5fd49c84201532a4dd5b0a55d0c0049a2bc4c8f8b72e55a7abaf9ef1fa",
+    "svg": "237d9d02038adfc8158c090193cc5447608adb182f2469fd5b44ed67e70bee78"
   }
 }
