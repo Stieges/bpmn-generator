@@ -67,8 +67,8 @@ Logic-Core JSON → BPMN 2.0 XML + SVG. Runs the full pipeline (no LLM).
 - `transform` — the matching deterministic intervention in the redesign toolbox (`scripts/bpmn/redesign.js`): `isolateException` (O01), `reorderKnockouts` (O02), `relane` (O03), `parallelize` (O04). Not every toolbox transform has a detector — `mergeTasks` never appears here, it's reachable only by calling `scripts/bpmn/redesign.js`/`redesign-cli.js` directly.
 - `targets` — ids of the affected nodes/gateways
 - `message` — the human-readable line (what the CLI and this response print)
-- `tradeoff` — devil's-quadrangle tag, e.g. `{ "time": "−" }` or `{ "quality": "+" }`
-- `ref` — source citation, e.g. `{ "reijers": "parallelism" }` or `{ "reijers": "task-composition", "babok": "§10.34" }`
+- `tradeoff` — devil's-quadrangle tag, e.g. `{ "time": "−" }` or `{ "quality": "+" }`. The sign says which way the value moves if the redesign is done: `−` it falls, `+` it rises. So `"cost": "−"` means lower cost, a gain
+- `ref` — source citation, e.g. `{ "reijers": "parallelism" }` or `{ "reijers": "task-composition", "babok": "§10.34" }`; what the keys mean: `references/fachliches-regelwerk.md`, "What the source keys and the trade-off signs mean"
 - `judgment` — `true` means: needs human confirmation, not mechanically applicable on its own (currently always `true` — no advisory is auto-applicable)
 - `pool` — present only for multi-pool Logic-Core, names the owning pool
 
