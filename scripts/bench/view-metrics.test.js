@@ -10,6 +10,7 @@ describe('view-metrics on the v4.0.0 fixture list', () => {
     const { total } = await measureView();
     // toMatchObject: columns added later are pinned by their own assertions.
     expect(total).toMatchObject({ crossings: 5, bends: 149, len: 69697, areaK: 23250, labelHits: 0, di05: 4, overlapLen: 326, n: 27 });
+    expect(total.fwdLeft).toBe(1); // example-schadenmeldung f306
   }, 120000);
   test('under explicit-joins the derived flows are measured; only the pinned fixture without edge ids is not', async () => {
     const { perFixture, total } = await measureView({ view: 'explicit-joins' });
@@ -29,5 +30,9 @@ describe('view-metrics on the v4.0.0 fixture list', () => {
   test('a fixture named twice is measured once', async () => {
     const one = await measureView({ fixtures: ['simple-approval.json'] });
     expect((await measureView({ fixtures: ['simple-approval.json', 'simple-approval.json'] })).total).toEqual(one.total);
+  }, 60000);
+  test('fernleihe outside the list: one leftward flow without a view', async () => {
+    const r = await measureView({ fixtures: ['fernleihe-schleife.json'] });
+    expect(r.perFixture['fernleihe-schleife.json'].fwdLeft).toBe(1);
   }, 60000);
 });

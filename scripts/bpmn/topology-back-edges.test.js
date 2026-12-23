@@ -10,7 +10,7 @@ import { describe, test, expect } from '@jest/globals';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findBackEdges } from './topology.js';
+import { findBackEdges, backEdgeIdsOf } from './topology.js';
 import { runOptimizationAnalysis } from './optimize.js';
 
 // ---- Reference: verbatim copy of countBackEdges (and its `out` helper) from optimize.js ----
@@ -135,5 +135,27 @@ describe('findBackEdges with node ids that are Object.prototype members', () => 
     const nodes = [{ id: 'start', type: 'startEvent' }, { id: 'constructor', type: 'task' }, { id: 'toString', type: 'task' }];
     const edges = [{ source: 'constructor', target: 'toString' }, { source: 'toString', target: 'constructor' }, { source: 'toString', target: 'toString' }];
     expect([...findBackEdges(nodes, edges)]).toEqual([edges[1], edges[2]]);
+  });
+});
+
+describe('backEdgeIdsOf', () => {
+  const loop = (p) => ({
+    nodes: [{ id: `${p}s`, type: 'startEvent' }, { id: `${p}a`, type: 'task' }, { id: `${p}b`, type: 'task' }],
+    edges: [{ id: `${p}1`, source: `${p}s`, target: `${p}a` }, { id: `${p}2`, source: `${p}a`, target: `${p}b` }, { id: `${p}back`, source: `${p}b`, target: `${p}a` }],
+  });
+  test('collects the back edges of every pool and every subprocess, at any depth', () => {
+    const inner = { id: 'inner', type: 'subProcess', ...loop('i') };
+    const outer = { id: 'outer', type: 'subProcess', nodes: [inner], edges: [] };
+    const pool = { id: 'P1', ...loop('p') };
+    pool.nodes.push(outer);
+    expect([...backEdgeIdsOf({ pools: [pool, { id: 'P2', nodes: [] }] })].sort()).toEqual(['iback', 'pback']);
+  });
+  test('a single process; an edge without an id gets the one of normalizeEdgeIds, the model stays unchanged', () => {
+    const lc = { id: 'P', ...loop('x') };
+    delete lc.edges[2].id;
+    const ids = backEdgeIdsOf(lc);
+    expect(ids.size).toBe(1);
+    expect([...ids][0]).toEqual(expect.any(String));
+    expect(lc.edges[2].id).toBeUndefined();
   });
 });

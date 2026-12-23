@@ -11,6 +11,7 @@
  *               separator, or too far from their own route
  *   di05        DI05 findings
  *   overlapLen  px that sequence and message flows run on top of each other
+ *   fwdLeft     forward sequence flows that run from right to left (forwardLeftwardFlows)
  *   unmeasured  routes of the drawing that are neither a measured sequence flow nor a measured
  *               message flow (associations are not measured by design and not counted)
  * The measures read the model as drawn: with the flows a view derives and without the steps it hides.
@@ -122,6 +123,7 @@ async function measureFixture(name, viewOpts) {
     labelHits: s.labelOwnEdge + s.labelLabel + s.labelNode + s.labelLaneLine + s.labelFar,
     di05: m.diCodes.DI05 ?? 0,
     overlapLen: s.overlapLen,
+    fwdLeft: m.leftward.length,
     unmeasured: Object.keys(r.coordMap.edgeCoords).filter((id) => !measured.has(id) && !associations.has(id)).length,
   };
 }
