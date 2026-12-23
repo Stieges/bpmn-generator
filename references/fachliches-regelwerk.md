@@ -563,7 +563,7 @@ Each entry of `source` has a `ref` with one or more of these keys:
 | `cmof` | A class or property of the BPMN metamodel, `BPMN20.cmof` |
 | `xsd` | A type or attribute of the DMN 1.3 schema, `DMN13.xsd` |
 | `pmg` | A guideline of the Seven Process Modeling Guidelines (7PMG; Mendling/Reijers/van der Aalst, 2010), `G1` to `G7`; P03 has `Metrik`, which names no guideline |
-| `silver` | A chapter or section of Bruce Silver: BPMN Method & Style, 2nd Ed. |
+| `silver` | A chapter or section of Bruce Silver: BPMN Method & Style, 2nd Ed.; S08 has `M14`, a rule number |
 | `reijers` | The name of a redesign practice in Reijers & Limam Mansar 2005 (*Omega* 33(4)) |
 | `babok` | A section of BABOK v3 (2015); §10.34 is Process Analysis |
 | `vdaalst` | A part of the soundness definition for workflow nets by van der Aalst ("Workflow Nets", 1998; "Soundness of WF-Nets", 2011) |
@@ -582,7 +582,7 @@ quality.
 The register states the sources named in the code. Corrected in the tables: M02, P01, P02 and
 P03. Known and left as they are, until someone has checked which source is right:
 
-- Different sources: S03, S05, S07, S08, S09, S10, S11, M03, M04, M07, M08, M09 and M11.
+- Different sources: S03, S05, S07, S08, S09, S10, S11, M03, M04, M07, M08, M09, M11 and D01.
 - Missing in the table of layer 1: S16 and S17.
 
 ---

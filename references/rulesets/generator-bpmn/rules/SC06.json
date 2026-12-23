@@ -13,7 +13,7 @@
     "impl": "SC06"
   },
   "description": {
-    "de": "In jedem berechneten Szenario erreicht höchstens ein Token das Ende eines Pools. Mehrere Token heißen, dass parallele Zweige getrennt enden, statt vorher zusammenzulaufen.",
-    "en": "In every computed scenario at most one token reaches the end of a pool. Several tokens mean that parallel branches end separately instead of joining first."
+    "de": "In jedem berechneten Szenario erreicht höchstens ein Token das Ende eines Pools. Mehrere Token heißen, dass parallele Zweige getrennt enden, statt vorher zusammenzulaufen. Geurteilt wird nur über Szenarien einer Kollaboration, denn nur sie zählen die Token am Ende. Die Szenarien-Pipeline rechnet jedes Modell so, auch eines ohne Pools.",
+    "en": "In every computed scenario at most one token reaches the end of a pool. Several tokens mean that parallel branches end separately instead of joining first. The rule judges only scenarios of a collaboration, because only these count the tokens at the end. The scenario pipeline computes every model that way, also one without pools."
   }
 }

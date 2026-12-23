@@ -18,6 +18,7 @@
 
 import { loadRuleProfile, isRuleEnabled, getEffectiveSeverity, auditProfile, assertRuleProfile, carryProvenance, ProfileRejectedError } from '../shared/rule-profile.js';
 import { buildRuleCatalog, profileContext } from '../shared/rule-catalog.js';
+import { paramDefaults } from '../shared/rule-register.js';
 import {
   isEvent, isGateway, isBoundaryEvent, isArtifact, isContainerNode, CONTAINER_TYPES, TASK_TYPES,
   isActivity, isInteractionNode, isSequenceFlowExempt, isLinkThrowEvent, isLinkCatchEvent, linkPairs,
@@ -805,7 +806,7 @@ const SOUNDNESS_CHECKS = [
           } else if (containerOf.get(n.attachedTo) !== containerId) {
             msgs.push(`Boundary Event "${n.id}" liegt in "${containerId}", seine Aktivität "${n.attachedTo}" aber in "${containerOf.get(n.attachedTo)}" — beide müssen im selben Container liegen.`);
           } else if (!isActivity(nodeOf.get(n.attachedTo).type)) {
-            // The class check the rule's own `ref` (BoundaryEvent.attachedToRef : Activity
+            // The class check the rule's own source (BoundaryEvent.attachedToRef : Activity
             // [1..1]) and its own messages ("Aktivität") always claimed, and never made: until
             // now a gateway, an event, another boundary event or a textAnnotation could be the
             // host and S13 passed. `isActivity` and not a task list — a boundary event legally
@@ -1390,12 +1391,15 @@ const STYLE_CHECKS = [
 // Schicht 3 — Pragmatische Qualität (INFO)
 // ═══════════════════════════════════════════════════════════════════════
 
+/** The thresholds a profile does not override, from the parameters of the rules in the register. */
+const DEFAULT_THRESHOLD = Object.fromEntries(['P01', 'P02', 'P03'].map((id) => [id, paramDefaults(id).threshold]));
+
 const PRAGMATICS_CHECKS = [
   {
     id: 'P01',
     scope: 'process',
     check: (proc, lc, config) => {
-      const threshold = config?.overrides?.P01?.threshold || 50;
+      const threshold = config?.overrides?.P01?.threshold || DEFAULT_THRESHOLD.P01;
       const count = (proc.nodes || []).length;
       return count <= threshold
         ? { pass: true }
@@ -1406,7 +1410,7 @@ const PRAGMATICS_CHECKS = [
     id: 'P02',
     scope: 'process',
     check: (proc, lc, config) => {
-      const threshold = config?.overrides?.P02?.threshold || 3;
+      const threshold = config?.overrides?.P02?.threshold || DEFAULT_THRESHOLD.P02;
       const nodes = proc.nodes || [], edges = proc.edges || [];
       const outgoing = buildAdjacency(edges, 'source', 'target');
       const isGw = id => { const nd = nodes.find(x => x.id === id); return nd && isGateway(nd.type); };
@@ -1431,7 +1435,7 @@ const PRAGMATICS_CHECKS = [
     id: 'P03',
     scope: 'process',
     check: (proc, lc, config) => {
-      const threshold = config?.overrides?.P03?.threshold || 30;
+      const threshold = config?.overrides?.P03?.threshold || DEFAULT_THRESHOLD.P03;
       const nodes = proc.nodes || [], edges = proc.edges || [];
       const outgoing = buildAdjacency(edges, 'source', 'target');
       let cfc = 0;
@@ -1509,7 +1513,7 @@ const RULE_REGISTER = {
   entries: [...SOUNDNESS_CHECKS, ...STYLE_CHECKS, ...PRAGMATICS_CHECKS, ...WORKFLOW_NET_CHECKS, ...OPTIMIZATION_CHECKS],
 };
 
-/** The checks above, each completed with `layer` and `defaultSeverity` from the ontology. */
+/** The checks above, each completed with `layer` and `defaultSeverity` from the rule register. */
 const RULES = buildRuleCatalog(RULE_REGISTER);
 const inLayer = (layer) => RULES.filter(r => r.layer === layer);
 const SOUNDNESS_RULES = inLayer('soundness');

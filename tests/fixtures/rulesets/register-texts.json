@@ -1,0 +1,1074 @@
+{
+  "S01": {
+    "title": {
+      "de": "Startereignis vorhanden",
+      "en": "Start event present"
+    },
+    "description": {
+      "de": "Jeder Prozess hat auf der obersten Ebene mindestens ein Startereignis.",
+      "en": "Every process has at least one start event at its top level."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "§10.4.2",
+          "pmg": "G3"
+        }
+      }
+    ]
+  },
+  "S02": {
+    "title": {
+      "de": "Endereignis vorhanden",
+      "en": "End event present"
+    },
+    "description": {
+      "de": "Jeder Prozess hat auf der obersten Ebene mindestens ein Endereignis.",
+      "en": "Every process has at least one end event at its top level."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "§10.4.2",
+          "pmg": "G3"
+        }
+      }
+    ]
+  },
+  "S03": {
+    "title": {
+      "de": "Kanten verbinden vorhandene Knoten",
+      "en": "Edges connect existing nodes"
+    },
+    "description": {
+      "de": "Quelle und Ziel jeder Kante auf der obersten Ebene eines Prozesses sind Knoten dieser Ebene. Aufgeklappte Unterprozesse prüft S11.",
+      "en": "The source and the target of every edge at the top level of a process are nodes of that level. Expanded subprocesses are checked by S11."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "§7.6.1"
+        }
+      }
+    ]
+  },
+  "S04": {
+    "title": {
+      "de": "Jeder Knoten wird erreicht",
+      "en": "Every node is reached"
+    },
+    "description": {
+      "de": "Auf der obersten Ebene eines Prozesses führt mindestens ein Sequenzfluss in jeden Knoten. Ausgenommen sind Startereignisse, Randereignisse, Artefakte und Datenelemente, Kompensationsaktivitäten und Ereignis-Unterprozesse. Ein empfangendes Link-Ereignis gilt auch dann als erreicht, wenn auf seiner Ebene ein auslösendes Link-Ereignis denselben Linknamen trägt. Je Ebene, auch in Unterprozessen, trägt höchstens ein empfangendes Link-Ereignis denselben Linknamen.",
+      "en": "At the top level of a process, at least one sequence flow leads into every node. Start events, boundary events, artifacts and data elements, compensation activities and event subprocesses are exempt. A link catch event also counts as reached when a link throw event on its level has the same link name. On every level, subprocesses included, at most one link catch event has a given link name."
+    },
+    "source": [
+      {
+        "ref": {
+          "wfnet": "van der Aalst (1997), \"Verification of Workflow Nets\" — a WF-net requires every node to lie on a directed path from source to sink, so a node no sequence flow reaches lies on none. Exhaustively checked by WF01 (opt-in). S04 is the always-on local case. Deliberately no OMG clause: §7.6.1/Table 7.3 constrains which pairs may be connected and expressly leaves the quantity of connections unspecified."
+        }
+      }
+    ]
+  },
+  "S05": {
+    "title": {
+      "de": "Kein Deadlock nach XOR-Verzweigung oder Randereignis",
+      "en": "No deadlock after an XOR split or a boundary event"
+    },
+    "description": {
+      "de": "Ein zusammenführendes paralleles Gateway wartet auf alle eingehenden Flüsse. Gemeldet wird ein Deadlock, wenn eine exklusive Verzweigung oder ein Randereignis davor dazu führt, dass ein Weg nur einen Teil dieser Flüsse bedient und das Gateway deshalb nie weiterläuft. Geprüft wird die oberste Ebene jedes Prozesses.",
+      "en": "A parallel gateway that joins waits for all its incoming flows. The rule reports a deadlock when an exclusive split or a boundary event upstream makes one path supply only some of these flows, so that the gateway never continues. It checks the top level of every process."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "§10.5 Gateways",
+          "cmof": "ExclusiveGateway superClass=\"Gateway\", ParallelGateway superClass=\"Gateway\", Gateway isAbstract superClass=\"FlowNode\" with gatewayDirection : GatewayDirection {Unspecified, Converging, Diverging, Mixed} — \"Mixed\" is why this rule tests the outgoing degree instead of trusting the has_join hint.",
+          "pmg": "G4"
+        }
+      }
+    ]
+  },
+  "S06": {
+    "title": {
+      "de": "Kein Deadlock nach OR-Verzweigung",
+      "en": "No deadlock after an OR split"
+    },
+    "description": {
+      "de": "Eine inklusive Verzweigung kann auch nur einen einzigen Zweig starten. Gemeldet wird ein Deadlock, wenn ein solcher Zweig nur einen Teil der Flüsse bedient, auf die ein paralleles Gateway dahinter wartet. Geprüft wird die oberste Ebene jedes Prozesses.",
+      "en": "An inclusive split may start a single branch only. The rule reports a deadlock when such a branch supplies only some of the flows a parallel gateway downstream waits for. It checks the top level of every process."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "§10.5 Gateways",
+          "cmof": "InclusiveGateway superClass=\"Gateway\" with default : SequenceFlow — an inclusive split may activate a single outgoing flow, so one branch alone can starve a ParallelGateway superClass=\"Gateway\" join downstream."
+        }
+      }
+    ]
+  },
+  "S07": {
+    "title": {
+      "de": "Kein Weg bricht ab",
+      "en": "No path breaks off"
+    },
+    "description": {
+      "de": "Auf der obersten Ebene eines Prozesses hat jeder Knoten außer den Endereignissen einen ausgehenden Sequenzfluss. Nicht geprüft werden Startereignisse, Randereignisse, Artefakte und Datenelemente, Kompensationsaktivitäten und Ereignis-Unterprozesse. Ein auslösendes Link-Ereignis braucht stattdessen auf seiner Ebene ein empfangendes Link-Ereignis mit demselben Linknamen.",
+      "en": "At the top level of a process, every node except the end events has an outgoing sequence flow. Start events, boundary events, artifacts and data elements, compensation activities and event subprocesses are not checked. A link throw event needs a link catch event with the same link name on its level instead."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "§13.2",
+          "pmg": "G3"
+        }
+      }
+    ]
+  },
+  "S08": {
+    "title": {
+      "de": "Weg eines Randereignisses erreicht ein Ende",
+      "en": "Path of a boundary event reaches an end"
+    },
+    "description": {
+      "de": "Der Weg, der von einem Randereignis ausgeht, erreicht ein Endereignis auf derselben Ebene, auch über ein Link-Ereignispaar. Ein Randereignis ohne ausgehenden Fluss meldet die Regel nicht. Geprüft wird die oberste Ebene jedes Prozesses.",
+      "en": "The path that leaves a boundary event reaches an end event on the same level, also across a pair of link events. A boundary event without an outgoing flow is not reported. The rule checks the top level of every process."
+    },
+    "source": [
+      {
+        "ref": {
+          "silver": "M14"
+        }
+      }
+    ]
+  },
+  "S09": {
+    "title": {
+      "de": "Nachrichtenfluss nur zwischen Pools",
+      "en": "Message flows only between pools"
+    },
+    "description": {
+      "de": "Quelle und Ziel eines Nachrichtenflusses liegen in verschiedenen Pools. Die Prüfung kennt die Pools und die Knoten ihrer obersten Ebene. Liegt ein Endpunkt in einem Unterprozess, erkennt sie nicht, zu welchem Pool er gehört, und meldet nichts.",
+      "en": "The source and the target of a message flow lie in different pools. The check knows the pools and the nodes at their top level. If an endpoint lies inside a subprocess, it does not recognise the pool the endpoint belongs to and reports nothing."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "§7.6.2"
+        }
+      }
+    ]
+  },
+  "S10": {
+    "title": {
+      "de": "Endpunkte von Nachrichtenflüssen sind gültig",
+      "en": "Message flow endpoints are valid"
+    },
+    "description": {
+      "de": "Quelle und Ziel jedes Nachrichtenflusses gibt es im Modell, als Pool oder als Knoten auf beliebiger Ebene. Ein Knoten als Endpunkt ist eine Aufgabe oder ein Ereignis, kein Artefakt und kein Datenelement. Gateways als Endpunkt meldet S12, Container S14.",
+      "en": "The source and the target of every message flow exist in the model, as a pool or as a node on any level. A node used as an endpoint is a task or an event, not an artifact or a data element. Gateways as endpoints are reported by S12, containers by S14."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "§7.6.2",
+          "cmof": "MessageFlow.sourceRef/targetRef type=InteractionNode. Per BPMN20.cmof the property is granted per class and never inherited: Task superClass=\"Activity InteractionNode\", Event superClass=\"FlowNode InteractionNode\", Participant superClass=\"InteractionNode BaseElement\", ConversationNode likewise — and nothing else. TextAnnotation and Group are superClass=\"Artifact\" (Artifact superClass=\"BaseElement\"), i.e. not even FlowNodes, and DataObjectReference/DataStoreReference are FlowElements, not InteractionNodes. Same argument S14 makes for the Activity container classes; the class and superclass names are the reference, not line numbers into the untracked references/omg-spec/."
+        }
+      }
+    ]
+  },
+  "S11": {
+    "title": {
+      "de": "Aufgeklappter Unterprozess ist vollständig",
+      "en": "Expanded subprocess is complete"
+    },
+    "description": {
+      "de": "Ein aufgeklappter Unterprozess auf der obersten Ebene eines Prozesses enthält mindestens ein Start- und ein Endereignis, und seine Kanten verbinden nur Knoten, die direkt in ihm liegen. Tiefer verschachtelte Unterprozesse prüft die Regel nicht.",
+      "en": "An expanded subprocess at the top level of a process contains at least one start event and one end event, and its edges connect only nodes that lie directly inside it. Subprocesses nested more deeply are not checked."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "§10.2"
+        }
+      }
+    ]
+  },
+  "S12": {
+    "title": {
+      "de": "Kein Nachrichtenfluss an einem Gateway",
+      "en": "No message flow at a gateway"
+    },
+    "description": {
+      "de": "Weder Quelle noch Ziel eines Nachrichtenflusses ist ein Gateway, auf keiner Ebene. Nachrichten senden und empfangen Aufgaben, Ereignisse und Pools.",
+      "en": "Neither the source nor the target of a message flow is a gateway, on any level. Messages are sent and received by tasks, events and pools."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "§7.6.2 Table 7.4",
+          "cmof": "MessageFlow.sourceRef/targetRef type=InteractionNode; Gateway extends FlowNode (not InteractionNode)"
+        }
+      }
+    ]
+  },
+  "S13": {
+    "title": {
+      "de": "Randereignis hängt an einer Aktivität",
+      "en": "Boundary event is attached to an activity"
+    },
+    "description": {
+      "de": "Jedes Randereignis nennt in `attachedTo` eine vorhandene Aktivität, also eine Aufgabe, einen Unterprozess, eine Transaktion oder eine Aufrufaktivität. Beide liegen auf derselben Ebene, im Prozess oder im selben Unterprozess. Geprüft werden alle Ebenen.",
+      "en": "Every boundary event names an existing activity in `attachedTo`: a task, a subprocess, a transaction or a call activity. Both lie on the same level, in the process or in the same subprocess. The rule checks all levels."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "§10.4.3 Table 10.86",
+          "cmof": "BoundaryEvent.attachedToRef : Activity [1..1]"
+        }
+      }
+    ]
+  },
+  "S14": {
+    "title": {
+      "de": "Kein Nachrichtenfluss an einem Container",
+      "en": "No message flow at a container"
+    },
+    "description": {
+      "de": "Weder Quelle noch Ziel eines Nachrichtenflusses ist ein Unterprozess, eine Transaktion, eine Aufrufaktivität oder ein anderer Knoten, der selbst Knoten enthält. Der Nachrichtenfluss gehört an eine Aufgabe oder ein Nachrichtenereignis im Container oder an einen Pool ohne Inhalt.",
+      "en": "Neither the source nor the target of a message flow is a subprocess, a transaction, a call activity or any other node that contains nodes itself. The message flow belongs at a task or a message event inside the container, or at a pool without content."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "§7.6.2 Table 7.4",
+          "cmof": "MessageFlow.sourceRef/targetRef type=InteractionNode (BPMN20.cmof:851-852). Task superClass=\"Activity InteractionNode\" (:1191) and Event superClass=\"FlowNode InteractionNode\" (:287) get it by an explicit second superclass; Participant is superClass=\"InteractionNode BaseElement\" (:863). Activity is superClass=\"FlowNode\" only (:1095), and SubProcess (:1147, superClass=\"Activity FlowElementsContainer\"), CallActivity (:1188, superClass=\"Activity\"), AdHocSubProcess (:1222, superClass=\"SubProcess\") and Transaction (:1233, superClass=\"SubProcess\") inherit from it — none of them is an InteractionNode. The line numbers are a convenience for a local copy of BPMN20.cmof (references/omg-spec/ is not tracked); the class and superclass names are the reference, and hold in any copy of the file. The rule also covers the structural case — a node of any type carrying its own `nodes` array, which `references/input-schema.json` permits and which `bpmnToPN` translates into an entry/exit pair, i.e. a container whatever it calls itself."
+        }
+      }
+    ]
+  },
+  "S15": {
+    "title": {
+      "de": "Felder nur an passenden Elementen",
+      "en": "Fields only on matching elements"
+    },
+    "description": {
+      "de": "Ein Feld steht nur an einem Element, für das BPMN oder die Erweiterung des Generators es vorsieht, und hat den richtigen Typ. Beispiele: `isCompensation`, `role` und Schleifen nur an Aktivitäten, `system` nur an Aufgaben, `calledElement` nur an Aufrufaktivitäten, `isInterrupting: false` nur am Startereignis eines Ereignis-Unterprozesses. Eine Bedingung steht nur an einem Fluss, der aus einer Aktivität oder einem exklusiven, inklusiven oder komplexen Gateway kommt und nicht der Standardfluss ist. Solche falsch gesetzten Angaben fehlen in der geschriebenen Datei. Gemeldet wird auch `marker: \"none\"` an einem Ereignis, das einen Auslöser braucht. Geprüft werden alle Ebenen. Die vollständige Liste steht in der Zeile S15 von `references/fachliches-regelwerk.md`; im Code sind es die Zeilen mit `enforcedBy: 'table'` in `OMG_NODE_FIELD_SCOPE` (`scripts/bpmn/types.js`).",
+      "en": "A field stands only on an element for which BPMN or the extension of the generator provides it, and it has the right type. Examples: `isCompensation`, `role` and loops only on activities, `system` only on tasks, `calledElement` only on call activities, `isInterrupting: false` only on the start event of an event subprocess. A condition stands only on a flow that leaves an activity or an exclusive, inclusive or complex gateway and is not the default flow. Such misplaced values are missing from the written file. The rule also reports `marker: \"none\"` on an event that needs a trigger. It checks all levels. The full list stands in the S15 row of `references/fachliches-regelwerk.md`; in the code these are the rows with `enforcedBy: 'table'` in `OMG_NODE_FIELD_SCOPE` (`scripts/bpmn/types.js`)."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "§10.2 (Activity), §10.2.2/§10.2.3 (Task attributes), §10.2.5 (SubProcess), §10.2.6 (CallActivity), §10.3.1 (Sequence Flow conditionExpression), §10.3.5 (StartEvent isInterrupting in an Event Sub-Process), §10.5 (a default flow's condition is ignored)",
+          "cmof": "Activity.isForCompensation (BPMN20.cmof:1095), SubProcess.triggeredByEvent (:1147, inherited by Transaction :1233), CallActivity.calledElement (:1188), ScriptTask.scriptFormat (:1251), DataObjectReference.isCollection (:641), ScriptTask.script (:1251), BoundaryEvent.cancelActivity (:301), EventBasedGateway.eventGatewayType (:1015), `instantiate` granted per class to EventBasedGateway (:1015) and ReceiveTask (:1214), Activity.loopCharacteristics (:1095), Activity.resources (the ResourceRole a `role` becomes), and `implementation` granted per class to UserTask (:1263), ServiceTask (:1240), SendTask (:1229), ReceiveTask (:1214) and BusinessRuleTask (:1177) — never inherited from Activity, which is why a plain Task, a scriptTask, a manualTask and every container may not carry it. The scopes live once in `OMG_NODE_FIELD_SCOPE` (types.js) and are shared with the serialiser."
+        }
+      }
+    ]
+  },
+  "S16": {
+    "title": {
+      "de": "Verweis auf eine Definition ist gültig",
+      "en": "Definition reference is valid"
+    },
+    "description": {
+      "de": "`messageRef`, `signalRef`, `errorRef` und `escalationRef` nennen eine Definition der passenden Art aus der Liste `definitions` des Modells. Der Verweis steht an einem Ereignis, dessen Marker zur Art passt; `messageRef` darf auch an einer Sende- oder Empfangsaufgabe stehen. Geprüft werden alle Ebenen.",
+      "en": "`messageRef`, `signalRef`, `errorRef` and `escalationRef` name a definition of the matching kind in the `definitions` list of the model. The reference stands on an event whose marker matches that kind; `messageRef` may also stand on a send or receive task. The rule checks all levels."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "§8.4.3 (Message), §8.4.4 (Signal), §10.5.3 (Error, Escalation), §10.2.4 (SendTask, ReceiveTask)",
+          "cmof": "MessageEventDefinition.messageRef, SignalEventDefinition.signalRef, ErrorEventDefinition.errorRef and EscalationEventDefinition.escalationRef are IDREFs to the matching root element; SendTask.messageRef and ReceiveTask.messageRef likewise (bpmn-moddle bpmn.json). The domains live once in `OMG_NODE_FIELD_SCOPE` (types.js)."
+        }
+      }
+    ]
+  },
+  "S17": {
+    "title": {
+      "de": "Verweis auf eine Definition ist eindeutig",
+      "en": "Definition reference is unambiguous"
+    },
+    "description": {
+      "de": "Ein Ereignis mit dem Marker Nachricht, Signal, Fehler oder Eskalation nennt seine Definition, sobald das Modell mehrere Definitionen dieser Art hat. Fehlt die Angabe, schreibt der Generator keinen Verweis. Gibt es nur eine Definition der Art, gilt sie ohne Angabe. Geprüft werden alle Ebenen.",
+      "en": "An event with a message, signal, error or escalation marker names its definition as soon as the model has several definitions of that kind. Without it the generator writes no reference. If there is only one definition of the kind, it applies without being named. The rule checks all levels."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "§8.4.3, §8.4.4, §10.5.3 (the *Ref of an EventDefinition is optional, [0..1])",
+          "cmof": "MessageEventDefinition.messageRef, SignalEventDefinition.signalRef, ErrorEventDefinition.errorRef, EscalationEventDefinition.escalationRef (multiplicity 0..1) — which is why the XML stays valid and the finding is a WARNING."
+        }
+      }
+    ]
+  },
+  "M01": {
+    "title": {
+      "de": "Aufgaben mit Objekt und Verb benennen",
+      "en": "Name tasks with an object and a verb"
+    },
+    "description": {
+      "de": "Der Name einer Aufgabe nennt Objekt und Verb, im Deutschen mit dem Verb im Infinitiv am Ende („Antrag prüfen“), im Englischen mit dem Verb vorn („Review application“). Mit einer Modellsprache (`language`) prüft die Regel nach deren Konvention alle Ebenen, dazu die Namen von Unterprozessen und Aufrufaktivitäten: Sie nennen ein Thema, keine Tätigkeit und keinen Zustand. Ohne Modellsprache prüft eine einfache Heuristik nur die Aufgaben der obersten Ebene. Aufgaben ohne Namen meldet sie nicht, und für eine Sprache ohne Namensdaten prüft sie nichts.",
+      "en": "The name of a task states an object and a verb: in German with the verb as an infinitive at the end (\"Antrag prüfen\"), in English with the verb first (\"Review application\"). With a model language (`language`) the rule checks all levels by the convention of that language, and also the names of subprocesses and call activities: they name a topic, not an activity and not a state. Without a model language a simple heuristic checks only the tasks at the top level. It does not report tasks without a name, and for a language without naming data it checks nothing."
+    },
+    "source": [
+      {
+        "ref": {
+          "silver": "Ch.3",
+          "pmg": "G6"
+        }
+      }
+    ]
+  },
+  "M02": {
+    "title": {
+      "de": "XOR-Verzweigung als Frage benennen",
+      "en": "Name an XOR split as a question"
+    },
+    "description": {
+      "de": "Der Name eines exklusiven Gateways mit mehreren ausgehenden Flüssen enthält ein Fragezeichen („Antrag gültig?“). Gateways, die als Zusammenführung gekennzeichnet sind (`has_join`), sind ausgenommen. Geprüft wird die oberste Ebene jedes Prozesses.",
+      "en": "The name of an exclusive gateway with several outgoing flows contains a question mark (\"Application valid?\"). Gateways marked as a join (`has_join`) are exempt. The rule checks the top level of every process."
+    },
+    "source": [
+      {
+        "ref": {
+          "silver": "Ch.3"
+        }
+      }
+    ]
+  },
+  "M03": {
+    "title": {
+      "de": "Keine Beschriftung nach einer Zusammenführung",
+      "en": "No label after a join"
+    },
+    "description": {
+      "de": "Die ausgehenden Flüsse eines Gateways, das als Zusammenführung gekennzeichnet ist (`has_join`), tragen keine Beschriftung. Beschriftungen gehören an Verzweigungen. Geprüft wird die oberste Ebene jedes Prozesses.",
+      "en": "The outgoing flows of a gateway marked as a join (`has_join`) carry no label. Labels belong at splits. The rule checks the top level of every process."
+    },
+    "source": [
+      {
+        "ref": {
+          "silver": "Ch.4"
+        }
+      }
+    ]
+  },
+  "M04": {
+    "title": {
+      "de": "Ausgänge einer XOR-Verzweigung beschriften",
+      "en": "Label the exits of an XOR split"
+    },
+    "description": {
+      "de": "Hat ein exklusives Gateway mehrere ausgehende Flüsse, trägt jeder davon eine Beschriftung. Gateways, die als Zusammenführung gekennzeichnet sind (`has_join`), sind ausgenommen. Geprüft wird die oberste Ebene jedes Prozesses.",
+      "en": "If an exclusive gateway has several outgoing flows, each of them carries a label. Gateways marked as a join (`has_join`) are exempt. The rule checks the top level of every process."
+    },
+    "source": [
+      {
+        "ref": {
+          "silver": "Ch.4"
+        }
+      }
+    ]
+  },
+  "M09": {
+    "title": {
+      "de": "Lane-Zuordnung an Lane und Knoten gleich",
+      "en": "Lane assignment agrees on lane and node"
+    },
+    "description": {
+      "de": "Nennt eine Lane in `nodeIds` einen Knoten der obersten Ebene, nennt dieser Knoten in `lane` dieselbe Lane. Geprüft werden die Lanes der ersten Ebene, nicht ihre Unterlanes.",
+      "en": "If a lane names a node of the top level in `nodeIds`, that node names the same lane in `lane`. The rule checks the first level of lanes, not their sub-lanes."
+    },
+    "source": null
+  },
+  "M05": {
+    "title": {
+      "de": "Nachrichtenfluss mit einem Substantiv benennen",
+      "en": "Name message flows with a noun"
+    },
+    "description": {
+      "de": "Der Name eines Nachrichtenflusses nennt den Inhalt der Nachricht („Rechnung“), keine Tätigkeit und keinen Zustand. Die Regel prüft nur Modelle mit einer Modellsprache (`language`), für die es Namensdaten gibt. Nachrichtenflüsse ohne Namen meldet sie nicht.",
+      "en": "The name of a message flow states the content of the message (\"Invoice\"), not an activity and not a state. The rule checks only models with a model language (`language`) that has naming data. It does not report message flows without a name."
+    },
+    "source": [
+      {
+        "ref": {
+          "silver": "Ch.5"
+        }
+      }
+    ]
+  },
+  "M06": {
+    "title": {
+      "de": "Ereignis mit Zustand oder Substantiv benennen",
+      "en": "Name events with a state or a noun"
+    },
+    "description": {
+      "de": "Der Name eines Ereignisses nennt einen Zustand oder ein Substantiv („Antrag eingegangen“), keine Tätigkeit. Die Regel prüft nur Modelle mit einer Modellsprache (`language`), für die es Namensdaten gibt, dort alle Ebenen. Ereignisse ohne Namen meldet sie nicht.",
+      "en": "The name of an event states a state or a noun (\"Application received\"), not an activity. The rule checks only models with a model language (`language`) that has naming data, and there all levels. It does not report events without a name."
+    },
+    "source": [
+      {
+        "ref": {
+          "silver": "Ch.3"
+        }
+      }
+    ]
+  },
+  "M07": {
+    "title": {
+      "de": "OR-Gateways vermeiden",
+      "en": "Avoid OR gateways"
+    },
+    "description": {
+      "de": "Das Modell verwendet auf der obersten Ebene kein inklusives Gateway (OR). Es ist fehleranfällig; ein exklusives oder ein paralleles Gateway ist eindeutiger.",
+      "en": "The model uses no inclusive gateway (OR) at the top level. It is error-prone; an exclusive or a parallel gateway is clearer."
+    },
+    "source": [
+      {
+        "ref": {
+          "pmg": "G5"
+        }
+      }
+    ]
+  },
+  "M08": {
+    "title": {
+      "de": "Standardfluss an großen XOR-Verzweigungen",
+      "en": "Default flow at large XOR splits"
+    },
+    "description": {
+      "de": "Hat ein exklusives Gateway drei oder mehr ausgehende Flüsse, ist einer davon als Standardfluss gekennzeichnet (`isDefault`). Bei zwei Ausgängen, etwa Ja und Nein, verlangt die Regel keinen. Gateways, die als Zusammenführung gekennzeichnet sind (`has_join`), sind ausgenommen. Geprüft wird die oberste Ebene jedes Prozesses.",
+      "en": "If an exclusive gateway has three or more outgoing flows, one of them is marked as the default flow (`isDefault`). With two exits, such as yes and no, the rule asks for none. Gateways marked as a join (`has_join`) are exempt. The rule checks the top level of every process."
+    },
+    "source": [
+      {
+        "ref": {
+          "silver": "Ch.4"
+        }
+      }
+    ]
+  },
+  "M10": {
+    "title": {
+      "de": "Kurze Namen für Pools und Lanes",
+      "en": "Short names for pools and lanes"
+    },
+    "description": {
+      "de": "Der Name eines Pools oder einer Lane hat höchstens 25 Zeichen, damit er in der Kopfzeile lesbar bleibt. In einem Modell ohne Pools gilt das für den Namen des Prozesses. Unterlanes und Pools ohne Inhalt prüft die Regel nicht.",
+      "en": "The name of a pool or a lane has at most 25 characters, so that it stays readable in the header. In a model without pools this applies to the name of the process. Sub-lanes and pools without content are not checked."
+    },
+    "source": [
+      {
+        "ref": {
+          "silver": "§4.2"
+        }
+      }
+    ]
+  },
+  "M11": {
+    "title": {
+      "de": "Entscheidungsverweis nur an Geschäftsregelaufgaben",
+      "en": "Decision reference only on business rule tasks"
+    },
+    "description": {
+      "de": "Das Feld `decisionRef` steht nur an einer Geschäftsregelaufgabe (`businessRuleTask`), denn nur sie ruft eine Entscheidung auf. An anderen Elementen fehlt es in der geschriebenen Datei. Geprüft werden alle Ebenen.",
+      "en": "The field `decisionRef` stands only on a business rule task (`businessRuleTask`), because only that task calls a decision. On other elements it is missing from the written file. The rule checks all levels."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "§10.2.5 Business Rule Task",
+          "note": "generator extension, no OMG attribute exists"
+        }
+      }
+    ]
+  },
+  "M12": {
+    "title": {
+      "de": "Keine leere Lane",
+      "en": "No empty lane"
+    },
+    "description": {
+      "de": "Jede Lane ohne Unterlanes enthält mindestens ein Element der obersten Ebene ihres Prozesses. Artefakte und Datenelemente zählen nicht. Eine leere Lane zeigt eine Rolle, deren Arbeit fehlt oder in einem Unterprozess verborgen ist.",
+      "en": "Every lane without sub-lanes holds at least one element of the top level of its process. Artifacts and data elements do not count. An empty lane shows a role whose work is missing or hidden in a subprocess."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "§10.8 Lanes",
+          "note": "generator convention: a role without a step is a modelling gap"
+        }
+      }
+    ]
+  },
+  "M13": {
+    "title": {
+      "de": "Jeder Schritt gehört zu einer Lane",
+      "en": "Every step belongs to a lane"
+    },
+    "description": {
+      "de": "Hat ein Prozess Lanes, gehört jeder Schritt der obersten Ebene zu einer Lane, die der Prozess auch angibt. Hat er keine Lanes, nennt auch kein Schritt eine. Randereignisse, Artefakte und Datenelemente sind ausgenommen.",
+      "en": "If a process has lanes, every step at the top level belongs to a lane that the process declares. If it has no lanes, no step names one. Boundary events, artifacts and data elements are exempt."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "§10.8 Lanes",
+          "note": "generator convention: node.lane / lane.nodeIds must resolve to a declared lane"
+        }
+      }
+    ]
+  },
+  "P01": {
+    "title": {
+      "de": "Modellgröße",
+      "en": "Model size"
+    },
+    "description": {
+      "de": "Ein Prozess hat auf der obersten Ebene höchstens 50 Knoten (Parameter `threshold`). Gezählt werden alle Knoten, auch Ereignisse, Gateways, Artefakte und Datenelemente, nicht aber Kanten und der Inhalt von Unterprozessen.",
+      "en": "A process has at most 50 nodes at its top level (parameter `threshold`). All nodes count, including events, gateways, artifacts and data elements, but not edges and not the content of subprocesses."
+    },
+    "source": [
+      {
+        "ref": {
+          "pmg": "G1"
+        }
+      }
+    ]
+  },
+  "P02": {
+    "title": {
+      "de": "Gateways hintereinander",
+      "en": "Gateways in a row"
+    },
+    "description": {
+      "de": "Auf einem Weg ab einem Startereignis liegen höchstens 3 Gateways (Parameter `threshold`). Gezählt wird jedes Gateway auf dem Weg, auch ein zusammenführendes. Die Prüfung besucht je Startereignis jeden Knoten der obersten Ebene nur einmal; einen längeren Weg kann sie deshalb übersehen.",
+      "en": "A path from a start event passes at most 3 gateways (parameter `threshold`). Every gateway on the path counts, joins included. For each start event the check visits every node of the top level only once, so it can miss a longer path."
+    },
+    "source": null
+  },
+  "P03": {
+    "title": {
+      "de": "Komplexität des Kontrollflusses",
+      "en": "Control-flow complexity"
+    },
+    "description": {
+      "de": "Die Kennzahl für die Komplexität des Kontrollflusses (CFC) beträgt je Prozess höchstens 30 (Parameter `threshold`). Sie addiert für jedes Gateway mit mehreren ausgehenden Flüssen: bei exklusiven und ereignisbasierten Gateways die Zahl n der Ausgänge, bei parallelen 1, bei inklusiven 2^n − 1. Komplexe Gateways zählen nicht. Geprüft wird die oberste Ebene.",
+      "en": "The control-flow complexity (CFC) of a process is at most 30 (parameter `threshold`). For every gateway with several outgoing flows it adds the number n of exits for exclusive and event-based gateways, 1 for parallel ones and 2^n − 1 for inclusive ones. Complex gateways do not count. The rule checks the top level."
+    },
+    "source": [
+      {
+        "ref": {
+          "pmg": "Metrik"
+        }
+      }
+    ]
+  },
+  "WF01": {
+    "title": {
+      "de": "Jeder Schritt ist ausführbar (Liveness)",
+      "en": "Every step can run (liveness)"
+    },
+    "description": {
+      "de": "Die Prüfung übersetzt den Prozess in ein Petrinetz und durchsucht seine erreichbaren Zustände. Gemeldet werden Schritte, die dabei nie ausgeführt werden. Bricht die Suche an ihrer Grenze ab, entfällt diese Meldung; dann erscheint WF_LIMIT.",
+      "en": "The check translates the process into a Petri net and searches its reachable states. It reports steps that never run in any of them. If the search stops at its limit, this finding is left out and WF_LIMIT appears instead."
+    },
+    "source": [
+      {
+        "ref": {
+          "vdaalst": "Soundness Def. 1"
+        }
+      }
+    ]
+  },
+  "WF02": {
+    "title": {
+      "de": "Höchstens ein Token je Stelle (1-Boundedness)",
+      "en": "At most one token per place (1-boundedness)"
+    },
+    "description": {
+      "de": "Im Petrinetz des Prozesses liegt auf keiner Stelle mehr als ein Token. Mehr als eines heißt, dass derselbe Abschnitt mehrfach gleichzeitig läuft, zum Beispiel weil parallele Zweige an einem exklusiven Gateway zusammenlaufen.",
+      "en": "In the Petri net of the process no place ever holds more than one token. More than one means that the same section runs several times at once, for example because parallel branches meet at an exclusive gateway."
+    },
+    "source": [
+      {
+        "ref": {
+          "vdaalst": "Soundness Def. 2"
+        }
+      }
+    ]
+  },
+  "WF03": {
+    "title": {
+      "de": "Prozess endet ordentlich (Proper Completion)",
+      "en": "Process ends properly (proper completion)"
+    },
+    "description": {
+      "de": "Im Petrinetz des Prozesses gibt es keinen erreichbaren Zustand, in dem der Ablauf vor dem Ende stecken bleibt (Deadlock). Das Ende ist erreichbar, und wenn es erreicht ist, läuft nirgends mehr etwas. Bricht die Suche an ihrer Grenze ab, meldet die Regel nur, was sie bis dahin gefunden hat.",
+      "en": "In the Petri net of the process there is no reachable state in which the flow is stuck before the end (deadlock). The end can be reached, and once it is reached nothing is still running. If the search stops at its limit, the rule reports only what it has found so far."
+    },
+    "source": [
+      {
+        "ref": {
+          "vdaalst": "Soundness Def. 3"
+        }
+      }
+    ]
+  },
+  "O01": {
+    "title": {
+      "de": "Ausnahmen vom Hauptfluss trennen",
+      "en": "Exception isolation"
+    },
+    "description": {
+      "de": "Schlägt vor, Ausnahmen vom Hauptfluss zu trennen, etwa mit einem Randereignis oder einem Ereignis-Unterprozess. Der Hinweis erscheint, wenn mindestens 2 Ausnahme-Enden (Parameter `minExceptionEnds`) direkt auf ein Gateway oder eine Aufgabe folgen. Als Ausnahme-Ende gilt ein Endereignis mit entsprechendem Marker (zum Beispiel Fehler oder Abbruch) oder Namen (zum Beispiel „storniert“). Betrachtet wird die oberste Ebene.",
+      "en": "Suggests separating exceptions from the main flow, for example with a boundary event or an event subprocess. The advice appears when at least 2 exception ends (parameter `minExceptionEnds`) directly follow a gateway or a task. An exception end is an end event with a matching marker (such as error or cancel) or name (such as \"rejected\"). The rule looks at the top level."
+    },
+    "source": [
+      {
+        "ref": {
+          "reijers": "exception"
+        }
+      }
+    ]
+  },
+  "O02": {
+    "title": {
+      "de": "Reihenfolge der K.-o.-Prüfungen",
+      "en": "Knock-out ordering"
+    },
+    "description": {
+      "de": "Schlägt vor, Prüfungen, die den Fall beenden können, nach Aufwand und Wahrscheinlichkeit zu ordnen. Der Hinweis erscheint, wenn ein Prozess mindestens 2 exklusive Gateways (Parameter `minKnockoutChain`) hat, bei denen ein Zweig direkt oder über eine einzelne Aufgabe zu einem Ausnahme-Ende führt und ein anderer weiterläuft. Ob die Gateways aufeinander folgen, prüft die Regel nicht. Betrachtet wird die oberste Ebene.",
+      "en": "Suggests ordering checks that can end the case by effort and probability. The advice appears when a process has at least 2 exclusive gateways (parameter `minKnockoutChain`) where one branch leads to an exception end, directly or through a single task, and another continues. The rule does not check whether the gateways follow each other. It looks at the top level."
+    },
+    "source": [
+      {
+        "ref": {
+          "reijers": "knock-out"
+        }
+      }
+    ]
+  },
+  "O03": {
+    "title": {
+      "de": "Übergaben zwischen Rollen verringern",
+      "en": "Handoffs and task composition"
+    },
+    "description": {
+      "de": "Schlägt vor, Übergaben zwischen Rollen zu verringern und Aufgaben je Rolle zu bündeln. Der Hinweis erscheint, wenn in einem Prozess mehr als 6 Sequenzflüsse (Parameter `maxHandoffs`) von einer Lane in eine andere führen. Betrachtet wird die oberste Ebene.",
+      "en": "Suggests reducing handoffs between roles and bundling the tasks of a role. The advice appears when more than 6 sequence flows of a process (parameter `maxHandoffs`) lead from one lane to another. The rule looks at the top level."
+    },
+    "source": [
+      {
+        "ref": {
+          "reijers": "task-composition",
+          "babok": "§10.34"
+        }
+      }
+    ]
+  },
+  "O04": {
+    "title": {
+      "de": "Aufgaben, die parallel laufen könnten",
+      "en": "Parallelism candidate"
+    },
+    "description": {
+      "de": "Schlägt vor zu prüfen, ob aufeinanderfolgende Aufgaben parallel laufen können. Der Hinweis erscheint bei mindestens 3 Aufgaben (Parameter `minParallelChain`), die in derselben Lane ohne Verzweigung aufeinander folgen; genannt wird die längste solche Folge je Prozess. Ob die Aufgaben voneinander abhängen, erkennt die Regel nicht. Betrachtet wird die oberste Ebene.",
+      "en": "Suggests checking whether consecutive tasks can run in parallel. The advice appears for at least 3 tasks (parameter `minParallelChain`) that follow each other in the same lane without branching; the longest such run of a process is named. The rule cannot tell whether the tasks depend on each other. It looks at the top level."
+    },
+    "source": [
+      {
+        "ref": {
+          "reijers": "parallelism"
+        }
+      }
+    ]
+  },
+  "SC01": {
+    "title": {
+      "de": "Zweig ohne Szenario",
+      "en": "Branch without a scenario"
+    },
+    "description": {
+      "de": "Jeder ausgehende Fluss eines verzweigenden exklusiven Gateways kommt in mindestens einem berechneten Szenario vor. Nicht beurteilt werden Gateways, an denen eine Schleife beginnt oder endet. Die Regel meldet nichts, wenn die Berechnung an der Höchstzahl der Szenarien oder an der Höchstlänge eines Wegs aufgehört hat oder ein Weg in einer Sackgasse endet.",
+      "en": "Every outgoing flow of an exclusive gateway that splits occurs in at least one computed scenario. Gateways where a loop starts or ends are not judged. The rule reports nothing when the computation stopped at the maximum number of scenarios or the maximum length of a path, or when a path ends in a dead end."
+    },
+    "source": null
+  },
+  "SC06": {
+    "title": {
+      "de": "Szenario endet mehrfach",
+      "en": "Scenario ends more than once"
+    },
+    "description": {
+      "de": "In jedem berechneten Szenario erreicht höchstens ein Token das Ende eines Pools. Mehrere Token heißen, dass parallele Zweige getrennt enden, statt vorher zusammenzulaufen. Geurteilt wird nur über Szenarien einer Kollaboration, denn nur sie zählen die Token am Ende. Die Szenarien-Pipeline rechnet jedes Modell so, auch eines ohne Pools.",
+      "en": "In every computed scenario at most one token reaches the end of a pool. Several tokens mean that parallel branches end separately instead of joining first. The rule judges only scenarios of a collaboration, because only these count the tokens at the end. The scenario pipeline computes every model that way, also one without pools."
+    },
+    "source": null
+  },
+  "WF_OR": {
+    "title": {
+      "de": "OR-Gateway nicht vollständig prüfbar",
+      "en": "OR gateway not fully verifiable"
+    },
+    "description": {
+      "de": "Weist darauf hin, dass der Prozess inklusive Gateways (OR) enthält. Das Petrinetz bildet ihr Verhalten nicht genau ab; die Ergebnisse von WF01 bis WF03 können deshalb unvollständig sein.",
+      "en": "Points out that the process contains inclusive gateways (OR). The Petri net does not represent their behaviour exactly, so the results of WF01 to WF03 may be incomplete."
+    },
+    "source": null
+  },
+  "WF_LIMIT": {
+    "title": {
+      "de": "Prüfung an der Grenze abgebrochen",
+      "en": "Check stopped at its limit"
+    },
+    "description": {
+      "de": "Weist darauf hin, dass die Suche im Petrinetz aufgehört hat, bevor alle erreichbaren Zustände geprüft waren: an der Höchstzahl der Zustände oder weil der Speicher knapp wurde. WF01 und die Erreichbarkeit des Endes (WF03) sind dann nicht vollständig geprüft.",
+      "en": "Points out that the search in the Petri net stopped before all reachable states were checked: at the maximum number of states or because memory ran low. WF01 and whether the end can be reached (WF03) are then not fully checked."
+    },
+    "source": null
+  },
+  "D01": {
+    "title": {
+      "de": "Anforderungen verbinden vorhandene Elemente",
+      "en": "Requirements connect existing elements"
+    },
+    "description": {
+      "de": "Quelle und Ziel jeder Anforderung sind Elemente, die im Entscheidungsmodell angegeben sind.",
+      "en": "The source and the target of every requirement are elements declared in the decision model."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "DMN 1.3 §6.3.2",
+          "xsd": "tDMNElementReference/@href"
+        }
+      }
+    ]
+  },
+  "D02": {
+    "title": {
+      "de": "Anforderungen bilden keinen Kreis",
+      "en": "Requirements form no cycle"
+    },
+    "description": {
+      "de": "Kein Element des Entscheidungsmodells setzt sich über seine Anforderungen selbst voraus. Entscheidungen, die sich gegenseitig voraussetzen, lassen sich nicht auswerten.",
+      "en": "No element of the decision model requires itself through its requirements. Decisions that require each other cannot be evaluated."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "DMN 1.3 §6.1.2",
+          "note": "A DRG is a directed ACYCLIC graph; a cycle cannot be evaluated"
+        }
+      }
+    ]
+  },
+  "D03": {
+    "title": {
+      "de": "Anforderung passt zu den verbundenen Elementen",
+      "en": "Requirement matches the connected elements"
+    },
+    "description": {
+      "de": "Eine Anforderung verbindet nur Elementarten, die DMN dafür vorsieht, und hat die Art, die sich aus dem Paar ergibt (Information, Wissen oder Autorität). In Eingabedaten führt keine Anforderung hinein.",
+      "en": "A requirement connects only element types that DMN permits and has the type that follows from the pair (information, knowledge or authority). No requirement leads into input data."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "DMN 1.3 §6.2.3, Table 2 \"Requirements connection rules\""
+        }
+      }
+    ]
+  },
+  "D04": {
+    "title": {
+      "de": "Entscheidungstabelle hat eine Ausgabe",
+      "en": "Decision table has an output"
+    },
+    "description": {
+      "de": "Jede Entscheidungstabelle hat mindestens eine Ausgabespalte.",
+      "en": "Every decision table has at least one output column."
+    },
+    "source": [
+      {
+        "ref": {
+          "xsd": "tDecisionTable/output — no minOccurs, so it defaults to 1"
+        }
+      }
+    ]
+  },
+  "D05": {
+    "title": {
+      "de": "Regeln passen zu den Spalten",
+      "en": "Rules match the columns"
+    },
+    "description": {
+      "de": "Jede Regel einer Entscheidungstabelle hat genau einen Eintrag je Eingabe- und je Ausgabespalte. Hat sie Anmerkungen, ist es genau eine je Anmerkungsspalte. Die Einträge gelten nach ihrer Position; fehlt einer, verschiebt sich die Bedeutung der übrigen.",
+      "en": "Every rule of a decision table has exactly one entry for each input column and each output column. If it has annotations, there is exactly one for each annotation column. Entries count by position; if one is missing, the meaning of the others shifts."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "DMN 1.3 §8.2",
+          "note": "Entries are positional — a short row silently shifts meaning"
+        }
+      }
+    ]
+  },
+  "D09": {
+    "title": {
+      "de": "Aggregation nur mit einer Ausgabe",
+      "en": "Aggregation only with one output"
+    },
+    "description": {
+      "de": "Eine Entscheidungstabelle mit einer Aggregation (`aggregation`, zum Beispiel SUM) hat nur eine Ausgabespalte. Über mehrere Ausgaben ist die Aggregation in DMN nicht definiert.",
+      "en": "A decision table with an aggregation (`aggregation`, such as SUM) has only one output column. DMN does not define the aggregation over several outputs."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "DMN 1.3 §8.2.11",
+          "quote": "compound outputs support ... Collect without operator, because the collect operator is undefined over multiple outputs"
+        }
+      }
+    ]
+  },
+  "D10": {
+    "title": {
+      "de": "Rangfolge braucht Ausgabewerte",
+      "en": "Priority needs output values"
+    },
+    "description": {
+      "de": "Bei den Trefferrichtlinien PRIORITY und OUTPUT ORDER nennt jede Ausgabespalte ihre zulässigen Werte (`allowedValues`). Deren Reihenfolge bestimmt den Rang; ohne sie hat die Tabelle kein festgelegtes Ergebnis.",
+      "en": "With the hit policies PRIORITY and OUTPUT ORDER every output column lists its allowed values (`allowedValues`). Their order sets the priority; without it the table has no defined result."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "DMN 1.3 §8.2.11",
+          "quote": "Output priorities are specified in the ordered list of output values, in decreasing order of priority"
+        }
+      }
+    ]
+  },
+  "D11": {
+    "title": {
+      "de": "Kreuztabelle ist eindeutig",
+      "en": "Crosstab is unique"
+    },
+    "description": {
+      "de": "Eine Entscheidungstabelle in der Darstellung als Kreuztabelle (`CrossTable`) hat die Trefferrichtlinie UNIQUE oder nennt keine.",
+      "en": "A decision table shown as a crosstab (`CrossTable`) has the hit policy UNIQUE or names none."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "DMN 1.3 §8.1",
+          "quote": "Crosstab tables are always Unique and need no indicator"
+        }
+      }
+    ]
+  },
+  "D06": {
+    "title": {
+      "de": "Entscheidung hat eine Logik",
+      "en": "Decision has logic"
+    },
+    "description": {
+      "de": "Jede Entscheidung hat eine Entscheidungstabelle oder einen Ausdruck. Ohne beides ist das Modell gültig, zeigt aber nur, dass es die Entscheidung gibt.",
+      "en": "Every decision has a decision table or an expression. Without either the model is valid, but it only shows that the decision exists."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "DMN 1.3 §6.3.1",
+          "note": "Legal without — the DRD then documents intent only, which is often deliberate early on"
+        }
+      }
+    ]
+  },
+  "D07": {
+    "title": {
+      "de": "Eingabedaten werden verwendet",
+      "en": "Input data is used"
+    },
+    "description": {
+      "de": "Jedes Eingabedatum ist Quelle mindestens einer Anforderung. Sonst ist es überflüssig, oder eine Anforderung fehlt.",
+      "en": "Every input data element is the source of at least one requirement. Otherwise it is superfluous or a requirement is missing."
+    },
+    "source": [
+      {
+        "ref": {
+          "note": "An input nothing requires is either dead or a missing requirement"
+        }
+      }
+    ]
+  },
+  "D08": {
+    "title": {
+      "de": "Aggregation nur mit COLLECT",
+      "en": "Aggregation only with COLLECT"
+    },
+    "description": {
+      "de": "Eine Entscheidungstabelle nennt nur dann eine Aggregation (`aggregation`, zum Beispiel SUM), wenn ihre Trefferrichtlinie COLLECT ist. Bei anderen Trefferrichtlinien bleibt die Angabe ohne Wirkung.",
+      "en": "A decision table names an aggregation (`aggregation`, such as SUM) only if its hit policy is COLLECT. With other hit policies the value has no effect."
+    },
+    "source": [
+      {
+        "ref": {
+          "xsd": "tDecisionTable/@aggregation : tBuiltinAggregator",
+          "omg": "DMN 1.3 §8.2.11"
+        }
+      }
+    ]
+  },
+  "B01": {
+    "title": {
+      "de": "Trefferrichtlinie FIRST vermeiden",
+      "en": "Avoid the FIRST hit policy"
+    },
+    "description": {
+      "de": "Keine Entscheidungstabelle verwendet die Trefferrichtlinie FIRST. Ihr Ergebnis hängt von der Reihenfolge der Regeln ab, und das macht die Tabelle schwer überprüfbar.",
+      "en": "No decision table uses the hit policy FIRST. Its result depends on the order of the rules, which makes the table hard to verify."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "DMN 1.3 §8.2.11",
+          "quote": "first hit tables are not considered good practice because they do not offer a clear overview of the decision logic"
+        }
+      }
+    ]
+  },
+  "B02": {
+    "title": {
+      "de": "Größe der Entscheidungstabelle",
+      "en": "Decision table size"
+    },
+    "description": {
+      "de": "Eine Entscheidungstabelle hat höchstens 20 Regeln (Parameter `maxRulesPerTable`). Größere Tabellen lassen sich meist in mehrere Entscheidungen aufteilen.",
+      "en": "A decision table has at most 20 rules (parameter `maxRulesPerTable`). Larger tables can usually be split into several decisions."
+    },
+    "source": [
+      {
+        "ref": {
+          "note": "Threshold in config.json → dmn.maxRulesPerTable (default 20)"
+        }
+      }
+    ]
+  },
+  "B03": {
+    "title": {
+      "de": "Entscheidung nennt ihre Frage",
+      "en": "Decision states its question"
+    },
+    "description": {
+      "de": "Jede Entscheidung nennt im Feld `question` die Frage, die sie beantwortet.",
+      "en": "Every decision states the question it answers in the field `question`."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "DMN 1.3 §6.3.6, Table 11 (Decision attributes)"
+        }
+      }
+    ]
+  },
+  "B04": {
+    "title": {
+      "de": "Eingabedaten haben einen Typ",
+      "en": "Input data has a type"
+    },
+    "description": {
+      "de": "Jedes Eingabedatum nennt in `typeRef` seinen Datentyp. Ohne Typ lassen sich die Bedingungen in den Tabellen nicht dagegen prüfen.",
+      "en": "Every input data element names its data type in `typeRef`. Without a type the conditions in the tables cannot be checked against it."
+    },
+    "source": [
+      {
+        "ref": {
+          "note": "Untyped input makes the unary tests in every table that uses it unverifiable"
+        }
+      }
+    ]
+  },
+  "B05": {
+    "title": {
+      "de": "Wissensquelle ist auffindbar",
+      "en": "Knowledge source can be found"
+    },
+    "description": {
+      "de": "Jede Wissensquelle nennt ihre Art (`sourceType`) oder ihren Fundort (`locationURI`). Eine der beiden Angaben genügt.",
+      "en": "Every knowledge source names its kind (`sourceType`) or its location (`locationURI`). One of the two is enough."
+    },
+    "source": [
+      {
+        "ref": {
+          "omg": "DMN 1.3 §6.3.12, Table 19 (KnowledgeSource attributes)"
+        }
+      }
+    ]
+  },
+  "B06": {
+    "title": {
+      "de": "Tiefe der Anforderungskette",
+      "en": "Depth of the requirement chain"
+    },
+    "description": {
+      "de": "Die längste Kette von Anforderungen, die zu einem Element führt, umfasst höchstens 5 Elemente (Parameter `maxDrgDepth`), das Element selbst mitgezählt.",
+      "en": "The longest chain of requirements that leads to an element has at most 5 elements (parameter `maxDrgDepth`), the element itself included."
+    },
+    "source": [
+      {
+        "ref": {
+          "note": "Threshold in config.json → dmn.maxDrgDepth (default 5)"
+        }
+      }
+    ]
+  },
+  "SC04": {
+    "title": {
+      "de": "Lücke in einer Entscheidungstabelle",
+      "en": "Gap in a decision table"
+    },
+    "description": {
+      "de": "Eine Entscheidungstabelle, die der Prozess aufruft, deckt alle Kombinationen ihrer Eingaben ab. Gemeldet wird jede gefundene Lücke. Lässt sich die Tabelle nicht auswerten, meldet die Regel nichts.",
+      "en": "A decision table that the process calls covers all combinations of its inputs. Every gap found is reported. If the table cannot be analysed, the rule reports nothing."
+    },
+    "source": null
+  },
+  "SC05": {
+    "title": {
+      "de": "Überschneidung in einer eindeutigen Tabelle",
+      "en": "Overlap in a unique table"
+    },
+    "description": {
+      "de": "In einer Entscheidungstabelle mit der Trefferrichtlinie UNIQUE, die der Prozess aufruft, treffen nie zwei Regeln auf dieselbe Eingabe zu. Bei anderen Trefferrichtlinien sind Überschneidungen erlaubt.",
+      "en": "In a decision table with the hit policy UNIQUE that the process calls, no two rules match the same input. Other hit policies allow overlaps."
+    },
+    "source": null
+  },
+  "SC02": {
+    "title": {
+      "de": "Entscheidungsverweis ohne Ziel",
+      "en": "Decision reference without a target"
+    },
+    "description": {
+      "de": "Jeder Verweis `decisionRef` im Prozess führt zu einer Entscheidung mit Entscheidungstabelle in den mitgegebenen DMN-Modellen. Gemeldet wird auch der Verweis auf eine Entscheidung, die keine Tabelle hat.",
+      "en": "Every `decisionRef` in the process leads to a decision with a decision table in the given DMN models. A reference to a decision that has no table is reported as well."
+    },
+    "source": null
+  },
+  "SC03": {
+    "title": {
+      "de": "Entscheidungsverweis mit mehreren Zielen",
+      "en": "Decision reference with several targets"
+    },
+    "description": {
+      "de": "Jeder Verweis `decisionRef` im Prozess führt nur in ein DMN-Modell. Gemeldet wird ein Verweis, dessen Kennung in mehreren mitgegebenen DMN-Modellen eine Entscheidung mit Tabelle bezeichnet.",
+      "en": "Every `decisionRef` in the process leads into one DMN model only. The rule reports a reference whose id names a decision with a table in several of the given DMN models."
+    },
+    "source": null
+  }
+}
