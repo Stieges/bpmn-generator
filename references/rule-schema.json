@@ -1,0 +1,461 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bpmn-generator.local/rule.schema.json",
+  "title": "Rule",
+  "description": "One rule of a rule set (references/rulesets/<set>/rules/<id>.json): what it is called, where it runs, how severe it is and how it is checked.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "title",
+    "category",
+    "notation",
+    "layer",
+    "runsIn",
+    "severity",
+    "check",
+    "description"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^([A-Z]{1,2}[0-9]{2}[a-z]?|WF_(OR|LIMIT)|[A-Z]{2,6}-[A-Z0-9]{1,16})$",
+      "description": "Unique over all sets: a generator id (S01, SC03, WF_OR) or the prefix of a set, a hyphen and an id (KX-W03)."
+    },
+    "title": {
+      "$ref": "#/$defs/text",
+      "description": "Short name of the rule."
+    },
+    "category": {
+      "enum": [
+        "domain",
+        "technical",
+        "graphical",
+        "symbol",
+        "wording"
+      ],
+      "description": "What the rule judges: the subject matter, the technical structure, the drawing, the choice of symbols or the wording."
+    },
+    "notation": {
+      "enum": [
+        "BPMN",
+        "DMN",
+        "cross"
+      ],
+      "description": "cross: the rule connects BPMN and DMN."
+    },
+    "layer": {
+      "enum": [
+        "soundness",
+        "style",
+        "pragmatics",
+        "workflow_net",
+        "optimization",
+        "semantics",
+        "best_practice",
+        "consistency",
+        "controls"
+      ],
+      "description": "The layer the rule belongs to; modes and profiles switch layers."
+    },
+    "runsIn": {
+      "enum": [
+        "main",
+        "scenario"
+      ],
+      "description": "main: runRules and runDmnRules. scenario: the scenario pipeline."
+    },
+    "severity": {
+      "enum": [
+        "ERROR",
+        "WARNING",
+        "INFO",
+        "ADVISORY"
+      ],
+      "description": "The default severity."
+    },
+    "check": {
+      "description": "A check in code, by its id in the code register, or a data check.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "impl"
+          ],
+          "properties": {
+            "impl": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/dataCheck"
+        }
+      ]
+    },
+    "appliesTo": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Element types the rule looks at, named as in the Logic-Core."
+    },
+    "params": {
+      "type": "object",
+      "description": "The parameters of the rule by name.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "default",
+          "description"
+        ],
+        "properties": {
+          "type": {
+            "enum": [
+              "integer",
+              "number",
+              "boolean",
+              "string"
+            ]
+          },
+          "default": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "description": {
+            "$ref": "#/$defs/text",
+            "description": "What the parameter sets."
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Where the default value comes from."
+          }
+        }
+      }
+    },
+    "messages": {
+      "type": "object",
+      "description": "Message templates by key.",
+      "additionalProperties": {
+        "$ref": "#/$defs/text"
+      }
+    },
+    "description": {
+      "$ref": "#/$defs/text",
+      "description": "What the rule checks."
+    },
+    "remediation": {
+      "$ref": "#/$defs/text",
+      "description": "What the modeller should change."
+    },
+    "source": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Where the rule comes from.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ref"
+        ],
+        "properties": {
+          "ref": {
+            "oneOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "string",
+                "minLength": 1
+              }
+            ]
+          },
+          "quote": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "advisory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tradeoff"
+      ],
+      "description": "Optimization rules only: what the redesign gains or costs.",
+      "properties": {
+        "tradeoff": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "since": {
+      "type": "string",
+      "description": "The version of the set from which the rule applies."
+    },
+    "deprecated": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "since"
+      ],
+      "properties": {
+        "since": {
+          "type": "string"
+        },
+        "replacedBy": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "reason": {
+          "type": "string"
+        },
+        "removedIn": {
+          "type": "string",
+          "description": "The version in which the rule stopped running."
+        }
+      }
+    },
+    "previousIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Earlier ids of the rule."
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "Self-tests of a data rule."
+    },
+    "export": {
+      "type": "boolean",
+      "description": "false: the rule is registered here but is not part of the ontology and of the rule counts. Default true."
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A text per language; at least one language.",
+      "minProperties": 1,
+      "properties": {
+        "de": {
+          "type": "string",
+          "minLength": 1
+        },
+        "en": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "dataCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A check without code; exactly one key.",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "elementsAllowed": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "gatewayTypes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "eventMarkers": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "taskTypes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "elementsForbidden": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "gatewayTypes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "eventMarkers": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "taskTypes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "nameStartsWith": {
+          "description": "The words to compare with: a list of a language pack by name, or the words themselves.",
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "list"
+              ],
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "words"
+              ],
+              "properties": {
+                "words": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "minItems": 1
+                }
+              }
+            }
+          ]
+        },
+        "nameEndsWith": {
+          "description": "The words to compare with: a list of a language pack by name, or the words themselves.",
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "list"
+              ],
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "words"
+              ],
+              "properties": {
+                "words": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "minItems": 1
+                }
+              }
+            }
+          ]
+        },
+        "namePattern": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pattern"
+          ],
+          "properties": {
+            "pattern": {
+              "type": "string",
+              "minLength": 1
+            },
+            "flags": {
+              "type": "string",
+              "pattern": "^[iu]{0,2}$"
+            },
+            "byLanguage": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "nameLength": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "min": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "nameRequired": {
+          "const": true
+        }
+      }
+    }
+  }
+}

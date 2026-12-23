@@ -72,6 +72,14 @@ const SOURCE_DEMI_SCHEME   = join(__dirname, '..', '..', 'references', 'schemes'
 const PACKAGED_DEMI_SCHEME = join(__dirname, '..', 'references', 'schemes', 'demi-scheme.json');
 const SOURCE_RACI_SCHEME   = join(__dirname, '..', '..', 'references', 'schemes', 'raci-scheme.json');
 const PACKAGED_RACI_SCHEME = join(__dirname, '..', 'references', 'schemes', 'raci-scheme.json');
+const SOURCE_RULE_SCHEMA   = join(__dirname, '..', '..', 'references', 'rule-schema.json');
+const PACKAGED_RULE_SCHEMA = join(__dirname, '..', 'references', 'rule-schema.json');
+const SOURCE_RULESET_SCHEMA   = join(__dirname, '..', '..', 'references', 'ruleset-schema.json');
+const PACKAGED_RULESET_SCHEMA = join(__dirname, '..', 'references', 'ruleset-schema.json');
+// The rule sets are a folder. The docs gate compares these paths with the file list of the package,
+// which never names a folder, so one file of the folder stands for it.
+const SOURCE_RULESETS_ANCHOR   = join(__dirname, '..', '..', 'references', 'rulesets', 'generator-bpmn', 'set.json');
+const PACKAGED_RULESETS_ANCHOR = join(__dirname, '..', 'references', 'rulesets', 'generator-bpmn', 'set.json');
 
 /**
  * Source first, packaged copy second, loud failure last. Exported because it is
@@ -203,4 +211,19 @@ export function viewsDirFor(moduleDir) {
 /** Absolute path to the repository's views/ directory, or null outside a repository checkout. */
 export function viewsDirPath() {
   return viewsDirFor(__dirname);
+}
+
+/** Absolute path to references/rule-schema.json. */
+export function ruleSchemaPath() {
+  return resolveWithFallback(SOURCE_RULE_SCHEMA, PACKAGED_RULE_SCHEMA, 'rule-schema.json');
+}
+
+/** Absolute path to references/ruleset-schema.json. */
+export function rulesetSchemaPath() {
+  return resolveWithFallback(SOURCE_RULESET_SCHEMA, PACKAGED_RULESET_SCHEMA, 'ruleset-schema.json');
+}
+
+/** Absolute path to the folder references/rulesets/. */
+export function rulesetsDirPath() {
+  return dirname(dirname(resolveWithFallback(SOURCE_RULESETS_ANCHOR, PACKAGED_RULESETS_ANCHOR, 'rulesets/generator-bpmn/set.json')));
 }
