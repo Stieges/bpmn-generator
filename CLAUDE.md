@@ -776,10 +776,10 @@ after a change to the layout or the renderer, then look at the SVGs.
    gateway moved by the inheritance rule), MG05, MG06, MG07, MG08 (a `system` text became a catalogue
    system; the model is then "2.1"), MG09 (a data node became a data item) and MG10 (a data node linked to
    no activity, not drawn). A `system` off a task and data links to non-activities are MG02: refused
-   unless `--drop-unsupported`. All 29 1.x fixtures translate without the flag.
+   unless `--drop-unsupported`. All 30 1.x fixtures translate without the flag.
 3. Verify: `node bpmn/pipeline.js <base>.json <out> --view=rollen --strict` (declare `language` in the
    1.x input first if its names are not German); `npm test -- --testPathPatterns=migrate` covers the translator
-   and the 29 1.x fixtures (`tests/bench/migrate-fixtures.json`). Under `einheiten` a migrated top-level
+   and the 30 1.x fixtures (`tests/bench/migrate-fixtures.json`). Under `einheiten` a migrated top-level
    lane's actor has no `unit`: its nodes land in "(Einheit nicht erhoben)" (expected). The lanes view on
    a 1.x model is a view error that names `node bpmn/migrate.js`.
 

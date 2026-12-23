@@ -31,6 +31,22 @@
     "xml": "c86e48f2eee66fd5c9c28964cfdc1b927f10c3057957f833a96413986d202413",
     "svg": "113c80ce16d2514c6273fe2ddc37ce92d38d84abd7b1ce71aa1fdb95e9971423"
   },
+  "bibliothek-ausleihe-gemischt.json × default": {
+    "xml": "56dc7d20272d3f00cdc67dcb0d35dbecaad7fd55f5b60943ac59292fb39b382f",
+    "svg": "d39e1671d44ff6842c44c4d0f151fff3c59b3adf81221a57367357587ace55b3"
+  },
+  "bibliothek-ausleihe-gemischt.json × no-refine": {
+    "xml": "17d69dd39ef0139ad56ed3cb8ffd945a57034c0a20473f1858586f60f462a404",
+    "svg": "abd73004558e675fb3d6bc1c3685e43ed472c841fd4ce7706c4e27bdfbd05552"
+  },
+  "bibliothek-ausleihe-gemischt.json × refine": {
+    "xml": "56dc7d20272d3f00cdc67dcb0d35dbecaad7fd55f5b60943ac59292fb39b382f",
+    "svg": "d39e1671d44ff6842c44c4d0f151fff3c59b3adf81221a57367357587ace55b3"
+  },
+  "bibliothek-ausleihe-gemischt.json × refine+wrap": {
+    "xml": "56dc7d20272d3f00cdc67dcb0d35dbecaad7fd55f5b60943ac59292fb39b382f",
+    "svg": "d39e1671d44ff6842c44c4d0f151fff3c59b3adf81221a57367357587ace55b3"
+  },
   "boundary-event-shapes.json × default": {
     "xml": "f37ae537fc2b0fb597165b5c8a67ae427df813d3f097838b5d82d8ddf8c5e8cd",
     "svg": "f95b486f83145f6a2c5d0b062ab3beeda7b30eebf7b3fbd1eea5c1fe7c819222"

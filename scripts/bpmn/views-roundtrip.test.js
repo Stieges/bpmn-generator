@@ -36,6 +36,7 @@ const READERS = [['bpmnToLogicCore', bpmnToLogicCore], ['bpmnToLogicCoreLegacy',
  * so the transparency checks below cannot pass by deriving nothing.
  */
 const DERIVED_PER_FIXTURE = {
+  'bibliothek-ausleihe-gemischt.json': 1,
   'boundary-event-shapes.json': 2,
   'bpmn-generator-pipeline.json': 3,
   'example-bestellung-versand.json': 1,
@@ -101,13 +102,13 @@ const names = Object.keys(results);
 describe('explicit-joins over every top-level fixture', () => {
   test('the scan found the Logic-Core fixtures', () => {
     expect(blocked).toEqual(['deadlock-process.json']); // blocked on purpose (WF deadlock)
-    expect(names.length).toBe(28);
+    expect(names.length).toBe(29);
   });
 
   test('the view derives exactly the pinned gateways per fixture (the suite is not vacuous)', () => {
     const actual = Object.fromEntries(names.map((n) => [n, markerCount(results[n].joined.bpmnXml)]).filter(([, c]) => c > 0));
     expect(actual).toEqual(DERIVED_PER_FIXTURE);
-    expect(Object.values(actual).reduce((s, c) => s + c, 0)).toBe(18);
+    expect(Object.values(actual).reduce((s, c) => s + c, 0)).toBe(19);
   });
 
   describe.each(names)('%s', (n) => {

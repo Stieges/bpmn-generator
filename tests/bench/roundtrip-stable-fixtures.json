@@ -3,6 +3,7 @@
   "stable": {
     "default": [
       "artifacts-laneless-pool.json",
+      "bibliothek-ausleihe-gemischt.json",
       "example-onboarding.json",
       "message-flow-participant-ports.json",
       "messageflow-to-subprocess.json",
@@ -12,6 +13,7 @@
     ],
     "explicit-joins": [
       "artifacts-laneless-pool.json",
+      "bibliothek-ausleihe-gemischt.json",
       "example-onboarding.json",
       "message-flow-participant-ports.json",
       "messageflow-to-subprocess.json",

@@ -10,6 +10,10 @@
         "xml": "c86e48f2eee66fd5c9c28964cfdc1b927f10c3057957f833a96413986d202413",
         "svg": "113c80ce16d2514c6273fe2ddc37ce92d38d84abd7b1ce71aa1fdb95e9971423"
       },
+      "bibliothek-ausleihe-gemischt.json": {
+        "xml": "ffabd3585b9130a38a2ff0e22ce301dc92d3096cca29f5be267656506de4aa2f",
+        "svg": "154cc0e0ad805275e02b6240283c154b2be02ef90771a51f78b2a5fabed9b7fd"
+      },
       "boundary-event-shapes.json": {
         "xml": "cb3a7236b380dabb2b9d06ae3c689585f693c10e4a4032a8cefffd8ba548f29d",
         "svg": "376d978db0ffc7b76125637782f1e672cce7edb82b8f1a470e38f686b490a400"
@@ -124,6 +128,10 @@
       "artifacts-laneless-pool.json": {
         "xml": "c86e48f2eee66fd5c9c28964cfdc1b927f10c3057957f833a96413986d202413",
         "svg": "113c80ce16d2514c6273fe2ddc37ce92d38d84abd7b1ce71aa1fdb95e9971423"
+      },
+      "bibliothek-ausleihe-gemischt.json": {
+        "xml": "ffabd3585b9130a38a2ff0e22ce301dc92d3096cca29f5be267656506de4aa2f",
+        "svg": "154cc0e0ad805275e02b6240283c154b2be02ef90771a51f78b2a5fabed9b7fd"
       },
       "boundary-event-shapes.json": {
         "xml": "cb3a7236b380dabb2b9d06ae3c689585f693c10e4a4032a8cefffd8ba548f29d",

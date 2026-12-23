@@ -62,7 +62,7 @@ function gatewayDirections(nodes, edges) {
  *
  * Two inferences live here, both pre-existing serialiser behaviour (removal is queued as plan
  * "Root fix", backlog item 7, in the edge-field rows of `types.js`):
- *   - a diverging exclusive/inclusive gateway with more than one outgoing flow and none marked
+ *   - a diverging or mixed exclusive/inclusive gateway with more than one outgoing flow and none marked
  *     `isDefault` gets its LAST outgoing flow WITHOUT an authored condition as default (none when
  *     every outgoing flow has one);
  *   - every other outgoing flow of such a gateway gets a condition, its body `condition` or else
@@ -94,9 +94,10 @@ function gatewayDirections(nodes, edges) {
 export function resolveFlowSemantics(nodes = [], edges = []) {
   const dirs = gatewayDirections(nodes, edges);
   const byId = new Map(nodes.map((n) => [n.id, n]));
+  // Several flows in change nothing about the flows out: a Mixed gateway splits like a Diverging one.
   const isConditionalSplit = (n) => !!n
     && (n.type === 'exclusiveGateway' || n.type === 'inclusiveGateway')
-    && dirs.get(n.id) === 'Diverging';
+    && (dirs.get(n.id) === 'Diverging' || dirs.get(n.id) === 'Mixed');
 
   // A condition the AUTHOR wrote: `condition`, or `isConditional` with a label.
   const authoredCondition = (e) => !!(e.condition || (e.isConditional && e.label));

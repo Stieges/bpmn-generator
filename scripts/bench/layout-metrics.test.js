@@ -316,6 +316,7 @@ const same = (row) => ({ default: row, on: row });
 const BUDGET_PLAIN = {
   'all-element-classes.json':           same(r({ bendsMax: 2, offOver5: 2 })),
   'artifacts-laneless-pool.json':       same(r({})),
+  'bibliothek-ausleihe-gemischt.json':  same(r({ bendsMax: 2, offOver5: 8, overlapLen: 316 })),
   'boundary-event-shapes.json':         same(r({ crossings: 1, bendsMax: 2, offOver5: 9 })),
   'bpmn-generator-pipeline.json':       { default: r({ bendsMax: 4, mfCrowd: 2, offOver5: 13, overlapLen: 310 }),
                                           on: r({ bendsMax: 4, mfCrowd: 2, offOver5: 14, overlapLen: 906 }) },
@@ -390,6 +391,7 @@ const BUDGET_PLAIN = {
 const BUDGET_DEFAULT = {
   'all-element-classes.json':           r({ bendsMax: 2, offOver5: 2 }),
   'artifacts-laneless-pool.json':       r({}),
+  'bibliothek-ausleihe-gemischt.json':  r({ bendsMax: 1, offOver5: 4 }),
   'boundary-event-shapes.json':         r({ crossings: 1, bendsMax: 2, offOver5: 9 }),
   'bpmn-generator-pipeline.json':       r({ bendsMax: 4, offOver5: 11 }),
   'deadlock-process.json':              null,
@@ -470,6 +472,7 @@ const dir = (row, on = row) => ({ default: NONE, off: NONE, on: NONE, plain: row
 const DIRECTION = {
   'all-element-classes.json':           dir(NONE),
   'artifacts-laneless-pool.json':       dir(NONE),
+  'bibliothek-ausleihe-gemischt.json':  dir(d(4, 3)),
   'boundary-event-shapes.json':         dir(d(2, 0)),
   'bpmn-generator-pipeline.json':       dir(d(7, 2), d(12, 6)),
   'deadlock-process.json':              { default: null, off: null, on: null, plain: null, 'plain-on': null },
