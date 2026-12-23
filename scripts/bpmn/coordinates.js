@@ -12,9 +12,10 @@ import { layoutText, lineWidth } from '../shared/text-layout.js';
 
 /**
  * Public entry: fills MISSING edge ids on the caller's object (in place, idempotent, deterministic via
- * `assignEdgeIds`); `runPipeline` instead works on a copy.
+ * `assignEdgeIds`); `runPipeline` instead works on a copy. `relaid`: this is the second layout of a
+ * diagram whose artifacts did not fit (artifactRoom), see placeArtifacts.
  */
-function buildCoordinateMap(elkResult, lc) {
+function buildCoordinateMap(elkResult, lc, { relaid = false } = {}) {
   // Public entry: complete any id-less edge so geometry, XML and SVG all key on the same id (#64).
   assignEdgeIds(lc);
   const coords     = {};
@@ -133,7 +134,7 @@ function buildCoordinateMap(elkResult, lc) {
   //        an element ends up semantically in the XML but without any DI, i.e.
   //        invisible in every BPMN tool.
   const boundaryHosts = placeBoundaryEvents(coords, allProcesses);
-  placeArtifacts(coords, allProcesses, lc, artifactBands);
+  placeArtifacts(coords, allProcesses, lc, artifactBands, relaid);
   growLanelessPools(coords, poolCoords, allProcesses);
 
   //        Their sequence flows were routed by ELK from the HOST, so the stored
@@ -316,6 +317,8 @@ function buildCoordinateMap(elkResult, lc) {
       if (hasNestedLanes(proc)) insetChildLanes(proc.lanes, laneCoords);
     }
   }
+
+  widenPoolsForArtifacts(coords, poolCoords, laneCoords, allProcesses);
 
   // §5.0b2  Re-stack all participants vertically, using their FINAL heights.
   //         layout.js already stacks them, but §5.0 recomputes pool bounds from
@@ -1352,9 +1355,11 @@ function overlapsBeyondTouch(a, b) {
  * the container that owns them (DI06). Stacking below the whole collaboration
  * put them outside both the subprocess and the participant, and stacking them
  * below every process at once put them under the LAST participant whichever
- * one owned them (#86).
+ * one owned them (#86). An artifact that an expanded subprocess declares but that is
+ * linked to something outside it goes into that band too, unless the place below its anchor
+ * happens to lie inside the subprocess.
  */
-function placeArtifacts(coords, allProcesses, lc, artifactBands = {}) {
+function placeArtifacts(coords, allProcesses, lc, artifactBands = {}, relaid = false) {
   const partnerOf = artifactPartners(lc.associations);
 
   const stackBelow = {};    // anchorId → px already taken below it by stacked artifacts
@@ -1370,6 +1375,10 @@ function placeArtifacts(coords, allProcesses, lc, artifactBands = {}) {
     }
   };
   for (const proc of allProcesses) indexContainers(proc.nodes, null);
+  const isWithin = (id, containerId) => {
+    for (let c = containerOf[id]; c; c = containerOf[c]) if (c === containerId) return true;
+    return false;
+  };
 
   const dataRows = new Map(); // anchorId → the data references a step's dataAccess derived (format 2.1)
   for (const proc of allProcesses) {
@@ -1393,6 +1402,14 @@ function placeArtifacts(coords, allProcesses, lc, artifactBands = {}) {
       if (!anchor) { orphans.push({ node, sz, proc }); continue; }
 
       const anchorId = partnerOf[node.id];
+      const container = coords[containerId];
+      const below = {
+        x: anchor.x + anchor.w / 2 - sz.w / 2, y: anchor.y + anchor.h + ARTIFACT_GAP + (stackBelow[anchorId] ?? 0), w: sz.w, h: sz.h,
+      };
+      if (artifactBands[containerId] && !isWithin(anchorId, containerId) && !fitsIn(container, below)) {
+        bandOrphans.push({ node, sz, containerId });
+        continue;
+      }
       // An artifact belongs to the lane of what it annotates. Without this it
       // has no lane at all, so §5.0 leaves it out of the band's bounding box and
       // §5.0a does not move it when the band shifts — it stays at the anchor's
@@ -1400,14 +1417,8 @@ function placeArtifacts(coords, allProcesses, lc, artifactBands = {}) {
       node.lane ??= laneOfNode(proc.nodes.find(n => n.id === anchorId), proc);
       // A running cursor, not `slot * height`: stacked artifacts can differ in height (a wrapped
       // annotation, a data object), and the next one starts where the previous one ends.
-      const offset = stackBelow[anchorId] ?? 0;
-      stackBelow[anchorId] = offset + sz.h + ARTIFACT_GAP;
-      coords[node.id] = withLines({
-        x: anchor.x + anchor.w / 2 - sz.w / 2,
-        y: anchor.y + anchor.h + ARTIFACT_GAP + offset,
-        w: sz.w,
-        h: sz.h,
-      }, sz);
+      stackBelow[anchorId] = (stackBelow[anchorId] ?? 0) + sz.h + ARTIFACT_GAP;
+      coords[node.id] = withLines(below, sz);
     }
   }
 
@@ -1418,10 +1429,19 @@ function placeArtifacts(coords, allProcesses, lc, artifactBands = {}) {
   // Row by row, left to right, skipping anything already there. The band holds one row per
   // artifact the container declares, so it has room for every one of them.
   const cursor = {};        // containerId → { x, y, rowH }
-  const collides = (r) => Object.values(coords).some(c =>
+  // In a second layout an artifact that encloses the slot is a collision, and so is a node's label. In a
+  // first one they are not, a flaw kept because mending it would move artifacts in diagrams that have no
+  // finding.
+  const relaidNodes = relaid ? allProcesses.flatMap(p => flattenProcessNodes(p.nodes)).filter(n => coords[n.id] || isArtifact(n.type)) : [];
+  const artifactIds = new Set(relaidNodes.filter(n => isArtifact(n.type)).map(n => n.id));
+  const onLabel = (r) => relaidNodes.some(n => {
+    const l = coords[n.id] && nodeLabelBox(n, coords[n.id], coords[n.attachedTo]);
+    return l && r.x < l.x + l.w && l.x < r.x + r.w && r.y < l.y + l.h && l.y < r.y + r.h;
+  });
+  const collides = (r) => onLabel(r) || Object.entries(coords).some(([id, c]) =>
     r.x < c.x + c.w && c.x < r.x + r.w && r.y < c.y + c.h && c.y < r.y + r.h
     // a container (the band's own subprocess and its ancestors) encloses the slot — not a collision
-    && !(c.x <= r.x && c.y <= r.y && c.x + c.w >= r.x + r.w && c.y + c.h >= r.y + r.h));
+    && !(!artifactIds.has(id) && c.x <= r.x && c.y <= r.y && c.x + c.w >= r.x + r.w && c.y + c.h >= r.y + r.h));
   for (const { node, sz, containerId } of bandOrphans) {
     const band = artifactBands[containerId];
     const cur = cursor[containerId] ??= { x: band.x, y: band.y + ARTIFACT_GAP, rowH: 0 };
@@ -1715,6 +1735,68 @@ function growLanelessPools(coords, poolCoords, allProcesses) {
     if (bottom > pc.y + pc.h) pc.h = bottom - pc.y;
     if (right > pc.x + pc.w) pc.w = right - pc.x;
   }
+}
+
+/** How far a shape may reach over its container's border before DI03 and DI06 report it (di-check.js). */
+const BORDER_TOLERANCE = 1;
+
+/** Does `box` lie inside `container`, as DI03 and DI06 judge it? */
+function fitsIn(container, box) {
+  const t = BORDER_TOLERANCE;
+  return box.x >= container.x - t && box.y >= container.y - t
+    && box.x + box.w <= container.x + container.w + t && box.y + box.h <= container.y + container.h + t;
+}
+
+/**
+ * The room the expanded subprocesses of a laid out diagram lack for the artifacts they declare:
+ * container id → px to add at its left, right and bottom, or null when every artifact lies inside.
+ * An artifact gets the padding every node of a subprocess has (20 px) to the border it crossed.
+ *
+ * @param {object} coords
+ * @param {object} lc
+ * @param {Map} [given] - the room the layout already had; the result includes it
+ */
+function artifactRoom(coords, lc, given = new Map()) {
+  const room = new Map(given);
+  let missing = false;
+  for (const container of (lc.pools || [lc]).flatMap(p => flattenProcessNodes(p.nodes))) {
+    const box = coords[container.id];
+    if (!container.isExpanded || !box) continue;
+    const { left = 0, right = 0, bottom = 0 } = given.get(container.id) ?? {};
+    const add = { left: 0, right: 0, bottom: 0 };
+    for (const n of container.nodes || []) {
+      const c = coords[n.id];
+      if (!isArtifact(n.type) || !c || fitsIn(box, c)) continue;
+      missing = true;
+      const need = (over) => (over > BORDER_TOLERANCE ? over + 20 : 0);
+      add.left = Math.max(add.left, need(box.x - c.x));
+      add.right = Math.max(add.right, need(c.x + c.w - box.x - box.w));
+      add.bottom = Math.max(add.bottom, need(c.y + c.h - box.y - box.h));
+    }
+    room.set(container.id, { left: left + add.left, right: right + add.right, bottom: bottom + add.bottom });
+  }
+  return missing ? room : null;
+}
+
+/**
+ * Widen the participants to the right when an artifact of a process reaches beyond its own (DI03): one
+ * centred under the last step of a lane, wider than the room ELK left there. All participants and lanes
+ * by the same amount, since they share one width by now (§5.0b). growLanelessPools does the same
+ * earlier for a participant without lanes.
+ */
+function widenPoolsForArtifacts(coords, poolCoords, laneCoords, allProcesses) {
+  let widen = 0;
+  for (const proc of allProcesses) {
+    const pc = poolCoords[proc.id] || poolCoords['_singlePool'];
+    if (!pc) continue;
+    for (const n of proc.nodes || []) {
+      const c = isArtifact(n.type) ? coords[n.id] : null;
+      const over = c ? c.x + c.w - pc.x - pc.w : 0;
+      if (over > BORDER_TOLERANCE) widen = Math.max(widen, over + 20);
+    }
+  }
+  if (widen === 0) return;
+  for (const c of [...Object.values(poolCoords), ...Object.values(laneCoords)]) c.w += widen;
 }
 
 /**
@@ -3071,4 +3153,4 @@ function besideDistance(L, a, b, horizontal) {
   return Math.hypot(L.x - a.x, dy);
 }
 
-export { buildCoordinateMap, artifactSize, artifactPartners, dataRefSlot, textAnnotationTextStyle, placeNodeLabels, placeNodeLabelsAvoidingFlows, nodeLabelCandidates, enforceOrthogonal, findNodeInAllProcesses, clipOrthogonal, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, unclearMessageFlowLabels, participantHeaders, participantOutlines, participantBoxes, computeSequenceFlowLabel, edgeLabelLayout, edgeLabelTextStyle, edgeLabelBox, labelBounds, placeEdgeLabel, labelHitsRoute, boxWithin, boxCrossesLines, innerLaneLines, flattenProcessNodes, flattenProcessEdges, messageFlowKey };
+export { buildCoordinateMap, artifactRoom, artifactSize, artifactPartners, dataRefSlot, textAnnotationTextStyle, placeNodeLabels, placeNodeLabelsAvoidingFlows, nodeLabelCandidates, enforceOrthogonal, findNodeInAllProcesses, clipOrthogonal, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, unclearMessageFlowLabels, participantHeaders, participantOutlines, participantBoxes, computeSequenceFlowLabel, edgeLabelLayout, edgeLabelTextStyle, edgeLabelBox, labelBounds, placeEdgeLabel, labelHitsRoute, boxWithin, boxCrossesLines, innerLaneLines, flattenProcessNodes, flattenProcessEdges, messageFlowKey };

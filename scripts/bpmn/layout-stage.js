@@ -9,11 +9,14 @@
 
 import { CFG } from '../shared/utils.js';
 import { logicCoreToElk, runElkLayout } from './layout.js';
-import { buildCoordinateMap, placeNodeLabels, placeNodeLabelsAvoidingFlows, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, computeSequenceFlowLabel, flattenProcessEdges, flattenProcessNodes, edgeLabelBox, labelHitsRoute } from './coordinates.js';
+import { buildCoordinateMap, artifactRoom, placeNodeLabels, placeNodeLabelsAvoidingFlows, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, computeSequenceFlowLabel, flattenProcessEdges, flattenProcessNodes, edgeLabelBox, labelHitsRoute } from './coordinates.js';
 import { sequenceFlowDefects } from './di-check.js';
 import { simplifyAllEdges, repairCrossings, guardAgainstLegacy, reclipStuckEnds, reclipOptionsFor, repairRemainingFlowDefects, centreCornerDocks, rerouteAfterCompaction, snapGatewayTips } from './edge-simplify.js';
 import { applyBendRule } from './bend-rule.js';
 import { compactLanes, repairEdgeLabels, resolveRefinement, innerLaneLines, laneLabelFloor } from './visual-refinement.js';
+
+/** Most further layouts for artifacts that do not fit their subprocess (artifactRoom). */
+const MAX_ROOM_RUNS = 5;
 
 /**
  * Re-derive the label of every edge whose route `beforeRoutes` → `coordMap.edgeCoords` replaced.
@@ -67,10 +70,32 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
 
   const { elkWrapping, cycleBreaking, layerSpacing } = opts;
   const reserveAttachedSpace = opts.reserveAttachedSpace === true;
-  const elkGraph  = logicCoreToElk(lc, { elkWrapping, poolOrder, cycleBreaking, layerSpacing, reserveAttachedSpace });
-  const elkResult = await runElkLayout(elkGraph);
+  // A run changes the model: logicCoreToElk sorts nodes and lanes, placeArtifacts gives an artifact the
+  // lane of its step, which then counts in the order of the lanes. Every run starts from the given model.
+  const given = allProcesses.map(p => ({ proc: p, nodes: [...(p.nodes || [])], lanes: p.lanes && [...p.lanes] }));
+  const withoutLane = given.flatMap(({ nodes }) => flattenProcessNodes(nodes)).filter(n => n.lane === undefined);
+  const layOut = async (containerRoom) => {
+    if (containerRoom) {
+      for (const n of withoutLane) delete n.lane;
+      for (const { proc, nodes, lanes } of given) {
+        proc.nodes = [...nodes];
+        if (lanes) proc.lanes = [...lanes];
+      }
+    }
+    const elkResult = await runElkLayout(logicCoreToElk(lc,
+      { elkWrapping, poolOrder, cycleBreaking, layerSpacing, reserveAttachedSpace, containerRoom }));
+    return { elkResult, coordMap: buildCoordinateMap(elkResult, lc, { relaid: containerRoom !== undefined }) };
+  };
+  let { elkResult, coordMap } = await layOut();
+  // ELK does not know the artifacts, so one centred under a step near the border of an expanded
+  // subprocess can reach beyond it (DI06). Only then: lay the diagram out again with the missing room in
+  // that subprocess. One more run is the rule; the limit only bounds a case that would never settle.
+  let room = artifactRoom(coordMap.coords, lc);
+  for (let run = 0; room && run < MAX_ROOM_RUNS; run++) {
+    ({ elkResult, coordMap } = await layOut(room));
+    room = artifactRoom(coordMap.coords, lc, room);
+  }
   const layoutInfos = elkResult.layoutInfos ?? [];
-  const coordMap  = buildCoordinateMap(elkResult, lc);
 
   // Edge simplification: collapse ELK's layer-column jogs into clean L-shapes
   // where node-bbox collision allows it — never an L that would lie on an
