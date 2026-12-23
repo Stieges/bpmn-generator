@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - What it costs: a repaired flow can be longer, cross more flows or run close beside another line, and the hints about labels crossed by a flow (H18) can increase on a repaired diagram (of nine measured stages one went from 12 to 16, six went down, two stayed the same). A few findings stay where a boundary event has no free way out.
 - The obstacle-aware router tests each step of its search grid once instead of once per direction it is reached from. Same routes. With the larger grid above included, the widest measured stages take a third to a half of the time they took before (ten routes in the lane view: 82 s to 36 s).
 
+### Security
+
+- Lockfile: `hono` 4.13.21 → 4.13.27, for a low advisory in its AWS Lambda adapters (fixed in 4.13.26). It reaches the tree through the MCP SDK (shipped); the generator does not use those adapters. No source change.
+
 ## [4.0.0] - 2026-12-10
 
 The final release of 4.0.0, after two release candidates, published as a GitHub release (not on npm). Coming
