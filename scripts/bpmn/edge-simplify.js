@@ -1102,9 +1102,10 @@ function artifactHits(points, coords, entry, isFlowNode) {
  */
 export function repairRemainingFlowDefects(edgeCoords, coords, edges, skipIds = new Set(), {
   defects = new Map(), shapeOf = () => 'rect', fixedEndpoints = new Set(), isFlowNode = () => true, hostOf = new Map(),
-  maxGridPoints = DEFAULT_MAX_GRID_POINTS,
+  maxGridPoints,
 } = {}) {
   if (!defects.size) return edgeCoords;
+  const gridLimit = maxGridPoints ?? DEFAULT_MAX_GRID_POINTS;
   const entries = [];
   for (const e of edges || []) {
     if (skipIds.has(e.id)) continue;
@@ -1141,7 +1142,7 @@ export function repairRemainingFlowDefects(edgeCoords, coords, edges, skipIds = 
 
       const unrelated = entries.filter(o => !adjacent(entry, o));
       let best = null;
-      for (const gridPoints of [maxGridPoints, REPAIR_GRID_FACTOR * maxGridPoints]) {
+      for (const gridPoints of [gridLimit, REPAIR_GRID_FACTOR * gridLimit]) {
         if (best) break;
         for (const { cand, s, t } of routesBetweenPorts(
           ports(srcBox, entry.points[0], entry.source), ports(tgtBox, entry.points[entry.points.length - 1], entry.target),

@@ -59,6 +59,11 @@ describe('the grid limit of the repair passes', () => {
     expect(defectsOf(f, repair(f))).toEqual(new Map());
   });
 
+  test.each([undefined, null])('a limit of %s is the default one, here too', (maxGridPoints) => {
+    const f = field(35);
+    expect(defectsOf(f, repair(f, { maxGridPoints }))).toEqual(new Map());
+  });
+
   test('it stays bounded: beyond four times the limit the route is kept', () => {
     const f = field(35);
     expect(repair(f, { maxGridPoints: 1000 })).toBe(f.edgeCoords);
