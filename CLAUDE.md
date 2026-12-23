@@ -39,7 +39,7 @@ scripts/bpmn/ — Core Pipeline (run on every generate call)
     │                          di-check.js (sequenceFlowDefects), ../shared/utils.js (layoutStage: every layout
     │                          pass of one diagram, from ELK to the finished coordMap; called by pipeline.js)
     ├── validate.js          ← rules.js
-    ├── rules.js             ← types.js, workflow-net.js, optimize.js, icons.js (markerOf), naming/index.js (M01/M02 follow the model's `language`)
+    ├── rules.js             ← ../shared/rule-register.js (thresholds of P01–P03), types.js, workflow-net.js, optimize.js, icons.js (markerOf), naming/index.js (M01/M02 follow the model's `language`)
     ├── scenario-rules.js    ← workflow-net.js, ../shared/rule-catalog.js (SC01, SC06 — the BPMN rules of the scenario pipeline; called only by scenarios/pipeline.js)
     ├── optimize.js          ← types.js, topology.js (opt-in Optimization Advisory layer O01–O04, invoked by rules.js)
     ├── workflow-net.js      ← types.js
