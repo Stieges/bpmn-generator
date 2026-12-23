@@ -24,13 +24,48 @@ function logicCoreToElk(lc, opts = {}) {
 
   // Decide if wrapping should be applied at the current subgraph level
   const wrappingOpts = resolveWrappingOpts(lc, opts);
+  const layered = layeredOverrides(opts);
 
   // Multi-pool mode
   if (lc.pools && lc.pools.length > 0) {
-    return buildMultiPoolElk(lc, wrappingOpts);
+    return buildMultiPoolElk(lc, wrappingOpts, dataRowsOf(lc), layered);
   }
   // Single-pool mode
-  return buildSingleProcessElk(lc, wrappingOpts);
+  return buildSingleProcessElk(lc, wrappingOpts, dataRowsOf(lc), layered);
+}
+
+/** View value of `layout.cycleBreaking` → ELK's cycle breaking strategy. */
+const CYCLE_BREAKING = Object.freeze({ 'model-order-greedy': 'GREEDY_MODEL_ORDER', 'depth-first': 'DEPTH_FIRST' });
+const LAYER_SPACING_MIN = 20;
+const LAYER_SPACING_MAX = 400;
+
+/**
+ * ELK options one call sets over `config.json -> elk.layered`, on EVERY layered graph: the process
+ * or pool and each expanded subprocess in it (wrapping, by contrast, is top level only). Only the
+ * given keys appear, so without any the graphs stay as they were.
+ *
+ * @param {{ cycleBreaking?: 'model-order-greedy'|'depth-first', layerSpacing?: number }} [options]
+ *   `layerSpacing`: px between two layers, 20 to 400
+ * @returns {Object} layout properties (possibly empty)
+ */
+function layeredOverrides({ cycleBreaking, layerSpacing } = {}) {
+  const out = {};
+  if (cycleBreaking !== undefined) {
+    if (!Object.hasOwn(CYCLE_BREAKING, cycleBreaking)) {
+      throw new TypeError(`cycleBreaking must be one of ${Object.keys(CYCLE_BREAKING).join(', ')} (got ${JSON.stringify(cycleBreaking)})`);
+    }
+    out['elk.layered.cycleBreaking.strategy'] = CYCLE_BREAKING[cycleBreaking];
+  }
+  if (layerSpacing !== undefined) {
+    if (!Number.isFinite(layerSpacing)) {
+      throw new TypeError(`layerSpacing must be a number (got ${JSON.stringify(layerSpacing)})`);
+    }
+    if (layerSpacing < LAYER_SPACING_MIN || layerSpacing > LAYER_SPACING_MAX) {
+      throw new RangeError(`layerSpacing must be ${LAYER_SPACING_MIN} to ${LAYER_SPACING_MAX} px (got ${layerSpacing})`);
+    }
+    out['elk.layered.spacing.nodeNodeBetweenLayers'] = String(layerSpacing);
+  }
+  return out;
 }
 
 const WRAPPING_MODES = new Set(['off', 'auto', 'always']);
@@ -82,7 +117,7 @@ function resolveWrappingOpts(lc, opts) {
   };
 }
 
-function buildSingleProcessElk(proc, wrappingOpts = {}, dataRows = dataRowsOf(proc)) {
+function buildSingleProcessElk(proc, wrappingOpts = {}, dataRows = dataRowsOf(proc), layered = {}) {
   const nodes = proc.nodes || [];
   const edges = proc.edges || [];
   const lanes = proc.lanes || [];
@@ -90,14 +125,14 @@ function buildSingleProcessElk(proc, wrappingOpts = {}, dataRows = dataRowsOf(pr
   const hasPools = lanes.length > 0;
 
   if (hasPools) {
-    return buildLanedProcessElk(proc, wrappingOpts, dataRows);
+    return buildLanedProcessElk(proc, wrappingOpts, dataRows, layered);
   }
 
   return {
     id: 'root',
-    properties: { ...elkDefaults(), ...wrappingOpts },
+    properties: { ...elkDefaults(), ...layered, ...wrappingOpts },
     children: nodes.filter(n => !isBoundaryEvent(n) && !isArtifact(n.type))
-                   .map(n => buildElkNode(n, dataRows)),
+                   .map(n => buildElkNode(n, dataRows, layered)),
     edges: buildElkEdges(nodes, edges),
   };
 }
@@ -130,7 +165,7 @@ function buildElkEdges(nodes, edges) {
     .map((e, i) => buildElkEdge(e, i));
 }
 
-function buildLanedProcessElk(proc, wrappingOpts = {}, dataRows = dataRowsOf(proc)) {
+function buildLanedProcessElk(proc, wrappingOpts = {}, dataRows = dataRowsOf(proc), layered = {}) {
   const nodes = proc.nodes || [];
   const edges = proc.edges || [];
   const lanes = proc.lanes || [];
@@ -152,7 +187,7 @@ function buildLanedProcessElk(proc, wrappingOpts = {}, dataRows = dataRowsOf(pro
 
   const flatChildren = nodes
     .filter(n => !isBoundaryEvent(n) && !isArtifact(n.type))
-    .map(n => buildElkNode(n, dataRows));
+    .map(n => buildElkNode(n, dataRows, layered));
 
   // ALL edges (intra-lane + cross-lane) in one flat list
   const flatEdges = buildElkEdges(nodes, edges);
@@ -161,6 +196,7 @@ function buildLanedProcessElk(proc, wrappingOpts = {}, dataRows = dataRowsOf(pro
     id: 'pool',
     properties: {
       ...CFG.elk.layered,
+      ...layered,
       // Left padding carries THREE things: the pool's own header strip, the
       // lane's header strip, and clearance for the first element. The lane strip
       // used to be missing from the budget, leaving 3 px between an event's
@@ -176,7 +212,7 @@ function buildLanedProcessElk(proc, wrappingOpts = {}, dataRows = dataRowsOf(pro
   };
 }
 
-function buildMultiPoolElk(lc, wrappingOpts = {}, dataRows = dataRowsOf(lc)) {
+function buildMultiPoolElk(lc, wrappingOpts = {}, dataRows = dataRowsOf(lc), layered = {}) {
   const pools = lc.pools || [];
   const collapsedPools = lc.collapsedPools || [];
   const poolElkChildren = [];
@@ -189,7 +225,7 @@ function buildMultiPoolElk(lc, wrappingOpts = {}, dataRows = dataRowsOf(lc)) {
         // (it is also used as a standalone root). Spreading it after `id`
         // would give every laned pool the same ELK id and collapse them
         // onto identical coordinates.
-        ...buildLanedProcessElk(pool, wrappingOpts, dataRows),
+        ...buildLanedProcessElk(pool, wrappingOpts, dataRows, layered),
         id: pool.id,
         labels: [{ text: pool.name || pool.id }],
       });
@@ -201,11 +237,12 @@ function buildMultiPoolElk(lc, wrappingOpts = {}, dataRows = dataRowsOf(lc)) {
         labels: [{ text: pool.name || pool.id }],
         properties: {
           ...elkDefaults(),
+          ...layered,
           'elk.padding': `[top=${LANE_PADDING},left=${LANE_PADDING + LANE_HEADER_W},bottom=${LANE_PADDING},right=${LANE_PADDING}]`,
           ...wrappingOpts,  // merge wrapping into laneless pool's layered layout
         },
         children: nodes.filter(n => !isBoundaryEvent(n) && !isArtifact(n.type))
-                       .map(n => buildElkNode(n, dataRows)),
+                       .map(n => buildElkNode(n, dataRows, layered)),
         edges: buildElkEdges(nodes, edges),
       });
     }
@@ -243,7 +280,7 @@ function buildMultiPoolElk(lc, wrappingOpts = {}, dataRows = dataRowsOf(lc)) {
   };
 }
 
-function buildElkNode(node, dataRows = NO_DATA_ROWS) {
+function buildElkNode(node, dataRows = NO_DATA_ROWS, layered = {}) {
   const needsExternalLabel = isEvent(node.type) || isGateway(node.type);
   const props = {
     'elk.nodeLabels.placement': 'INSIDE V_CENTER H_CENTER',
@@ -261,7 +298,7 @@ function buildElkNode(node, dataRows = NO_DATA_ROWS) {
   if (node.isExpanded && node.nodes && node.nodes.length > 0) {
     const minSz = SHAPE._expandedSubProcess || { w: 350, h: 200 };
     const childNodes = node.nodes.filter(n => !isBoundaryEvent(n) && !isArtifact(n.type))
-                                 .map(n => buildElkNode(n, dataRows));
+                                 .map(n => buildElkNode(n, dataRows, layered));
     const childEdges = buildElkEdges(node.nodes, node.edges || []);
     const artifactReserve = artifactReserveHeight(node.nodes, dataRows);
     return {
@@ -272,6 +309,7 @@ function buildElkNode(node, dataRows = NO_DATA_ROWS) {
       properties: {
         ...props,
         ...elkDefaults(),
+        ...layered,
         'elk.padding': `[top=${CFG.layout.subProcessTitleBand},left=20,bottom=${20 + artifactReserve},right=20]`,
       },
       children: childNodes,
@@ -509,4 +547,4 @@ function hasWrapping(node) {
     || (node.children ?? []).some(hasWrapping);
 }
 
-export { resolveElkWrapping, runElkLayout, logicCoreToElk, buildSingleProcessElk, buildLanedProcessElk, buildMultiPoolElk, buildElkNode, buildElkEdge, elkDefaults };
+export { CYCLE_BREAKING, layeredOverrides, resolveElkWrapping, runElkLayout, logicCoreToElk, buildSingleProcessElk, buildLanedProcessElk, buildMultiPoolElk, buildElkNode, buildElkEdge, elkDefaults };
