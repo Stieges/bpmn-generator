@@ -8,8 +8,8 @@
 import { describe, test, expect } from '@jest/globals';
 import { runPipeline } from './pipeline.js';
 import { logicCoreToElk, runElkLayout } from './layout.js';
-import { buildCoordinateMap, artifactSize, flattenProcessNodes, flattenProcessEdges } from './coordinates.js';
-import { centreCornerDocks, repairRemainingFlowDefects } from './edge-simplify.js';
+import { buildCoordinateMap, artifactSize, flattenProcessNodes, flattenProcessEdges, edgeLabelBox, labelHitsRoute } from './coordinates.js';
+import { centreCornerDocks, repairRemainingFlowDefects, separateBoundaryFlows } from './edge-simplify.js';
 import { checkDiagramIntegrity } from './di-check.js';
 import { SHAPE, ARTIFACT_GAP } from './constants.js';
 import { buildStage } from '../../tests/support/stage-builder.mjs';
@@ -134,6 +134,25 @@ describe('the ELK box of an anchor', () => {
     expect(box(lc).h).toBe(SHAPE.userTask.h + stack);
   });
 
+  test('two artifacts linked only to each other hang on no step: nothing is reserved, and the walk ends', () => {
+    const ring = lending({ notes: twoNotes, associations: [{ id: 'a', source: 'n1', target: 'n2' }, { id: 'b', source: 'n2', target: 'n1' }] });
+    expect(box(ring)).toEqual({ w: SHAPE.userTask.w, h: SHAPE.userTask.h });
+  });
+
+  test('derived data references keep their own row: no height for them, and a wider note widens the box around it', () => {
+    const refs = ['d1', 'd2', 'd3'].map((id) => ({ id, type: 'dataObjectReference', name: 'Akte', _dataRef: true }));
+    const toStep = refs.map((d) => ({ id: `a-${d.id}`, source: 't', target: d.id, _access: 'write' }));
+    const node = (lc, opts = { reserveAttachedSpace: true }) => elkNode(logicCoreToElk(clone(lc), opts), 't');
+    const row = lending({ notes: refs, associations: toStep });
+    const plain = node(row, {});
+    expect(plain._dataPadX).toBeGreaterThan(0);
+    expect(node(row)).toMatchObject({ width: plain.width, height: plain.height, _dataPadX: plain._dataPadX });
+    // a note wider than that row: the shape stays in the middle of the box
+    const both = node(lending({ notes: [...refs.slice(0, 2), note('n', LONG_NOTE)], associations: [...toStep.slice(0, 2), { id: 'a', source: 'n', target: 't' }] }));
+    expect(both.width).toBe(artifactSize(note('n', LONG_NOTE)).w);
+    expect(both._dataPadX).toBeCloseTo((both.width - SHAPE.userTask.w) / 2, 6);
+  });
+
   test('a gateway keeps the label height it already has', () => {
     const lc = lending({ nodes: [{ id: 'g', type: 'exclusiveGateway', name: 'Vorgemerkt?' }], notes: [twoNotes[1]],
       associations: [{ id: 'a', source: 'n2', target: 'g' }] });
@@ -156,6 +175,91 @@ describe('the ELK box of an anchor', () => {
     expect(coords.t).toMatchObject({ w: SHAPE.userTask.w, h: SHAPE.userTask.h });
     expect(coords.n1.y).toBe(coords.t.y + coords.t.h + ARTIFACT_GAP);
     expect(coords.n1.x + coords.n1.w / 2).toBeCloseTo(coords.t.x + coords.t.w / 2, 6);
+  });
+});
+
+describe('fan-out of an exclusive gateway', () => {
+  // The first branch carries a wide note, so its shape sits further right in its box than the others.
+  const fan = (head, extra = {}) => ({
+    id: 'ausleihe', name: 'Ausleihe',
+    nodes: [
+      { id: 's', type: 'startEvent', name: 'Anfrage' }, { id: 'g', type: 'exclusiveGateway', name: 'Welcher Fall?' },
+      { id: 'a', type: 'userTask', name: 'Medium buchen' }, { id: 'b', type: 'userTask', name: 'Gebühr erfassen' }, head,
+      { id: 'j', type: 'exclusiveGateway' }, { id: 'e', type: 'endEvent', name: 'Fertig' }, note('n', LONG_NOTE), ...(extra.nodes ?? []),
+    ],
+    edges: [
+      { id: 'f0', source: 's', target: 'g' }, ...['a', 'b', 'c'].flatMap((id) => [
+        { id: `g-${id}`, source: 'g', target: id, label: id }, { id: `${id}-j`, source: id, target: 'j' }]),
+      { id: 'f7', source: 'j', target: 'e' }, ...(extra.edges ?? []),
+    ],
+    associations: [{ id: 'as', source: 'n', target: 'a' }, ...(extra.associations ?? [])],
+  });
+  const task = { id: 'c', type: 'userTask', name: 'Fernleihe' };
+  const centre = (b) => b.x + b.w / 2;
+  const laid = async (lc) => {
+    const r = await runPipeline(clone(lc), { view: VIEW });
+    expect(r.diagnostics.issues).toEqual([]);
+    return r.coordMap;
+  };
+
+  test('an expanded subprocess keeps its children', async () => {
+    const { coords, edgeCoords } = await laid(fan({
+      id: 'c', type: 'subProcess', name: 'Fernleihe', isExpanded: true,
+      nodes: [{ id: 'cs', type: 'startEvent', name: 'Los' }, { id: 'ct', type: 'task', name: 'Bestellen' }, { id: 'ce', type: 'endEvent', name: 'Da' }],
+      edges: [{ id: 'k1', source: 'cs', target: 'ct' }, { id: 'k2', source: 'ct', target: 'ce' }],
+    }));
+    for (const id of ['cs', 'ct', 'ce']) {
+      expect(coords[id].x).toBeGreaterThan(coords.c.x);
+      expect(coords[id].x + coords[id].w).toBeLessThan(coords.c.x + coords.c.w);
+    }
+    expect(edgeCoords['g-c'].at(-1).x).toBeCloseTo(coords.c.x, 6);
+    expect(edgeCoords['c-j'][0].x).toBeCloseTo(coords.c.x + coords.c.w, 6);
+  });
+
+  test('a branch keeps its boundary event and its note', async () => {
+    const ev = await laid(fan(task, { nodes: [{ id: 'ev', type: 'boundaryEvent', marker: 'error', attachedTo: 'c', name: 'Fehler' }, { id: 'x', type: 'endEvent', name: 'Abbruch' }],
+      edges: [{ id: 'f8', source: 'ev', target: 'x' }] }));
+    expect(centre(ev.coords.ev)).toBeCloseTo(centre(ev.coords.c), 6);
+    const second = await laid(fan(task, { nodes: [note('n2', 'Frist')], associations: [{ id: 'as2', source: 'n2', target: 'c' }] }));
+    expect(centre(second.coords.n2)).toBeCloseTo(centre(second.coords.c), 6);
+    expect(centre(second.coords.n)).toBeCloseTo(centre(second.coords.a), 6);
+  });
+
+  // No wide note here: two branches of different length, whose second one ELK puts 20 px further left.
+  const uneven = ({ b = { id: 'b', type: 'userTask', name: 'Absagen' }, nodes = [], edges = [] } = {}) => ({
+    id: 'ausleihe', name: 'Ausleihe',
+    nodes: [
+      { id: 's', type: 'startEvent', name: 'Anfrage' }, { id: 'g', type: 'exclusiveGateway', name: 'Welcher Fall?' },
+      { id: 'a', type: 'userTask', name: 'Buchen' }, { id: 'j', type: 'exclusiveGateway' }, { id: 'k', type: 'userTask', name: 'Ausgeben' }, b,
+      { id: 'e', type: 'endEvent', name: 'Fertig' }, { id: 'x', type: 'endEvent', name: 'Abgesagt' }, ...nodes,
+    ],
+    edges: [...[['s', 'g'], ['g', 'j', 'sofort'], ['g', 'a', 'buchen'], ['a', 'j'], ['g', 'b', 'nein'], ['j', 'k'], ['k', 'e'], ['b', 'x']], ...edges]
+      .map(([source, target, label]) => ({ id: `${source}-${target}`, source, target, ...(label ? { label } : {}) })),
+  });
+  const event = (attachedTo) => ({ nodes: [{ id: 'ev', type: 'boundaryEvent', marker: 'error', attachedTo, name: 'Fehler' }, { id: 'ex', type: 'endEvent', name: 'Abbruch' }], edges: [['ev', 'ex']] });
+
+  test('where nothing is attached the branches are aligned as without the key', async () => {
+    const { coords } = await laid(uneven());
+    expect(coords).toEqual((await runPipeline(uneven())).coordMap.coords);
+    expect(coords.b.x).toBeCloseTo(coords.a.x, 6);
+  });
+
+  test('children or a boundary event alone are enough to keep the places', async () => {
+    const sub = await laid(uneven({ b: { id: 'b', type: 'subProcess', name: 'Fernleihe', isExpanded: true,
+      nodes: [{ id: 'cs', type: 'startEvent', name: 'Los' }, { id: 'ce', type: 'endEvent', name: 'Da' }], edges: [{ id: 'k1', source: 'cs', target: 'ce' }] } }));
+    expect((sub.coords.cs.x + sub.coords.ce.x + sub.coords.ce.w) / 2).toBeCloseTo(centre(sub.coords.b), 6);
+    const ev = await laid(uneven(event('b')));
+    expect(centre(ev.coords.ev)).toBeCloseTo(centre(ev.coords.b), 6);
+  });
+
+  test('a boundary event on a node behind the branches counts too', async () => {
+    const lc = uneven(event('u'));
+    const task = (id, name) => ({ id, type: 'userTask', name });
+    lc.nodes = [...lc.nodes.filter((n) => !['j', 'k', 'x'].includes(n.id)), ...[['c', 'Verlängern'], ['u', 'Ausgeben'], ['v', 'Mahnen'], ['w', 'Melden'], ['z', 'Ablegen']].map(([id, name]) => task(id, name))];
+    lc.edges = [['s', 'g'], ['g', 'a', '1'], ['g', 'b', '2'], ['g', 'c', '3'], ['a', 'u'], ['b', 'v'], ['c', 'w'], ['u', 'z'], ['z', 'w'], ['v', 'w'], ['w', 'e'], ['ev', 'ex']]
+      .map(([source, target, label]) => ({ id: `${source}-${target}`, source, target, ...(label ? { label } : {}) }));
+    const { coords } = await laid(lc);
+    expect(centre(coords.ev)).toBeCloseTo(centre(coords.u), 6);
   });
 });
 
@@ -259,6 +363,118 @@ describe('centreCornerDocks', () => {
     expect(run({ ...coords, c: task(200, -80), d: task(1000, 1000) }, across, [...edges, flow('g', 'c', 'd')])).toBe(across);
   });
 
+  test('does not cross a flow of its own nodes, nor dock beside another one at the far end', () => {
+    // g comes from the same task and ends just above f: at the middle of b the two would cross
+    const coords = { a: task(0, 0), b: task(300, 200), c: { x: 240, y: 258, w: 20, h: 10 } };
+    const routes = { f: pts([100, 40], [200, 40], [200, 275], [300, 275]), g: pts([50, 0], [50, -30], [250, -30], [250, 258]) };
+    const out = run(coords, routes, [flow('f', 'a', 'b'), flow('g', 'a', 'c')]);
+    // so it only steps up behind g
+    expect(out.f).toEqual(pts([100, 40], [200, 40], [200, 275], [270, 275], [270, 240], [300, 240]));
+    // a straight flow that slides as a whole: 45 is taken at b
+    const straight = { f: pts([100, 72], [300, 72]), h: pts([200, 300], [250, 300], [250, 47], [300, 47]) };
+    const both = run({ a: task(0, 0), b: task(300, 30), c: task(100, 260) }, straight, [flow('f', 'a', 'b'), flow('h', 'c', 'b')]);
+    expect(Math.abs(both.f.at(-1).y - both.h.at(-1).y)).toBeGreaterThanOrEqual(10);
+  });
+
+  test('a flow blocked by one that moves later gets its turn in the next pass', () => {
+    // f1 may not lie on f2 (y 240); f2 leaves that height only after f1 was looked at
+    const coords = { a: task(0, 0), b: task(300, 200), c: task(0, 400) };
+    const routes = {
+      f1: pts([100, 40], [200, 40], [200, 275], [300, 275]),
+      f2: pts([100, 440], [240, 440], [240, 278], [300, 278]),
+    };
+    const out = run(coords, routes, [flow('f1', 'a', 'b'), flow('f2', 'c', 'b')]);
+    for (const id of ['f1', 'f2']) expect(280 - out[id].at(-1).y).toBeGreaterThanOrEqual(CORNER_PX);
+  });
+
+  test('a loop whose flows make room for each other only one after the other leaves no corner dock', async () => {
+    const lc = {
+      id: 'p', name: 'Ausleihe',
+      nodes: [
+        { id: 's', type: 'startEvent', name: 'Anfrage' }, { id: 'j', type: 'exclusiveGateway' }, { id: 't', type: 'subProcess', name: 'Fernleihe' },
+        { id: 'l', type: 'exclusiveGateway', name: 'Nochmal?' }, { id: 'e', type: 'endEvent', name: 'Fertig' },
+        { id: 'ev', type: 'boundaryEvent', marker: 'error', attachedTo: 't', name: 'Buchung fehlgeschlagen' }, { id: 'h', type: 'userTask', name: 'Nacharbeit' },
+        note('n', 'Sehr lange Anmerkung zur Ausleihe, die über mehrere Zeilen läuft und am Ende noch einmal alle Bedingungen nennt, die gelten müssen'),
+      ],
+      edges: [{ id: 'f1', source: 't', target: 'j' }, { id: 'f2', source: 'j', target: 'l' }, { id: 'f3', source: 'l', target: 't', label: 'ja' },
+        { id: 'f4', source: 'h', target: 'j' }, { id: 'f5', source: 'ev', target: 'h' }],
+      associations: [{ id: 'a', source: 'ev', target: 'n' }],
+    };
+    const { coords, edgeCoords } = (await runPipeline(clone(lc), { view: VIEW })).coordMap;
+    expect(cornerDocks(lc, coords, edgeCoords)).toEqual([]);
+  });
+
+  test('a flow in and a flow out on one point part, on a side and on the top edge', () => {
+    const coords = { m: task(0, 0), t: task(300, 300), z: task(600, 0) };
+    const edges = [flow('in', 'm', 't'), flow('out', 't', 'z')];
+    const right = run(coords, { in: pts([100, 40], [450, 40], [450, 340], [400, 340]), out: pts([400, 340], [640, 340], [640, 80]) }, edges);
+    expect(Math.abs(right.in.at(-1).y - right.out[0].y)).toBeGreaterThanOrEqual(10);
+    const top = run(coords, { in: pts([100, 40], [350, 40], [350, 300]), out: pts([350, 300], [350, 60], [600, 60]) }, edges);
+    expect(Math.abs(top.in.at(-1).x - top.out[0].x)).toBeGreaterThanOrEqual(10);
+    expect(top.in.at(-1).y).toBe(300);
+    // two flows into one point read as a merge and stay
+    const merge = { in: pts([100, 40], [350, 40], [350, 300]), two: pts([600, 40], [350, 40], [350, 300]) };
+    expect(run(coords, merge, [flow('in', 'm', 't'), flow('two', 'z', 't')])).toBe(merge);
+  });
+
+  test('Z in system view: no task is entered where it is left', async () => {
+    const { lc, routes } = await stage('Z', 'S', buildStage({ ...shapeOf('Z'), variant: 'S' }).acceptanceView);
+    const gateways = new Set(nodesOf(lc).filter((n) => /Gateway/.test(n.type)).map((n) => n.id));
+    const shared = edgesOf(lc).flatMap((i) => edgesOf(lc).filter((o) => o.source === i.target && !gateways.has(i.target)
+      && Math.hypot(routes[i.id].at(-1).x - routes[o.id][0].x, routes[i.id].at(-1).y - routes[o.id][0].y) < 1).map((o) => `${i.id}|${o.id}`));
+    expect(shared).toEqual([]);
+  }, 60000);
+
+  test('the label of another flow leaves the line of a flow that moved', async () => {
+    const lc = {
+      pools: [
+        {
+          id: 'ausleihe', name: 'Ausleihe',
+          nodes: [
+            { id: 's', type: 'startEvent', name: 'Anfrage eingegangen' }, { id: 'g', type: 'exclusiveGateway', name: 'Medium vorhanden?' },
+            { id: 'c', type: 'subProcess', name: 'Fernleihe' }, { id: 't1', type: 'manualTask', name: 'Medium buchen' },
+            { id: 't2', type: 'manualTask', name: 'Prüfen' }, { id: 'j', type: 'exclusiveGateway' }, { id: 'e', type: 'endEvent', name: 'Fertig' },
+            note('n', 'Gebühr erfassen'), { id: 'd', type: 'dataObjectReference', name: 'A' },
+          ],
+          edges: [
+            { id: 'f1', source: 's', target: 'g' }, { id: 'f2', source: 'g', target: 'c', label: 'Fall 0' }, { id: 'f3', source: 'c', target: 't1' },
+            { id: 'f4', source: 't1', target: 'j' }, { id: 'f5', source: 'g', target: 't2', label: 'Fall 1' }, { id: 'f6', source: 't2', target: 'j' },
+          ],
+        },
+        { id: 'magazin', name: 'Magazin', lanes: [{ id: 'm', name: 'Ausgabe' }], nodes: [{ id: 'ms', type: 'startEvent', lane: 'm' }, { id: 'me', type: 'endEvent', lane: 'm' }], edges: [] },
+      ],
+      associations: [{ id: 'a1', source: 't2', target: 'n' }, { id: 'a2', source: 'd', target: 'g' }],
+    };
+    const { edgeLabels, edgeCoords } = (await runPipeline(clone(lc), { view: VIEW })).coordMap;
+    for (const id of ['f2', 'f5']) {
+      const crossed = lc.pools[0].edges.filter((e) => labelHitsRoute(edgeLabelBox(edgeLabels[id]), edgeCoords[e.id]));
+      expect([id, crossed.map((e) => e.id)]).toEqual([id, []]);
+    }
+  });
+
+  test('a label the moved flow would leave under a line gets another place, inside a subprocess too', async () => {
+    const long = 'Bei Vormerkung zuerst die Reihenfolge der Anfragen prüfen';
+    const lc = {
+      id: 'p', name: 'Ausleihe',
+      nodes: [{ id: 's', type: 'startEvent', name: 'Anfrage' }, { id: 'e', type: 'endEvent', name: 'Fertig' }, {
+        id: 'sub', type: 'subProcess', name: 'Fernleihe', isExpanded: true,
+        nodes: [
+          { id: 'd1', type: 'dataObjectReference', name: long }, { id: 'd2', type: 'dataStoreReference', name: long }, { id: 'cs', type: 'startEvent', name: 'Start eingegangen' },
+          { id: 'g', type: 'exclusiveGateway', name: 'Medium vorhanden?' }, { id: 'j', type: 'exclusiveGateway' }, { id: 't1', type: 'userTask', name: 'Gebühr erfassen und Beleg an die Ausleihe geben' },
+          { id: 't2', type: 'subProcess', name: 'Zugeklappt' }, { id: 't3', type: 'manualTask', name: 'Medium buchen' }, { id: 'ce', type: 'endEvent', name: 'Fertig' },
+        ],
+        edges: [{ id: 'k1', source: 'cs', target: 'g' }, { id: 'k2', source: 'g', target: 't1', label: 'Fall 0' }, { id: 'k3', source: 't1', target: 't2' },
+          { id: 'k4', source: 't2', target: 'j' }, { id: 'k5', source: 'g', target: 't3', label: 'Fall 1' }, { id: 'k6', source: 't3', target: 'j' }],
+      }],
+      edges: [], associations: [{ id: 'a1', source: 'd1', target: 't3' }, { id: 'a2', source: 'd2', target: 'g' }],
+    };
+    const { edgeLabels, edgeCoords } = (await runPipeline(clone(lc), { view: VIEW })).coordMap;
+    for (const id of ['k2', 'k5']) {
+      const crossed = edgesOf(lc).filter((e) => labelHitsRoute(edgeLabelBox(edgeLabels[id]), edgeCoords[e.id]));
+      expect([id, crossed.map((e) => e.id)]).toEqual([id, []]);
+    }
+  });
+
   test('a dock 15 px from the corner stays, and the map with it', () => {
     const routes = { f: pts([100, 40], [200, 40], [200, 265], [300, 265]) };
     expect(run({ a: task(0, 0), b: task(300, 200) }, routes, [flow('f', 'a', 'b')])).toBe(routes);
@@ -300,6 +516,90 @@ describe('boundary flows along their host', () => {
       : c.x === d.x && within(c.x, a.x, b.x) && within(a.y, c.y, d.y))));
     expect(crossed).toEqual([]);
   }, 60000);
+
+  test('no re-route through a note: another way is taken, and without one the flow stays along the host', () => {
+    const repair = (box) => {
+      const coords = { h: { x: 0, y: 0, w: 100, h: 80 }, ev: { x: 32, y: 62, w: 36, h: 36 }, t: { x: 300, y: 200, w: 100, h: 80 }, n: box };
+      const routes = { f: [{ x: 68, y: 80 }, { x: 350, y: 80 }, { x: 350, y: 200 }] };
+      const out = repairRemainingFlowDefects(routes, coords, [{ id: 'f', source: 'ev', target: 't' }], new Set(), {
+        shapeOf: (id) => (id === 'ev' ? 'circle' : 'rect'), isFlowNode: (id) => id !== 'n', fixedEndpoints: new Set(['ev']), hostOf: new Map([['ev', 'h']]), hostRuns: true });
+      return out === routes ? null : out.f;
+    };
+    const through = (pts, b) => segs(pts).some((sg) => segmentMeets(sg, b));
+    // right below the event: every way out leads through it
+    expect(repair({ x: -40, y: 95, w: 180, h: 60 })).toBeNull();
+    // further down, across the straight way to the target: around it
+    const note2 = { x: 20, y: 130, w: 120, h: 130 };
+    const out = repair(note2);
+    expect(out[0]).toEqual({ x: 50, y: 98 });
+    expect(through(out, note2)).toBe(false);
+  });
+
+  const laidOut = async (nodes, edges, associations) => {
+    const lc = { id: 'p', name: 'Ausleihe', nodes: [{ id: 's', type: 'startEvent', name: 'Start eingegangen' }, ...nodes], edges, associations };
+    return { lc, ...(await runPipeline(clone(lc), { view: VIEW })).coordMap };
+  };
+  const event = (id, attachedTo, name, marker = 'error') => ({ id, type: 'boundaryEvent', marker, attachedTo, name });
+
+  test('a way around the note is searched for when the usual search finds only ways through it', async () => {
+    const { lc, coords, edgeCoords } = await laidOut(
+      [{ id: 't', type: 'sendTask', name: 'Medium buchen' }, event('ev', 't', 'Fehler', 'message'), { id: 'x', type: 'endEvent', name: 'Abbruch' }, note('n', LONG_NOTE)],
+      [{ id: 'f', source: 'ev', target: 'x' }], [{ id: 'a', source: 'n', target: 'x' }]);
+    expect(flowsAlongHost(lc, coords, edgeCoords)).toEqual([]);
+    expect(segs(edgeCoords.f).some((sg) => segmentMeets(sg, coords.n))).toBe(false);
+  });
+
+  test('a flow with a DI finding does not go through an artifact either where a way around it exists', async () => {
+    const { coords, edgeCoords } = await laidOut(
+      [{ id: 'j', type: 'exclusiveGateway' }, { id: 't', type: 'userTask', name: 'Gebühr erfassen und Beleg an die Ausleihe geben' }, { id: 'e', type: 'endEvent', name: 'Fertig' },
+        event('b1', 't', 'Buchung fehlgeschlagen', 'timer'), event('b2', 't', 'Fehler', 'timer'), { id: 'd', type: 'dataStoreReference', name: 'Gebühr erfassen' }],
+      [{ id: 'f1', source: 'b1', target: 'j' }, { id: 'f2', source: 'b2', target: 'j' }], [{ id: 'a', source: 't', target: 'd' }]);
+    for (const id of ['f1', 'f2']) expect([id, segs(edgeCoords[id]).some((sg) => segmentMeets(sg, coords.d))]).toEqual([id, false]);
+  });
+
+  test('of two ways the one that does not cross another flow into the same gateway is taken', async () => {
+    const { edgeCoords } = await laidOut(
+      [{ id: 'j', type: 'exclusiveGateway' }, { id: 't', type: 'sendTask', name: 'Medium buchen' }, { id: 'u', type: 'serviceTask', name: 'Prüfen' },
+        event('ev', 't', 'Fehler', 'message'), { id: 'x', type: 'endEvent', name: 'Abbruch' }],
+      [{ id: 'f1', source: 'u', target: 'j' }, { id: 'f2', source: 'ev', target: 'j' }, { id: 'f3', source: 't', target: 'j' }], []);
+    const within = (v, a, b) => v > Math.min(a, b) && v < Math.max(a, b);
+    const cross = (p, q) => segs(p).some(([a, b]) => segs(q).some(([c, d]) => (a.x === b.x ? c.y === d.y && within(a.x, c.x, d.x) && within(c.y, a.y, b.y)
+      : c.x === d.x && within(c.x, a.x, b.x) && within(a.y, c.y, d.y))));
+    for (const id of ['f1', 'f3']) expect([id, cross(edgeCoords.f2, edgeCoords[id])]).toEqual([id, false]);
+  });
+
+  test.each([['Z', 'P'], ['Z', 'S'], ['M21', 'P']])('%s %s: the boundary flow of r1 does not run beside the flow into the same gateway, whose label moves along', async (row, variant) => {
+    const { r, routes } = await stage(row, variant, buildStage({ ...shapeOf(row), variant }).acceptanceView);
+    const other = routes['flow-gw-route-r1-gw-route-r1-merge'];
+    const beside = segs(routes['flow-ev-fail-r1-gw-route-r1-merge']).filter(([a, b]) => a.y === b.y).filter(([a, b]) => segs(other).some(([c, d]) => c.y === d.y
+      && Math.abs(a.y - c.y) < 10 && Math.min(Math.max(a.x, b.x), Math.max(c.x, d.x)) > Math.max(Math.min(a.x, b.x), Math.min(c.x, d.x))));
+    expect(beside).toEqual([]);
+    const label = r.coordMap.edgeLabels['flow-gw-route-r1-gw-route-r1-merge'];
+    expect(segs(other).some(([a, b]) => a.y === b.y && Math.abs(a.y - label.y) < 25 && label.x > Math.min(a.x, b.x) && label.x < Math.max(a.x, b.x))).toBe(true);
+  }, 60000);
+
+  test('the flow beside a boundary flow stays where a new route would cost a crossing', () => {
+    const coords = { h: { x: 200, y: 0, w: 100, h: 80 }, ev: { x: 232, y: 62, w: 36, h: 36 }, g: { x: 0, y: 70, w: 50, h: 50 }, j: { x: 500, y: 30, w: 50, h: 50 } };
+    const routes = { b: [{ x: 250, y: 98 }, { x: 250, y: 105.5 }, { x: 400, y: 105.5 }, { x: 400, y: 55 }, { x: 500, y: 55 }], o: [{ x: 37.5, y: 108 }, { x: 525, y: 108 }, { x: 525, y: 80 }] };
+    const edges = [{ id: 'b', source: 'ev', target: 'j' }, { id: 'o', source: 'g', target: 'j' }];
+    const opts = { shapeOf: (id) => ({ ev: 'circle', h: 'rect' }[id] ?? 'diamond'), fixedEndpoints: new Set(['ev']), hostOf: new Map([['ev', 'h']]) };
+    const out = separateBoundaryFlows(routes, coords, edges, new Set(), opts);
+    expect(out.b).toBe(routes.b);
+    expect(out.o[0]).toEqual({ x: 25, y: 120 });
+    // one more flow above and one below: every way that keeps clear of b has to cross one of them
+    const wall = { ...coords, p: { x: -300, y: 112, w: 100, h: 80 }, q: { x: 900, y: 112, w: 100, h: 80 } };
+    const crossed = { ...routes, w: [{ x: -200, y: 122 }, { x: 900, y: 122 }], v: [{ x: -200, y: -5 }, { x: 900, y: -5 }] };
+    expect(separateBoundaryFlows(crossed, wall, [...edges, ...['w', 'v'].map((id) => ({ id, source: 'p', target: 'q' }))], new Set(), opts)).toBe(crossed);
+  });
+
+  test('the flow beside a boundary flow does not take a detour of more than two bends', async () => {
+    const { edgeCoords } = await laidOut(
+      [{ id: 'g', type: 'exclusiveGateway', name: 'Medium vorhanden?' }, { id: 't', type: 'manualTask', name: 'Medium buchen' }, { id: 'u', type: 'sendTask', name: 'Medium buchen' },
+        { id: 'v', type: 'userTask', name: 'Gebühr erfassen und Beleg an die Ausleihe geben' }, event('b1', 't', 'Fehler'), event('b2', 'v', 'Buchung fehlgeschlagen'),
+        { id: 'x', type: 'endEvent', name: 'Abbruch' }],
+      [{ id: 'f1', source: 'g', target: 't', label: 'Fall 0' }, { id: 'f2', source: 't', target: 'u' }, { id: 'f3', source: 'g', target: 'v', label: 'Fall 1' }, { id: 'f4', source: 'b1', target: 'v' }], []);
+    expect(edgeCoords.f3).toHaveLength(2);
+  });
 
   test('inside a container a re-route that would leave it is refused', () => {
     const repair = (h) => {
@@ -410,7 +710,7 @@ describe('inside an expanded subprocess', () => {
     expect(flowsAlongHost(lc, off.coords, off.edgeCoords)).toEqual(['c-f4']);
     const on = (await runPipeline(clone(lc), { view: VIEW })).coordMap;
     expect(flowsAlongHost(lc, on.coords, on.edgeCoords)).toEqual([]);
-    expect(checkDiagramIntegrity(lc, on).issues).toEqual([]);
+    expect(checkDiagramIntegrity(on, lc).issues).toEqual([]);
   });
 });
 

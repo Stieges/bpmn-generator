@@ -12,9 +12,10 @@ import { layoutText, lineWidth } from '../shared/text-layout.js';
 
 /**
  * Public entry: fills MISSING edge ids on the caller's object (in place, idempotent, deterministic via
- * `assignEdgeIds`); `runPipeline` instead works on a copy.
+ * `assignEdgeIds`); `runPipeline` instead works on a copy. `reserveAttachedSpace`: the ELK graph was built
+ * with that option (it decides about the fan-out alignment, §5.0d).
  */
-function buildCoordinateMap(elkResult, lc) {
+function buildCoordinateMap(elkResult, lc, { reserveAttachedSpace = false } = {}) {
   // Public entry: complete any id-less edge so geometry, XML and SVG all key on the same id (#64).
   assignEdgeIds(lc);
   const coords     = {};
@@ -401,6 +402,11 @@ function buildCoordinateMap(elkResult, lc) {
   //        the join, as the head's successor, onto the column of the task after it: the
   //        join was drawn hidden under that task (DI12). Such a target keeps ELK's place,
   //        and so does every node that is itself a target in the successor column.
+  //        The step moves single boxes: children, boundary events and artifacts of a moved node stay
+  //        behind. With reserveAttachedSpace, whose wider boxes shift the shapes of one column against
+  //        each other, a fan-out with such a node therefore keeps ELK's places. (Moving everything along
+  //        was worse: a container then left its pool and nodes came to lie on foreign flows.)
+  const carrying = reserveAttachedSpace ? carryingNodes(allProcesses, lc.associations) : new Set();
   for (const proc of allProcesses) {
     const edges = proc.edges || [];
     const nodes = proc.nodes || [];
@@ -426,12 +432,14 @@ function buildCoordinateMap(elkResult, lc) {
       const targets = all.filter(id => !all.some(other => other !== id && reaches(other, id, node.id)));
       if (targets.length < 2) continue;
 
+      const succs = targets.flatMap(id => (outgoing[id] || []).filter(s => coords[s] && !all.includes(s)));
+      if ([...targets, ...succs].some(id => carrying.has(id))) continue;
+
       // Align targets to rightmost x
       const maxX = Math.max(...targets.map(id => coords[id].x));
       for (const id of targets) coords[id].x = maxX;
 
       // Align their successors (end events) to a second column
-      const succs = targets.flatMap(id => (outgoing[id] || []).filter(s => coords[s] && !all.includes(s)));
       if (succs.length >= 2) {
         const maxSX = Math.max(...succs.map(id => coords[id].x));
         for (const id of succs) coords[id].x = maxSX;
@@ -1282,6 +1290,18 @@ function artifactPartners(associations) {
     partnerOf[a.target] ??= a.source;
   }
   return partnerOf;
+}
+
+/** Ids of the nodes something is placed in, on or against: children, boundary events, linked artifacts. */
+function carryingNodes(allProcesses, associations) {
+  const partnerOf = artifactPartners(associations);
+  const out = new Set();
+  for (const n of allProcesses.flatMap(p => flattenProcessNodes(p.nodes))) {
+    if (n.nodes?.length) out.add(n.id);
+    if (isBoundaryEvent(n)) out.add(n.attachedTo);
+    if (isArtifact(n.type)) out.add(partnerOf[n.id]);
+  }
+  return out;
 }
 
 /**
