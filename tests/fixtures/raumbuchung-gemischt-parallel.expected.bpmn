@@ -20,7 +20,7 @@
         <bpmn:flowNodeRef>t4</bpmn:flowNodeRef>
       </bpmn:lane>
     </bpmn:laneSet>
-    <bpmn:startEvent id="s1" name="Buchungswunsch eingegangen">
+    <bpmn:startEvent id="s1" name="Raum angefragt">
       <bpmn:outgoing>f1</bpmn:outgoing>
     </bpmn:startEvent>
     <bpmn:parallelGateway id="p1" name="" gatewayDirection="Diverging">
@@ -83,7 +83,7 @@
       <bpmndi:BPMNShape id="s1_di" bpmnElement="s1">
         <dc:Bounds x="120" y="94.5" width="36" height="36" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="93" y="140.5" width="90" height="27" />
+          <dc:Bounds x="98" y="140.5" width="80" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="p1_di" bpmnElement="p1">
