@@ -22,7 +22,7 @@
  * `references/...` today; a copy at pack time touches only packaging.
  */
 
-import { copyFileSync, cpSync, mkdirSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -38,6 +38,8 @@ const FILES = ['input-schema.json', 'input-schema-v2.json', 'prompt-template.md'
 // and every rule file they list.
 const DIRS = ['rulesets'];
 
+// A leftover of an aborted pack would be packed too. Only this generated folder is removed.
+rmSync(DEST_DIR, { recursive: true, force: true });
 mkdirSync(DEST_DIR, { recursive: true });
 for (const name of FILES) {
   mkdirSync(dirname(join(DEST_DIR, name)), { recursive: true });
