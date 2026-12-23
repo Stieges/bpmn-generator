@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import {
   FIXTURES, ALONG_MIN_PX, alongSide, edgeEndsAlongBorder, laneGaps,
   messageFlowThroughNodes, seqFlowThroughNodes, seqThroughOwnShape, edgeLabelHits, LABEL_DISTANCE_TOLERANCE_PX, measureLayout, summarize,
-  summarizeDirection,
+  summarizeDirection, forwardLeftwardFlows,
 } from './layout-metrics.mjs';
 import { flowMetrics, LANE_LINE_HUG_PX } from './flow-metrics.mjs';
 import { CFG } from '../shared/utils.js';
@@ -554,6 +554,40 @@ describe('message flows and uninvolved participants (realistic-collaboration)', 
     test(`no flow runs through a shape of a participant it does not involve (${mode})`, async () => {
       const m = await measureLayout(load('realistic-collaboration.json'), MODES[mode]);
       expect(m.mfThroughNodes.filter((x) => x.relation === 'uninvolved')).toEqual([]);
+    }, 30000);
+  }
+});
+
+describe('forwardLeftwardFlows', () => {
+  const box = (x) => ({ x, y: 0, w: 100, h: 80 });
+  const lc = { id: 'P', nodes: [{ id: 's', type: 'startEvent' }, { id: 'a', type: 'task' }, { id: 'b', type: 'task' }],
+    edges: [{ id: 'f1', source: 's', target: 'a' }, { id: 'f2', source: 'a', target: 'b' }, { id: 'back', source: 'b', target: 'a' }] };
+  const at = (s, a, b) => ({ coords: { s: box(s), a: box(a), b: box(b) } });
+  test('a back edge running leftward does not count; a forward flow does', () => {
+    expect(forwardLeftwardFlows(at(0, 200, 400), lc)).toEqual([]);
+    expect(forwardLeftwardFlows(at(0, 400, 200), lc)).toEqual(['f2']);
+  });
+  test('1 px left is not leftward, more is', () => {
+    expect(forwardLeftwardFlows(at(0, 200, 199), lc)).toEqual([]);
+    expect(forwardLeftwardFlows(at(0, 200, 198), lc)).toEqual(['f2']);
+  });
+  test('flows inside a subprocess count too, and a flow without an id gets the one the pipeline gives it', () => {
+    const nested = { id: 'P', nodes: [{ id: 'sub', type: 'subProcess', isExpanded: true, nodes: lc.nodes,
+      edges: lc.edges.map(({ source, target }) => ({ source, target })) }], edges: [] };
+    expect(forwardLeftwardFlows(at(0, 400, 200), nested)).toHaveLength(1);
+    expect(nested.nodes[0].edges.every((e) => e.id === undefined)).toBe(true); // the caller's model is not changed
+  });
+});
+
+// Forward flows (not a back edge per findBackEdges) whose target centre lies more than 1 px left of
+// the source centre. Modes without wrapping only: a row fold runs leftward by design.
+const LEFTWARD = { 'example-schadenmeldung.json': ['f306'], 'fernleihe-schleife.json': ['f3'] };
+describe('forward flows running leftward — every fixture, modes without wrapping', () => {
+  for (const name of FIXTURES) for (const mode of ['default', 'off', 'plain']) {
+    test(`${name} ${mode}`, async () => {
+      const m = await measureLayout(load(name), MODES[mode]);
+      if (!m) return; // blocked on purpose
+      expect(`${name} ${mode} ${JSON.stringify(m.leftward)}`).toBe(`${name} ${mode} ${JSON.stringify(LEFTWARD[name] ?? [])}`);
     }, 30000);
   }
 });

@@ -518,6 +518,23 @@ export function findBackEdges(nodes, edges, { restartFromUnvisited = true } = {}
 }
 
 /**
+ * The ids of the back edges of a whole model: `findBackEdges` per container (the process or each
+ * pool, and every subprocess with nodes, at any depth). An edge without an id counts under the one
+ * `normalizeEdgeIds` gives it; `lc` is not changed.
+ * @returns {Set<string>}
+ */
+export function backEdgeIdsOf(lc) {
+  const model = normalizeEdgeIds(lc);
+  const ids = new Set();
+  const visit = (container) => {
+    for (const e of findBackEdges(container.nodes ?? [], container.edges ?? [])) ids.add(e.id);
+    for (const n of container.nodes ?? []) if (n.nodes?.length) visit(n);
+  };
+  for (const p of model.pools ?? [model]) visit(p);
+  return ids;
+}
+
+/**
  * Identify nodes on the happy path (connected by isHappyPath edges).
  * Returns a Set of node IDs.
  */
