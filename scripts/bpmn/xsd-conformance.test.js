@@ -15,13 +15,13 @@ const VIEW = join(ROOT, 'views/explicit-joins-view.json');
 const FIX_HINT = 'node .github/scripts/fetch-bpmn-xsd.mjs';
 const BATCH = 50;
 // Floors for the corpus, so it cannot shrink silently (a fixture that stopped generating is
-// skipped, not failed). Currently 60 generated (plain and explicit-joins) + 20 committed in
+// skipped, not failed). Currently 62 generated (plain and explicit-joins) + 22 committed in
 // tests/fixtures (.expected.bpmn, .refined.bpmn) + 5 committed in
-// tests/fixtures-v2 = 85. To update after adding fixtures: raise a floor
+// tests/fixtures-v2 = 89. To update after adding fixtures: raise a floor
 // to the new count of that folder (temporarily set a floor too high: the failure message shows the real count).
 // Never lower a floor to make a run pass.
-const MIN_GENERATED = 60;
-const MIN_COMMITTED_FIXTURES = 20;
+const MIN_GENERATED = 62;
+const MIN_COMMITTED_FIXTURES = 22;
 const MIN_COMMITTED_FIXTURES_V2 = 5;
 
 const status = bpmnXsdStatus();

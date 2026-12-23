@@ -105,6 +105,10 @@
         "DI05"
       ]
     },
+    "rueckgabe-drei-wege.json": {
+      "default": [],
+      "explicit-joins": []
+    },
     "simple-approval.json": {
       "default": [],
       "explicit-joins": []

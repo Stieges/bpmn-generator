@@ -10,10 +10,11 @@ import { runPipeline } from './pipeline.js';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../../tests/fixtures/${name}`, import.meta.url), 'utf8'));
 const layout = async (lc) => {
-  const { coordMap, diagnostics } = await runPipeline(lc);
+  const { coordMap, diagnostics, validation } = await runPipeline(lc);
   return {
     coords: coordMap.coords,
     findings: diagnostics.issues.map((i) => `${i.code}:${i.elements.join('>')}`),
+    labelHints: validation.hints.filter((h) => h.code === 'H18'),
   };
 };
 const centre = (box) => box.x + box.w / 2;
@@ -51,6 +52,14 @@ const checkAgain = ({ pools = false, more = false } = {}) => {
 };
 
 describe('a split with branches of different lengths, default output', () => {
+  test('three branches of three, one and one steps: no step on another, every flow to the right', async () => {
+    const lc = fixture('rueckgabe-drei-wege.json');
+    const { coords, findings, labelHints } = await layout(lc);
+    expect(findings).toEqual([]);
+    expect(labelHints).toEqual([]);
+    expect(leftward(lc, coords)).toEqual([]);
+  });
+
   test('a step stays inside its pool', async () => {
     const { findings } = await layout(checkAgain({ pools: true, more: true }));
     expect(findings).toEqual([]);

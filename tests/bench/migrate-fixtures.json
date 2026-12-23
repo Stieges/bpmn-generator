@@ -1,5 +1,5 @@
 {
-  "corpus": 31,
+  "corpus": 32,
   "excluded": {},
   "fixtures": {
     "all-element-classes.json": {
@@ -226,6 +226,15 @@
       "laneMatches": 21,
       "codes": {
         "H07": 6
+      }
+    },
+    "rueckgabe-drei-wege.json": {
+      "status": "translated",
+      "statusWithDrop": "translated",
+      "activities": 5,
+      "laneMatches": 0,
+      "codes": {
+        "MG06": 1
       }
     },
     "simple-approval.json": {
