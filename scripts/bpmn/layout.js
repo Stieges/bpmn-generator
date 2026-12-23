@@ -464,7 +464,7 @@ async function runElkLayout(elkGraph) {
   const wrapping = hasWrapping(elkGraph);
   const parallel = parallelLabelledEdges(elkGraph).length > 0;
   // elkjs may mutate its input, so keep a pristine copy to retry from. A JSON round trip is enough:
-  // the graph is plain data (pipeline.js copies coordMap.edgeCoords with structuredClone for the
+  // the graph is plain data (layout-stage.js copies coordMap.edgeCoords with structuredClone for the
   // same reason, and either works on plain data).
   const pristine = wrapping || parallel ? JSON.stringify(elkGraph) : null;
   const retries = [];
