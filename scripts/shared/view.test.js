@@ -233,3 +233,15 @@ describe('loadView', () => {
     expect(() => loadView('/no/such/file.json')).toThrow(/^view /);
   });
 });
+
+describe('number and enum layout keys', () => {
+  const base = { view: 'probe', version: '1.0' };
+  test('cycleBreaking passes the gate and reaches the options', () => {
+    const v = assertView({ ...base, layout: { cycleBreaking: 'depth-first' } });
+    expect(resolveViewOptions(v, {}).cycleBreaking).toBe('depth-first');
+    expect(resolveViewOptions(v, { cycleBreaking: 'model-order-greedy' }).cycleBreaking).toBe('model-order-greedy');
+  });
+  test('an ELK spelling is refused and names the key', () => {
+    expect(() => assertView({ ...base, layout: { cycleBreaking: 'DEPTH_FIRST' } })).toThrow(/\/layout\/cycleBreaking/);
+  });
+});

@@ -4211,6 +4211,23 @@ describe('CLI layout-switch flags', () => {
     });
 });
 
+describe('cycleBreaking', () => {
+  const view = { view: 'probe', version: '1.0', layout: { cycleBreaking: 'depth-first' } };
+  const xmlOf = async (name, opts) => (await runPipeline(loadFixture(name), opts)).bpmnXml;
+
+  test('depth-first changes example-schadenmeldung and nothing in simple-approval', async () => {
+    expect(await xmlOf('example-schadenmeldung.json', { view })).not.toBe(await xmlOf('example-schadenmeldung.json'));
+    expect(await xmlOf('simple-approval.json', { view })).toBe(await xmlOf('simple-approval.json'));
+  });
+
+  test('model-order-greedy is the default, and an option of the call wins over the view', async () => {
+    const plain = await xmlOf('example-schadenmeldung.json');
+    const greedy = { ...view, layout: { cycleBreaking: 'model-order-greedy' } };
+    expect(await xmlOf('example-schadenmeldung.json', { view: greedy })).toBe(plain);
+    expect(await xmlOf('example-schadenmeldung.json', { view, cycleBreaking: 'model-order-greedy' })).toBe(plain);
+  });
+});
+
 describe('CLI --view', () => {
   const cli = async (args, fixture = 'simple-approval.json') => {
     const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');

@@ -141,6 +141,11 @@ the request's own `ruleProfile` field applies. On `/generate` and `/orchestrate`
 values (among them `poolOrder` and `elkWrapping`) and its `derivations` apply. `/validate` checks the
 view, but judges the model by the request's `ruleProfile` alone and derives nothing.
 
+`layout.cycleBreaking` exists in views only; it is not a request field and has no CLI flag. It says how
+the layout breaks the cycles of a process: `"model-order-greedy"` (default) or `"depth-first"`, with which
+a loop reads from left to right and only the flow that really goes back runs leftward. Any other value is
+refused with `view_error`, and the message names `/layout/cycleBreaking`.
+
 A view may also carry `hide` (format 2.x models only), which leaves steps out of the diagram: `/generate` and `/orchestrate` apply it, `/validate` accepts it and derives nothing from it, and a 1.x model refuses it with `view_error`. Its hints are `H22`, `H23` and `H24`, and the import notice of such a diagram is `N02` (see "Message codes" and `references/logic-core-schema.md`, "Hiding steps").
 
 Nine views ship: `default`, `explicit-joins`, `centered-ports` (sets `layout.alignParticipantPorts` to `false`: a message flow to or from a participant docks at the middle of its band, not level with its other end as by default), `aligned-ports` (sets it to `true`, the default; a compatibility alias), `rollen`, `einheiten`, `organigramm`, `systeme` and `ueberblick` (lanes per performer, automatic steps hidden; format 2.x models only). The MCP tools are not described in this file: they take `view` as a shipped view name or as an inline view object (a `ruleProfile` inside it is refused; give the profile in the tool argument `ruleProfile`), see the MCP table in

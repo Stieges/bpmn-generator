@@ -55,7 +55,7 @@ function replaceLabelsUnderMovedRoutes(coordMap, edges, beforeRoutes, laneLines 
 
 /**
  * @param {object} lc - the Logic-Core to lay out (changed in place)
- * @param {object} opts - runPipeline's effective options (layout switches, `elkWrapping`, `poolOrder`)
+ * @param {object} opts - runPipeline's effective options (layout switches, `elkWrapping`, `poolOrder`, `cycleBreaking`)
  * @param {object} [refine] - the refinement passes to run (resolveRefinement)
  * @returns {Promise<{ coordMap: object, layoutInfos: string[] }>}
  */
@@ -65,7 +65,7 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
   // messages sit next to each other; 'declared' keeps the input order.
   const poolOrder = opts.poolOrder ?? CFG.layout?.poolOrder ?? 'auto';
 
-  const elkGraph  = logicCoreToElk(lc, { elkWrapping: opts.elkWrapping, poolOrder });
+  const elkGraph  = logicCoreToElk(lc, { elkWrapping: opts.elkWrapping, poolOrder, cycleBreaking: opts.cycleBreaking });
   const elkResult = await runElkLayout(elkGraph);
   const layoutInfos = elkResult.layoutInfos ?? [];
   const coordMap  = buildCoordinateMap(elkResult, lc);
