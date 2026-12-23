@@ -776,10 +776,10 @@ after a change to the layout or the renderer, then look at the SVGs.
    gateway moved by the inheritance rule), MG05, MG06, MG07, MG08 (a `system` text became a catalogue
    system; the model is then "2.1"), MG09 (a data node became a data item) and MG10 (a data node linked to
    no activity, not drawn). A `system` off a task and data links to non-activities are MG02: refused
-   unless `--drop-unsupported`. All 30 1.x fixtures translate without the flag.
+   unless `--drop-unsupported`. All 31 1.x fixtures translate without the flag.
 3. Verify: `node bpmn/pipeline.js <base>.json <out> --view=rollen --strict` (declare `language` in the
    1.x input first if its names are not German); `npm test -- --testPathPatterns=migrate` covers the translator
-   and the 30 1.x fixtures (`tests/bench/migrate-fixtures.json`). Under `einheiten` a migrated top-level
+   and the 31 1.x fixtures (`tests/bench/migrate-fixtures.json`). Under `einheiten` a migrated top-level
    lane's actor has no `unit`: its nodes land in "(Einheit nicht erhoben)" (expected). The lanes view on
    a 1.x model is a view error that names `node bpmn/migrate.js`.
 
@@ -1134,9 +1134,9 @@ node scenarios/pipeline.js input.json --decisions table.dmn
   repair should show only removals there
 - A second opinion on the generated XML: `scripts/bench/bpmnlint-fixtures.mjs` generates every top-level fixture and
   every `tests/fixtures-v2` model in process and lints it with `bpmnlint` (`bpmnlint:recommended`, a fresh linter per
-  document), printing the findings as JSON (`node bench/bpmnlint-fixtures.mjs [--view=<name>] [<model> ...]`, a v2
+  document), printing the findings as JSON (`node bench/bpmnlint-fixtures.mjs [--view=<name> | --inline-view=<json>] [<model> ...]`, a v2
   model is named `v2/<basename>`). `scripts/bench/bpmnlint-fixtures.test.js` runs it in a child process without a view
-  and under `explicit-joins` and compares with `tests/bench/bpmnlint-known-findings.json`: one entry per
+  and under `explicit-joins` and an inline view with both derivations (setting `mixed-gateways`) and compares with `tests/bench/bpmnlint-known-findings.json`: one entry per
   (fixture, rule, element id) with its settings, a one-line reason and a class — `model` (the fixture models it that
   way; stays) or `generator` (should shrink). A new finding fails, and so does a pinned one that no longer occurs.
   `deadlock-process` is blocked by the pipeline and listed as skipped. The child process is deliberate: bpmnlint is

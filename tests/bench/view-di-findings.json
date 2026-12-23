@@ -93,6 +93,10 @@
       "default": [],
       "explicit-joins": []
     },
+    "raumbuchung-gemischt-parallel.json": {
+      "default": [],
+      "explicit-joins": []
+    },
     "realistic-collaboration.json": {
       "default": [
         "DI05"

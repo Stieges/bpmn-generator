@@ -145,8 +145,8 @@ describe('the fields change no behaviour', () => {
     return out;
   }
 
-  test('all 30 fixtures are in the language map', () => {
-    expect(readdirSync(root).filter((f) => f.endsWith('.json') && !f.endsWith('.expected.json'))).toHaveLength(30);
+  test('all 31 fixtures are in the language map', () => {
+    expect(readdirSync(root).filter((f) => f.endsWith('.json') && !f.endsWith('.expected.json'))).toHaveLength(31);
   });
 
   test.each(Object.keys(SHIPPED))('%s: a stripped copy gives the same lexicon and the same verdicts', (language) => {

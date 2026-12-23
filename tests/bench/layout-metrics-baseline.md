@@ -256,6 +256,16 @@ Our post-processing introduces no crossings beyond ELK's own result.
 
 Our post-processing introduces no crossings beyond ELK's own result.
 
+## raumbuchung-gemischt-parallel.json
+
+| Variant | Crossings | Bends | Edges <=1 bend | Diag | Area (w×h) | Aspect | Chain alignment | Excluded (not alignable) | Edge-through-node | Along outline | Lane gap max | MF through node | Labels own/L-L/L-N |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ELK raw (pre-postprocess) | 0 | 8 | 6/10 | 0 | 902×220 (22049/node) | 4.10 | 0/0 (0%) | 2 branch | 0 | — | — | — | — |
+| unrefined | 0 | 5 | 9/10 | 0 | 902×305 (30568/node) | 2.96 | 0/0 (0%) | 2 branch | 0 | 0 | 0 | 0 | 0/0/0 |
+| everything on (refine + wrap) | 0 | 5 | 9/10 | 0 | 902×240 (24053/node) | 3.76 | 0/0 (0%) | 2 branch | 0 | 0 | 0 | 0 | 0/0/0 |
+
+Our post-processing introduces no crossings beyond ELK's own result.
+
 ## realistic-collaboration.json
 
 | Variant | Crossings | Bends | Edges <=1 bend | Diag | Area (w×h) | Aspect | Chain alignment | Excluded (not alignable) | Edge-through-node | Along outline | Lane gap max | MF through node | Labels own/L-L/L-N |

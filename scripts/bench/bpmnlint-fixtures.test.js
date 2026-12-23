@@ -1,10 +1,10 @@
 /**
  * The fence around what bpmnlint (`bpmnlint:recommended`, no plugin) says about the generated
  * fixtures: every top-level fixture and every tests/fixtures-v2 model, without a view and under
- * the view `explicit-joins`, against the pinned list tests/bench/bpmnlint-known-findings.json.
+ * the view `explicit-joins` and an inline view that also splits mixed gateways, against the pinned list tests/bench/bpmnlint-known-findings.json.
  * A new finding fails, and so does a pinned finding that no longer occurs — the list cannot rot.
  *
- * The linter runs in a child process (bench/bpmnlint-fixtures.mjs), one per setting, both at once:
+ * The linter runs in a child process (bench/bpmnlint-fixtures.mjs), one per setting, all at once:
  * bpmnlint is CommonJS and loads the ES module min-dash with require(). Node does that natively
  * from 20.19 and 22.12 on; on an older Node the comparison is skipped, except on CI (`CI` set),
  * where it runs and fails.
@@ -22,7 +22,11 @@ const PINNED_PATH = join(__dirname, '..', '..', 'tests', 'bench', 'bpmnlint-know
 const pinned = JSON.parse(readFileSync(PINNED_PATH, 'utf8'));
 
 /** Setting name in the pinned list -> arguments of the script. */
-const SETTINGS = { default: [], 'explicit-joins': ['--view=explicit-joins'] };
+const SETTINGS = {
+  default: [],
+  'explicit-joins': ['--view=explicit-joins'],
+  'mixed-gateways': ['--inline-view={"view":"mixed-gateways","version":"1.0","derivations":{"joinGateways":true,"mixedGateways":true}}'],
+};
 const CLASSES = ['model', 'generator'];
 
 const [major, minor] = process.versions.node.split('.').map(Number);
@@ -60,7 +64,7 @@ const MODEL_NAMES = [
 describe('the models', () => {
   test('the script lists every top-level fixture and every tests/fixtures-v2 model', () => {
     expect(listModels().map((m) => m.name).sort()).toEqual(MODEL_NAMES);
-    expect(MODEL_NAMES.filter((n) => !n.startsWith('v2/')).length).toBe(30);
+    expect(MODEL_NAMES.filter((n) => !n.startsWith('v2/')).length).toBe(31);
     expect(MODEL_NAMES.filter((n) => n.startsWith('v2/')).length).toBe(7);
   });
 });

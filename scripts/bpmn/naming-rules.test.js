@@ -64,6 +64,7 @@ const COUNTS = {
     'fernleihe-schleife': [0, 0],
     'long-lane-names': [3, 3],
     'nested-lanes-role-system': [0, 0],
+    'raumbuchung-gemischt-parallel': [0, 0],
     'wide-pipeline': [25, 25],
   },
   en: {
@@ -239,7 +240,7 @@ describe('M05 with a declared language', () => {
 
   test('without language: no M05 output under no profile, the default and the strict profile, all fixtures', () => {
     const files = readdirSync(FIXTURES).filter((f) => Object.hasOwn(LANGUAGES, f));
-    expect(files).toHaveLength(30);
+    expect(files).toHaveLength(31);
     const profiles = [null, loadRuleProfile(join(ROOT, 'rules', 'default-profile.json')), strict()];
     for (const file of files) {
       for (const p of profiles) {
@@ -570,8 +571,8 @@ describe('hints for an unsupported language and for labels in another language t
   }, 60_000);
 
   const INVALID = [undefined, 'German', 'DE', 5, null, 'de" x="1'];
-  test.each(INVALID.map((v) => [String(v), v]))('language %s: validation.hints is [] for all 30 fixtures; explicit-joins gives H01 only (H16, a label cut inside a word, H17, a message catcher without a message flow, and H18, a label crossed or crowded, are ignored)', async (_label, value) => {
-    expect(ALL).toHaveLength(30);
+  test.each(INVALID.map((v) => [String(v), v]))('language %s: validation.hints is [] for all 31 fixtures; explicit-joins gives H01 only (H16, a label cut inside a word, H17, a message catcher without a message flow, and H18, a label crossed or crowded, are ignored)', async (_label, value) => {
+    expect(ALL).toHaveLength(31);
     const view = loadNamedView('explicit-joins');
     for (const file of ALL) {
       const model = fixture(file);

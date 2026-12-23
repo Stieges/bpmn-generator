@@ -14,11 +14,12 @@
  * Usage, from `scripts/`:
  *   node bench/bpmnlint-fixtures.mjs                          every model, default options
  *   node bench/bpmnlint-fixtures.mjs --view=explicit-joins    every model under a shipped view
+ *   node bench/bpmnlint-fixtures.mjs --inline-view='{"view":…}'  every model under a view given as JSON
  *   node bench/bpmnlint-fixtures.mjs simple-approval v2/bestellung   only the named models
  *
  * Output (stdout): { linter, config, view, models, skipped, parseWarnings, findings }, `findings`
  * sorted by model, rule and element id: [{ fixture, rule, id, category, message }].
- * Exit codes: 0 linted (with or without findings); 1 an unknown model name or view, or a run that threw.
+ * Exit codes: 0 linted (with or without findings); 1 an unknown model name or view, a refused inline view, or a run that threw.
  *
  * This is a plain Node script, and bpmnlint-fixtures.test.js runs it in a child process, on
  * purpose: bpmnlint is CommonJS and loads an ES module with require(), which plain Node does
@@ -31,7 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { BpmnModdle } from 'bpmn-moddle';
 import { runPipeline } from '../bpmn/pipeline.js';
 import { loadCatalog } from '../shared/catalog.js';
-import { loadNamedView } from '../shared/view.js';
+import { assertView, loadNamedView } from '../shared/view.js';
 import { isMainModule } from '../shared/entry-point.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -62,12 +63,13 @@ async function generate(model, view) {
 }
 
 /**
- * @param {{ names?: string[], viewName?: string|null }} [options]
+ * @param {{ names?: string[], viewName?: string|null, view?: object|null }} [options] - `view`, a view
+ *   object, wins over the shipped view `viewName`
  * @returns {Promise<{ linter: string, config: object, view: string|null, models: string[],
  *   skipped: string[], parseWarnings: Array<{ fixture: string, message: string }>,
  *   findings: Array<{ fixture: string, rule: string, id: string|null, category: string, message: string }> }>}
  */
-export async function lintFixtures({ names = [], viewName = null } = {}) {
+export async function lintFixtures({ names = [], viewName = null, view: inlineView = null } = {}) {
   // Loaded here, not at the top: importing this module for listModels() must not load the linter.
   const require = createRequire(import.meta.url);
   const { Linter } = require('bpmnlint');
@@ -78,9 +80,9 @@ export async function lintFixtures({ names = [], viewName = null } = {}) {
   const unknown = names.filter((n) => !all.some((m) => m.name === n));
   if (unknown.length) throw new Error(`unknown model: ${unknown.join(', ')}`);
   const selected = names.length ? all.filter((m) => names.includes(m.name)) : all;
-  const view = viewName ? loadNamedView(viewName) : undefined;
+  const view = inlineView ?? (viewName ? loadNamedView(viewName) : undefined);
 
-  const out = { linter: `bpmnlint ${version}`, config: LINT_CONFIG, view: viewName, models: [], skipped: [], parseWarnings: [], findings: [] };
+  const out = { linter: `bpmnlint ${version}`, config: LINT_CONFIG, view: view?.view ?? null, models: [], skipped: [], parseWarnings: [], findings: [] };
   for (const model of selected) {
     const xml = await generate(model, view);
     if (xml === null) {
@@ -112,20 +114,27 @@ if (isMainModule(import.meta.url, process.argv[1])) {
   const args = process.argv.slice(2);
   const names = [];
   let viewName = null;
+  let inlineView = null;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--view') viewName = args[++i] ?? '';
     else if (args[i].startsWith('--view=')) viewName = args[i].slice('--view='.length);
+    else if (args[i].startsWith('--inline-view=')) inlineView = args[i].slice('--inline-view='.length);
     else if (args[i].startsWith('--')) {
       console.error(`bpmnlint-fixtures: unknown option ${args[i]}`);
       process.exit(1);
     } else names.push(args[i]);
+  }
+  if (viewName !== null && inlineView !== null) {
+    console.error('bpmnlint-fixtures: give --view or --inline-view, not both');
+    process.exit(1);
   }
   if (viewName === '') {
     console.error('bpmnlint-fixtures: --view needs a view name');
     process.exit(1);
   }
   try {
-    const result = await lintFixtures({ names, viewName });
+    const view = inlineView === null ? null : assertView(JSON.parse(inlineView));
+    const result = await lintFixtures({ names, viewName, view });
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');
   } catch (e) {
     console.error(`bpmnlint-fixtures: ${e.message}`);

@@ -343,6 +343,7 @@ const BUDGET_PLAIN = {
                                           on: r({ bendsMax: 2, offOver5: 2, overlapLen: 50 }) },
   'nested-lanes-role-system.json':      same(r({})),
   'parallel-split-join.json':           same(r({ bendsMax: 1, offOver5: 4 })),
+  'raumbuchung-gemischt-parallel.json': same(r({ bendsMax: 2, offOver5: 4, overlapLen: 124 })),
   'realistic-collaboration.json':       { default: r({ bendsMax: 2, offOver5: 4, overlapLen: 386 }),
                                           on: r({ bendsMax: 4, mfCrowd: 7, offOver5: 4, overlapLen: 646 }) },
   'simple-approval.json':               same(r({ bendsMax: 2, offOver5: 6 })),
@@ -411,6 +412,7 @@ const BUDGET_DEFAULT = {
   'multi-pool-collaboration.json':      r({ bendsMax: 1, offOver5: 1 }),
   'nested-lanes-role-system.json':      r({}),
   'parallel-split-join.json':           r({ bendsMax: 1 }),
+  'raumbuchung-gemischt-parallel.json': r({ bendsMax: 2, offOver5: 4, overlapLen: 41 }),
   'realistic-collaboration.json':       r({ bendsMax: 2, offOver5: 3 }),
   'simple-approval.json':               r({ bendsMax: 1, offOver5: 4 }),
   'sparse-lanes.json':                  r({ bendsMax: 1, offOver5: 4 }),
@@ -449,6 +451,8 @@ Object.assign(BUDGET['example-bestellung-versand.json'], {
   off: r({ crossings: 2, bendsMax: 3, offOver5: 4, overlapLen: 239 }) });
 Object.assign(BUDGET['example-kreditantrag.json'], {
   on: r({ crossings: 1, bendsMax: 4, offOver5: 9 }) });
+Object.assign(BUDGET['raumbuchung-gemischt-parallel.json'], {
+  off: r({ bendsMax: 2, offOver5: 4, overlapLen: 74 }) });
 Object.assign(BUDGET['realistic-collaboration.json'], {
   on: r({ bendsMax: 4, mfCrowd: 6, offOver5: 3, overlapLen: 570 }) });
 
@@ -503,6 +507,7 @@ const DIRECTION = {
   // (0 needed) — before #91 the boundary flow crossed it and the crossing repair happened to
   // straighten it on the way; and inf2 now docks at the middle of "Check completeness"'s top edge,
   // which the timer leaves free, with a bend and a top entry the rule would trade for a left one.
+  'raumbuchung-gemischt-parallel.json': dir(d(4, 2)),
   'realistic-collaboration.json':       dir(d(3, 5), d(6, 2)),
   'simple-approval.json':               dir(d(1, 0)),
   'sparse-lanes.json':                  dir(d(3, 3)),

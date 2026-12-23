@@ -124,6 +124,22 @@ describe('mixedGateways', () => {
 });
 
 describe('mixedGateways through the pipeline', () => {
+  test('a mixed event-based gateway gets an XOR join and stays event-based behind it', async () => {
+    const model = fx('sichten/bibliothek-ereignis-gemischt.json');
+    const { lc: out } = applyDerivations(model, MIXED);
+    expect(out.nodes.find((n) => n.id === 'gw_mixed_gE').type).toBe('exclusiveGateway');
+    expect(out.nodes.find((n) => n.id === 'gE').type).toBe('eventBasedGateway');
+    expect(out.edges.filter((e) => e.target === 'gE').map((e) => e.source)).toEqual(['gw_mixed_gE']);
+
+    const { bpmnXml } = await runPipeline(model, { view: { view: 'mixed', version: '1.0', derivations: MIXED } });
+    expect(bpmnXml).toContain('<bpmn:exclusiveGateway id="gw_mixed_gE"');
+    for (const read of [bpmnToLogicCore, bpmnToLogicCoreLegacy]) {
+      const p = proc(await read(bpmnXml));
+      expect(p.nodes.map((n) => n.id)).not.toContain('gw_mixed_gE');
+      expect(p.edges.filter((e) => e.target === 'gE').map((e) => e.id).sort()).toEqual(['f2', 'f7']);
+    }
+  });
+
   // Every mixed type through the XML and back, with both importers (a parallel and an inclusive join
   // are types the join-gateway derivation never writes).
   test.each(['exclusiveGateway', 'inclusiveGateway', 'parallelGateway'])('%s: both importers fold the join back', async (type) => {

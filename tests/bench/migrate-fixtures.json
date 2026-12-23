@@ -1,5 +1,5 @@
 {
-  "corpus": 30,
+  "corpus": 31,
   "excluded": {},
   "fixtures": {
     "all-element-classes.json": {
@@ -208,6 +208,16 @@
       "activities": 3,
       "laneMatches": 0,
       "codes": {}
+    },
+    "raumbuchung-gemischt-parallel.json": {
+      "status": "translated",
+      "statusWithDrop": "translated",
+      "activities": 4,
+      "laneMatches": 9,
+      "codes": {
+        "H07": 2,
+        "MG06": 1
+      }
     },
     "realistic-collaboration.json": {
       "status": "translated",

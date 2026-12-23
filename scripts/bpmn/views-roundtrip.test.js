@@ -1,5 +1,6 @@
 /**
- * Round-trip invariants of the `explicit-joins` view over every top-level fixture.
+ * Round-trip invariants of the `explicit-joins` view, and of an inline view that also splits mixed
+ * gateways, over every top-level fixture.
  *
  * Guarantees (a failure is a defect, never a reason to loosen the test): derivations are invisible
  * on the way back (transparency), every derivation is reported (hints match the XML markers), the
@@ -28,6 +29,8 @@ const FINDINGS_PATH = resolve(BENCH, 'view-di-findings.json');
 const UPDATE = process.env.UPDATE_VIEW_INVENTORIES === '1';
 
 const JOINS = loadNamedView('explicit-joins');
+// No shipped view sets mixedGateways, so this one is written here.
+const MIXED = { view: 'mixed-gateways', version: '1.0', derivations: { joinGateways: true, mixedGateways: true } };
 const DEFAULT = loadNamedView('default');
 const READERS = [['bpmnToLogicCore', bpmnToLogicCore], ['bpmnToLogicCoreLegacy', async (xml) => bpmnToLogicCoreLegacy(xml)]];
 
@@ -53,6 +56,13 @@ const DERIVED_PER_FIXTURE = {
   'wrapping-back-edge.json': 1,
 };
 
+/** The same under MIXED: the two fixtures with a mixed gateway get one join more per such gateway. */
+const DERIVED_MIXED = {
+  ...DERIVED_PER_FIXTURE,
+  'bibliothek-ausleihe-gemischt.json': 3, // t6, and the mixed gM and g2
+  'raumbuchung-gemischt-parallel.json': 1, // the mixed pM
+};
+
 // Top-level Logic-Core models only: expected outputs and non-model JSON are skipped, directories
 // (dmn/, negative/, ...) are not entered, as in output-hashes.mjs.
 const modelNames = readdirSync(FIXTURES)
@@ -64,7 +74,7 @@ const modelNames = readdirSync(FIXTURES)
   .sort();
 
 const load = (n) => JSON.parse(readFileSync(resolve(FIXTURES, n), 'utf8'));
-const markerCount = (xml) => (xml.match(/<bg:derived>joinGateway<\/bg:derived>/g) ?? []).length;
+const markerCount = (xml) => (xml.match(/<bg:derived>(joinGateway|mixedGatewayJoin)<\/bg:derived>/g) ?? []).length;
 const flowMarkerCount = (xml) => (xml.match(/<bg:derived>joinGatewayFlow<\/bg:derived>/g) ?? []).length;
 const codes = (r) => r.diagnostics.issues.map((i) => i.code).sort();
 const errors = (r) => r.diagnostics.issues.filter((i) => i.severity === 'ERROR').map((i) => i.code).sort();
@@ -88,21 +98,49 @@ function normalise(value) {
 // Generated once per view at load time (describe.each needs the names while collecting). A model
 // the pipeline blocks on purpose has no XML and is not part of the corpus; the blocked list is
 // pinned so a fixture cannot drop out unnoticed.
-const results = {}; // name -> { plain, joined, again }
+const results = {}; // name -> { plain, joined, again, mixed, mixedAgain }
 const blocked = [];
 for (const n of modelNames) {
   const plain = await runPipeline(load(n), { view: DEFAULT });
   if (!plain.bpmnXml) { blocked.push(n); continue; }
   const joined = await runPipeline(load(n), { view: JOINS });
   const again = await runPipeline(load(n), { view: JOINS });
-  results[n] = { plain, joined, again };
+  const mixed = await runPipeline(load(n), { view: MIXED });
+  const mixedAgain = await runPipeline(load(n), { view: MIXED });
+  results[n] = { plain, joined, again, mixed, mixedAgain };
 }
 const names = Object.keys(results);
+
+/** The invariants of one view for the fixture `n`: `key` names its run in `results`, `againKey` a second one. */
+function viewInvariants(n, key, againKey) {
+  test.each(READERS)('transparency (%s): importing the view output gives the default output\'s model', async (_r, read) => {
+    const viaView = await read(results[n][key].bpmnXml);
+    const viaDefault = await read(results[n].plain.bpmnXml);
+    expect(normalise(viaView)).toEqual(normalise(viaDefault));
+  });
+
+  test('hints match: one H01 per derived gateway and its onward flow in the XML', () => {
+    const r = results[n][key];
+    const h01 = (r.validation.hints ?? []).filter((h) => h.code === 'H01');
+    expect(h01.length).toBe(markerCount(r.bpmnXml));
+    expect(h01.length).toBe(flowMarkerCount(r.bpmnXml));
+    expect(h01.every((h) => h.elements.length === 3)).toBe(true);
+  });
+
+  test('no new diagram error under the view', () => {
+    const plainErrors = errors(results[n].plain);
+    for (const code of errors(results[n][key])) expect(plainErrors).toContain(code);
+  });
+
+  test('idempotence: generating twice gives identical XML', () => {
+    expect(results[n][againKey].bpmnXml).toBe(results[n][key].bpmnXml);
+  });
+}
 
 describe('explicit-joins over every top-level fixture', () => {
   test('the scan found the Logic-Core fixtures', () => {
     expect(blocked).toEqual(['deadlock-process.json']); // blocked on purpose (WF deadlock)
-    expect(names.length).toBe(29);
+    expect(names.length).toBe(30);
   });
 
   test('the view derives exactly the pinned gateways per fixture (the suite is not vacuous)', () => {
@@ -111,30 +149,21 @@ describe('explicit-joins over every top-level fixture', () => {
     expect(Object.values(actual).reduce((s, c) => s + c, 0)).toBe(19);
   });
 
-  describe.each(names)('%s', (n) => {
-    test.each(READERS)('transparency (%s): importing the view output gives the default output\'s model', async (_r, read) => {
-      const viaJoins = await read(results[n].joined.bpmnXml);
-      const viaDefault = await read(results[n].plain.bpmnXml);
-      expect(normalise(viaJoins)).toEqual(normalise(viaDefault));
-    });
+  describe.each(names)('%s', (n) => viewInvariants(n, 'joined', 'again'));
+});
 
-    test('hints match: one H01 per derived gateway and its onward flow in the XML', () => {
-      const r = results[n].joined;
-      const h01 = (r.validation.hints ?? []).filter((h) => h.code === 'H01');
-      expect(h01.length).toBe(markerCount(r.bpmnXml));
-      expect(h01.length).toBe(flowMarkerCount(r.bpmnXml));
-      expect(h01.every((h) => h.elements.length === 3)).toBe(true);
-    });
-
-    test('no new diagram error under the view', () => {
-      const plainErrors = errors(results[n].plain);
-      for (const code of errors(results[n].joined)) expect(plainErrors).toContain(code);
-    });
-
-    test('idempotence: generating twice gives identical XML', () => {
-      expect(results[n].again.bpmnXml).toBe(results[n].joined.bpmnXml);
-    });
+describe('joinGateways with mixedGateways over every top-level fixture', () => {
+  test('the view derives exactly the pinned gateways per fixture', () => {
+    const actual = Object.fromEntries(names.map((n) => [n, markerCount(results[n].mixed.bpmnXml)]).filter(([, c]) => c > 0));
+    expect(actual).toEqual(DERIVED_MIXED);
   });
+
+  test('a fixture without a mixed gateway gets the output of explicit-joins', () => {
+    const differ = names.filter((n) => results[n].mixed.bpmnXml !== results[n].joined.bpmnXml || results[n].mixed.svg !== results[n].joined.svg);
+    expect(differ).toEqual(['bibliothek-ausleihe-gemischt.json', 'raumbuchung-gemischt-parallel.json']);
+  });
+
+  describe.each(names)('%s', (n) => viewInvariants(n, 'mixed', 'mixedAgain'));
 });
 
 describe('inventories', () => {
