@@ -438,7 +438,8 @@ that nobody changed is removed again together with its onward flow, and its inco
 the original target. A gateway a person changed in a modeler stays a real gateway: a new name or
 type, a second outgoing flow, a label, condition or missing marker on its outgoing flow, that flow
 re-pointed at another element, no incoming flow left, documentation, an extra extension element, a
-foreign attribute, or an artefact attached to the gateway or to its outgoing flow (also inside a subprocess). Removal only
+foreign attribute, an artefact attached to the gateway or to its outgoing flow (also inside a subprocess), or another lane
+than that of the node it leads to. Removal only
 undoes what the derivation can produce: the onward flow ends at a node of the same process that is
 not a gateway, and at least one flow enters the gateway. Imported XML is not trusted, so anything
 else keeps the gateway and never changes what the process does.
@@ -487,6 +488,12 @@ Measured on the three test models with such a gateway, `mixedGateways` alone aga
 
 In the parallel model two flows no longer run on top of each other (41 px before). Where a loop returns to the
 gateway, the flow from the join to the gateway is not straight. A model without a mixed gateway does not change.
+
+The view can also add layout warnings (DI08, DI09, DI11, DI12), and `--strict` then fails although the model
+passes without the view. This happens mainly in models with a loop back to the gateway: of 48 generated
+models, none of the 8 without a loop got a warning, 9 of the 40 with one got more warnings than before and 6
+got fewer. A flow from the gateway straight back to itself is the worst case (4 of 8). It is a limit of the
+layout, not of the derivation: the same model with the join drawn by hand gives the same drawing and warnings.
 
 ### Format 2.0: catalogue and lane views
 

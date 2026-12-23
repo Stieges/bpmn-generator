@@ -8,7 +8,7 @@
  * the one list of what exists.
  */
 import { isGateway } from './types.js';
-import { collectDocumentIds } from './topology.js';
+import { collectDocumentIds, resolveLaneId } from './topology.js';
 
 /**
  * The `<bg:derived>` values the writer puts on a derived join gateway, on a join split off a mixed
@@ -162,7 +162,7 @@ export function applyDerivations(lc, derivations) {
 // What a derived join gateway and its onward flow carry when they come back exactly as the
 // writer left them — after applyDerivations, and after either importer read the XML. Any other
 // key (documentation, a colour, a label, a condition, a default mark, a foreign attribute) is an
-// edit a person made, and an edited element is theirs.
+// edit a person made, and an edited element is theirs. So is another lane than the target's (`inLaneOfTarget`).
 const UNTOUCHED_JOIN_KEYS = new Set(['id', 'type', 'name', 'lane', 'has_join', '_derived']);
 const UNTOUCHED_ONWARD_KEYS = new Set(['id', 'source', 'target', 'isHappyPath']);
 const onlyKeys = (obj, allowed) => Object.keys(obj).every(key => allowed.has(key));
@@ -197,6 +197,15 @@ function isMixedJoin(container, edges, join, onward) {
 function isUneditedJoin(kind, container, edges, node, onward) {
   if (kind === DERIVED_JOIN) return node.type === 'exclusiveGateway' && isDerivableJoin(container, edges, node, onward);
   return kind === DERIVED_MIXED_JOIN && isMixedJoin(container, edges, node, onward);
+}
+
+/**
+ * Whether `join` lies in the lane of the node it leads to, where the derivation puts it (both in none
+ * counts: children of a subprocess). In any other lane a person moved one of the two.
+ */
+function inLaneOfTarget(container, lanes, join, onward) {
+  const target = container.nodes.find(node => node.id === onward.target);
+  return target !== undefined && resolveLaneId({ lanes }, join) === resolveLaneId({ lanes }, target);
 }
 
 /** Drop `id` from every `nodeIds` list in a lane tree. */
@@ -235,6 +244,7 @@ function removeDerivedIn(container, lanes, referenced) {
       && outgoing.length === 1 && onlyKeys(onward, UNTOUCHED_ONWARD_KEYS)
       && (edgeMarks.get(onward) ?? DERIVED_JOIN_FLOW) === DERIVED_JOIN_FLOW
       && !referenced.has(node.id) && !referenced.has(onward.id)
+      && inLaneOfTarget(container, lanes, node, onward)
       && isUneditedJoin(kind, container, edges, node, onward);
     if (!untouched) continue;
 
