@@ -111,6 +111,12 @@
                 "depth-first"
               ],
               "description": "How ELK breaks cycles: model-order-greedy (default, as before) or depth-first (a loop reads left to right)."
+            },
+            "layerSpacing": {
+              "type": "number",
+              "minimum": 20,
+              "maximum": 400,
+              "description": "Distance between ELK layers in px; unset: 80 (config.json elk.layered spacing.nodeNodeBetweenLayers)."
             }
           }
         },

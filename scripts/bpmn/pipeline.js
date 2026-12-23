@@ -230,6 +230,7 @@ function workflowNetStopLines(validation) {
  * @param {boolean} [opts.foreignShapeRepair] - the stuck-end pass also re-routes a sequence flow through a foreign shape (reclipStuckEnds' foreignShapes, #91), and a flow with a DI08/DI09/DI11 finding left at the end of the routing chain gets a second search (repairRemainingFlowDefects); default config.json -> layout.foreignShapeRepair (true)
  * @param {boolean|'off'|'auto'|'always'} [opts.elkWrapping] - ELK row wrapping for long chains (default config.json -> layout.elkWrapping, 'off'); independent of visualRefinement. If ELK fails with wrapping on, the layout is retried without it and `validation.infos` says so
  * @param {'model-order-greedy'|'depth-first'} [opts.cycleBreaking] - how ELK breaks cycles, on every process and expanded subprocess; normally set by a view (`layout.cycleBreaking`). Default: config.json -> elk.layered (model-order-greedy)
+ * @param {number} [opts.layerSpacing] - px between two ELK layers, 20 to 400, on every process and expanded subprocess; normally set by a view (`layout.layerSpacing`). Default: config.json -> elk.layered (80)
  * @param {string} [opts.mode='document'] - 'document' (IST, faithful) or 'optimize'/'soll' (enables the Optimization Advisory layer)
  * @param {string|object} [opts.ruleProfile] - Base rule profile (path or object); mode augments it
  * @param {{ maxStates?: number }} [opts.workflowNet] - the workflow-net layer (on only when the profile
