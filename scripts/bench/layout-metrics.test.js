@@ -333,6 +333,7 @@ const BUDGET_PLAIN = {
   'example-urlaubsantrag.json':         { default: r({ bendsMax: 2, offOver5: 4, overlapLen: 133 }),
                                           on: r({ bendsMax: 2, offOver5: 4, overlapLen: 133 }) },
   'expanded-subprocess.json':           same(r()),
+  'fernleihe-schleife.json':            same(r({ bendsMax: 2, offOver5: 5 })),
   'long-lane-names.json':               { default: r({ bendsMax: 2 }), on: r({ bendsMax: 2 }) },
   'loop-with-join.json':                same(r({ bendsMax: 2, offOver5: 6, overlapLen: 23 })),
   'messageflow-to-subprocess.json':     same(r({ mfCrowd: 1, overlapLen: 83 })),
@@ -400,6 +401,7 @@ const BUDGET_DEFAULT = {
   'example-schadenmeldung.json':        r({ bendsMax: 2, offOver5: 3 }),
   'example-urlaubsantrag.json':         r({ bendsMax: 2, offOver5: 4 }),
   'expanded-subprocess.json':           r(),
+  'fernleihe-schleife.json':            r({ bendsMax: 1, offOver5: 1 }),
   'long-lane-names.json':               r({ bendsMax: 1 }),
   'loop-with-join.json':                r({ bendsMax: 1, offOver5: 5 }),
   'message-flow-participant-ports.json': r(),
@@ -479,6 +481,7 @@ const DIRECTION = {
   'example-schadenmeldung.json':        dir(d(8, 2)),
   'example-urlaubsantrag.json':         { ...dir(d(3, 2)), default: d(0, 1), off: d(0, 1), on: d(0, 1) }, // f213: an even trade, see above
   'expanded-subprocess.json':           dir(NONE),
+  'fernleihe-schleife.json':            dir(d(6, 3)),
   'long-lane-names.json':               dir(d(2, 2)),
   'loop-with-join.json':                dir(d(2, 0)),
   'message-flow-participant-ports.json': dir(NONE),

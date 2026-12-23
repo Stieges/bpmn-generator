@@ -21,7 +21,7 @@ const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const PIPELINE = join(ROOT, 'scripts', 'bpmn', 'pipeline.js');
 // sha256 of the committed tests/bench/default-output-hashes.json: data changes nothing there. Re-pin
 // it only together with an intended regeneration of that file.
-const SNAPSHOT_SHA = 'a595bfaeaa37ef2ba69ff776ddcab1ef4d2ba5423267b33448222795740fe554';
+const SNAPSHOT_SHA = '279b36018fb81def28a461c6f26039d0acfd7aea85b3f88e0cedf5a6fd727769';
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const fixture = (name) => JSON.parse(readFileSync(join(ROOT, 'tests', 'fixtures-v2', name), 'utf8'));
 
@@ -505,9 +505,9 @@ describe('generate --strict exits 0', () => {
 });
 
 describe('a model without data keeps its output', () => {
-  test('the default-output hash snapshot is the committed one (108 entries)', () => {
+  test('the default-output hash snapshot is the committed one (112 entries)', () => {
     const text = readFileSync(join(ROOT, 'tests', 'bench', 'default-output-hashes.json'), 'utf8');
-    expect(Object.keys(JSON.parse(text))).toHaveLength(108);
+    expect(Object.keys(JSON.parse(text))).toHaveLength(112);
     expect(createHash('sha256').update(text).digest('hex')).toBe(SNAPSHOT_SHA);
   });
 });

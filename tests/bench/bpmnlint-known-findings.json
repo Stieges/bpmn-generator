@@ -137,6 +137,16 @@
       "reason": "2 sequence flows enter this userTask in the fixture (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
     },
     {
+      "fixture": "fernleihe-schleife",
+      "rule": "fake-join",
+      "id": "t_erfassen",
+      "settings": [
+        "default"
+      ],
+      "class": "model",
+      "reason": "the loop returns to t_erfassen without a join on purpose (an uncontrolled merge, allowed by BPMN); the view explicit-joins adds the join"
+    },
+    {
       "fixture": "nested-lanes-role-system",
       "rule": "fake-join",
       "id": "end",

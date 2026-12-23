@@ -57,6 +57,10 @@
       "default": [],
       "explicit-joins": []
     },
+    "fernleihe-schleife.json": {
+      "default": [],
+      "explicit-joins": []
+    },
     "long-lane-names.json": {
       "default": [],
       "explicit-joins": []

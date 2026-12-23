@@ -60,7 +60,7 @@ const MODEL_NAMES = [
 describe('the models', () => {
   test('the script lists every top-level fixture and every tests/fixtures-v2 model', () => {
     expect(listModels().map((m) => m.name).sort()).toEqual(MODEL_NAMES);
-    expect(MODEL_NAMES.filter((n) => !n.startsWith('v2/')).length).toBe(28);
+    expect(MODEL_NAMES.filter((n) => !n.startsWith('v2/')).length).toBe(29);
     expect(MODEL_NAMES.filter((n) => n.startsWith('v2/')).length).toBe(7);
   });
 });

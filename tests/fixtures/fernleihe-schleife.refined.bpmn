@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:collaboration id="Collaboration_1">
+    <bpmn:participant id="Participant_Process_fernleihe" name="Fernleihe" processRef="Process_fernleihe" />
+  </bpmn:collaboration>
+  <bpmn:process id="Process_fernleihe" name="Fernleihe" isExecutable="false">
+    <bpmn:documentation>Prüfschleife einer Fernleihe. Ohne Sicht läuft der Vorwärtsfluss f3 von rechts nach links; f11 ist die Rückkante. Das entsteht nur, weil isHappyPath allein an den Ja-Ausgängen f6 und f8 steht. Wer das Beispiel bereinigt, verliert die Reproduktion.</bpmn:documentation>
+    <bpmn:laneSet id="LaneSet_Process_fernleihe">
+      <bpmn:lane id="lane_theke" name="Ausleihtheke">
+        <bpmn:flowNodeRef>s</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_erfassen</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_konto</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>g_konto</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_absage</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>e_abgelehnt</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_bereit</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>e_bereit</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_fach" name="Fachreferat">
+        <bpmn:flowNodeRef>t_pruefen</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>g_vollst</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_nach</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="s" name="Leihantrag eingegangen">
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="t_erfassen" name="Leihantrag erfassen">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:incoming>f11</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="t_konto" name="Benutzerkonto prüfen">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="g_konto" name="Konto gültig?" gatewayDirection="Diverging" default="f6">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="t_pruefen" name="Leihantrag prüfen">
+      <bpmn:incoming>f6</bpmn:incoming>
+      <bpmn:outgoing>f7</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sendTask id="t_absage" name="Ablehnung senden">
+      <bpmn:incoming>f4</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:exclusiveGateway id="g_vollst" name="Angaben vollständig?" gatewayDirection="Diverging" default="f10">
+      <bpmn:incoming>f7</bpmn:incoming>
+      <bpmn:outgoing>f8</bpmn:outgoing>
+      <bpmn:outgoing>f10</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="e_abgelehnt" name="Antrag abgelehnt">
+      <bpmn:incoming>f5</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:userTask id="t_bereit" name="Medium bereitstellen">
+      <bpmn:incoming>f8</bpmn:incoming>
+      <bpmn:outgoing>f9</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sendTask id="t_nach" name="Nachbesserung anfordern">
+      <bpmn:incoming>f10</bpmn:incoming>
+      <bpmn:outgoing>f11</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="e_bereit" name="Medium bereitgestellt">
+      <bpmn:incoming>f9</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="s" targetRef="t_erfassen" />
+    <bpmn:sequenceFlow id="f2" sourceRef="t_erfassen" targetRef="t_konto" />
+    <bpmn:sequenceFlow id="f3" sourceRef="t_konto" targetRef="g_konto" />
+    <bpmn:sequenceFlow id="f4" name="Nein" sourceRef="g_konto" targetRef="t_absage">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Nein</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5" sourceRef="t_absage" targetRef="e_abgelehnt" />
+    <bpmn:sequenceFlow id="f6" name="Ja" sourceRef="g_konto" targetRef="t_pruefen" />
+    <bpmn:sequenceFlow id="f7" sourceRef="t_pruefen" targetRef="g_vollst" />
+    <bpmn:sequenceFlow id="f8" name="Ja" sourceRef="g_vollst" targetRef="t_bereit">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Ja</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f9" sourceRef="t_bereit" targetRef="e_bereit" />
+    <bpmn:sequenceFlow id="f10" name="Nein" sourceRef="g_vollst" targetRef="t_nach" />
+    <bpmn:sequenceFlow id="f11" sourceRef="t_nach" targetRef="t_erfassen" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1">
+      <bpmndi:BPMNShape id="Participant_Process_fernleihe_di" bpmnElement="Participant_Process_fernleihe" isHorizontal="true">
+        <dc:Bounds x="20" y="60" width="1200" height="941" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_theke_di" bpmnElement="lane_theke" isHorizontal="true">
+        <dc:Bounds x="50" y="60" width="1170" height="533" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_fach_di" bpmnElement="lane_fach" isHorizontal="true">
+        <dc:Bounds x="50" y="593" width="1170" height="408" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="s_di" bpmnElement="s">
+        <dc:Bounds x="804" y="397.5" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="777" y="443.5" width="90" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_erfassen_di" bpmnElement="t_erfassen">
+        <dc:Bounds x="900" y="493" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_konto_di" bpmnElement="t_konto">
+        <dc:Bounds x="1060" y="80" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g_konto_di" bpmnElement="g_konto" isMarkerVisible="true">
+        <dc:Bounds x="140" y="254.5" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="174.1" y="314.5" width="66" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_pruefen_di" bpmnElement="t_pruefen">
+        <dc:Bounds x="350" y="653" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_absage_di" bpmnElement="t_absage">
+        <dc:Bounds x="345" y="118" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="g_vollst_di" bpmnElement="g_vollst" isMarkerVisible="true">
+        <dc:Bounds x="530" y="667.5" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="549" y="727.5" width="90" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_abgelehnt_di" bpmnElement="e_abgelehnt">
+        <dc:Bounds x="525" y="139.5" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="500.5" y="185.5" width="85" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_bereit_di" bpmnElement="t_bereit">
+        <dc:Bounds x="740" y="245" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_nach_di" bpmnElement="t_nach">
+        <dc:Bounds x="720" y="901" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_bereit_di" bpmnElement="e_bereit">
+        <dc:Bounds x="920" y="266.5" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="893" y="312.5" width="90" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="840" y="416" />
+        <di:waypoint x="950" y="416" />
+        <di:waypoint x="950" y="493" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="1000" y="533" />
+        <di:waypoint x="1110" y="533" />
+        <di:waypoint x="1110" y="160" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="1060" y="107" />
+        <di:waypoint x="165" y="107" />
+        <di:waypoint x="165" y="254.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="190" y="279.5" />
+        <di:waypoint x="395" y="279.5" />
+        <di:waypoint x="395" y="198" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="280.5" y="261.5" width="24" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="445" y="158" />
+        <di:waypoint x="525" y="158" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
+        <di:waypoint x="165" y="304.5" />
+        <di:waypoint x="165" y="693" />
+        <di:waypoint x="350" y="693" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="251" y="675" width="13" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7">
+        <di:waypoint x="450" y="692.5" />
+        <di:waypoint x="530" y="692.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f8_di" bpmnElement="f8">
+        <di:waypoint x="555" y="667.5" />
+        <di:waypoint x="555" y="285" />
+        <di:waypoint x="740" y="285" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="641" y="267" width="13" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f9_di" bpmnElement="f9">
+        <di:waypoint x="840" y="285" />
+        <di:waypoint x="920" y="285" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f10_di" bpmnElement="f10">
+        <di:waypoint x="555" y="717.5" />
+        <di:waypoint x="555" y="941" />
+        <di:waypoint x="720" y="941" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="625.5" y="923" width="24" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f11_di" bpmnElement="f11">
+        <di:waypoint x="770" y="901" />
+        <di:waypoint x="770" y="533" />
+        <di:waypoint x="900" y="533" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
