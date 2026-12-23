@@ -3,7 +3,8 @@
  * of the matrix still give the pinned findings (tests/bench/stage-matrix-baseline.json). The whole
  * matrix runs with `npm run bench:stages`; here only Z (P, S), M14 (P, E) and M10 (P), each with the
  * baseline and the acceptance view, every cell in a child process like the runner. The DI findings
- * and the `--strict` count must equal the baseline; the run time is reported only.
+ * and the `--strict` count must equal the baseline; the run time is reported only. Two S cells (M2, M10) run with
+ * the view option `mergeLane` as well.
  */
 import { describe, test, expect, afterAll } from '@jest/globals';
 import { readFileSync } from 'node:fs';
@@ -11,8 +12,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runPipeline } from '../bpmn/pipeline.js';
 import { ViewRejectedError } from '../shared/view.js';
-import { buildStage, SYSTEMS_VIEW } from '../../tests/support/stage-builder.mjs';
-import { ROWS, CELLS, FENCE_CELLS, cellKey, runCellInChild, compareCell, mergeBaseline, BASELINE_PATH, CELL_TIMEOUT_MS, shapeOf } from './stage-matrix.mjs';
+import { buildStage, SYSTEMS_VIEW, MERGE_LANE_VIEW } from '../../tests/support/stage-builder.mjs';
+import { ROWS, CELLS, FENCE_CELLS, MERGE_LANE_FENCE_CELLS, cellKey, runCellInChild, compareCell, mergeBaseline, BASELINE_PATH, CELL_TIMEOUT_MS, shapeOf } from './stage-matrix.mjs';
 
 const ids = (xs) => xs.map((x) => x.id);
 
@@ -67,6 +68,13 @@ describe('stage builder', () => {
     expect(buildStage({ ...shapeOf('Z'), variant: 'P' }).acceptanceView).toEqual({ view: 'pooled', version: '1.0', layout: { reserveAttachedSpace: true } });
   });
 
+  test('S has a third view, the system view with mergeLane alone; P and E have none', () => {
+    expect(buildStage({ ...shapeOf('Z'), variant: 'S' }).mergeLaneView).toEqual(MERGE_LANE_VIEW);
+    expect(MERGE_LANE_VIEW).toEqual({ view: 'systems', version: '1.0', lanes: { by: 'system', mergeLane: 'predecessors' } });
+    expect(CELLS.filter((c) => c.view === 'mergeLane').map((c) => c.variant)).toEqual(Array(21).fill('S'));
+    expect(buildStage({ ...shapeOf('Z'), variant: 'P' })).not.toHaveProperty('mergeLaneView');
+  });
+
   test('E (1.x) with a view that forms lanes is refused with ViewRejectedError', async () => {
     const { model } = buildStage({ ...shapeOf('M14'), variant: 'E' });
     await expect(runPipeline(model, { view: SYSTEMS_VIEW })).rejects.toBeInstanceOf(ViewRejectedError);
@@ -101,7 +109,14 @@ describe('stage matrix', () => {
     console.log(`stage matrix fence, ms per cell: ${times.join(', ')}`);
   });
 
-  test.each(FENCE_CELLS.map((c) => [cellKey(c), c]))('%s gives the pinned findings', (key, cell) => {
+  test('with mergeLane every system-view shape is pinned free of --strict findings', () => {
+    const cells = CELLS.filter((c) => c.view === 'mergeLane').map((c) => baseline[cellKey(c)]);
+    expect(cells.map(({ status, di, strict }) => ({ status, di, strict }))).toEqual(cells.map(() => ({ status: 'ok', di: [], strict: 0 })));
+    // the two run below do have findings with the plain system view
+    expect(MERGE_LANE_FENCE_CELLS.map((c) => baseline[cellKey({ ...c, view: 'baseline' })].strict)).toEqual([1, 2]);
+  });
+
+  test.each([...FENCE_CELLS, ...MERGE_LANE_FENCE_CELLS].map((c) => [cellKey(c), c]))('%s gives the pinned findings', (key, cell) => {
     const got = runCellInChild(cell);
     times.push(`${key} ${got.ms ?? got.status}`);
     const pinned = baseline[key];

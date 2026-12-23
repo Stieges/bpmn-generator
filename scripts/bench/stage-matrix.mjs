@@ -5,7 +5,8 @@
  * The stage matrix: wide parallel stages drawn the way a downstream adapter draws them
  * (tests/support/stage-builder.mjs), each shape in up to three variants (P pooled with two partners,
  * S system view with lanes, E 1.x) and with two views (the adapter's call today, `baseline`; the view
- * with the view keys planned for 4.1.0, `acceptance`). Every cell runs in its own child process with a
+ * with the view keys planned for 4.1.0, `acceptance`). S has a third view, `mergeLane`: the system view with
+ * `lanes: { by: 'system', mergeLane: 'predecessors' }` and nothing else. Every cell runs in its own child process with a
  * limit of 120 s, the limit of the adapter; a cell over it is `timeout`.
  *
  * A cell's record: `status` (`ok`, `blocked` — the rules stopped the pipeline —, `rejected` — the view
@@ -15,10 +16,10 @@
  * without the start of Node).
  *
  * The pinned state is tests/bench/stage-matrix-baseline.json, first written on v4.0.0. stage-matrix.test.js
- * compares five rows of it in the normal suite (status, DI findings and `--strict` count exactly; the run
+ * compares five rows of it, and two of the `mergeLane` cells, in the normal suite (status, DI findings and `--strict` count exactly; the run
  * time is a report). The whole matrix runs here.
  *
- * Usage, from scripts/: `npm run bench:stages -- [--shape=Z,M14] [--variant=P,S,E] [--view=baseline,acceptance] [--write-baseline]`.
+ * Usage, from scripts/: `npm run bench:stages -- [--shape=Z,M14] [--variant=P,S,E] [--view=baseline,acceptance,mergeLane] [--write-baseline]`.
  * Without `--write-baseline` it compares every cell it runs with the baseline and lists what appeared
  * and what disappeared (exit 1 when a cell differs). With it, the cells run replace their entries in the
  * baseline; a repair should then show removals only. A crashed cell is never written: the baseline then
@@ -68,6 +69,9 @@ export const ROWS = [
 ];
 const DEFAULT_VARIANTS = ['P', 'S'];
 export const VIEWS = ['baseline', 'acceptance'];
+/** The views of the S variant: `mergeLane` needs lanes per system, so P and E have no such cell. */
+const VIEWS_OF = { S: [...VIEWS, 'mergeLane'] };
+const VIEW_KEY = { baseline: 'baselineView', acceptance: 'acceptanceView', mergeLane: 'mergeLaneView' };
 
 /** The shape of a row, for buildStage. */
 export function shapeOf(rowId) {
@@ -78,13 +82,16 @@ export function shapeOf(rowId) {
 
 export const cellKey = ({ row, variant, view }) => `${row} × ${variant} × ${view}`;
 
-/** Every cell: row × its variants × both views, in row order. */
+/** Every cell: row × its variants × the views of the variant, in row order. */
 export const CELLS = ROWS.flatMap((r) => (r.variants ?? DEFAULT_VARIANTS)
-  .flatMap((variant) => VIEWS.map((view) => ({ row: r.id, variant, view }))));
+  .flatMap((variant) => (VIEWS_OF[variant] ?? VIEWS).map((view) => ({ row: r.id, variant, view }))));
 
 /** The cells the normal suite runs (stage-matrix.test.js): Z (P, S), M14 (P, E), M10 (P), both views. */
 export const FENCE_CELLS = [['Z', 'P'], ['Z', 'S'], ['M14', 'P'], ['M14', 'E'], ['M10', 'P']]
   .flatMap(([row, variant]) => VIEWS.map((view) => ({ row, variant, view })));
+
+/** The `mergeLane` cells the normal suite runs: both shapes fail `--strict` with the plain system view (DI08, DI11). */
+export const MERGE_LANE_FENCE_CELLS = ['M2', 'M10'].map((row) => ({ row, variant: 'S', view: 'mergeLane' }));
 
 /** One cell in this process. */
 export async function runCell({ row, variant, view }) {
@@ -93,8 +100,9 @@ export async function runCell({ row, variant, view }) {
   const { ViewRejectedError } = await import('../shared/view.js');
   const { strictFindings } = await import('../bpmn/strict-verdict.js');
   const r = ROWS.find((x) => x.id === row);
-  const { model, catalog, baselineView, acceptanceView } = buildStage({ ...r.shape, variant });
-  const v = view === 'baseline' ? baselineView : acceptanceView;
+  const stage = buildStage({ ...r.shape, variant });
+  const { model, catalog } = stage;
+  const v = stage[VIEW_KEY[view]];
   const opts = { ...(catalog ? { catalog } : {}), ...(v ? { view: v } : {}), ...(r.options ?? {}) };
   const t0 = performance.now();
   let result;
@@ -167,13 +175,13 @@ async function main() {
   }
   const unknown = args.filter((a) => a !== '--write-baseline' && !['--shape=', '--variant=', '--view='].some((k) => a.startsWith(k)));
   if (unknown.length) {
-    console.error(`unknown argument(s): ${unknown.join(' ')}\nUsage: npm run bench:stages -- [--shape=Z,M14] [--variant=P,S,E] [--view=baseline,acceptance] [--write-baseline]`);
+    console.error(`unknown argument(s): ${unknown.join(' ')}\nUsage: npm run bench:stages -- [--shape=Z,M14] [--variant=P,S,E] [--view=baseline,acceptance,mergeLane] [--write-baseline]`);
     process.exit(2);
   }
   const shapes = parseList(args, 'shape'), variants = parseList(args, 'variant'), views = parseList(args, 'view');
   const write = args.includes('--write-baseline');
   for (const s of shapes ?? []) shapeOf(s); // an unknown row throws
-  const badValues = [...(variants ?? []).filter((v) => !CELLS.some((c) => c.variant === v)), ...(views ?? []).filter((v) => !VIEWS.includes(v))];
+  const badValues = [...(variants ?? []).filter((v) => !CELLS.some((c) => c.variant === v)), ...(views ?? []).filter((v) => !CELLS.some((c) => c.view === v))];
   if (badValues.length) { console.error(`unknown variant or view: ${badValues.join(', ')}`); process.exit(2); }
   const cells = CELLS.filter((c) => (!shapes || shapes.includes(c.row)) && (!variants || variants.includes(c.variant)) && (!views || views.includes(c.view)));
   if (!cells.length) { console.error('no cell matches'); process.exit(2); }

@@ -13,6 +13,9 @@
  * The fifth pair, tests/fixtures-v2/bestellung-daten.json (format 2.1, the same process with data access on three
  * tasks) in view `rollen`, earns its place because it is the only diagram that draws data references: two data
  * objects, a collection and a data store, placed in a row below their step with native data associations.
+ * One more entry has a hash but no golden files: the system view with `lanes.mergeLane: 'predecessors'`, which no
+ * shipped view sets, on a generated stage (tests/support/stage-builder.mjs) of one route, whose merge has
+ * agreeing predecessors and moves, and one fallback pair, whose merge has disagreeing ones and stays.
  * No more pairs than these five: the flat level view adds no layout path the two flat goldens do
  * not already draw, and is pinned by unit tests instead.
  *
@@ -28,6 +31,7 @@ import { runPipeline } from '../bpmn/pipeline.js';
 import { loadCatalog } from '../shared/catalog.js';
 import { loadNamedView } from '../shared/view.js';
 import { isMainModule } from '../shared/entry-point.js';
+import { buildStage, MERGE_LANE_VIEW } from '../../tests/support/stage-builder.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const FIXTURES_V2_DIR = join(__dirname, '..', '..', 'tests', 'fixtures-v2');
@@ -48,13 +52,23 @@ export async function generateV2(name, viewName) {
   return { bpmnXml, svg, validation };
 }
 
-/** { "<model> × <view>": { xml, svg } } for every pair. */
+/** The `mergeLane` entry; `view` is there so a test can compare with the plain system view. */
+export const MERGE_LANE_ENTRY = 'stage r1 f1 × systems, lanes.mergeLane predecessors';
+export async function generateMergeLane(view = MERGE_LANE_VIEW) {
+  const { model, catalog } = buildStage({ routes: 1, fallbacks: 1, variant: 'S' });
+  const { bpmnXml, svg } = await runPipeline(model, { catalog, view });
+  return { bpmnXml, svg };
+}
+
+/** { "<model> × <view>": { xml, svg } } for every pair, then the mergeLane entry. */
 export async function computeV2Hashes() {
   const out = {};
   for (const [name, viewName] of V2_PAIRS) {
     const r = await generateV2(name, viewName);
     out[`${name} × ${viewName}`] = { xml: sha(r.bpmnXml), svg: sha(r.svg) };
   }
+  const m = await generateMergeLane();
+  out[MERGE_LANE_ENTRY] = { xml: sha(m.bpmnXml), svg: sha(m.svg) };
   return out;
 }
 
