@@ -39,6 +39,18 @@ const validateSchema = new Ajv2020({ allErrors: true, strict: true }).compile(VI
 /** The pipeline options a view's `layout` may set — the schema's list, so the two cannot drift. */
 const LAYOUT_KEYS = Object.freeze(Object.keys(VIEW_SCHEMA.properties.layout.properties));
 
+/**
+ * The schema errors worth showing. `lanes` is a `oneOf`, so a wrong object fails every form and the
+ * validator lists the reasons of all of them; when `by` names a form, only that form's reasons apply.
+ */
+function relevantErrors(errors, view) {
+  const at = '#/properties/lanes/oneOf';
+  const branch = isPlainObject(view.lanes)
+    ? VIEW_SCHEMA.properties.lanes.oneOf.findIndex((s) => s.properties?.by?.const === view.lanes.by) : -1;
+  if (branch === -1) return errors;
+  return errors.filter((e) => !e.schemaPath.startsWith(at) || e.schemaPath.startsWith(`${at}/${branch}/`));
+}
+
 /** Refuse anything that is not a view: not a plain object, too deep or large, or off the schema. Returns the view. */
 export function assertView(view, label) {
   if (!isPlainObject(view)) {
@@ -49,7 +61,7 @@ export function assertView(view, label) {
   const bound = exceedsBounds(view, VIEW_LIMITS);
   if (bound) throw new ViewRejectedError(`view ${name} is ${bound}`);
   if (!validateSchema(view)) {
-    const errors = validateSchema.errors ?? [];
+    const errors = relevantErrors(validateSchema.errors ?? [], view);
     const listed = errors.slice(0, VIEW_LIMITS.schemaErrors).map(describeSchemaError);
     if (errors.length > listed.length) listed.push(`… and ${errors.length - listed.length} more`);
     throw new ViewRejectedError(`view ${name} does not match the view schema: ${listed.join('; ')}`);
@@ -144,7 +156,7 @@ export function loadNamedView(name) {
  * `centered-ports` switches it off, the view `aligned-ports` names the default (on), the explicit
  * option still wins, config.json's `true` otherwise.
  * A view names its rule profile, which resolves inside rules/ only (loadNamedRuleProfile); a
- * name that does not resolve rejects the view. The view's `derivations` and `lanes` (a string or the object form `{ by: 'role'|'unit', level?, nested?, automatic?, automaticName? }`), its `hide`
+ * name that does not resolve rejects the view. The view's `derivations` and `lanes` (a string or the object form `{ by: 'role'|'unit', level?, nested?, automatic?, automaticName? }` or `{ by: 'system', mergeLane }`), its `hide`
  * (`{ automatic?, types?, steps? }`, the steps to leave out of a format 2.x model) and its name
  * (`viewName`) are passed on as given; without a view all four are `undefined`.
  *

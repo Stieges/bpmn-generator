@@ -42,7 +42,7 @@
       }
     },
     "lanes": {
-      "description": "Lanes formed from the assignments of a format 2.x model: per performer (role), per unit of the performer (unit), per system of the task (system) or none; or the object form { by: \"role\" | \"unit\", … }. For units, `level` counts the organigram (partOf) from the top, 1 = units without partOf, and `nested` draws sub-units as lanes inside their parent. For both, `automatic: \"lane\"` puts every automatic task without performer into a placeholder lane of its own (`automaticName`, default \"(automatisch)\"); the system view takes the string form only. Absent: a 1.x model keeps its own lanes, a 2.x model gets role lanes. On a 1.x model a view with lanes is refused.",
+      "description": "Lanes formed from the assignments of a format 2.x model: per performer (role), per unit of the performer (unit), per system of the task (system) or none; or an object form, { by: \"role\" | \"unit\", … } or { by: \"system\", mergeLane }. For units, `level` counts the organigram (partOf) from the top, 1 = units without partOf, and `nested` draws sub-units as lanes inside their parent. For both, `automatic: \"lane\"` puts every automatic task without performer into a placeholder lane of its own (`automaticName`, default \"(automatisch)\"); the system lanes take `mergeLane` in their object form, else the string. Absent: a 1.x model keeps its own lanes, a 2.x model gets role lanes. On a 1.x model a view with lanes is refused.",
       "oneOf": [
         { "enum": ["role", "unit", "system", "none"] },
         {
@@ -94,6 +94,18 @@
             "automaticName": {
               "required": ["automatic"],
               "properties": { "automatic": { "const": "lane" } }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["by", "mergeLane"],
+          "properties": {
+            "by": { "const": "system" },
+            "mergeLane": {
+              "enum": ["successor", "predecessors"],
+              "description": "Which lane a merge gateway takes (several incoming flows, at most one outgoing): \"successor\" (what the string \"system\" does) the lane of its successor, \"predecessors\" the one lane its predecessors agree on. Read from the recorded systems: a boundary event counts as its host, a gateway or another event does not count; when the predecessors disagree, the successor decides."
             }
           }
         }

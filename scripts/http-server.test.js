@@ -962,6 +962,23 @@ describe('format 2.0 over HTTP with an embedded catalogue', () => {
     expect((await bad.json()).status).toBe('view_error');
   });
 
+  test('/generate takes lanes.mergeLane inline, and names the accepted values or the wrong key', async () => {
+    const send = (lanes) => post('/api/v1/generate', {
+      logicCore: v2('bestellung-systeme.json'), catalog: v2('bestellung-systeme-catalog.json'), view: { view: 'mine', version: '1.0', lanes },
+    });
+    expect((await send({ by: 'system', mergeLane: 'predecessors' })).status).toBe(200);
+    for (const [lanes, reason] of [
+      [{ by: 'system', mergeLane: 'x' }, '"/lanes/mergeLane" must be one of successor, predecessors'],
+      [{ by: 'role', mergeLane: 'predecessors' }, '"/lanes" has an unknown key "mergeLane"'],
+    ]) {
+      const res = await send(lanes);
+      const data = await res.json();
+      expect(res.status).toBe(400);
+      expect(data.status).toBe('view_error');
+      expect(data.error).toBe(`view "mine" does not match the view schema: ${reason}`);
+    }
+  });
+
   test('/validate returns findings', async () => {
     const res = await post('/api/v1/validate', { logicCore: v2('bestellung.json'), catalog: v2('bestellung-catalog.json') });
     const data = await res.json();

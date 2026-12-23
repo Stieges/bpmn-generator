@@ -43,6 +43,8 @@ export const ABORT_NOTE = 'the desk may refuse it';
 export const ERROR_NOTE = 'on failure: error state; step ends unless later manual work';
 
 export const SYSTEMS_VIEW = Object.freeze({ view: 'systems', version: '1.0', lanes: 'system' });
+/** The system view with merge gateways in the lane their predecessors agree on, no other key: what is valid today. */
+export const MERGE_LANE_VIEW = Object.freeze({ view: 'systems', version: '1.0', lanes: Object.freeze({ by: 'system', mergeLane: 'predecessors' }) });
 const POOLED_ACCEPTANCE = { view: 'pooled', version: '1.0', layout: { reserveAttachedSpace: true } };
 const SYSTEMS_ACCEPTANCE = {
   view: 'systems', version: '1.0',
@@ -60,7 +62,7 @@ const SYSTEMS_ACCEPTANCE = {
  * @param {number} [spec.errorNotes=0] - the first n A steps get a two-line error-state note (`note-error-item-<x>`)
  * @param {'P'|'S'|'E'} [spec.variant='P']
  * @param {boolean} [spec.reverseRouteExits=false] - "nein" before "ja" in `edges`
- * @returns {{ model: object, catalog: object|null, baselineView: object|null, acceptanceView: object }}
+ * @returns {{ model: object, catalog: object|null, baselineView: object|null, acceptanceView: object, mergeLaneView?: object }} `mergeLaneView` for S only
  */
 export function buildStage(spec = {}) {
   for (const k of Object.keys(spec)) if (!KEYS.has(k)) throw new TypeError(`buildStage: unknown key "${k}"`);
@@ -150,6 +152,7 @@ export function buildStage(spec = {}) {
     return {
       model: { $schemaVersion: '2.1', language: 'de', id: 'step-ausleihe', name: 'Ausleihe', nodes: all, edges, ...withAssociations },
       catalog, baselineView: { ...SYSTEMS_VIEW }, acceptanceView: structuredClone(SYSTEMS_ACCEPTANCE),
+      mergeLaneView: structuredClone(MERGE_LANE_VIEW),
     };
   }
   if (variant === 'E') {
