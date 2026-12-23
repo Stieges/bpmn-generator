@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bpmn-generator.local/ruleset.schema.json",
+  "title": "Rule set",
+  "description": "The set.json of a rule set: its rules and what it switches, sets and extends. $defs/layers is the form of references/rulesets/layers.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "set",
+    "title",
+    "version",
+    "languages"
+  ],
+  "properties": {
+    "set": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+      "description": "The name of the set."
+    },
+    "title": {
+      "$ref": "#/$defs/text",
+      "description": "Title of the set."
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "idPrefix": {
+      "type": "string",
+      "pattern": "^(?!WF$)[A-Z]{2,6}$",
+      "description": "The prefix of the ids of the rules this set brings (KX in KX-W03)."
+    },
+    "extends": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+      },
+      "description": "Sets this set builds on, from left to right."
+    },
+    "rules": {
+      "type": "array",
+      "description": "The rules the set brings: files under rules/, or the rules themselves (rule-schema.json).",
+      "items": {
+        "oneOf": [
+          {
+            "type": "string",
+            "pattern": "^rules/[A-Za-z0-9_-]{1,40}\\.json$"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "off": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Rule ids or set names to switch off."
+    },
+    "on": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Rule ids or set names to switch on again."
+    },
+    "severity": {
+      "type": "object",
+      "additionalProperties": {
+        "enum": [
+          "ERROR",
+          "WARNING",
+          "INFO",
+          "ADVISORY"
+        ]
+      },
+      "description": "Severity by rule id."
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object"
+      },
+      "description": "Parameter values by rule id and parameter name."
+    },
+    "layers": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z_]{1,32}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "description": "Layer switches by layer name."
+    },
+    "generatorVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+(\\.\\d+)?$",
+      "description": "The generator version the set was written for."
+    },
+    "minimumLangpackVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+(\\.\\d+)?$"
+    },
+    "languages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "The languages of the texts of this set."
+    },
+    "lang": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object"
+      },
+      "description": "Language packs by language; only in a set given inline."
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A text per language; at least one language.",
+      "minProperties": 1,
+      "properties": {
+        "de": {
+          "type": "string",
+          "minLength": 1
+        },
+        "en": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "layers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "label",
+          "notation",
+          "kind"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z_]{1,32}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "notation": {
+            "enum": [
+              "BPMN",
+              "DMN",
+              "cross"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "specific",
+              "crossNotation"
+            ]
+          },
+          "set": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+          }
+        }
+      }
+    }
+  }
+}

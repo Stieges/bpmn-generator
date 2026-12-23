@@ -524,7 +524,10 @@ describe('docs-gate — checkPackageIntegrity', () => {
        'references/naming/en.json',
        'references/naming/de.json',
        'references/schemes/demi-scheme.json',
-       'references/schemes/raci-scheme.json'],
+       'references/schemes/raci-scheme.json',
+       'references/rule-schema.json',
+       'references/ruleset-schema.json',
+       'references/rulesets/generator-bpmn/set.json'],
       new Set([join(__dirname, 'shared', 'resource-paths.js')]),
     );
     expect(findings).toEqual([]);
@@ -545,7 +548,10 @@ describe('docs-gate — checkPackageIntegrity', () => {
        'references/naming/en.json',
        'references/naming/de.json',
        'references/schemes/demi-scheme.json',
-       'references/schemes/raci-scheme.json'],
+       'references/schemes/raci-scheme.json',
+       'references/rule-schema.json',
+       'references/ruleset-schema.json',
+       'references/rulesets/generator-bpmn/set.json'],
       new Set([join(__dirname, 'shared', 'resource-paths.js')]),
     );
     expect(findings).toHaveLength(1);
@@ -562,7 +568,7 @@ describe('docs-gate — checkPackageIntegrity', () => {
       ['shared/resource-paths.js'],
       new Set([join(__dirname, 'shared', 'resource-paths.js')]),
     );
-    expect(findings).toHaveLength(13);   // one per file resource-paths.js reads
+    expect(findings).toHaveLength(16);   // one per file resource-paths.js reads
     expect(findings[0]).toMatchObject({ check: 'package-integrity' });
     expect(findings.map(f => f.detail).join(' ')).toContain('resource-paths.js');
   });
