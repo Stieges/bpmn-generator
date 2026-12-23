@@ -60,6 +60,10 @@ test.each(['advisory', 'source'])('an optimization rule without %s is refused at
   const without = (t) => { const rule = JSON.parse(t); delete rule[field]; return JSON.stringify(rule); };
   expect(broken('generator-bpmn/rules/O01.json', without)).toThrow(`generator-bpmn/rules/O01.json: rule O01 is an optimization rule and needs ${field}`);
 });
+test.each([['no params', (r) => { delete r.params; }], ['a text as default', (r) => { r.params.threshold.default = 'many'; }]])('a P rule with %s is refused at load', (_name, edit) => {
+  const edited = (t) => { const rule = JSON.parse(t); edit(rule); return JSON.stringify(rule); };
+  expect(broken('generator-bpmn/rules/P01.json', edited)).toThrow('generator-bpmn/rules/P01.json: rule P01 needs params.threshold with an integer as default');
+});
 test('the register is frozen all the way down', () => {
   const o01 = registerRule('O01');
   for (const o of [o01, o01.title, o01.source, o01.source[0].ref, o01.advisory.tradeoff, REGISTER.layers, REGISTER.layers[0], REGISTER.sets.get('generator-bpmn').set.rules]) {

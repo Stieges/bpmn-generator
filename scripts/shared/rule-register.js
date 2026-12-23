@@ -73,6 +73,10 @@ function checkShippedRule(path, rule, layers) {
   if (!layers.some((l) => l.name === layer && l.notation === notation)) {
     refuse(`rule ${id} names layer "${layer}", which layers.json does not have for notation ${notation}`);
   }
+  // bpmn/rules.js reads the default threshold of P01 to P03 from here and has no value of its own.
+  if (layer === 'pragmatics' && !Number.isInteger(rule.params?.threshold?.default)) {
+    refuse(`rule ${id} needs params.threshold with an integer as default`);
+  }
   // optimize.js copies both into every advisory.
   if (layer === 'optimization') {
     for (const field of ['advisory', 'source']) if (!rule[field]) refuse(`rule ${id} is an optimization rule and needs ${field}`);

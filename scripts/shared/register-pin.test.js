@@ -27,7 +27,8 @@ const CATEGORIES = {
 const PIN = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'tests', 'fixtures', 'rulesets', 'register-texts.json');
 const rules = [...REGISTER.rules.values()];
 const texts = Object.fromEntries(rules.map((r) => [r.id, { title: r.title, description: r.description, source: r.source ?? null }]));
-if (process.env.UPDATE_REGISTER_PIN) {
+if (process.env.UPDATE_REGISTER_PIN === '1') {
+  if (process.env.CI) throw new Error('UPDATE_REGISTER_PIN rewrites the pin; it must not be set in CI');
   mkdirSync(dirname(PIN), { recursive: true });
   writeFileSync(PIN, `${JSON.stringify(texts, null, 2)}\n`);
 }
@@ -52,15 +53,21 @@ test('every BPMN rule of the main run except M09 and P02 names a source', () => 
 test('the thresholds of P01 to P03, which the checks read from the register', () => {
   expect(['P01', 'P02', 'P03'].map((id) => paramDefaults(id))).toEqual([{ threshold: 50 }, { threshold: 3 }, { threshold: 30 }]);
 });
-test('P02 and P03 judge by the threshold of the register', () => {
-  const check = (id, proc) => BPMN_MAIN.entries.find((e) => e.id === id).check(proc, proc, {});
+test('P01 to P03 judge by the threshold of the register, and by an override before it', () => {
+  const check = (id, proc, config = {}) => BPMN_MAIN.entries.find((e) => e.id === id).check(proc, proc, config);
+  const steps = (n) => ({ nodes: Array.from({ length: n }, (_, i) => ({ id: `t${i}`, type: 'task' })), edges: [] });
+  expect(check('P01', steps(50)).pass).toBe(true);
+  expect(check('P01', steps(51)).message).toContain('has 51 elements (threshold: 50)');
+  expect(check('P01', steps(3), { overrides: { P01: { threshold: 2 } } }).message).toContain('(threshold: 2)');
   const chain = (n) => ({ nodes: [{ id: 's', type: 'startEvent' }, ...Array.from({ length: n }, (_, i) => ({ id: `g${i}`, type: 'exclusiveGateway' }))],
     edges: Array.from({ length: n }, (_, i) => ({ id: `f${i}`, source: i ? `g${i - 1}` : 's', target: `g${i}` })) });
   expect(check('P02', chain(3)).pass).toBe(true);
   expect(check('P02', chain(4)).message).toContain('is 4 (threshold: 3)');
+  expect(check('P02', chain(3), { overrides: { P02: { threshold: 2 } } }).message).toContain('is 3 (threshold: 2)');
   const split = (n) => ({ nodes: [{ id: 'g', type: 'exclusiveGateway' }], edges: Array.from({ length: n }, (_, i) => ({ id: `f${i}`, source: 'g', target: `t${i}` })) });
   expect(check('P03', split(30)).pass).toBe(true);
   expect(check('P03', split(31)).message).toContain('is 31 (threshold: 30)');
+  expect(check('P03', split(3), { overrides: { P03: { threshold: 2 } } }).message).toContain('is 3 (threshold: 2)');
 });
 test.each([[BPMN_MAIN, 'generator-bpmn', 'main'], [BPMN_SCENARIO, 'generator-bpmn', 'scenario'], [DMN_MAIN, 'generator-dmn', 'main'],
   [DMN_SCENARIO, 'generator-dmn', 'scenario'], [CROSS, 'generator-cross', 'scenario']])('%#: the set lists its rules in the order of the code', (module, set, runsIn) => {
