@@ -185,17 +185,25 @@ partner pools and for a system view (format 2.x) with merge gateways in the lane
   "layout": { "reserveAttachedSpace": true } }
 ```
 
-With the key, two late steps change routes as well: a flow that would end less than 15 px from a corner of an
-activity docks nearer to the middle of that side, and a boundary event's flow drawn along the edge of its host is
-re-routed (part of `foreignShapeRepair`; `false` switches that part off). Either can leave a flow as it is when no
-clear route exists.
+With the key, late steps change routes as well:
+
+- a flow that would end less than 15 px from a corner of an activity docks nearer to the middle of that side,
+  and a flow in and a flow out on one point of an activity are parted, also where nothing is attached;
+- a boundary event's flow drawn along the edge of its host is re-routed, but not through a note it did not
+  touch before (part of `foreignShapeRepair`; `false` switches this off and leaves more flows along an outline, DI08);
+- a flow running a few pixels beside a boundary event's flow into the same node gets its own route, for at most
+  two more bends.
+
+Each can leave a flow as it is when no clear route exists. Branches behind an exclusive gateway are not aligned in
+one column when something is attached to one of them or to a step behind them.
 
 What it brings and costs, measured on generated wide parallel stages: over 23 pooled shapes, message flows
 through a shape (DI10) go from 34 to 0 and notes lying on a step or gateway from 61 to 0, for an area of +23.0 % and
-+10.5 % length of the sequence flows; over 21 system views with `mergeLane`, notes lying on a step or gateway go
-from 49 to 0, for +21.7 % area and +12.2 % length. Message flows share a column more often (flows on top of each
-other +43 % in the pooled shapes), which `--strict` does not report. In a diagram without
-linked artifacts and boundary events there is nothing to keep room for.
++11.6 % length of the sequence flows; over 21 system views with `mergeLane`, notes lying on a step or gateway go
+from 49 to 0, for +21.7 % area and +12.5 % length. In the pooled shapes more flows lie on top of each other
+(message flows +43 %, sequence flows +38 % in length), which `--strict` does not report. Other models can get more
+crossings and bends: over 900 generated ones +5.3 % and +18.8 %, and five of them got a DI08, DI09 or DI11 finding they
+did not have, while the findings as a whole went down. So look at the result.
 
 Not covered: a boundary event on the upper edge of its host (its target lies above) gets no room of its own; the
 data references of a format 2.1 step keep their width as before, but no height; an artifact without an
