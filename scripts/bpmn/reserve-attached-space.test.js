@@ -699,6 +699,19 @@ describe('inside an expanded subprocess', () => {
     }
   });
 
+  test.each([0, 1, 2, 3].flatMap((depth) => [1, 2, 3, 4].map((n) => [depth, n])))('without the key, depth %i: a step with %i data references keeps its size, centred over the row', async (depth, n) => {
+    const data = ['a', 'b', 'c', 'd'].slice(0, n).map((id) => ({ id: `d${id}`, name: `Ausleihdaten ${id}`, kind: 'object' }));
+    const step = { id: 'a', type: 'userTask', name: 'Buchen', dataAccess: data.map((d) => ({ data: d.id, access: 'read' })) };
+    const { diagnostics, coordMap: { coords } } = await runPipeline({ $schemaVersion: '2.1', data, ...nested(depth, step, {}) });
+    expect(diagnostics.issues).toEqual([]);
+    expect(coords.a).toMatchObject({ w: SHAPE.userTask.w, h: SHAPE.userTask.h });
+    const refs = Object.entries(coords).filter(([id]) => id.startsWith('a__')).map(([, c]) => c);
+    expect(refs).toHaveLength(n);
+    const left = Math.min(...refs.map((c) => c.x)), right = Math.max(...refs.map((c) => c.x + c.w));
+    // the slots, wide enough for the labels, are centred; the shapes in them to less than a pixel
+    expect(Math.abs((left + right) / 2 - coords.a.x - coords.a.w / 2)).toBeLessThan(1);
+  });
+
   test('children, their notes and their flows stay inside the container: no DI finding', async () => {
     const lc = model();
     const r = await runPipeline(clone(lc), { view: VIEW });

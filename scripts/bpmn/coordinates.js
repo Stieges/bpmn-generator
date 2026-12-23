@@ -91,7 +91,7 @@ function buildCoordinateMap(elkResult, lc) {
       const shapeH = node._shapeH || node.height;
       const lcNode = findNodeInAllProcesses(node.id, allProcesses);
       // The fallback also serves children two or more subprocesses deep, which the lookup does not reach.
-      // `_shapeW` (layout.js reserveAttachedSpace): the shape's own width, where the box may be wider.
+      // `_shapeW` (layout.js): the shape's own width, where the box may be wider.
       const specSz = SHAPE[lcNode?.type] || { w: node._shapeW ?? node.width, h: shapeH };
       // Vertical center alignment: ELK centers BBOX centers, but bboxes for
       // nodes with external labels include label-height padding below the shape.
