@@ -18,7 +18,7 @@ import { RULE_REGISTER as CROSS } from '../cross/rules.js';
 
 /** Every rule not named here is `technical`. */
 const CATEGORIES = {
-  domain: 'O01 O02 O03 O04',
+  domain: 'M13 O01 O02 O03 O04 SC04 SC05',
   graphical: '',
   symbol: 'M07',
   wording: 'M01 M02 M03 M04 M05 M06 M10 B03',

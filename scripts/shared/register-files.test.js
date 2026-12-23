@@ -30,9 +30,9 @@ describe('shipped register files', () => {
       expect([e.id, e.layer, e.severity, e.runsIn]).toEqual([e.id, r.layer, r.defaultSeverity, r.runsIn]);
     }
   });
-  test('categories: 52 technical, 8 wording, 1 symbol, 4 domain', () => {
+  test('categories: 49 technical, 8 wording, 1 symbol, 7 domain', () => {
     const count = (c) => entries.filter((e) => e.category === c).length;
-    expect([count('technical'), count('wording'), count('symbol'), count('domain'), count('graphical')]).toEqual([52, 8, 1, 4, 0]);
+    expect([count('technical'), count('wording'), count('symbol'), count('domain'), count('graphical')]).toEqual([49, 8, 1, 7, 0]);
   });
   test('WF_OR and WF_LIMIT keep the INFO the net analysis gives them today', () => {
     expect(entries.filter((e) => e.export === false).map((e) => [e.layer, e.severity])).toEqual([['workflow_net', 'INFO'], ['workflow_net', 'INFO']]);

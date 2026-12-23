@@ -4,7 +4,7 @@
     "de": "Überschneidung in einer eindeutigen Tabelle",
     "en": "Overlap in a unique table"
   },
-  "category": "technical",
+  "category": "domain",
   "notation": "DMN",
   "layer": "semantics",
   "runsIn": "scenario",

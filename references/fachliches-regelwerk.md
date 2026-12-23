@@ -553,6 +553,18 @@ Three rule sets, one per notation plus one across notations: 42 BPMN rules, 5 la
 3 layers; 2 cross-notation rules, 1 layer. Layers are named per notation (BPMN `soundness` and DMN
 `soundness` are two layers) and by purpose, never by where a rule runs.
 
+#### What the categories mean
+
+`category` says what a rule judges. It changes no finding, message or severity.
+
+| Category | The rule judges |
+|----------|-----------------|
+| `domain` | The process itself, its responsibilities and its decisions |
+| `technical` | Structure, executability, size and form of the model |
+| `graphical` | The drawing |
+| `symbol` | The choice of symbols |
+| `wording` | Names and labels |
+
 #### What the source keys and the trade-off signs mean
 
 Each entry of `source` has a `ref` with one or more of these keys:
