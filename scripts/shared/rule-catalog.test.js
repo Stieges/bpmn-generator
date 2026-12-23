@@ -83,8 +83,8 @@ describe('the BPMN main catalog', () => {
     expect(registerFindings({ ...BPMN_MAIN, entries })).toEqual(['S04: carries its own defaultSeverity literal — that belongs to references/rulesets']);
   });
 
-  test('a code entry still carrying a retired field (description, ref, tradeoff) names rule and field', () => {
-    for (const field of ['description', 'ref', 'tradeoff']) {
+  test('a code entry carrying any other metadata or a retired field names rule and field', () => {
+    for (const field of ['layer', 'defaultSeverity', 'notation', 'notations', 'kind', 'runsIn', 'ruleSet', 'description', 'ref', 'tradeoff']) {
       const entries = BPMN_MAIN.entries.map((e) => (e.id === 'S04' ? { ...e, [field]: {} } : e));
       const register = { ...BPMN_MAIN, entries };
       expect(registerFindings(register)).toEqual([`S04: carries its own ${field} literal — that belongs to references/rulesets`]);
