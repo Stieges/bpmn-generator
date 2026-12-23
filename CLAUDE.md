@@ -1111,6 +1111,9 @@ node scenarios/pipeline.js input.json --decisions table.dmn
   v4.0.0). It is the fence for a repair in a pass a switch turns on (`snapGatewayTips`, the bend rule, the
   foreign-shape branch of `reclipStuckEnds`), which the switches-off fence cannot see; regenerate it only for an
   intended change of the default output
+- Each view listed in `VIEW_NAMES` (today `default`) is pinned the same way per top-level fixture
+  (`tests/bench/view-output-hashes.json`, written by `node bench/view-output-hashes.mjs`, compared by
+  `scripts/bench/view-output-hashes.test.js`); regenerate it only for an intended change of a view's output
 - The stage matrix (`npm run bench:stages`, `scripts/bench/stage-matrix.mjs`) generates wide parallel stages the way a
   downstream adapter draws them (`tests/support/stage-builder.mjs`, neutral lending domain; no fixture files), 23
   shapes: 21 pooled (P) and as a system view with lanes (S), two pooled only, one also as 1.x (E). Each runs with the
