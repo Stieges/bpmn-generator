@@ -11,7 +11,7 @@ import { CFG } from '../shared/utils.js';
 import { logicCoreToElk, runElkLayout } from './layout.js';
 import { buildCoordinateMap, placeNodeLabels, placeNodeLabelsAvoidingFlows, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, computeSequenceFlowLabel, flattenProcessEdges, flattenProcessNodes, edgeLabelBox, labelHitsRoute } from './coordinates.js';
 import { sequenceFlowDefects } from './di-check.js';
-import { simplifyAllEdges, repairCrossings, guardAgainstLegacy, reclipStuckEnds, reclipOptionsFor, repairRemainingFlowDefects, centreCornerDocks, separateBoundaryFlows, rerouteAfterCompaction, snapGatewayTips } from './edge-simplify.js';
+import { simplifyAllEdges, repairCrossings, guardAgainstLegacy, reclipStuckEnds, reclipOptionsFor, repairRemainingFlowDefects, centreCornerDocks, rerouteAfterCompaction, snapGatewayTips } from './edge-simplify.js';
 import { applyBendRule } from './bend-rule.js';
 import { compactLanes, repairEdgeLabels, resolveRefinement, innerLaneLines, laneLabelFloor } from './visual-refinement.js';
 
@@ -227,7 +227,8 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
     const defects = sequenceFlowDefects(lc, coordMap, { alongOutlineMinPx: CFG.layout?.alongOutlineMinPx });
     const beforeRemaining = coordMap.edgeCoords;
     coordMap.edgeCoords = repairRemainingFlowDefects(beforeRemaining, coordMap.coords, allEdges, skipSimplify,
-      { ...reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || []))), defects, maxGridPoints, hostRuns: reserveAttachedSpace });
+      { ...reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || []))), defects, maxGridPoints,
+        hostRuns: reserveAttachedSpace, pools: Object.values(coordMap.poolCoords) });
     if (coordMap.edgeCoords !== beforeRemaining) {
       refreshMovedLabels(coordMap, allEdges, beforeRemaining, laneLines, { avoidOtherRoutes: true });
       replaceLabelsUnderMovedRoutes(coordMap, allEdges, beforeRemaining, laneLines);
@@ -235,14 +236,11 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
   }
   // With reserveAttachedSpace ELK docks flows on a box that is longer than the shape, and the clip onto
   // the shape (coordinates.js §5.1) leaves some of them at its lower corners: move those along the side, and
-  // part a flow in and a flow out that dock on one point. Before that, a flow running close beside a
-  // boundary event's flow into the same node gets a route of its own.
+  // part a flow in and a flow out that dock on one point.
   if (reserveAttachedSpace) {
     const nodeOpts = reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || [])));
     const beforeCentring = coordMap.edgeCoords;
-    coordMap.edgeCoords = centreCornerDocks(
-      separateBoundaryFlows(beforeCentring, coordMap.coords, allEdges, skipSimplify, { ...nodeOpts, maxGridPoints }),
-      coordMap.coords, allEdges, skipSimplify, nodeOpts);
+    coordMap.edgeCoords = centreCornerDocks(beforeCentring, coordMap.coords, allEdges, skipSimplify, nodeOpts);
     if (coordMap.edgeCoords !== beforeCentring) {
       refreshMovedLabels(coordMap, allEdges, beforeCentring, laneLines, { avoidOtherRoutes: true });
       replaceLabelsUnderMovedRoutes(coordMap, allEdges, beforeCentring, laneLines);
