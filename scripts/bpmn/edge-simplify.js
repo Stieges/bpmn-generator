@@ -1112,7 +1112,7 @@ function* withShortFirstLeg(routes) {
  * A flow inside an expanded subprocess is not repaired: the clearance test skips only the flow's own
  * source and target, so the box around both rejects every candidate, as in reclipStuckEnds.
  *
- * `hostRuns` (pipeline: layout.reserveAttachedSpace) widens the pass in three ways:
+ * `hostRuns` (pipeline: layout.reserveAttachedSpace) widens the pass in four ways:
  *  - a flow of a boundary event with a segment along its host's outline counts as one more finding, and
  *    needs no entry in `defects`: no DI code reports it, since DI08 compares a flow with its own source
  *    (the event) and target only. coordinates.js §5.2 draws it when it leaves the event sideways, at the
@@ -1120,6 +1120,10 @@ function* withShortFirstLeg(routes) {
  *  - each route found for such a flow is also tried with its first leg half as long, so that the turn below
  *    the event need not lie on or cross a flow that already runs there (the ranking decides, and counts
  *    crossings with the flows of its own nodes as well: the other flow into the same gateway is the usual one);
+ *  - such a flow may not run through more artifacts than before. Where only routes through one are found, the
+ *    search is repeated with the artifacts as obstacles. If that finds nothing either, a flow whose only fault
+ *    is the run along its host stays there: the line can still be followed, while one through a note hides
+ *    text. A flow with a DI finding takes the route through the note, since a finding is an error;
  *  - a flow inside an expanded subprocess is repaired as well: the boxes around both its ends are no
  *    obstacle, and a candidate has to stay inside the innermost of them.
  *
@@ -1156,7 +1160,7 @@ export function repairRemainingFlowDefects(edgeCoords, coords, edges, skipIds = 
         const foreign = foreignShapeHits(pts, coords, entry, shapeOf, isFlowNode).length;
         const ends = endDefects(pts, srcBox, tgtBox, srcShape, tgtShape);
         const along = hostBox && segmentsOf(pts).some(sg => alongOutline(sg, hostBox) > ALONG_OUTLINE_MIN_PX) ? 1 : 0;
-        return { foreign, ends, own: ownShapeHits(pts, srcBox, tgtBox, srcShape, tgtShape), findings: foreign + ends + along };
+        return { foreign, ends, own: ownShapeHits(pts, srcBox, tgtBox, srcShape, tgtShape), findings: foreign + ends + along, diFindings: foreign + ends };
       };
       const now = measure(entry.points);
       if (!now.findings) continue;
@@ -1165,6 +1169,8 @@ export function repairRemainingFlowDefects(edgeCoords, coords, edges, skipIds = 
       const ports = (box, point, id) => endpointPorts(box, point, fixedEndpoints.has(id), coords[hostOf.get(id)]);
       const obstacles = Object.values(flowNodes).filter(b =>
         b === srcBox || b === tgtBox || (!contains(b, srcBox) && !contains(b, tgtBox)));
+      const artifactBoxes = Object.entries(coords).filter(([id, b]) => !isFlowNode(id) && Number.isFinite(b.x)
+        && !contains(b, srcBox) && !contains(b, tgtBox)).map(([, b]) => b);
       const softObstacles = entries.filter(o => o.id !== entry.id && !adjacent(entry, o)).map(o => o.points);
 
       const unrelated = entries.filter(o => !adjacent(entry, o));
@@ -1177,25 +1183,32 @@ export function repairRemainingFlowDefects(edgeCoords, coords, edges, skipIds = 
         && p.y > container.y && p.y < container.y + container.h);
       const foreignBoxes = around.length
         ? Object.fromEntries(Object.entries(flowNodes).filter(([id]) => !around.some(([a]) => a === id))) : flowNodes;
+      const artifactsNow = hostBox ? artifactHits(entry.points, coords, entry, isFlowNode) : 0;
       let best = null;
-      for (const gridPoints of [gridLimit, REPAIR_GRID_FACTOR * gridLimit]) {
-        if (best) break;
+      const search = (gridPoints, around_) => {
         const routes = routesBetweenPorts(
           ports(srcBox, entry.points[0], entry.source), ports(tgtBox, entry.points[entry.points.length - 1], entry.target),
-          obstacles, { softObstacles, endLines: END_STUB_PX, maxGridPoints: gridPoints, budget: entry.budget });
+          around_, { softObstacles, endLines: END_STUB_PX, maxGridPoints: gridPoints, budget: entry.budget });
         for (const { cand, s, t } of hostBox ? withShortFirstLeg(routes) : routes) {
           const then = measure(cand);
           if (then.findings >= now.findings) continue;
           if (!pathClearOfBoxesInclusive(cand, foreignBoxes, entry.source, entry.target) || !inContainer(cand)) continue;
           const crossings = crossingsAgainstOthers(entry, cand, entries);
           if (crossings > maxCrossings) continue;
+          const artifacts = artifactHits(cand, coords, entry, isFlowNode);
+          const moreArtifacts = hostBox ? Math.max(0, artifacts - artifactsNow) : 0;
+          if (moreArtifacts && !now.diFindings) continue;
           const shared = sharedPorts(entry, entries, s, t);
-          const score = [then.foreign, then.ends, then.own, shared.inOut, srcShape === 'diamond' ? shared.out : 0,
+          const score = [then.foreign, then.ends, then.own, moreArtifacts, shared.inOut, srcShape === 'diamond' ? shared.out : 0,
             collinearOverlap(cand, entry, unrelated), crossings + (hostBox ? crossingsWithNeighbours(entry, cand, entries) : 0),
             collinearOverlap(cand, entry, entries),
-            artifactHits(cand, coords, entry, isFlowNode), bendCount(cand), pathLength(cand)];
-          if (!best || lexLess(score, best.score)) best = { cand, score };
+            artifacts, bendCount(cand), pathLength(cand)];
+          if (!best || lexLess(score, best.score)) best = { cand, score, moreArtifacts };
         }
+      };
+      for (const gridPoints of [gridLimit, REPAIR_GRID_FACTOR * gridLimit]) {
+        if (!best) search(gridPoints, obstacles);
+        if (hostBox && artifactBoxes.length && (!best || best.moreArtifacts)) search(gridPoints, [...obstacles, ...artifactBoxes]);
       }
       if (best) {
         entry.points = best.cand;
@@ -1218,27 +1231,114 @@ const CORNER_MARGIN_PX = CFG.layout?.bendRuleLimits?.portCornerMarginPx ?? 15;
 const DOCK_DISTANCE_PX = CFG.layout?.bendRuleLimits?.crowdingPx ?? 10;
 /** Step between the heights tried along a side, from its middle outwards. */
 const DOCK_STEP_PX = 5;
+/** Passes centreCornerDocks makes at most. */
+const MAX_DOCK_PASSES = 4;
 
-/** Heights on the left or right side of `box` a flow may dock at, the middle first. */
-function sideHeights(box) {
-  const middle = box.y + box.h / 2;
+/** Length (px) two routes run side by side closer than DOCK_DISTANCE_PX. */
+function closeRun(points, others) {
+  let total = 0;
+  for (const [a, b] of segmentsOf(points)) {
+    for (const [c, d] of segmentsOf(others)) {
+      for (const [along, across] of [['x', 'y'], ['y', 'x']]) {
+        if (Math.abs(a[across] - b[across]) > 1e-6 || Math.abs(c[across] - d[across]) > 1e-6) continue;
+        if (Math.abs(a[across] - c[across]) >= DOCK_DISTANCE_PX) continue;
+        total += Math.max(0, Math.min(Math.max(a[along], b[along]), Math.max(c[along], d[along]))
+          - Math.max(Math.min(a[along], b[along]), Math.min(c[along], d[along])));
+      }
+    }
+  }
+  return total;
+}
+
+/**
+ * Separate a boundary event's flow from another flow into the same node (pipeline:
+ * layout.reserveAttachedSpace, after repairRemainingFlowDefects). Where that other flow passes right below
+ * the event, the boundary flow turns between the two and the lines run a few px apart, so they read as one.
+ * The other flow gets a new route.
+ *
+ * It is taken only when it runs clear of the boundary flow and is otherwise no worse than the current one:
+ * findings, artifacts, crossings (with the flows of its own nodes too), overlap, ports shared with another
+ * flow, and at most two bends more (longer detours bring the flow under more labels). Best by bends, then
+ * length. Without such a route both flows stay as they are; so do flows inside an expanded subprocess, whose
+ * box is an obstacle for the router.
+ *
+ * Pure: returns a new edgeCoords object when a route changed, `edgeCoords` itself otherwise.
+ */
+export function separateBoundaryFlows(edgeCoords, coords, edges, skipIds = new Set(), {
+  shapeOf = () => 'rect', fixedEndpoints = new Set(), isFlowNode = () => true, hostOf = new Map(), maxGridPoints,
+} = {}) {
+  const entries = [];
+  for (const e of edges || []) {
+    const points = edgeCoords[e.id];
+    if (skipIds.has(e.id) || !points || points.length < 2 || !coords[e.source] || !coords[e.target]) continue;
+    entries.push({ id: e.id, source: e.source, target: e.target, points });
+  }
+  const boxes = Object.entries(coords).filter(([id, b]) => isFlowNode(id) && Number.isFinite(b.x)).map(([, b]) => b);
+  const changed = new Map();
+
+  for (const boundary of entries.filter(e => hostOf.has(e.source))) {
+    for (const entry of entries) {
+      if (entry === boundary || entry.target !== boundary.target || hostOf.has(entry.source)) continue;
+      if (!closeRun(entry.points, boundary.points)) continue;
+      const srcBox = coords[entry.source], tgtBox = coords[entry.target];
+      const measure = (pts) => {
+        const shared = sharedPorts(entry, entries, { p: pts[0] }, { p: pts[pts.length - 1] });
+        return [
+          foreignShapeHits(pts, coords, entry, shapeOf, isFlowNode).length,
+          endDefects(pts, srcBox, tgtBox, shapeOf(entry.source), shapeOf(entry.target)),
+          artifactHits(pts, coords, entry, isFlowNode),
+          crossingsAgainstOthers(entry, pts, entries) + crossingsWithNeighbours(entry, pts, entries),
+          collinearOverlap(pts, entry, entries), shared.inOut, shared.out, shared.in,
+        ];
+      };
+      const now = measure(entry.points);
+      const ports = (box, point, id) => endpointPorts(box, point, fixedEndpoints.has(id), coords[hostOf.get(id)]);
+      let best = null;
+      for (const { cand } of routesBetweenPorts(
+        ports(srcBox, entry.points[0], entry.source), ports(tgtBox, entry.points[entry.points.length - 1], entry.target),
+        boxes, { softObstacles: entries.filter(o => o !== entry && !adjacent(entry, o)).map(o => o.points), endLines: END_STUB_PX, maxGridPoints })) {
+        if (closeRun(cand, boundary.points) || bendCount(cand) > bendCount(entry.points) + 2) continue;
+        if (measure(cand).some((v, i) => v > now[i] + 1e-6)) continue;
+        const score = [bendCount(cand), pathLength(cand)];
+        if (!best || lexLess(score, best.score)) best = { cand, score };
+      }
+      if (!best) continue;
+      entry.points = best.cand;
+      changed.set(entry.id, best.cand);
+    }
+  }
+
+  if (!changed.size) return edgeCoords;
+  return { ...edgeCoords, ...Object.fromEntries(changed) };
+}
+
+/** Places along one side of `box` a flow may dock at, the middle first: heights on the left or right side
+ *  (`axis` 'y'), x values on the top or bottom one ('x'). */
+function sidePlaces(box, axis) {
+  const size = axis === 'y' ? box.h : box.w;
+  const middle = box[axis] + size / 2;
   const out = [middle];
-  for (let d = DOCK_STEP_PX; d <= box.h / 2 - CORNER_MARGIN_PX; d += DOCK_STEP_PX) out.push(middle - d, middle + d);
+  for (let d = DOCK_STEP_PX; d <= size / 2 - CORNER_MARGIN_PX; d += DOCK_STEP_PX) out.push(middle - d, middle + d);
   return out;
 }
 
 /**
- * Bring sequence flows that dock on the left or right side of a rectangle less than CORNER_MARGIN_PX from
- * one of its corners back towards the middle of that side (pipeline: layout.reserveAttachedSpace, whose
- * longer ELK boxes make such docks). Only the end segment moves, in one of three ways per height tried:
+ * Tidy the ends of sequence flows on rectangles (pipeline: layout.reserveAttachedSpace, whose longer ELK
+ * boxes make such docks). An end is moved along its side when
+ *  - it lies on the left or right side less than CORNER_MARGIN_PX from a corner, or
+ *  - it lies, on any side, on the point where a flow the other way docks: one flow entering and one leaving
+ *    at the same point run on one line, and entry cannot be told from exit.
+ * Only the end segment moves, in one of three ways per place tried:
  *  - the route turns after it: the segment slides and the next one gets longer or shorter;
  *  - the route is straight and its other end lies on a rectangle too: the whole flow slides;
  *  - otherwise a step in the segment, two bends more: in its middle, near the dock or near its other end.
- * A height is taken when the new route has no more findings than the current one (flow nodes it runs
+ * A place is taken when the new route has no more findings than the current one (flow nodes it runs
  * through, end defects), runs through no more artifacts, crosses no more flows (those of its own nodes
  * included), lies on no other flow for longer, and docks at least DOCK_DISTANCE_PX from the other flows of
  * that side. The first route in this order wins: fewest bends, nearest to the middle. Without one the flow
- * keeps its dock. No shape moves, and message flows are routed later, so theirs are not affected.
+ * keeps its dock, until the next pass: a flow that moves later can make room, so the passes repeat until
+ * nothing moves, MAX_DOCK_PASSES at most. No shape moves, and message flows are routed later, so theirs are
+ * not affected.
  *
  * Pure: returns a new edgeCoords object when a route changed, `edgeCoords` itself otherwise.
  */
@@ -1249,59 +1349,77 @@ export function centreCornerDocks(edgeCoords, coords, edges, skipIds = new Set()
     if (skipIds.has(e.id) || !points || points.length < 2 || !coords[e.source] || !coords[e.target]) continue;
     entries.push({ id: e.id, source: e.source, target: e.target, points });
   }
-  const isSide = (p, box) => ['left', 'right'].includes(sideOf(p, box));
-  const fromCorner = (p, box) => Math.min(p.y - box.y, box.y + box.h - p.y);
   const changed = new Map();
-
-  for (const entry of entries) {
-    // Each end on its own, the source first, as a route that starts at that end.
-    for (const reversed of [false, true]) {
-      const [near, far] = reversed ? [entry.target, entry.source] : [entry.source, entry.target];
-      const path = withoutCollinear(reversed ? [...entry.points].reverse() : entry.points);
-      const box = coords[near];
-      if (shapeOf(near) !== 'rect' || !isSide(path[0], box) || fromCorner(path[0], box) >= CORNER_MARGIN_PX) continue;
-      // Arriving beside the shape, the clip adds a leg up or down to the corner: the segment before it is
-      // the one to move.
-      if (path.length > 2 && Math.abs(path[0].x - path[1].x) < 1e-6) path.shift();
-      const [dock, next, ...rest] = path;
-      if (Math.abs(dock.y - next.y) > 1e-6) continue;
-
-      const forward = (pts) => (reversed ? [...pts].reverse() : pts);
-      const measure = (pts) => ({
-        findings: foreignShapeHits(pts, coords, entry, shapeOf, isFlowNode).length
-          + endDefects(pts, coords[entry.source], coords[entry.target], shapeOf(entry.source), shapeOf(entry.target)),
-        artifacts: artifactHits(pts, coords, entry, isFlowNode),
-        crossings: crossingsAgainstOthers(entry, pts, entries) + crossingsWithNeighbours(entry, pts, entries),
-        overlap: collinearOverlap(pts, entry, entries),
-      });
-      const now = measure(entry.points);
-      const docksAt = (node, x) => entries.filter(o => o !== entry).flatMap(o => [
-        ...(o.source === node ? [o.points[0]] : []), ...(o.target === node ? [o.points[o.points.length - 1]] : []),
-      ]).filter(p => Math.abs(p.x - x) < 0.5).map(p => p.y);
-      const apart = (node, x, y) => docksAt(node, x).every(o => Math.abs(o - y) >= DOCK_DISTANCE_PX);
-      const farBox = coords[far];
-      const farSlides = !rest.length && shapeOf(far) === 'rect' && isSide(next, farBox);
-      const run = next.x - dock.x, stub = 2 * END_STUB_PX * Math.sign(run);
-      const stepsAt = Math.abs(run) < 2 * END_STUB_PX ? []
-        : [...new Set([dock.x + run / 2, ...(Math.abs(run) > 4 * END_STUB_PX ? [dock.x + stub, next.x - stub] : [])])];
-
-      const heights = sideHeights(box).filter(y => apart(near, dock.x, y));
-      const slid = rest.length ? heights.map(y => [{ x: dock.x, y }, { x: next.x, y }, ...rest])
-        : farSlides ? heights.filter(y => fromCorner({ y }, farBox) >= CORNER_MARGIN_PX && apart(far, next.x, y))
-          .map(y => [{ x: dock.x, y }, { x: next.x, y }]) : [];
-      const stepped = heights.flatMap(y => stepsAt.map(x => [{ x: dock.x, y }, { x, y }, { x, y: next.y }, next, ...rest]));
-      const best = [...slid, ...stepped].map(pts => forward(withoutCollinear(pts))).find(pts => {
-        const then = measure(pts);
-        return Object.keys(now).every(k => then[k] <= now[k] + 1e-6);
-      });
-      if (!best) continue;
-      entry.points = best;
-      changed.set(entry.id, best);
+  for (let pass = 0; pass < MAX_DOCK_PASSES; pass++) {
+    let moved = false;
+    for (const entry of entries) {
+      // Each end on its own, the source first, as a route that starts at that end.
+      for (const reversed of [false, true]) {
+        const best = betterDock(entry, reversed, entries, coords, shapeOf, isFlowNode);
+        if (!best) continue;
+        entry.points = best;
+        changed.set(entry.id, best);
+        moved = true;
+      }
     }
+    if (!moved) break;
   }
-
   if (!changed.size) return edgeCoords;
   return { ...edgeCoords, ...Object.fromEntries(changed) };
+}
+
+/** centreCornerDocks for one end of one flow: its new route, or null when it stays. */
+function betterDock(entry, reversed, entries, coords, shapeOf, isFlowNode) {
+  const [near, far] = reversed ? [entry.target, entry.source] : [entry.source, entry.target];
+  const box = coords[near], farBox = coords[far];
+  const path = withoutCollinear(reversed ? [...entry.points].reverse() : entry.points);
+  const side = sideOf(path[0], box);
+  if (shapeOf(near) !== 'rect' || !side) return null;
+  // `axis` runs along the side, `out` away from it.
+  const [axis, out] = side === 'left' || side === 'right' ? ['y', 'x'] : ['x', 'y'];
+  const at = (o, a) => ({ [out]: o, [axis]: a });
+  const fromCorner = (a, b) => Math.min(a - b[axis], b[axis] + (axis === 'y' ? b.h : b.w) - a);
+  const atCorner = axis === 'y' && fromCorner(path[0].y, box) < CORNER_MARGIN_PX;
+  const opposite = entries.some(o => o !== entry && (reversed
+    ? o.source === near && samePoint(o.points[0], path[0])
+    : o.target === near && samePoint(o.points[o.points.length - 1], path[0])));
+  if (!atCorner && !opposite) return null;
+  // Arriving beside the shape, the clip adds a leg up or down to the corner: the segment before it is
+  // the one to move.
+  if (path.length > 2 && Math.abs(path[0][out] - path[1][out]) < 1e-6) path.shift();
+  const [dock, next, ...rest] = path;
+  if (Math.abs(dock[axis] - next[axis]) > 1e-6) return null;
+
+  const measure = (pts) => ({
+    findings: foreignShapeHits(pts, coords, entry, shapeOf, isFlowNode).length
+      + endDefects(pts, coords[entry.source], coords[entry.target], shapeOf(entry.source), shapeOf(entry.target)),
+    artifacts: artifactHits(pts, coords, entry, isFlowNode),
+    crossings: crossingsAgainstOthers(entry, pts, entries) + crossingsWithNeighbours(entry, pts, entries),
+    overlap: collinearOverlap(pts, entry, entries),
+  });
+  const now = measure(entry.points);
+  const docksAt = (node, o) => entries.filter(e => e !== entry).flatMap(e => [
+    ...(e.source === node ? [e.points[0]] : []), ...(e.target === node ? [e.points[e.points.length - 1]] : []),
+  ]).filter(p => Math.abs(p[out] - o) < 0.5).map(p => p[axis]);
+  const apart = (node, o, a) => docksAt(node, o).every(d => Math.abs(d - a) >= DOCK_DISTANCE_PX);
+  const farSide = sideOf(next, farBox);
+  const farSlides = !rest.length && shapeOf(far) === 'rect' && farSide
+    && (axis === 'y' ? ['left', 'right'] : ['top', 'bottom']).includes(farSide);
+  const run = next[out] - dock[out], stub = 2 * END_STUB_PX * Math.sign(run);
+  const stepsAt = Math.abs(run) < 2 * END_STUB_PX ? []
+    : [...new Set([dock[out] + run / 2, ...(Math.abs(run) > 4 * END_STUB_PX ? [dock[out] + stub, next[out] - stub] : [])])];
+
+  const places = sidePlaces(box, axis).filter(a => apart(near, dock[out], a));
+  const slid = rest.length ? places.map(a => [at(dock[out], a), at(next[out], a), ...rest])
+    : farSlides ? places.filter(a => fromCorner(a, farBox) >= CORNER_MARGIN_PX && apart(far, next[out], a))
+      .map(a => [at(dock[out], a), at(next[out], a)]) : [];
+  const stepped = places.flatMap(a => stepsAt.map(o => [at(dock[out], a), at(o, a), at(o, next[axis]), next, ...rest]));
+  return [...slid, ...stepped]
+    .map(pts => (reversed ? withoutCollinear(pts).reverse() : withoutCollinear(pts)))
+    .find(pts => {
+      const then = measure(pts);
+      return Object.keys(now).every(k => then[k] <= now[k] + 1e-6);
+    }) ?? null;
 }
 
 /**
