@@ -115,6 +115,8 @@ function reserveAttachedSpace(graph, lc) {
 
   const visit = (g) => {
     const need = space.get(g.id);
+    // coordinates.js needs the shape's own width where it does not find the node's type.
+    if (g._shapeH && !g._isExpanded) g._shapeW = g.width - 2 * (g._dataPadX || 0);
     if (g._isExpanded) {
       g._artifactReserve = artifactReserveHeight(containers.get(g.id).nodes.filter(n => !anchored.has(n.id)), dataRows);
       g._reserveBottom = need?.below ?? 0;

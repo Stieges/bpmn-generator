@@ -1125,13 +1125,14 @@ function* withShortFirstLeg(routes) {
  *    is the run along its host stays there: the line can still be followed, while one through a note hides
  *    text. A flow with a DI finding takes the route through the note, since a finding is an error;
  *  - a flow inside an expanded subprocess is repaired as well: the boxes around both its ends are no
- *    obstacle, and a candidate has to stay inside the innermost of them.
+ *    obstacle, and a candidate has to stay inside the innermost of them. A candidate for any other flow has
+ *    to stay inside its pool (`pools`, coordMap.poolCoords' boxes), right of the pool's header.
  *
  * Pure: returns a new edgeCoords object when a route changed, `edgeCoords` itself otherwise.
  */
 export function repairRemainingFlowDefects(edgeCoords, coords, edges, skipIds = new Set(), {
   defects = new Map(), shapeOf = () => 'rect', fixedEndpoints = new Set(), isFlowNode = () => true, hostOf = new Map(),
-  maxGridPoints, hostRuns = false,
+  maxGridPoints, hostRuns = false, pools = [],
 } = {}) {
   if (!defects.size && !(hostRuns && hostOf.size)) return edgeCoords;
   const gridLimit = maxGridPoints ?? DEFAULT_MAX_GRID_POINTS;
@@ -1144,6 +1145,7 @@ export function repairRemainingFlowDefects(edgeCoords, coords, edges, skipIds = 
   }
   const contains = (o, i) => o.x <= i.x && o.y <= i.y && o.x + o.w >= i.x + i.w && o.y + o.h >= i.y + i.h;
   const flowNodes = Object.fromEntries(Object.entries(coords).filter(([id]) => isFlowNode(id)));
+  const poolAreas = pools.map(({ x, y, w, h, laneHeaderWidth = 0 }) => ({ x: x + laneHeaderWidth, y, w: w - laneHeaderWidth, h }));
   const changed = new Map();
 
   for (let sweep = 0; sweep < 2; sweep++) {
@@ -1178,7 +1180,7 @@ export function repairRemainingFlowDefects(edgeCoords, coords, edges, skipIds = 
       const around = hostRuns ? Object.entries(flowNodes)
         .filter(([, b]) => b !== srcBox && b !== tgtBox && contains(b, srcBox) && contains(b, tgtBox))
         .sort(([, a], [, b]) => a.w * a.h - b.w * b.h) : [];
-      const container = around[0]?.[1];
+      const container = around[0]?.[1] ?? (hostRuns ? poolAreas.find(b => contains(b, srcBox) && contains(b, tgtBox)) : undefined);
       const inContainer = (pts) => !container || pts.every(p => p.x > container.x && p.x < container.x + container.w
         && p.y > container.y && p.y < container.y + container.h);
       const foreignBoxes = around.length
@@ -1233,84 +1235,6 @@ const DOCK_DISTANCE_PX = CFG.layout?.bendRuleLimits?.crowdingPx ?? 10;
 const DOCK_STEP_PX = 5;
 /** Passes centreCornerDocks makes at most. */
 const MAX_DOCK_PASSES = 4;
-
-/** Length (px) two routes run side by side closer than DOCK_DISTANCE_PX. */
-function closeRun(points, others) {
-  let total = 0;
-  for (const [a, b] of segmentsOf(points)) {
-    for (const [c, d] of segmentsOf(others)) {
-      for (const [along, across] of [['x', 'y'], ['y', 'x']]) {
-        if (Math.abs(a[across] - b[across]) > 1e-6 || Math.abs(c[across] - d[across]) > 1e-6) continue;
-        if (Math.abs(a[across] - c[across]) >= DOCK_DISTANCE_PX) continue;
-        total += Math.max(0, Math.min(Math.max(a[along], b[along]), Math.max(c[along], d[along]))
-          - Math.max(Math.min(a[along], b[along]), Math.min(c[along], d[along])));
-      }
-    }
-  }
-  return total;
-}
-
-/**
- * Separate a boundary event's flow from another flow into the same node (pipeline:
- * layout.reserveAttachedSpace, after repairRemainingFlowDefects). Where that other flow passes right below
- * the event, the boundary flow turns between the two and the lines run a few px apart, so they read as one.
- * The other flow gets a new route.
- *
- * It is taken only when it runs clear of the boundary flow and is otherwise no worse than the current one:
- * findings, artifacts, crossings (with the flows of its own nodes too), overlap, ports shared with another
- * flow, and at most two bends more (longer detours bring the flow under more labels). Best by bends, then
- * length. Without such a route both flows stay as they are; so do flows inside an expanded subprocess, whose
- * box is an obstacle for the router.
- *
- * Pure: returns a new edgeCoords object when a route changed, `edgeCoords` itself otherwise.
- */
-export function separateBoundaryFlows(edgeCoords, coords, edges, skipIds = new Set(), {
-  shapeOf = () => 'rect', fixedEndpoints = new Set(), isFlowNode = () => true, hostOf = new Map(), maxGridPoints,
-} = {}) {
-  const entries = [];
-  for (const e of edges || []) {
-    const points = edgeCoords[e.id];
-    if (skipIds.has(e.id) || !points || points.length < 2 || !coords[e.source] || !coords[e.target]) continue;
-    entries.push({ id: e.id, source: e.source, target: e.target, points });
-  }
-  const boxes = Object.entries(coords).filter(([id, b]) => isFlowNode(id) && Number.isFinite(b.x)).map(([, b]) => b);
-  const changed = new Map();
-
-  for (const boundary of entries.filter(e => hostOf.has(e.source))) {
-    for (const entry of entries) {
-      if (entry === boundary || entry.target !== boundary.target || hostOf.has(entry.source)) continue;
-      if (!closeRun(entry.points, boundary.points)) continue;
-      const srcBox = coords[entry.source], tgtBox = coords[entry.target];
-      const measure = (pts) => {
-        const shared = sharedPorts(entry, entries, { p: pts[0] }, { p: pts[pts.length - 1] });
-        return [
-          foreignShapeHits(pts, coords, entry, shapeOf, isFlowNode).length,
-          endDefects(pts, srcBox, tgtBox, shapeOf(entry.source), shapeOf(entry.target)),
-          artifactHits(pts, coords, entry, isFlowNode),
-          crossingsAgainstOthers(entry, pts, entries) + crossingsWithNeighbours(entry, pts, entries),
-          collinearOverlap(pts, entry, entries), shared.inOut, shared.out, shared.in,
-        ];
-      };
-      const now = measure(entry.points);
-      const ports = (box, point, id) => endpointPorts(box, point, fixedEndpoints.has(id), coords[hostOf.get(id)]);
-      let best = null;
-      for (const { cand } of routesBetweenPorts(
-        ports(srcBox, entry.points[0], entry.source), ports(tgtBox, entry.points[entry.points.length - 1], entry.target),
-        boxes, { softObstacles: entries.filter(o => o !== entry && !adjacent(entry, o)).map(o => o.points), endLines: END_STUB_PX, maxGridPoints })) {
-        if (closeRun(cand, boundary.points) || bendCount(cand) > bendCount(entry.points) + 2) continue;
-        if (measure(cand).some((v, i) => v > now[i] + 1e-6)) continue;
-        const score = [bendCount(cand), pathLength(cand)];
-        if (!best || lexLess(score, best.score)) best = { cand, score };
-      }
-      if (!best) continue;
-      entry.points = best.cand;
-      changed.set(entry.id, best.cand);
-    }
-  }
-
-  if (!changed.size) return edgeCoords;
-  return { ...edgeCoords, ...Object.fromEntries(changed) };
-}
 
 /** Places along one side of `box` a flow may dock at, the middle first: heights on the left or right side
  *  (`axis` 'y'), x values on the top or bottom one ('x'). */
