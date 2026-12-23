@@ -70,7 +70,7 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
   const elkGraph  = logicCoreToElk(lc, { elkWrapping, poolOrder, cycleBreaking, layerSpacing, reserveAttachedSpace });
   const elkResult = await runElkLayout(elkGraph);
   const layoutInfos = elkResult.layoutInfos ?? [];
-  const coordMap  = buildCoordinateMap(elkResult, lc, { reserveAttachedSpace });
+  const coordMap  = buildCoordinateMap(elkResult, lc);
 
   // Edge simplification: collapse ELK's layer-column jogs into clean L-shapes
   // where node-bbox collision allows it — never an L that would lie on an

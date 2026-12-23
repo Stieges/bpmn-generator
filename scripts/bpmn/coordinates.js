@@ -12,10 +12,9 @@ import { layoutText, lineWidth } from '../shared/text-layout.js';
 
 /**
  * Public entry: fills MISSING edge ids on the caller's object (in place, idempotent, deterministic via
- * `assignEdgeIds`); `runPipeline` instead works on a copy. `reserveAttachedSpace`: the ELK graph was built
- * with that option (it decides about the fan-out alignment, §5.0d).
+ * `assignEdgeIds`); `runPipeline` instead works on a copy.
  */
-function buildCoordinateMap(elkResult, lc, { reserveAttachedSpace = false } = {}) {
+function buildCoordinateMap(elkResult, lc) {
   // Public entry: complete any id-less edge so geometry, XML and SVG all key on the same id (#64).
   assignEdgeIds(lc);
   const coords     = {};
@@ -404,11 +403,11 @@ function buildCoordinateMap(elkResult, lc, { reserveAttachedSpace = false } = {}
   //        the join, as the head's successor, onto the column of the task after it: the
   //        join was drawn hidden under that task (DI12). Such a target keeps ELK's place,
   //        and so does every node that is itself a target in the successor column.
-  //        The step moves single boxes: children, boundary events and artifacts of a moved node stay
-  //        behind. With reserveAttachedSpace, whose wider boxes shift the shapes of one column against
-  //        each other, a fan-out with such a node therefore keeps ELK's places. (Moving everything along
-  //        was worse: a container then left its pool and nodes came to lie on foreign flows.)
-  const carrying = reserveAttachedSpace ? carryingNodes(allProcesses, lc.associations) : new Set();
+  //        The step moves single boxes: children, boundary events and artifacts of a moved node would
+  //        stay behind (DI06: the children outside their subprocess). A fan-out with such a node
+  //        therefore keeps ELK's places. (Moving everything along was worse: a container then left its
+  //        pool and nodes came to lie on foreign flows.)
+  const carrying = carryingNodes(allProcesses, lc.associations);
   for (const proc of allProcesses) {
     const edges = proc.edges || [];
     const nodes = proc.nodes || [];
