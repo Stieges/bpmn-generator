@@ -439,6 +439,8 @@ function buildElkNode(node, dataRows = NO_DATA_ROWS, layered = {}) {
       properties: props,
       _shapeH: sz.h,
       _dataPadX: (rowW - sz.w) / 2,
+      // For a child two or more subprocesses deep, whose type coordinates.js does not look up.
+      _shapeW: sz.w,
     };
   }
   return {
