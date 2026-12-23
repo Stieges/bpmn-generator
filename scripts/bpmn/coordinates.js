@@ -407,6 +407,9 @@ function buildCoordinateMap(elkResult, lc) {
   //        stay behind (DI06: the children outside their subprocess). A fan-out with such a node
   //        therefore keeps ELK's places. (Moving everything along was worse: a container then left its
   //        pool and nodes came to lie on foreign flows.)
+  //        Branches of different lengths have their heads, or the steps behind them, in different ELK
+  //        layers: one column for them can put a step on another one, past a step it leads to, or
+  //        outside the pool. Such a fan-out keeps ELK's places as a whole (alignmentHarms).
   const carrying = carryingNodes(allProcesses, lc.associations);
   for (const proc of allProcesses) {
     const edges = proc.edges || [];
@@ -436,15 +439,14 @@ function buildCoordinateMap(elkResult, lc) {
       const succs = targets.flatMap(id => (outgoing[id] || []).filter(s => coords[s] && !all.includes(s)));
       if ([...targets, ...succs].some(id => carrying.has(id))) continue;
 
-      // Align targets to rightmost x
-      const maxX = Math.max(...targets.map(id => coords[id].x));
-      for (const id of targets) coords[id].x = maxX;
-
-      // Align their successors (end events) to a second column
-      if (succs.length >= 2) {
-        const maxSX = Math.max(...succs.map(id => coords[id].x));
-        for (const id of succs) coords[id].x = maxSX;
-      }
+      // Targets to the rightmost target's x, their successors (end events) to a second column.
+      const column = (ids) => {
+        const x = Math.max(...ids.map(id => coords[id].x));
+        return ids.map(id => [id, { ...coords[id], x }]);
+      };
+      const aligned = Object.fromEntries([...column(targets), ...(succs.length >= 2 ? column(succs) : [])]);
+      if (alignmentHarms(aligned, coords, proc, poolCoords[proc.id] || poolCoords['_singlePool'])) continue;
+      for (const [id, box] of Object.entries(aligned)) coords[id].x = box.x;
     }
   }
 
@@ -1303,6 +1305,32 @@ function carryingNodes(allProcesses, associations) {
     if (isArtifact(n.type)) out.add(partnerOf[n.id]);
   }
   return out;
+}
+
+/** Overlap up to this many px counts as touching, as in the diagram check (di-check.js, DI03 and DI12). */
+const TOUCH_PX = 1;
+
+/**
+ * Whether the fan-out alignment (§5.0d) would do harm: a moved box comes to lie on another flow node or
+ * outside the pool, or it passes a node it has a flow with, so that the flow turns round.
+ * `aligned`: { id: box } of the nodes of the two columns; `coords` still holds the places before.
+ */
+function alignmentHarms(aligned, coords, proc, pool) {
+  const after = (id) => aligned[id] ?? coords[id];
+  const nodes = (proc.nodes || []).filter(n => coords[n.id] && !isArtifact(n.type));
+  for (const [id, box] of Object.entries(aligned)) {
+    if (box.x === coords[id].x) continue;
+    if (pool && box.x + box.w > pool.x + pool.w + TOUCH_PX) return true;
+    if (nodes.some(n => n.id !== id && overlapsBeyondTouch(box, after(n.id)))) return true;
+  }
+  const direction = (a, b) => Math.sign((b.x + b.w / 2) - (a.x + a.w / 2));
+  return (proc.edges || []).some(({ source, target }) => coords[source] && coords[target]
+    && direction(coords[source], coords[target]) * direction(after(source), after(target)) < 0);
+}
+
+function overlapsBeyondTouch(a, b) {
+  return Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > TOUCH_PX
+    && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > TOUCH_PX;
 }
 
 /**
