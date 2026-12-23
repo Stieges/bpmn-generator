@@ -14,7 +14,7 @@
  * needs the register, exactly as a broken ontology does.
  */
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { ruleSchemaPath, rulesetSchemaPath, rulesetsDirPath } from './resource-paths.js';
 import { VOCABULARY, CROSS_NOTATION } from './ontology.js';
@@ -30,11 +30,19 @@ export class RegisterDataError extends Error {
   }
 }
 
-const readSchema = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const ajv = new Ajv2020({ allErrors: true, strict: true });
-const validRule = ajv.compile(readSchema(ruleSchemaPath()));
-const setSchema = readSchema(rulesetSchemaPath());
-const validSet = ajv.compile(setSchema);
+
+/** Read and compile a schema of the register; an unusable one is named by its file. */
+function readSchema(path) {
+  try {
+    const schema = JSON.parse(readFileSync(path, 'utf8'));
+    return { schema, validate: ajv.compile(schema) };
+  } catch (err) {
+    throw new RegisterDataError(`${basename(path)}: ${err.message}`);
+  }
+}
+const { validate: validRule } = readSchema(ruleSchemaPath());
+const { schema: setSchema, validate: validSet } = readSchema(rulesetSchemaPath());
 const validLayers = ajv.getSchema(`${setSchema.$id}#/$defs/layers`);
 
 function readChecked(dir, file, validate) {
@@ -48,8 +56,31 @@ function readChecked(dir, file, validate) {
   return data;
 }
 
+function deepFreeze(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    Object.values(value).forEach(deepFreeze);
+  }
+  return value;
+}
+
+/** What the schema cannot say about a shipped rule; throws a RegisterDataError naming file and rule. */
+function checkShippedRule(path, rule, layers) {
+  const { id, layer, notation } = rule;
+  const refuse = (message) => { throw new RegisterDataError(`${path}: ${message}`); };
+  if (basename(path) !== `${id}.json`) refuse(`holds rule ${id}; the file must be named ${id}.json`);
+  if (rule.check.impl !== id) refuse(`rule ${id} must have check.impl "${id}"`);
+  if (!layers.some((l) => l.name === layer && l.notation === notation)) {
+    refuse(`rule ${id} names layer "${layer}", which layers.json does not have for notation ${notation}`);
+  }
+  // optimize.js copies both into every advisory.
+  if (layer === 'optimization') {
+    for (const field of ['advisory', 'source']) if (!rule[field]) refuse(`rule ${id} is an optimization rule and needs ${field}`);
+  }
+}
+
 /**
- * Read the shipped sets below `dir`.
+ * Read the shipped sets below `dir`. The objects are frozen: every importer shares them.
  * @param {string} [dir] the folder that holds layers.json and one folder per set
  * @returns {{ sets: Map<string, { set: object, dir: string, entries: object[] }>, rules: Map<string, object>, layers: object[] }}
  *   `rules` by id, in set and file order; every entry carries the name of its set as `set`
@@ -58,19 +89,21 @@ function readChecked(dir, file, validate) {
 export function loadShippedRegister(dir = rulesetsDirPath()) {
   const sets = new Map();
   const rules = new Map();
+  const layers = deepFreeze(readChecked(dir, 'layers.json', validLayers));
   for (const name of SHIPPED_SETS) {
-    const set = readChecked(dir, `${name}/set.json`, validSet);
+    const set = deepFreeze(readChecked(dir, `${name}/set.json`, validSet));
     if (set.set !== name) throw new RegisterDataError(`${name}/set.json: names the set "${set.set}"`);
     const entries = (set.rules ?? []).map((file) => {
       const path = `${name}/${file}`;
-      const entry = { ...readChecked(dir, path, validRule), set: name };
+      const entry = deepFreeze({ ...readChecked(dir, path, validRule), set: name });
       if (rules.has(entry.id)) throw new RegisterDataError(`${path}: rule ${entry.id} is already registered by ${rules.get(entry.id).set}`);
+      checkShippedRule(path, entry, layers);
       rules.set(entry.id, entry);
       return entry;
     });
     sets.set(name, { set, dir: join(dir, name), entries });
   }
-  return { sets, rules, layers: readChecked(dir, 'layers.json', validLayers) };
+  return { sets, rules, layers };
 }
 
 export const REGISTER = loadShippedRegister();

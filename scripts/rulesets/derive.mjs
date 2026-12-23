@@ -6,11 +6,13 @@
  *   node rulesets/derive.mjs --write   write the derived nodes into the ontology
  *
  * The layer and rule nodes stand together in the `@graph`; exactly that stretch of text is replaced,
- * so the rest of the file keeps its form. Rules with `export: false` are never derived.
+ * so the rest of the file keeps its form. Rules with `export: false` are never derived. A result the
+ * ontology loader would refuse is never written: with such a file this tool could not start again.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { REGISTER, registerVocabulary } from '../shared/rule-register.js';
 import { ontologyPath } from '../shared/resource-paths.js';
+import { checkReferences, validateOntology } from '../shared/ontology.js';
 import { isMainModule } from '../shared/entry-point.js';
 
 const layerId = ({ kind, notations, name }) => `bg:layer-${kind === 'crossNotation' ? 'cross' : notations[0]}-${name}`;
@@ -34,7 +36,8 @@ const LAST = '"@type": "bg:Rule"';
 const NODE_END = '\n    }';
 
 /**
- * The ontology text with its layer and rule nodes replaced by those of the register. Pure.
+ * The ontology text with its layer and rule nodes replaced by those of the register. Pure. Throws
+ * when the result is not a valid ontology.
  * @param {string} ontologyText
  * @param {object} [register]
  * @returns {string}
@@ -47,7 +50,12 @@ export function deriveOntologyText(ontologyText, register = REGISTER) {
   const start = ontologyText.lastIndexOf('\n', ontologyText.lastIndexOf('{', first)) + 1;
   const end = ontologyText.indexOf(NODE_END, last) + NODE_END.length;
   const nodes = derivedNodes(register).map((n) => JSON.stringify(n, null, 2).replace(/^/gm, '    '));
-  return ontologyText.slice(0, start) + nodes.join(',\n') + ontologyText.slice(end);
+  const derived = ontologyText.slice(0, start) + nodes.join(',\n') + ontologyText.slice(end);
+  const onto = JSON.parse(derived);
+  const problems = validateOntology(onto);
+  if (!problems.length) problems.push(...checkReferences(onto));
+  if (problems.length) throw new Error(`the derived ontology is not valid: ${problems.join('; ')}`);
+  return derived;
 }
 
 function main(mode) {

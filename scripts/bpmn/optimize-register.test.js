@@ -25,3 +25,11 @@ test('a code entry with a ref literal is refused', () => {
   const reg = { ...RULE_REGISTER, entries: [...RULE_REGISTER.entries.slice(1), { ...RULE_REGISTER.entries[0], ref: { omg: 'x' } }] };
   expect(registerFindings(reg)).toContain('S01: carries its own ref literal — that belongs to references/rulesets');
 });
+
+test('an advisory is the caller\'s own copy: changing it changes neither the register nor the next run', () => {
+  const run = () => runOptimizationAnalysis(lc, cfg).advisories;
+  const first = run();
+  const before = structuredClone(first);
+  for (const a of first) { a.tradeoff.time = 'x'; a.ref.reijers = 'x'; }
+  expect(run()).toEqual(before);
+});
