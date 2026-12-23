@@ -3,7 +3,8 @@
  * that resolves to more than one), the rule set that belongs to no single notation: in
  * references/ontology.jsonld both are `crossNotation` rules naming BPMN and DMN, layer
  * `consistency` ("Consistency between notations"). Which notations they connect is stated there
- * only — this module does not repeat it. They run in the scenario pipeline
+ * only — this module does not repeat it. Texts, layer and default severity stand in the rule
+ * register (references/rulesets/generator-cross/). They run in the scenario pipeline
  * (scripts/scenarios/pipeline.js), read the bridge result from `context`, import nothing from
  * bpmn/, dmn/ or scenarios/, and are not profile-switchable yet. Severity rationale:
  * scripts/bpmn/scenario-rules.js.
@@ -48,9 +49,9 @@ export const RULE_REGISTER = {
   module: 'scripts/cross/rules.js',
   partition: { ruleSet: 'cross-notation', runsIn: 'scenario' },
   entries: [
-    { id: 'SC02', description: 'A decisionRef that resolves to no decision in any given Decision-Core document',
+    { id: 'SC02',
       check: (context, rule) => checkUnresolvedDecisionRefs(context.bridge, rule.defaultSeverity) },
-    { id: 'SC03', description: 'A decisionRef that resolves to decisions in more than one Decision-Core document',
+    { id: 'SC03',
       check: (context, rule) => checkAmbiguousDecisionRefs(context.bridge, rule.defaultSeverity) },
   ],
 };

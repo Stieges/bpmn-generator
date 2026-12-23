@@ -20,6 +20,9 @@ import { REGISTER_VOCABULARY } from './rule-register.js';
 /** Metadata the rule register owns. A rule entry in code must not carry any of these. */
 export const RULE_METADATA_FIELDS = Object.freeze(['layer', 'defaultSeverity', 'notation', 'notations', 'kind', 'runsIn', 'ruleSet']);
 
+/** Fields rule entries in code carried before the rule register; its texts, sources and trade-offs replaced them. */
+export const CODE_RETIRED_FIELDS = Object.freeze(['description', 'ref', 'tradeoff']);
+
 /**
  * The partition a rule-module path stands for: `bpmn/` ⇒ BPMN, `dmn/` ⇒ DMN,
  * `cross/` ⇒ cross-notation; `scenario-rules.js` and `cross/rules.js` ⇒ runs in `scenario`,
@@ -68,7 +71,7 @@ export function registerFindings(register, vocabulary = REGISTER_VOCABULARY) {
     else if (rule.ruleSet !== fromPath.ruleSet || rule.runsIn !== fromPath.runsIn) {
       out.push(`${e.id}: lies in ${module} (${describe(fromPath)}), but the ontology puts it in ${describe(rule)}`);
     }
-    for (const field of RULE_METADATA_FIELDS) {
+    for (const field of [...RULE_METADATA_FIELDS, ...CODE_RETIRED_FIELDS]) {
       if (Object.hasOwn(e, field)) out.push(`${e.id}: carries its own ${field} literal — that belongs to references/rulesets`);
     }
   }

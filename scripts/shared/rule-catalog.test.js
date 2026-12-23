@@ -83,6 +83,15 @@ describe('the BPMN main catalog', () => {
     expect(registerFindings({ ...BPMN_MAIN, entries })).toEqual(['S04: carries its own defaultSeverity literal — that belongs to references/rulesets']);
   });
 
+  test('a code entry still carrying a retired field (description, ref, tradeoff) names rule and field', () => {
+    for (const field of ['description', 'ref', 'tradeoff']) {
+      const entries = BPMN_MAIN.entries.map((e) => (e.id === 'S04' ? { ...e, [field]: {} } : e));
+      const register = { ...BPMN_MAIN, entries };
+      expect(registerFindings(register)).toEqual([`S04: carries its own ${field} literal — that belongs to references/rulesets`]);
+      expect(() => buildRuleCatalog(register)).toThrow(new RegExp(`S04: carries its own ${field} literal`));
+    }
+  });
+
   test('a rule in the wrong module names the rule and the module\'s rule set', () => {
     const register = { module: 'scripts/bpmn/scenario-rules.js', partition: { ruleSet: 'BPMN', runsIn: 'scenario' },
       entries: [{ id: 'SC01', check: () => [] }, { id: 'SC06', check: () => [] }, { id: 'SC04', check: () => [] }] };

@@ -1,8 +1,8 @@
 /**
  * DMN scenario rules — SC04 (a decision-table gap) and SC05 (an illegal overlap under UNIQUE), the
  * two rules of the DMN rule set that run in the scenario pipeline (scripts/scenarios/pipeline.js).
- * Layer (semantics) and default severity come from references/ontology.jsonld via buildRuleCatalog;
- * not profile-switchable yet. Bridge results and table analyses arrive as `context`: this module
+ * Layer (semantics) and default severity come from references/rulesets/ via buildRuleCatalog, and
+ * their texts stand there too; not profile-switchable yet. Bridge results and table analyses arrive as `context`: this module
  * imports nothing from scripts/scenarios/ and nothing from scripts/bpmn/ (dmn/ never does).
  * Why severity is WARNING and what the rules decline to judge: scripts/bpmn/scenario-rules.js.
  *
@@ -119,9 +119,9 @@ export const RULE_REGISTER = {
   module: 'scripts/dmn/scenario-rules.js',
   partition: { ruleSet: 'DMN', runsIn: 'scenario' },
   entries: [
-    { id: 'SC04', description: 'A decision table invoked by a business rule task has a coverage gap',
+    { id: 'SC04',
       check: (context, rule) => checkTableGaps(context.bridge, context.tableAnalyses, rule.defaultSeverity) },
-    { id: 'SC05', description: 'A UNIQUE decision table invoked by a business rule task has overlapping rules',
+    { id: 'SC05',
       check: (context, rule) => checkTableOverlaps(context.bridge, context.tableAnalyses, rule.defaultSeverity) },
   ],
 };

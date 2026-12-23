@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { DMN_RULES, runDmnRules } from './rules.js';
+import { registerRule } from '../shared/rule-register.js';
 import { validateDecisionCoreSchema } from './schema-gate.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -142,9 +143,10 @@ describe('DMN rule engine — the reference model is clean', () => {
     const ids = DMN_RULES.map(r => r.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const rule of DMN_RULES) {
-      expect(typeof rule.description).toBe('string');
+      const entry = registerRule(rule.id);   // texts and sources live in references/rulesets/
+      for (const language of ['de', 'en']) expect(typeof entry.description[language]).toBe('string');
       expect(['soundness', 'semantics', 'best_practice']).toContain(rule.layer);
-      expect(rule.ref).toBeTruthy();   // every rule cites where it comes from
+      expect(entry.source?.[0]?.ref).toBeTruthy();   // every rule cites where it comes from
       expect(['ERROR', 'WARNING', 'INFO']).toContain(rule.defaultSeverity);
       expect(typeof rule.check).toBe('function');
     }
