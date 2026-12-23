@@ -161,6 +161,16 @@ describe('the rule on small models', () => {
     const m = model([task('s', 'A'), gw('g'), task('x', 'B'), task('y', 'B')], [['s', 'g'], ['g', 'x'], ['g', 'y']]);
     expect(form(m, PRED).of).toEqual(form(m, 'system').of);
   });
+
+  test('a split takes its lane in the rounds, not before them, so its neighbours are not changed', () => {
+    // k reads its predecessors in the first round: y (B) and w (C), not yet the split n (A)
+    const m = model(
+      [task('x', 'A'), gw('n'), task('o', 'A'), task('y', 'B'), task('w', 'C'), gw('k'), task('p', 'C'), task('q', 'C')],
+      [['x', 'n'], ['n', 'o'], ['n', 'k'], ['y', 'k'], ['w', 'k'], ['k', 'p'], ['k', 'q']],
+    );
+    expect(form(m, 'system').of.k).toBe('B');
+    expect(form(m, PRED).of.k).toBe('B');
+  });
 });
 
 describe('the option', () => {
@@ -183,6 +193,10 @@ describe('the option', () => {
     [{ by: 'unit', mergeLane: 'predecessors' }, '"/lanes" has an unknown key "mergeLane"'],
     [{ by: 'system' }, '"/lanes" must have required property \'mergeLane\''],
     [{ by: 'system', mergeLane: 'successor', automatic: 'lane' }, '"/lanes" has an unknown key "automatic"'],
+    [{ mergeLane: 'predecessors' }, '"/lanes" must have required property \'by\''],
+    [{}, '"/lanes" must have required property \'by\''],
+    [{ by: 'System', mergeLane: 'predecessors' }, '"/lanes/by" must be one of role, unit, system'],
+    [{ by: null }, '"/lanes/by" must be one of role, unit, system'],
   ])('%j is refused with the one reason that applies', (lanes, reason) => {
     const err = refusal(lanes);
     expect(err).toBeInstanceOf(ViewRejectedError);
