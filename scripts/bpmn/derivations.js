@@ -10,12 +10,29 @@
 import { isGateway } from './types.js';
 import { collectDocumentIds } from './topology.js';
 
-/** The `<bg:derived>` values the writer puts on a derived join gateway and on its onward flow. */
+/**
+ * The `<bg:derived>` values the writer puts on a derived join gateway, on a join split off a mixed
+ * gateway, and on the onward flow of either.
+ */
 export const DERIVED_JOIN = 'joinGateway';
+export const DERIVED_MIXED_JOIN = 'mixedGatewayJoin';
 export const DERIVED_JOIN_FLOW = 'joinGatewayFlow';
 
+/**
+ * The type of the join split off a mixed gateway, per type of that gateway. Merging works the same
+ * way as in the mixed gateway: an exclusive one passes every token on, a parallel or an inclusive one
+ * waits; an event-based gateway merges like an exclusive one. A complex gateway is missing on
+ * purpose: its activation condition covers both sides, so it cannot be split.
+ */
+export const MIXED_JOIN_TYPE = Object.freeze({
+  exclusiveGateway: 'exclusiveGateway',
+  inclusiveGateway: 'inclusiveGateway',
+  parallelGateway: 'parallelGateway',
+  eventBasedGateway: 'exclusiveGateway',
+});
+
 /** `<base>`, else `<base>_2`, `<base>_3`, ... — the first one not in `used`, which it joins. */
-function mintId(used, base) {
+export function mintId(used, base) {
   let id = base;
   for (let n = 2; used.has(id); n++) id = `${base}_${n}`;
   used.add(id);
@@ -48,6 +65,34 @@ function deriveJoinGateways(lc, derived) {
   for (const [proc, processId] of processes) deriveJoinsIn(proc, proc.lanes, processId, used, derived);
 }
 
+/**
+ * Put the join `{ id, type, mark }` in front of `target`: its lane is the target's, every flow into
+ * the target now ends at the join, and one new flow leads on.
+ * @returns the `derived` entry
+ */
+function insertJoin(container, lanes, processId, used, target, { id, type, mark }) {
+  const gateway = { id, type };
+  if (target.lane) gateway.lane = target.lane;
+  else laneListHolding(lanes, target.id)?.push(id);
+  gateway.has_join = true;
+  gateway._derived = mark;
+  container.nodes.splice(container.nodes.indexOf(target), 0, gateway);
+
+  let onHappyPath = false;
+  for (const edge of container.edges) {
+    if (edge.target !== target.id) continue;
+    edge.target = id;
+    if (edge.isHappyPath === true) onHappyPath = true;
+  }
+  const edgeId = mintId(used, `flow_${id}_${target.id}`);
+  const onward = { id: edgeId, source: id, target: target.id };
+  // The layout reads isHappyPath per flow: the path through the join stays the happy path.
+  if (onHappyPath) onward.isHappyPath = true;
+  onward._derived = DERIVED_JOIN_FLOW;
+  container.edges.push(onward);
+  return { kind: mark, id, target: target.id, edge: edgeId, process: processId };
+}
+
 /** The joins of one container (`lanes`: the lane tree of its process), then of its subprocesses. */
 function deriveJoinsIn(container, lanes, processId, used, derived) {
   if (!Array.isArray(container.nodes)) return;
@@ -63,38 +108,46 @@ function deriveJoinsIn(container, lanes, processId, used, derived) {
       && !afterEventGateway.has(node.id));
 
     for (const target of targets) {
-      const id = mintId(used, `gw_join_${target.id}`);
-      const gateway = { id, type: 'exclusiveGateway' };
-      if (target.lane) gateway.lane = target.lane;
-      else laneListHolding(lanes, target.id)?.push(id);
-      gateway.has_join = true;
-      gateway._derived = DERIVED_JOIN;
-      container.nodes.splice(container.nodes.indexOf(target), 0, gateway);
-
-      let onHappyPath = false;
-      for (const edge of container.edges) {
-        if (edge.target !== target.id) continue;
-        edge.target = id;
-        if (edge.isHappyPath === true) onHappyPath = true;
-      }
-      const edgeId = mintId(used, `flow_${id}_${target.id}`);
-      const onward = { id: edgeId, source: id, target: target.id };
-      // The layout reads isHappyPath per flow: the path through the join stays the happy path.
-      if (onHappyPath) onward.isHappyPath = true;
-      onward._derived = DERIVED_JOIN_FLOW;
-      container.edges.push(onward);
-      derived.push({ kind: 'joinGateway', id, target: target.id, edge: edgeId, process: processId });
+      const join = { id: mintId(used, `gw_join_${target.id}`), type: 'exclusiveGateway', mark: DERIVED_JOIN };
+      derived.push(insertJoin(container, lanes, processId, used, target, join));
     }
   }
   for (const node of container.nodes) deriveJoinsIn(node, lanes, processId, used, derived);
 }
 
-const DERIVATIONS = { joinGateways: deriveJoinGateways };
+/**
+ * A mixed gateway (two or more sequence flows in, two or more out) becomes a join of the fitting type
+ * (`MIXED_JOIN_TYPE`) and the gateway itself, which keeps its id, name and outgoing flows and only
+ * splits. Same containers, ids, lane, happy path and onward flow as for the joins above; the join is
+ * called `gw_mixed_<gateway>`.
+ */
+function deriveMixedGateways(lc, derived) {
+  const used = collectDocumentIds(lc);
+  const processes = lc.pools ? lc.pools.map(p => [p, p.id]) : [[lc, null]];
+  for (const [proc, processId] of processes) deriveMixedIn(proc, proc.lanes, processId, used, derived);
+}
+
+/** The mixed gateways of one container, then of its subprocesses. */
+function deriveMixedIn(container, lanes, processId, used, derived) {
+  if (!Array.isArray(container.nodes)) return;
+  if (Array.isArray(container.edges)) {
+    const targets = container.nodes.filter(node => Object.hasOwn(MIXED_JOIN_TYPE, node.type)
+      && container.edges.filter(edge => edge.target === node.id).length >= 2
+      && container.edges.filter(edge => edge.source === node.id).length >= 2);
+    for (const target of targets) {
+      const join = { id: mintId(used, `gw_mixed_${target.id}`), type: MIXED_JOIN_TYPE[target.type], mark: DERIVED_MIXED_JOIN };
+      derived.push(insertJoin(container, lanes, processId, used, target, join));
+    }
+  }
+  for (const node of container.nodes) deriveMixedIn(node, lanes, processId, used, derived);
+}
+
+const DERIVATIONS = { joinGateways: deriveJoinGateways, mixedGateways: deriveMixedGateways };
 
 /**
  * @param {object} lc - Logic-Core (single process or collaboration); never changed
  * @param {object} [derivations] - `{ <name>: true }` switches a derivation on
- * @returns {{ lc: object, derived: Array<{ kind: 'joinGateway', id: string, target: string,
+ * @returns {{ lc: object, derived: Array<{ kind: 'joinGateway' | 'mixedGatewayJoin', id: string, target: string,
  *   edge: string, process: string | null }> }}
  */
 export function applyDerivations(lc, derivations) {
@@ -125,6 +178,25 @@ function isDerivableJoin(container, edges, gateway, onward) {
   const target = container.nodes.find(node => node.id === onward.target);
   return target !== undefined && !isGateway(target.type)
     && edges.some(edge => edge.target === gateway.id);
+}
+
+/**
+ * Whether `join` with its one `onward` flow is a join `mixedGateways` could have split off: at least
+ * two flows enter it, and the onward flow is the only one into a gateway that splits and whose type
+ * gives a join of this type. Folding any other pair back would change what the process does.
+ */
+function isMixedJoin(container, edges, join, onward) {
+  const target = container.nodes.find(node => node.id === onward.target);
+  return target !== undefined && Object.hasOwn(MIXED_JOIN_TYPE, target.type) && MIXED_JOIN_TYPE[target.type] === join.type
+    && edges.filter(edge => edge.target === target.id).length === 1
+    && edges.filter(edge => edge.source === target.id).length >= 2
+    && edges.filter(edge => edge.target === join.id).length >= 2;
+}
+
+/** Whether `node` is what the derivation marked `kind` writes; false for an unknown marker. */
+function isUneditedJoin(kind, container, edges, node, onward) {
+  if (kind === DERIVED_JOIN) return node.type === 'exclusiveGateway' && isDerivableJoin(container, edges, node, onward);
+  return kind === DERIVED_MIXED_JOIN && isMixedJoin(container, edges, node, onward);
 }
 
 /** Drop `id` from every `nodeIds` list in a lane tree. */
@@ -159,12 +231,11 @@ function removeDerivedIn(container, lanes, referenced) {
     delete node._derived;
     const outgoing = edges.filter(edge => edge.source === node.id);
     const [onward] = outgoing;
-    const untouched = kind === DERIVED_JOIN
-      && node.type === 'exclusiveGateway' && !node.name && onlyKeys(node, UNTOUCHED_JOIN_KEYS)
+    const untouched = !node.name && onlyKeys(node, UNTOUCHED_JOIN_KEYS)
       && outgoing.length === 1 && onlyKeys(onward, UNTOUCHED_ONWARD_KEYS)
       && (edgeMarks.get(onward) ?? DERIVED_JOIN_FLOW) === DERIVED_JOIN_FLOW
       && !referenced.has(node.id) && !referenced.has(onward.id)
-      && isDerivableJoin(container, edges, node, onward);
+      && isUneditedJoin(kind, container, edges, node, onward);
     if (!untouched) continue;
 
     for (const edge of edges) if (edge.target === node.id) edge.target = onward.target;
@@ -178,7 +249,7 @@ function removeDerivedIn(container, lanes, referenced) {
  * The inverse of applyDerivations, for a model read back from XML: every derived element still as
  * the writer left it is removed — a join gateway's incoming flows end at the onward flow's target
  * again, the gateway, the onward flow and the gateway's lane `nodeIds` entries go. Only what the
- * derivation can produce is removed (`isDerivableJoin`): imported XML is untrusted, and removing
+ * derivations can produce is removed (`isDerivableJoin`, `isMixedJoin`): imported XML is untrusted, and removing
  * anything else could change what the process does. A derived element a person edited stays and
  * loses its marker. No node and no edge of the result, in any process, pool or subprocess, carries
  * a `_derived` key (references/input-schema.json allows no unknown node key).

@@ -58,7 +58,8 @@ function laneHeaderW(poolCoords, poolKey) {
 /** Helper: create a moddle element with shorthand */
 /**
  * The `<bg:derived>` marker of an element a view derived (derivations.js): a join gateway carries
- * `joinGateway`, its onward flow `joinGatewayFlow`. Only an element with `_derived` gets one, so
+ * `joinGateway`, a join split off a mixed gateway `mixedGatewayJoin`, the onward flow of either
+ * `joinGatewayFlow`. Only an element with `_derived` gets one, so
  * without a view the XML gains nothing.
  */
 function derivedMarker(value) {

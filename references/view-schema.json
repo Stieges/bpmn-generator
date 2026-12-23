@@ -117,7 +117,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "joinGateways": { "type": "boolean" }
+        "joinGateways": { "type": "boolean" },
+        "mixedGateways": { "type": "boolean" }
       }
     },
     "hide": {

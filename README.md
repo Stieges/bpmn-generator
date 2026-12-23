@@ -401,7 +401,7 @@ is `scripts/shared/view.js`.
 
 The format: `view` (the name), `version` (`"1.0"`), and the optional `description`, `ruleProfile`
 (a rule-profile *name*), `layout` (`bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair`, `alignParticipantPorts`,
-`visualRefinement`, `poolOrder`, `elkWrapping`, `cycleBreaking`, `layerSpacing`), `lanes` (format 2.x models), `derivations` (`joinGateways`) and `hide` (`automatic`, `types`, `steps`; format 2.x models, see `references/logic-core-schema.md`, "Hiding steps"). Unknown keys are
+`visualRefinement`, `poolOrder`, `elkWrapping`, `cycleBreaking`, `layerSpacing`), `lanes` (format 2.x models), `derivations` (`joinGateways`, `mixedGateways`) and `hide` (`automatic`, `types`, `steps`; format 2.x models, see `references/logic-core-schema.md`, "Hiding steps"). Unknown keys are
 rejected at every level.
 
 Ten views ship. `centered-ports` switches `layout.alignParticipantPorts` off: a message flow to or from a participant (a black-box pool, or an expanded pool named as endpoint) then docks at the middle of the participant's band, as it did before docking level with its other end became the default. `aligned-ports` sets the same key to `true`; that is the default now, so the view is kept as a compatibility alias and its diagram equals a call without a view (the `.bpmn` of a format 2.x model records the view's name, as with every view). `rollen`, `einheiten`, `organigramm` (units nested along `partOf`) and `systeme` (one lane per system of the task, format 2.1) form the lanes of a format 2.x model. `ueberblick` forms role lanes and hides the automatic steps (an automatic task without a performer): the diagram is an overview, the model, the rule verdict and the tables stay complete, and the flows are bridged around what is left out. A view of your own can hide steps by type or by id (`hide`, see `references/logic-core-schema.md`, "Hiding steps"); the diagram of such a view is read-only, so save it as `<process>.<view>.bpmn`. `schleifen-vorwaerts` sets `layout.cycleBreaking` to `depth-first`: a review loop reads from left to right, and only the flow that closes it runs back. Without it the layout can place the start of such a loop on the right and run a forward flow from right to left. The price: the diagram gets wider, and the closing flow can get long and cross other flows or a label (hint H18); a process without a loop normally stays as it is. `default` derives nothing, and its output is byte-identical to a call without a
@@ -451,7 +451,30 @@ For every example model, importing the diagram generated with `explicit-joins` g
 as importing the one generated with the default view. 15 of the 29 example models get at least one
 derived gateway (19 in total, two of them inside a subprocess).
 
-Not covered yet: splitting mixed gateways.
+### The mixed-gateway derivation
+
+A mixed gateway gathers several flows and splits into several at once, which BPMN allows but which is hard
+to read and which `bpmnlint` reports (`no-gateway-join-fork`). With `derivations.mixedGateways: true` the
+pipeline puts a join in front of it, and the gateway keeps its id, name, conditions and default and only
+splits. No shipped view sets the key; pass a view file or an inline view:
+
+```json
+{ "view": "my-view", "version": "1.0", "derivations": { "joinGateways": true, "mixedGateways": true } }
+```
+
+| Mixed gateway | Join in front of it |
+|---|---|
+| exclusive | exclusive |
+| inclusive | inclusive |
+| parallel | parallel |
+| event-based | exclusive (the gateway stays event-based) |
+| complex | none: it stays mixed, and `bpmnlint` still reports it |
+
+The join gets the id `gw_mixed_<gateway>`, the gateway's lane and the marker
+`<bg:derived>mixedGatewayJoin</bg:derived>`; its onward flow, the hint `H01`, the subprocesses and the
+import work as for the join-gateway derivation. The import folds the join back only while nobody changed it:
+it still has the type from the table and at least two flows in, and its onward flow is the only one into
+the gateway, which still splits.
 
 ### Format 2.0: catalogue and lane views
 
