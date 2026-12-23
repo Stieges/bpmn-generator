@@ -32,20 +32,20 @@
     "svg": "113c80ce16d2514c6273fe2ddc37ce92d38d84abd7b1ce71aa1fdb95e9971423"
   },
   "bibliothek-ausleihe-gemischt.json × default": {
-    "xml": "56dc7d20272d3f00cdc67dcb0d35dbecaad7fd55f5b60943ac59292fb39b382f",
-    "svg": "d39e1671d44ff6842c44c4d0f151fff3c59b3adf81221a57367357587ace55b3"
+    "xml": "d917660a4be7cc8b4d8f1621bab1e036ad454ef1082e49c06572ba969453ca0d",
+    "svg": "346cf336d3e49a4f925e1b24950d64ed05bb7c81136ed17c31e6caad192d5f61"
   },
   "bibliothek-ausleihe-gemischt.json × no-refine": {
-    "xml": "17d69dd39ef0139ad56ed3cb8ffd945a57034c0a20473f1858586f60f462a404",
-    "svg": "abd73004558e675fb3d6bc1c3685e43ed472c841fd4ce7706c4e27bdfbd05552"
+    "xml": "96d95dc78407d6daffbc9f2b04d8f86d30ecce4fc4aa508cb4bdcd0afe2fa78e",
+    "svg": "efe4d5a5595f4985d322c1428677d3471bf1ecd144226409d7ab661f61b12a9e"
   },
   "bibliothek-ausleihe-gemischt.json × refine": {
-    "xml": "56dc7d20272d3f00cdc67dcb0d35dbecaad7fd55f5b60943ac59292fb39b382f",
-    "svg": "d39e1671d44ff6842c44c4d0f151fff3c59b3adf81221a57367357587ace55b3"
+    "xml": "d917660a4be7cc8b4d8f1621bab1e036ad454ef1082e49c06572ba969453ca0d",
+    "svg": "346cf336d3e49a4f925e1b24950d64ed05bb7c81136ed17c31e6caad192d5f61"
   },
   "bibliothek-ausleihe-gemischt.json × refine+wrap": {
-    "xml": "56dc7d20272d3f00cdc67dcb0d35dbecaad7fd55f5b60943ac59292fb39b382f",
-    "svg": "d39e1671d44ff6842c44c4d0f151fff3c59b3adf81221a57367357587ace55b3"
+    "xml": "d917660a4be7cc8b4d8f1621bab1e036ad454ef1082e49c06572ba969453ca0d",
+    "svg": "346cf336d3e49a4f925e1b24950d64ed05bb7c81136ed17c31e6caad192d5f61"
   },
   "boundary-event-shapes.json × default": {
     "xml": "f37ae537fc2b0fb597165b5c8a67ae427df813d3f097838b5d82d8ddf8c5e8cd",

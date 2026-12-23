@@ -4,7 +4,7 @@
   "nodes": [
     {"id": "s1", "type": "startEvent", "name": "Leihwunsch eingegangen", "lane": "L_theke"},
     {"id": "t1", "type": "userTask", "name": "Bestand prüfen", "lane": "L_theke"},
-    {"id": "g1", "type": "exclusiveGateway", "name": "Medium im Bestand?", "lane": "L_theke"},
+    {"id": "g1", "type": "exclusiveGateway", "name": "Vorhanden?", "lane": "L_theke"},
     {"id": "t2", "type": "userTask", "name": "Medium bereitstellen", "lane": "L_theke"},
     {"id": "t3", "type": "userTask", "name": "Fernleihe bestellen", "lane": "L_fern"},
     {"id": "gM", "type": "exclusiveGateway", "name": "Abholung gewünscht?", "lane": "L_theke"},
