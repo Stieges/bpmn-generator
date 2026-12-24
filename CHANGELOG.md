@@ -60,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rule metadata (titles, descriptions, sources, tradeoffs, parameter defaults) now lives in a rule register under `references/rulesets/`; the ontology's rule and layer nodes are derived from it. No output changes.
 - The rule thresholds of `scripts/config.json` (`optimization.*`, `dmn.maxRulesPerTable`, `dmn.maxDrgDepth`) moved into the rule register; `BPMN_CONFIG` still overrides them. No output changes.
 - The state limit of the workflow-net check is the parameter `maxStates` of WF03 in a rule set; the option `workflowNet.maxStates` still wins. Not settable over HTTP. Without a rule set the limit stays 10 000.
+- The refusal of a view whose `ruleProfile` is found nowhere reads `rule profile or rule set "<name>" not found` (before: `unknown rule profile "<name>"`), since the name may stand for either; the CLI and the library add the folders searched. In an npm install, which has no `rules/`, the note that named rule profiles need a repository checkout follows as before.
 
 ### Fixed
 

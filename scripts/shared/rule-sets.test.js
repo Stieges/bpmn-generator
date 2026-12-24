@@ -181,6 +181,16 @@ describe('a set is untrusted input', () => {
   });
 });
 
+test('a name from a view without rules/ (an npm install): the refusal says that profiles need a checkout', () => {
+  const note = 'named rule profiles need a repository checkout; pass none or use the CLI with a file';
+  for (const name of ['strict', 'custom/team']) {
+    expect(() => findSet(name, { viewProfileDir: null, showPaths: false })).toThrow(new RuleSetRejectedError(`rule profile or rule set "${name}" not found; ${note}`));
+    expect(() => findSet(name, { viewProfileDir: null })).toThrow(`(searched: ${rulesetsDirPath()}); ${note}`);
+  }
+  // Without a view there is no profile to look for.
+  expect(() => findSet('strict', { showPaths: false })).toThrow(new RuleSetRejectedError('rule set "strict" not found'));
+});
+
 test('dirname of the shipped sets is where findSet finds them', () => {
   expect(dirname(findSet('generator-cross').dir)).toBe(rulesetsDirPath());
 });

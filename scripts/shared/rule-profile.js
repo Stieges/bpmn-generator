@@ -303,6 +303,9 @@ export function loadRuleProfile(profilePath) {
   return parseProfile(readProfileText(real, label), label);
 }
 
+/** Said when a profile is named where there is no rules/ directory, as in an npm install. */
+export const NO_RULES_DIR = 'named rule profiles need a repository checkout; pass none or use the CLI with a file';
+
 const PROFILE_NAME = /^(custom\/)?[a-z0-9][a-z0-9-]{0,63}(\.json)?$/;
 
 /** The files a profile name may stand for in the rules directory, best match first; none for a name that is not valid. */
@@ -328,7 +331,7 @@ export function loadNamedRuleProfile(name, rulesDir) {
     throw new ProfileRejectedError(`rule profile name ${shown} is not valid — use a name such as "strict" or "custom/my-team"`);
   }
   if (!rulesDir) {
-    throw new ProfileRejectedError('named rule profiles need a repository checkout; pass none or use the CLI with a file');
+    throw new ProfileRejectedError(NO_RULES_DIR);
   }
   let root;
   try {
