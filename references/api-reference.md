@@ -106,7 +106,7 @@ None of this is applied automatically; turning an advisory into an actual model 
 
 - Without a valid `language`, no naming file is read, no naming hint is given and the results are the ones from before the field existed.
 - With `de` or `en`, M01, M02, M05 and M06 judge the labels by that language, an event without `marker` gets the marker its name implies (hints `H10`, `H11`) and `H13` may report labels in another language, else `H14` the first words of task names that pass M01 only because they are not on the verb list. With a valid tag that has no data here (`fr`), M01, M05 and M06 skip the model and `H12` says so.
-- **Hints exist on the generate path only** (`/generate`, `/orchestrate`, `generate_bpmn`, `orchestrate_bpmn`, the CLI): without a rule set, `/api/v1/validate` and `validate_bpmn` carry none and skip an unsupported language silently. With a rule set they return the hints of the set (`H26`–`H31`, see "Rule sets"), among them `H31` for a language the set has no pack for.
+- **Hints exist on the generate path only** (`/generate`, `/orchestrate`, `generate_bpmn`, `orchestrate_bpmn`, the CLI): without a rule set, `/api/v1/validate` and `validate_bpmn` carry none and skip an unsupported language silently. With a rule set they return the hints of the set and of rule K01 (`H26`–`H33`, see "Rule sets"), among them `H31` for a language the set has no pack for.
 - **`BPMN_NAMING`** (operator environment, never a request field): a JSON file `{ "languages": { "<tag>": { "add": { … }, "remove": { … } } } }` over the twelve flat word lists (`verbs`, `verbPhrases`, `nounVerbHomographs`, `stateWords`, `nounStarters`, `messageNouns`, `stateMarkers`, `participleHomographs`, `geInfinitives`, `adjectiveStoplist`, `compoundExceptions`, `expiryWords`); schema `references/naming-schema.json`, `$defs/Overlay`. The overlay has no `purpose` or `listNotes` (the documentation fields of the shipped files `references/naming/<language>.json`). It must be a regular file of at most 256 KiB. Both servers load it for every registered language at start and exit 1 with `✗ BPMN_NAMING: <reason>` when it cannot be used. The file is read once per process (the servers at start, the CLI and the library on first use) and a change needs a restart; the fixed answer, for a process that did not run the start check (an embedding library caller), is `500` with `error: "naming data unavailable"` (MCP: a tool error with that text); the path and reason go only to the server log and the audit line carries the event `naming_data_error` without them.
 
 ### Rule profiles over HTTP
@@ -156,8 +156,8 @@ and `ruleProfile` in one call are an error on every way.
   there is neither, and every output is the one from before rule sets.
 - **Hints** of a set (`H26`–`H29`, then `H30` and `H31` from the run of the rules, see "Message codes") are the last entries of `validation.hints`, with the hints of rule K01 (`H32`–`H34`) between them, on
   the generate path, at most 20 of a code and then one that counts the rest (`… and N more`). A
-  result with errors has the hints of the set and no others. Validate calls (`/validate`, `validate_bpmn`,
-  the library's `validateModel`) give them back as `hints`, a key they have only when `rules` is in
+  result with errors has these hints without `H34` and no others. Validate calls (`/validate`, `validate_bpmn`,
+  the library's `validateModel`) give them back as `hints`, again without `H34`, a key they have only when `rules` is in
   effect, and print them on stderr as `⚠ [H26] …` as well. The DMN pipeline only prints them.
 - **The soundness layer is protected on every way**, also in the library: a set that switches off one of its rules or
   the layer, lowers a severity below its default or sets a parameter of one of its rules is refused.

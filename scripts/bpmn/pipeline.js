@@ -197,12 +197,13 @@ function labelCutHint({ id, kind, words }, language = null) {
  * A pipeline result that stopped before any diagram: `errors`, and `rest` for the other validation
  * lists. `findings` is given on format 2.x runs only; without it the result has no `findings` key.
  * `set` is the profile a rule set resolved to, or null; it adds `rulesFingerprint` and its hints, and
- * after them `ruleHints`, those of a rule run that took place. Without a set there are no hints.
+ * after them `ruleHints`, those of a rule run that took place, without H34: that hint is about a step
+ * of a diagram, and there is none. Without a set there are no hints.
  */
 function blockedResult(errors, rest = { warnings: [], advisories: [], metrics: {} }, findings = undefined, set = null, ruleHints = []) {
   return {
     bpmnXml: null, svg: null, coordMap: null, diagnostics: null, netDiagnostics: null,
-    validation: { errors, ...rest, hints: set ? [...resolvedSetOf(set).hints, ...ruleHints] : [], ...(findings ? { findings } : {}), ...fingerprintPart(set) },
+    validation: { errors, ...rest, hints: set ? [...resolvedSetOf(set).hints, ...ruleHints.filter((h) => h.code !== 'H34')] : [], ...(findings ? { findings } : {}), ...fingerprintPart(set) },
   };
 }
 
