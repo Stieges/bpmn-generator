@@ -1,0 +1,136 @@
+/** Rule sets over MCP: the argument `rules`, the folders and the default set of the start arguments. */
+import { spawnSync } from 'node:child_process';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { TOOLS, handleToolCall, parseServerArgs, configureRuleSets } from './mcp-bpmn-server.js';
+import { resolveRuleSet, resolvedSetOf } from './bpmn/pipeline.js';
+import { viewsDirPath } from './shared/resource-paths.js';
+import { writeSetTree, kx } from '../tests/support/ruleset-tree.mjs';
+
+const fixture = (name) => JSON.parse(readFileSync(new URL(`../tests/fixtures/${name}`, import.meta.url), 'utf8'));
+const call = (name, args) => handleToolCall({ params: { name, arguments: args } });
+const body = (r) => JSON.parse(r.content[0].text);
+const model = fixture('simple-approval.json');
+const dir = writeSetTree({
+  'kunde-x/set.json': kx({}),
+  'kunde-y/set.json': kx({ set: 'kunde-y', severity: { M01: 'ERROR' } }),
+  'wk/set.json': kx({ set: 'wk' }),
+  'states/set.json': kx({ set: 'states', params: { WF03: { maxStates: 5000 } } }),
+});
+const fingerprint = (name) => resolvedSetOf(resolveRuleSet(name, { rulesDirs: [dir] })).fingerprint;
+const JUDGING = ['generate_bpmn', 'validate_bpmn', 'orchestrate_bpmn'];
+/** The fingerprint of an answer of any of the three tools. */
+const judgedBy = async (name, args) => {
+  const answer = body(await call(name, { logicCore: model, ...args }));
+  return (name === 'validate_bpmn' ? answer : answer.validation).rulesFingerprint;
+};
+
+beforeEach(() => configureRuleSets({ rulesDirs: [dir], defaultRules: null }));
+afterEach(() => {
+  configureRuleSets({ rulesDirs: [], defaultRules: null });
+  jest.restoreAllMocks();
+});
+
+describe('start arguments', () => {
+  test('parseServerArgs reads the flags and BPMN_RULESETS, and drops empty parts', () => {
+    const env = { BPMN_RULESETS: ['/b', '', '/c'].join(delimiter) };
+    expect(parseServerArgs(['--rules-dir=/a', '--rules-dir=/a2', '--default-rules=wk'], env))
+      .toEqual({ rulesDirs: ['/a', '/a2', '/b', '/c'], defaultRules: 'wk' });
+    expect(parseServerArgs([], {})).toEqual({ rulesDirs: [], defaultRules: null });
+    expect(parseServerArgs(['--rules-dir='], { BPMN_RULESETS: '' })).toEqual({ rulesDirs: [], defaultRules: null });
+  });
+
+  test('a broken default set fails at start, and leaves the settings as they were', async () => {
+    configureRuleSets({ rulesDirs: [dir], defaultRules: 'wk' });
+    expect(() => configureRuleSets({ rulesDirs: [], defaultRules: 'nope' })).toThrow(/rule set "nope" not found/);
+    expect(() => configureRuleSets({ rulesDirs: [dir], defaultRules: join(dir, 'wk', 'set.json') })).toThrow('is a rule set name, not a path');
+    expect(await judgedBy('validate_bpmn', {})).toBe(fingerprint('wk'));
+  });
+
+  test('the server process ends with exit 1 and the reason on stderr', () => {
+    const start = (args, env = {}) => spawnSync(process.execPath, [fileURLToPath(new URL('./mcp-bpmn-server.js', import.meta.url)), ...args],
+      { encoding: 'utf8', input: '', env: { ...process.env, ...env } });
+    const broken = start(['--default-rules=nope']);
+    expect([broken.status, broken.stderr, broken.stdout]).toEqual([1, expect.stringMatching(/^✗ rule set "nope" not found/), '']);
+    expect(start(['--default-rules=wk'], { BPMN_RULESETS: dir }).status).toBe(0);
+    // A misspelt flag would otherwise drop the default set without a word.
+    expect(start([`--default-rule=wk`]).stderr).toContain('unknown flag --default-rule=wk; did you mean --default-rules=?');
+  });
+});
+
+describe('the argument rules', () => {
+  test.each(JUDGING)('%s declares it as a name', (name) => {
+    const { rules } = TOOLS.find((t) => t.name === name).inputSchema.properties;
+    expect(rules).toMatchObject({ type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,63}$' });
+  });
+
+  test.each(JUDGING)('%s judges by the set', async (name) => {
+    expect(await judgedBy(name, {})).toBeUndefined();
+    expect(await judgedBy(name, { rules: 'kunde-x' })).toBe(fingerprint('kunde-x'));
+  });
+
+  test.each(JUDGING)('%s takes a name only, whatever else the call carries', async (name) => {
+    const refused = (args, message) => expect(call(name, { logicCore: model, ...args })).rejects.toThrow(message);
+    await refused({ rules: join(dir, 'kunde-x', 'set.json') }, 'is a rule set name, not a path');
+    await refused({ rules: '../kunde-x' }, 'is a rule set name, not a path');
+    await refused({ rules: '' }, 'is a rule set name, not a path');
+    await refused({ rules: kx({}) }, 'is a rule set name, not a path');
+    await refused({ rules: kx({}), rulesChannel: 'library' }, 'is a rule set name, not a path');
+    await refused({ rules: 'kunde-x', ruleProfile: 'strict' }, 'give either ruleProfile or rules, not both');
+    // The folders are those the server was started with, never those of a call.
+    configureRuleSets({ rulesDirs: [], defaultRules: null });
+    await refused({ rules: 'kunde-x', rulesDirs: [dir] }, 'rule set "kunde-x" not found');
+  });
+
+  test('orchestrate_bpmn: reviewer and compliance judge by the set as well', async () => {
+    const lc = structuredClone(model);
+    lc.pools[0].nodes.find((n) => n.id === 'task1').name = 'Document';
+    const answer = body(await call('orchestrate_bpmn', { logicCore: lc, rules: 'kunde-y' }));
+    expect(answer.history.find((h) => h.agent === 'reviewer').isValid).toBe(false);
+    expect(answer.compliance.isCompliant).toBe(false);
+  });
+
+  test('validate_bpmn with a set and mode optimize keeps the advisories', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const logicCore = fixture('example-urlaubsantrag.json');
+    const plain = body(await call('validate_bpmn', { logicCore, mode: 'optimize' })).advisories;
+    expect(plain.length).toBeGreaterThan(0);
+    expect(body(await call('validate_bpmn', { logicCore, mode: 'optimize', rules: 'kunde-x' })).advisories).toEqual(plain);
+  });
+
+  test('a set of the operator may set maxStates (only HTTP refuses it)', async () => {
+    expect(await judgedBy('validate_bpmn', { rules: 'states' })).toBe(fingerprint('states'));
+  });
+});
+
+describe('call over view over default set', () => {
+  const name = `rulesets-mcp-${process.pid}`;
+  const file = join(viewsDirPath(), `${name}-view.json`);
+  const withView = async (ruleProfile, run) => {
+    writeFileSync(file, JSON.stringify({ view: name, version: '1.0', ...(ruleProfile ? { ruleProfile } : {}) }));
+    try { return await run(); } finally { rmSync(file); }
+  };
+  beforeEach(() => configureRuleSets({ rulesDirs: [dir], defaultRules: 'wk' }));
+
+  test.each(JUDGING)('%s', async (tool) => {
+    expect(await judgedBy(tool, {})).toBe(fingerprint('wk'));
+    expect(await judgedBy(tool, { rules: 'kunde-x' })).toBe(fingerprint('kunde-x'));
+    // A profile in the call replaces the default set, it does not collide with it.
+    expect(await judgedBy(tool, { ruleProfile: 'strict' })).toBeUndefined();
+    // The view, naming a set, a profile or nothing.
+    await withView('kunde-y', async () => {
+      expect(await judgedBy(tool, { view: name })).toBe(fingerprint('kunde-y'));
+      expect(await judgedBy(tool, { view: name, rules: 'kunde-x' })).toBe(fingerprint('kunde-x'));
+      expect(await judgedBy(tool, { view: name, ruleProfile: 'strict' })).toBeUndefined();
+    });
+    await withView('strict', async () => {
+      expect(await judgedBy(tool, { view: name })).toBeUndefined();
+      expect(await judgedBy(tool, { view: name, rules: 'kunde-x' })).toBe(fingerprint('kunde-x'));
+    });
+    await withView(null, async () => {
+      expect(await judgedBy(tool, { view: name })).toBe(fingerprint('wk'));
+    });
+  });
+});

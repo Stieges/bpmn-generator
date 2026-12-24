@@ -3,7 +3,11 @@
  * Exposes generate_bpmn, validate_bpmn, import_bpmn as MCP tools.
  *
  * Usage:
- *   node mcp-bpmn-server.js
+ *   node mcp-bpmn-server.js [--rules-dir=<dir>]... [--default-rules=<name>]
+ *
+ * `--rules-dir=` (repeatable) and the environment variable BPMN_RULESETS (folders separated like
+ * PATH) name the folders searched for rule sets, `--default-rules=` the set that judges a call
+ * naming none.
  *
  * Configure in claude_desktop_config.json:
  *   {
@@ -16,6 +20,7 @@
  *   }
  */
 
+import { delimiter } from 'node:path';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -23,6 +28,8 @@ import { runPipeline, generateDiagramSet } from './bpmn/pipeline.js';
 import { validateModel } from './bpmn/validate.js';
 import { profileForMode } from './bpmn/rules.js';
 import { loadNamedRuleProfile, ProfileRejectedError } from './shared/rule-profile.js';
+import { RuleSetRejectedError, profileOrRuleSet, resolveRuleSet } from './shared/rule-sets.js';
+import { unknownFlag, unknownFlagMessage } from './shared/cli-flags.js';
 import { loadNamedView, assertView, ViewRejectedError, resolveViewOptions } from './shared/view.js';
 import { rulesDirPath } from './shared/resource-paths.js';
 import { isMainModule } from './shared/entry-point.js';
@@ -40,6 +47,12 @@ const PROFILE_PARAM = {
     '(also "strict-profile", "strict-profile.json" or "rules/strict-profile.json"), or "custom/<name>" for a ' +
     'project profile in rules/custom/. Names only — no other directory, no "..". Needs a repository checkout; ' +
     'an installed npm package has no rules/ directory and refuses every name.',
+};
+
+const RULES_PARAM = {
+  type: 'string',
+  pattern: '^[a-z0-9][a-z0-9-]{0,63}$',
+  description: 'A rule set NAME (shipped, or in a folder the server was started with). Replaces the default set. Not together with ruleProfile.',
 };
 
 const VISUAL_REFINEMENT_PARAM = {
@@ -93,6 +106,7 @@ const TOOLS = [
         drillDown: { type: 'boolean', description: 'Generate per-subprocess diagrams (optional, default false)' },
         mode: { type: 'string', enum: ['document', 'optimize'], description: "'document' (default, faithful IST) or 'optimize' (Soll — adds redesign advisories)" },
         ruleProfile: PROFILE_PARAM,
+        rules: RULES_PARAM,
         view: VIEW_PARAM,
         visualRefinement: VISUAL_REFINEMENT_PARAM,
         bendRule: BEND_RULE_PARAM,
@@ -119,6 +133,7 @@ const TOOLS = [
         catalog: { type: 'object', description: 'Catalogue { actors, systems?, data?, scheme? } of a format 2.x model; embedded, paths are never read' },
         mode: { type: 'string', enum: ['document', 'optimize'], description: "'document' (default) or 'optimize' (adds redesign advisories)" },
         ruleProfile: PROFILE_PARAM,
+        rules: RULES_PARAM,
         view: VIEW_PARAM
       }
     }
@@ -144,6 +159,7 @@ const TOOLS = [
         logicCore: { type: 'object', description: 'Logic-Core JSON to orchestrate' },
         catalog: { type: 'object', description: 'Catalogue { actors, systems?, data?, scheme? } of a format 2.x model; embedded, paths are never read' },
         ruleProfile: PROFILE_PARAM,
+        rules: RULES_PARAM,
         view: VIEW_PARAM,
         visualRefinement: VISUAL_REFINEMENT_PARAM,
         bendRule: BEND_RULE_PARAM,
@@ -219,18 +235,53 @@ function viewOf(args) {
   return loadNamedView(name);
 }
 
+// ─── Rule sets the operator set up ───
+
+const START_FLAGS = ['--rules-dir=', '--default-rules='];
+
+/** The rule set settings of a start: `--rules-dir=` before the folders of BPMN_RULESETS, empty parts dropped. */
+export function parseServerArgs(argv = process.argv.slice(2), env = process.env) {
+  const [dirs, names] = START_FLAGS.map((flag) => argv.filter((a) => a.startsWith(flag)).map((a) => a.slice(flag.length)));
+  return {
+    rulesDirs: [...dirs, ...(env.BPMN_RULESETS ?? '').split(delimiter)].filter(Boolean),
+    defaultRules: names.at(-1) ?? null,
+  };
+}
+
+let ruleSets = { rulesDirs: [], defaultRules: null };
+
+/** Take over the settings; a default set that is refused throws here, at the start, and changes nothing. */
+export function configureRuleSets({ rulesDirs, defaultRules }) {
+  if (defaultRules !== null) resolveRuleSet(defaultRules, { rulesDirs, channel: 'mcp' });
+  ruleSets = { rulesDirs, defaultRules };
+}
+
 /**
- * The view and the rule profile of a tool call, the view checked against the model (a lanes view
- * on a 1.x model is a view error, before any work). With a view the profile the caller did not give
- * stays `undefined` (not null), so the view's own profile can apply; it is resolved here, once, so
- * the reviewer and compliance agents judge the model by the same profile the layout runs with.
+ * What a tool call is judged by: the options `ruleProfile` and `rules` for the pipeline, one of them
+ * at most. The call wins over the view, the view over the default set. A set is resolved here, once
+ * and as a name from a language model, so every later step gets the resolved one.
  */
-function viewAndProfileOf(args) {
+function judgementOf(args, view) {
+  let ruleProfile = ruleProfileOf(args);
+  let rules = args.rules ?? null;
+  if (rules === null && ruleProfile === null && view) {
+    ({ ruleProfile = null, rules = null } = resolveViewOptions(view, { rulesDirs: ruleSets.rulesDirs }));
+  }
+  if (rules === null && ruleProfile === null) rules = ruleSets.defaultRules;
+  if (rules === null) return { ruleProfile };
+  const options = { rulesDirs: ruleSets.rulesDirs, channel: 'mcp' };
+  return { rules: profileOrRuleSet(ruleProfile, { rules, ...options }), rulesDirs: options.rulesDirs, rulesChannel: options.channel };
+}
+
+/**
+ * The view and the judgement of a tool call, the view checked against the model (a lanes view
+ * on a 1.x model is a view error, before any work). The profile or set the view names is resolved
+ * here, once, so the reviewer and compliance agents judge the model by the same one the layout runs with.
+ */
+function viewAndJudgementOf(args) {
   const view = viewOf(args);
   assertViewFitsModel(args.logicCore, view);
-  const ruleProfile = ruleProfileOf(args);
-  if (!view) return { view: undefined, ruleProfile };
-  return { view, ruleProfile: resolveViewOptions(view, { ruleProfile: ruleProfile ?? undefined }).ruleProfile };
+  return { view: view ?? undefined, judgement: judgementOf(args, view) };
 }
 
 /**
@@ -260,8 +311,8 @@ async function dispatchToolCall(request) {
     if (rejected) return rejected;
 
     const include = new Set(args.include ?? DEFAULT_INCLUDE);
-    const { view, ruleProfile } = viewAndProfileOf(args);
-    const opts = { mode: args.mode, ruleProfile, view, poolOrder: args.poolOrder, ...layoutOptionsOf(args), ...catalogOptionFor(args.logicCore, args.catalog) };
+    const { view, judgement } = viewAndJudgementOf(args);
+    const opts = { mode: args.mode, ...judgement, view, poolOrder: args.poolOrder, ...layoutOptionsOf(args), ...catalogOptionFor(args.logicCore, args.catalog) };
 
     if (args.drillDown) {
       const set = await generateDiagramSet(args.logicCore, opts);
@@ -301,7 +352,11 @@ async function dispatchToolCall(request) {
     if (rejected) return rejected;
     // infos and metrics used to be dropped here, which silently killed the
     // whole P layer (complexity metrics) for every MCP caller.
-    const result = validateModel(args.logicCore, profileForMode(viewAndProfileOf(args).ruleProfile ?? null, args.mode), catalogOptionFor(args.logicCore, args.catalog));
+    const { ruleProfile = null, rules, rulesDirs, rulesChannel } = viewAndJudgementOf(args).judgement;
+    const catalog = catalogOptionFor(args.logicCore, args.catalog);
+    const result = rules
+      ? validateModel(args.logicCore, null, { ...catalog, rules, rulesDirs, channel: rulesChannel, mode: args.mode })
+      : validateModel(args.logicCore, profileForMode(ruleProfile, args.mode), catalog);
     return text(result);
   }
 
@@ -318,9 +373,9 @@ async function dispatchToolCall(request) {
     // description, and a malformed model would surface as a thrown error, not a schema_error.
     const rejected = schemaGate(args.logicCore, args, args);
     if (rejected) return rejected;
-    const { view, ruleProfile } = viewAndProfileOf(args);
+    const { view, judgement } = viewAndJudgementOf(args);
     const result = await orchestrate(args.logicCore, {
-      ruleProfile,
+      ...judgement,
       view,
       mode: args.mode,
       ...layoutOptionsOf(args),
@@ -351,6 +406,16 @@ if (isEntryPoint) {
   } catch (err) {
     if (!(err instanceof NamingDataError)) throw err;
     process.stderr.write(`✗ BPMN_NAMING: ${err.message}\n`);
+    process.exit(1);
+  }
+  // Arguments were ignored before there were any: an unknown one is named, not refused.
+  const unknown = unknownFlag(process.argv.slice(2), { known: [], prefixes: START_FLAGS });
+  if (unknown) process.stderr.write(`⚠ ${unknownFlagMessage(unknown, START_FLAGS)} (ignored)\n`);
+  try {
+    configureRuleSets(parseServerArgs());
+  } catch (err) {
+    if (!(err instanceof RuleSetRejectedError)) throw err;
+    process.stderr.write(`✗ ${err.message}\n`);
     process.exit(1);
   }
   const transport = new StdioServerTransport();
