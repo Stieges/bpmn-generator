@@ -24,6 +24,7 @@ import { runPipeline } from './bpmn/pipeline.js';
 import { validateModel } from './bpmn/validate.js';
 import { profileForMode, checkRuleProfile } from './bpmn/rules.js';
 import { ProfileRejectedError, assertLayerNotWeakened } from './shared/rule-profile.js';
+import { profileOrRuleSet } from './shared/rule-sets.js';
 import { ViewRejectedError, assertView } from './shared/view.js';
 import { profileContext } from './shared/rule-catalog.js';
 import { bpmnToLogicCore, importNotices } from './bpmn/import.js';
@@ -214,6 +215,26 @@ export function clientRuleProfile(body) {
   checkRuleProfile(profile);
   assertLayerNotWeakened(profile, 'soundness', BPMN_PROFILE_CONTEXT);
   return profile;
+}
+
+/**
+ * The rule set a client sent, resolved, or null. Over HTTP a set is an inline object only, extends
+ * shipped sets only and reads no file (the channel `http` in rule-sets.js); it cannot weaken the
+ * soundness layer. A `ruleProfile` beside it is an error.
+ * Throws RuleSetRejectedError, a ProfileRejectedError (→ 400 profile_error).
+ */
+export function clientRuleSet(body) {
+  return (body.rules ?? null) === null ? null
+    : profileOrRuleSet(body.ruleProfile ?? null, { rules: body.rules, channel: 'http' });
+}
+
+/**
+ * What a request is judged by: the options for the pipeline, a rule set or a profile. The set is
+ * resolved here, before any work; the channel goes along, so nothing behind can take it for a local one.
+ */
+function clientJudgement(body, view) {
+  const rules = clientRuleSet(body);
+  return rules ? { rules, rulesChannel: 'http' } : { ruleProfile: clientRuleProfile(body) ?? (view ? undefined : null) };
 }
 
 /**
@@ -463,8 +484,7 @@ const server = createServer(async (req, res) => {
       // With a view, an option the caller did not give (absent or null) stays undefined so the view's
       // value can apply. Without a view every value but 'declared' is 'auto', as before.
       const poolOrder = body.poolOrder === 'declared' ? 'declared' : (view && body.poolOrder == null ? undefined : 'auto');
-      const ruleProfile = clientRuleProfile(body) ?? (view ? undefined : null);
-      const result = await runPipeline(body.logicCore, { mode, poolOrder, ruleProfile, view: view ?? undefined, ...layoutOptionsOf(body), ...catalogOptionFor(body.logicCore, body.catalog) });
+      const result = await runPipeline(body.logicCore, { mode, poolOrder, ...clientJudgement(body, view), view: view ?? undefined, ...layoutOptionsOf(body), ...catalogOptionFor(body.logicCore, body.catalog) });
       const durationMs = Date.now() - t0;
       const hasErrors = result.validation.errors.length > 0;
       // A green validation says nothing about the layout — the rule engine never
@@ -518,8 +538,11 @@ const server = createServer(async (req, res) => {
       // Gated like the other endpoints; a view's values reach validation only through runPipeline,
       // but a lanes view on a 1.x model is refused here too (one view error on every surface).
       assertViewFitsModel(body.logicCore, clientView(body));
-      const ruleProfile = clientRuleProfile(body);
-      const validation = validateModel(body.logicCore, profileForMode(ruleProfile, mode), catalogOptionFor(body.logicCore, body.catalog));
+      const { rules, rulesChannel, ruleProfile } = clientJudgement(body, null);
+      const catalog = catalogOptionFor(body.logicCore, body.catalog);
+      const validation = rules
+        ? validateModel(body.logicCore, null, { ...catalog, rules, channel: rulesChannel, mode })
+        : validateModel(body.logicCore, profileForMode(ruleProfile, mode), catalog);
       const durationMs = Date.now() - t0;
       auditLog({ event: 'completed', correlationId, durationMs, hasErrors: validation.errors.length > 0 });
       return json(res, 200, { correlationId, status: 'success', validation });
@@ -550,7 +573,7 @@ const server = createServer(async (req, res) => {
       const view = clientView(body);
       const options = {
         ...layoutOptionsOf(body),
-        ruleProfile: clientRuleProfile(body) ?? (view ? undefined : null),
+        ...clientJudgement(body, view),
         view: view ?? undefined,
         mode: (body.mode === 'optimize' || body.mode === 'soll') ? 'optimize' : 'document',
       };
