@@ -13,16 +13,22 @@
  * Shape Z passes `--strict` without the new keys too, so a clean run says nothing about them: each key,
  * and `--view` on the CLI, must also change the drawing.
  */
-import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
+import { describe, test, expect, beforeAll, afterAll, jest } from '@jest/globals';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runPipeline } from '../bpmn/pipeline.js';
-import { strictFindings } from '../bpmn/strict-verdict.js';
-import { buildStage } from '../../tests/support/stage-builder.mjs';
-import { BASELINE_PATH, shapeOf } from './stage-matrix.mjs';
+// The heap guard of the search looks at the heap of the whole process, and a Jest worker carries what
+// the test files before this one left behind: on CI that stopped a search here. The searches of this
+// file see a fixed reading instead; the guard itself is tested in
+// bpmn/workflow-net-limit.test.js.
+const v8 = await import('node:v8');
+jest.unstable_mockModule('node:v8', () => ({ ...v8, getHeapStatistics: () => ({ ...v8.getHeapStatistics(), used_heap_size: 1 }) }));
+const { runPipeline } = await import('../bpmn/pipeline.js');
+const { strictFindings } = await import('../bpmn/strict-verdict.js');
+const { buildStage } = await import('../../tests/support/stage-builder.mjs');
+const { BASELINE_PATH, shapeOf } = await import('./stage-matrix.mjs');
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..', '..');
@@ -127,6 +133,6 @@ describe('wide stage, API', () => {
     const nets = Object.values(metrics.workflowNet);
     expect(nets).toHaveLength(1);
     // A stopped search gives the info WF_LIMIT, which the response does not carry: the metrics say it.
-    expect(nets[0]).toMatchObject({ truncated: false, deadTransitions: 0, deadlockStates: 0, sinkReached: true });
+    expect(nets[0]).toMatchObject({ truncated: false, stopReason: null, deadTransitions: 0, deadlockStates: 0, sinkReached: true });
   }, SPAWN_TIMEOUT_MS);
 });
