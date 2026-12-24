@@ -47,6 +47,8 @@ node bpmn/pipeline.js <input.json | -> [output-basename] [flags]
 | `--bend-rule`, `--label-avoidance`, `--foreign-shape-repair` (and `--no-…`) | toggle individual layout repair passes; the defaults come from `config.json` |
 | `--view=<name\|path>` or `--view <name\|path>` | the view for this call: a name is read from `views/`, any other value is a file. A flag given on the command line still wins over the view. See `README.md#views` |
 | `--catalog <path>` or `--catalog=<path>` | the actor catalogue of a format 2.0 model, relative to the working directory. It wins over the model's own `"catalog"` field. Refused with a 1.x model. See [Format 2.0](#format-20) |
+| `--rules=<name\|path/to/set.json>` | the rule set to judge by, instead of the built-in defaults or the profile of the view: a name is searched among the shipped sets and in every `--rules-dir=`. The value stands after `=` only; the last one counts. A refused set prints `✗ <reason>` and exits 1 before the model is read. The XML then carries `bg:rules`. See `fachliches-regelwerk.md`, "Regelsets" |
+| `--rules-dir=<dir>` | a folder with rule sets, one folder per set; may be given more than once |
 
 Help and unknown flags: see [Exit codes and outputs](#exit-codes-and-outputs).
 
@@ -96,7 +98,7 @@ sit next to each other). To keep the declared order, set `layout.poolOrder` to `
 `scripts/config.json`.
 
 The workflow-net check (WF01–WF03, a Petri-net soundness check) runs only under a rule profile that
-enables `layers.workflow_net`. The CLI has no profile flag: a view names the profile, for example a
+enables `layers.workflow_net`. The CLI has no profile flag: a rule set (`--rules=`) can switch the layer on, or a view names the profile, for example a
 file `wf-view.json` with `{ "view": "wf-check", "version": "1.0", "ruleProfile": "strict" }` and
 `--view wf-view.json --strict` (`rules/strict-profile.json` also makes the naming rules errors; a
 profile of your own goes under `rules/custom/`, named `custom/<name>`). The state search stops after
@@ -190,7 +192,7 @@ its names are not German.
 ## DMN, scenarios, redesign
 
 ```bash
-node dmn/pipeline.js <input.json | -> [output-basename] [--strict] [--best-practice] [--doc]
+node dmn/pipeline.js <input.json | -> [output-basename] [--strict] [--best-practice] [--doc] [--rules=<name|path/to/set.json>] [--rules-dir=<dir>]
 node dmn/import.js <input.dmn | -> [output.json] [--strict]
 node scenarios/pipeline.js <input.json | -> [output-basename] [--decisions <a.dmn,b.json>] [--strict]
 node bpmn/redesign-cli.js <input.json> <transform> [options] [--apply] [-o out.json]
@@ -199,6 +201,7 @@ node bpmn/redesign-cli.js <input.json> <transform> [options] [--apply] [-o out.j
 `dmn/pipeline.js` writes the `.dmn` file and the DRD as `.svg`; `--doc` adds `.md` (per decision:
 question, inputs, outputs, the decision table), `.tables.svg` and `.tables.html` (every decision
 table, drawn like dmn.io's table view; the HTML uses inline styles only, for a wiki page).
+`--rules=` and `--rules-dir=` work as in the BPMN pipeline; the hints of a set go to stderr.
 
 Details: `references/dmn.md` (the first three) and `references/redesign-toolbox.md` (the last).
 

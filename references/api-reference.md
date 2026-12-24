@@ -51,6 +51,7 @@ Logic-Core JSON → BPMN 2.0 XML + SVG. Runs the full pipeline (no LLM).
 - `logicCore` (required, object) — validated against `references/input-schema.json` via the ajv strict gate. Its optional top-level `language` (a tag such as `"de"` or `"en-GB"`) selects the naming conventions of M01, M02, M05 and M06 and the event-marker inference, see "Naming languages" below.
 - `mode` (optional, string) — `"document"` (default, faithful IST) or `"optimize"`/`"soll"`. In optimize mode the response `validation` gains `advisories` (redesign suggestions) and `metrics.optimization` (Lean metrics). Advisories are heuristic, non-blocking, never auto-applied.
 - `ruleProfile` (optional, object) — an inline rule profile, see "Rule profiles over HTTP" below.
+- `rules` (optional, object) — an inline rule set instead of `ruleProfile`, see "Rule sets" below. Schema: `references/api-schema.json` `$defs/RuleSetOption`.
 - `catalog` (optional, object) — the catalogue (`{ actors, systems?, data?, scheme? }`) of a format 2.x `logicCore`, embedded; see "Format 2.0" under Conventions. Ignored for a 1.x model.
 - `view` (optional, object) — an inline view, see "Views over HTTP" below. Its `layout` values and `derivations` apply to the call; a field the request sets itself wins over the view.
 - `poolOrder` (optional, string) — `"auto"` (default) or `"declared"`. With `"auto"` the participants of a collaboration are stacked so that the ones exchanging messages sit next to each other; a message flow spanning N positions has to cross N-1 uninvolved pools, which reads as a participation that does not exist. With `"declared"` the input order is kept instead — routing stays orthogonal, there are simply more crossings, and `diagnostics` reports them as DI05.
@@ -92,7 +93,7 @@ None of this is applied automatically; turning an advisory into an actual model 
 **Errors:**
 - `400 { correlationId, status: "schema_error", errors: [...] }` — Logic-Core failed the schema gate.
 - `400 { error: "callbackUrl ..." }` — invalid or internal callback URL, credentials in it, or a failed DNS lookup.
-- `400 { correlationId, status: "profile_error", error }` — the `ruleProfile` was refused; see "Rule profiles over HTTP" below.
+- `400 { correlationId, status: "profile_error", error }` — the `ruleProfile` or the rule set in `rules` was refused, or both were given; see "Rule profiles over HTTP" and "Rule sets" below.
 - `400 { correlationId, status: "view_error", error }` — the `view` was refused; see "Views over HTTP" below.
 - `500 { correlationId, status: "internal_error", error }` — pipeline threw.
 - `500 { correlationId, status: "internal_error", error: "naming data unavailable" }` — the file the operator set in `BPMN_NAMING` is unusable in a process that did not run the start check (an embedding library caller); the servers read it once at start, so a later edit does not cause this; see "Naming languages" below. The same answer, with the same fixed text, comes from `/api/v1/validate`, `/api/v1/orchestrate` (also when the failure sits inside an agent run). The library `orchestrate()` can survive such a failure (an LLM amendment that brings a `language` onto a model that had none, or the compliance gate): its result then carries only the text `naming data unavailable` in `history` and `compliance.errors`, never the path, and the detail goes to stderr. HTTP and MCP cannot reach that case (no layout review, no LLM in `orchestrate_bpmn`); they answer the fixed `500` / tool error text.
@@ -132,14 +133,55 @@ relaxed. (The MCP server is a trusted local channel and may relax soundness too;
 profile *name* instead of an object — see `SECURITY.md`.) Rule ids and layers the BPMN rule set does
 not know are not an error; the server logs a warning (at most 20 per request) and ignores them.
 
+### Rule sets
+
+A rule set switches rules, sets their severity and their parameters, and builds on other sets
+(`references/ruleset-schema.json`; what a set says and how a chain is merged:
+`references/fachliches-regelwerk.md`, "Regelsets"). It takes the place of a rule profile: `rules`
+and `ruleProfile` in one call are an error on every way.
+
+| Way | How a set is given | Folders searched for a name |
+|---|---|---|
+| HTTP, `/generate`, `/validate`, `/orchestrate` | field `rules`, an **inline object only** | none, no file is read |
+| MCP, `generate_bpmn`, `validate_bpmn`, `orchestrate_bpmn` | argument `rules`, a **name only** | the shipped sets, `--rules-dir=<dir>` (repeatable) and `BPMN_RULESETS` of the server start |
+| CLI, `bpmn/pipeline.js` and `dmn/pipeline.js` | `--rules=<name\|path/to/set.json>` | the shipped sets and `--rules-dir=<dir>` (repeatable) |
+| Library, `runPipeline`, `generateDiagramSet`, `validateModel`, `orchestrate`, `runDmnPipeline`, `runScenarioPipeline` | option `rules`: a name, a path, an object, or the result of `resolveRuleSet` | the shipped sets and the option `rulesDirs` (an array) |
+
+- **`rulesFingerprint`** is the last key of `validation` whenever a set was in effect, also on a
+  result with errors (`validate_bpmn` and the library's `validateModel` return it at the top level):
+  `sha256:…` over what the chain decides. The same set gives the same value on every way. The
+  generated XML carries it as `bg:rules` on `definitions`; both importers read past it. Without a set
+  there is neither, and every output is the one from before rule sets.
+- **Hints** of a set (`H26`–`H29`, see "Message codes") are the last entries of `validation.hints` on
+  the generate path. A result with errors has no hints. Validate calls and the DMN pipeline print
+  them on stderr as `⚠ [H26] …`; over HTTP and MCP that is the stderr of the server, and the caller
+  does not see them.
+- **The soundness layer is protected on every way**, also in the library: a set that switches off one of its rules or
+  the layer, lowers a severity below its default or sets a parameter of one of its rules is refused.
+- **Over HTTP** `extends` may name shipped sets only, a rule may not use `namePattern`, and the
+  parameter `maxStates` of WF03 cannot be set. A set has at most 256 KiB and 8 levels. A refusal is
+  `400 profile_error`; the message never names a server path. The fields `rulesDirs` and `rulesChannel` of the
+  library mean nothing in a request.
+- **MCP start arguments:** `node mcp-bpmn-server.js --rules-dir=<dir> --default-rules=<name>`.
+  `BPMN_RULESETS` lists further folders, separated like `PATH`; only the MCP server reads it. The
+  default set judges every call that names neither `rules` nor `ruleProfile`, itself or through its
+  view: call before view before default set. A default set that is refused stops the start (exit 1).
+  An unknown `--` argument is reported on stderr and ignored.
+- **A view** may name a set where it may name a profile (`ruleProfile`); a name found both in `rules/`
+  and among the sets rejects the view. An explicit `rules` or `ruleProfile` wins over the view.
+- A library caller that passes on a set from a client sets `rulesChannel` (`validateModel`:
+  `channel`) to `"http"` or `"mcp"`, so that the limits of that way apply; the default is `"library"`.
+- Rules a set brings itself (`rules`) and its language packs (`lang`) are not run yet; the rules are
+  checked and count for the fingerprint.
+
 ### Views over HTTP
 
 `/generate`, `/validate` and `/orchestrate` accept `view` as an **inline JSON object only**. A view
 name or a file path would name a file on the server, so either is refused with `400 view_error`. The
 object passes `references/view-schema.json`, and a `ruleProfile` inside it is refused (`view_error`):
-the request's own `ruleProfile` field applies. On `/generate` and `/orchestrate` the view's `layout`
+the request's own `ruleProfile` or `rules` field applies. On `/generate` and `/orchestrate` the view's `layout`
 values (among them `poolOrder` and `elkWrapping`) and its `derivations` apply. `/validate` checks the
-view, but judges the model by the request's `ruleProfile` alone and derives nothing.
+view, but judges the model by the request's `ruleProfile` or `rules` alone and derives nothing.
 
 `layout.cycleBreaking` exists in views only; it is not a request field and has no CLI flag. It says how
 the layout breaks the cycles of a process: `"model-order-greedy"` (default) or `"depth-first"`, with which
@@ -465,6 +507,8 @@ Validate Logic-Core against the rule engine without generating output.
 
 `catalog` (optional, object) — the embedded catalogue (`{ actors, systems?, data?, scheme? }`) of a format 2.x `logicCore` (see "Format 2.0" under Conventions); for a 2.0 model `validation` gains `findings`, and a scheme count rule the model breaks leads `infos` and `findings` as C09 information (also beside rule errors). `mode` (optional) — `"document"` (default) or `"optimize"`; in optimize mode `validation` gains `advisories` + `metrics.optimization`. `advisories` object shape: see `/api/v1/generate` above. `ruleProfile` (optional) — an inline profile object, as for `/api/v1/generate`.
 
+`rules` (optional) — an inline rule set instead of `ruleProfile`, as for `/api/v1/generate`; `validation` then ends with `rulesFingerprint`. See "Rule sets" above.
+
 `view` (optional) — an inline view object, checked as for `/api/v1/generate` (`400 view_error` when refused). It is not applied to the validation: see "Views over HTTP" below.
 
 **Workflow-net layer.** A profile that enables `layers.workflow_net` (as `rules/strict-profile.json` does) adds the Petri-net soundness check (WF01–WF03). Its state search stops after 10 000 markings per process, or earlier when the used heap passes 70 % of the heap limit (checked every 4096 markings). A stopped search reports no WF01 and no "sink unreachable" (WF03), since it has not seen every transition that can fire; it reports the information `WF_LIMIT` instead (`Workflow-net analysis stopped after <n> states: liveness (WF01) and reachability of the end (WF03) are not fully checked.`, with the `[<pool name>] ` prefix in a collaboration; in `findings` with code `WF_LIMIT`, severity `INFO`), and `metrics.workflowNet[<process id>].truncated` is `true`, with `stopReason` `"states"` or `"memory"` (`null` after a complete search; the memory stop adds ` (memory limit)` after the state count in the message). A deadlock, an improper completion or an unsafe place found before the stop is still reported. After a stopped search `metrics.workflowNet[<process id>].deadTransitions` is `null` (it cannot tell a dead transition from one not reached yet); after a complete search it is the number of transitions that never fire. Over HTTP the limit is fixed. The library calls `runRules`, `validateLogicCore`, `validateModel` and `runPipeline` take `workflowNet: { maxStates }`, an integer from 1 000 to 2 000 000 (`null` or absent: the default; any other value a `TypeError` or `RangeError`, also when the layer is off). Time and memory grow with the markings the search visits, up to about 3 KB per marking: 40 966 markings (a stage of ten parallel branches) take about 2 s and 300 MB RSS, 177 151 markings about 6 s and 540–590 MB, 1 594 323 markings about 62 s and 2 GB. A limit above about 1 000 000 that a model actually reaches can need a larger heap than the machine's default (`node --max-old-space-size=<MB>`); otherwise the heap guard stops the search. The memory stop depends on the machine's heap limit and on the whole process's heap (other work in a busy server counts too), so a truncated result can differ between machines and runs; a search that completes was not touched by the guard and is deterministic. The guard needs some room: with a `--max-old-space-size` far below 512 MB the process can run out of heap before it reads 70 %. `runPipeline` drops rule infos, so there the stop shows only in `metrics.workflowNet` (the CLI prints a line for it, see `cli.md`).
@@ -528,6 +572,7 @@ Multi-agent flow: (LLM extraction if `userText`) → reviewer → pipeline → c
 - One of `userText` or `logicCore` is required.
 - `mode` (optional) — `"document"` (default) or `"optimize"`/`"soll"`; optimize mode adds `validation.advisories` + `metrics.optimization` to the response.
 - `ruleProfile` (optional) — an inline profile object, as for `/api/v1/generate`. It applies in every phase that judges the model — the reviewer (so an issue the profile makes an ERROR reaches the refinement loop), the layout pass (`validation`) and compliance — together with `mode`, so `validation` and `compliance` agree.
+- `rules` (optional) — an inline rule set instead of `ruleProfile`, as for `/api/v1/generate`; it applies in the same phases and is checked before any LLM call. `validation` carries `rulesFingerprint`.
 - `catalog` (optional, object) — the embedded catalogue (`{ actors, systems?, data?, scheme? }`) of a format 2.x `logicCore`, as for `/api/v1/generate`; ignored with `userText`, which yields a 1.x model.
 - `view` (optional) — an inline view object, as for `/api/v1/generate`; see "Views over HTTP" below.
 - `visualRefinement` (optional, boolean or object) — which refinement passes run. `true` / `false` switch both; an object switches single passes over the server's defaults: `{ "laneCompaction": false }`. Passes: `edgeLabelCollisionRepair` (default on), `laneCompaction` (default on). Anything else → `400 schema_error`. Schema: `references/api-schema.json` `$defs/VisualRefinementOption`. Not accepted by `/api/v1/validate`, which runs no layout.
@@ -559,7 +604,7 @@ For a format 2.x model `compliance` also carries `findings` (the `validateModel`
 - `400 { error: "llmConfig requires apiKey and model" }` — incomplete `llmConfig`.
 - `400 { error: "llmConfig.baseUrl ..." }` — a client `baseUrl` whose origin is not allowlisted, or that targets an internal address.
 - `400 { correlationId, status: "schema_error", errors }` — provided `logicCore` failed the schema gate.
-- `400 { correlationId, status: "profile_error", error }` — the `ruleProfile` was refused (see `/api/v1/generate`).
+- `400 { correlationId, status: "profile_error", error }` — the `ruleProfile` or `rules` was refused (see `/api/v1/generate`).
 - `502 { correlationId, status: "llm_error", error: "LLM provider request failed" }` — the LLM endpoint failed (unreachable, non-2xx, unusable answer). The provider's response is never passed through; the server logs the detail.
 - `500 { correlationId, status: "internal_error", error }`.
 - `500 { correlationId, status: "internal_error", error: "naming data unavailable" }` — see "Naming languages" under `/api/v1/generate`; `refine` and `amend` keep the model's `language`.

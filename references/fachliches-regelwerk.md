@@ -10,6 +10,7 @@
 - [Schicht 4: Workflow-Net Soundness (opt-in, ERROR/WARNING)](#schicht-4-workflow-net-soundness-opt-in-errorwarning)
 - [Schicht 5: Process Optimization Advisory (opt-in, ADVISORY)](#schicht-5-process-optimization-advisory-opt-in-advisory)
 - [Regel-Profile](#regel-profile)
+- [Regelsets](#regelsets)
 - [Regel-Objekt Schema](#regel-objekt-schema)
 - [Regel M01: Objekt+Verb-Heuristik](#regel-m01-objektverb-heuristik)
 - [Regel M05: Nachrichtenfluss-Bezeichnungen](#regel-m05-nachrichtenfluss-bezeichnungen)
@@ -473,6 +474,72 @@ reported as a `⚠ rule profile …` warning on stderr; the findings stay as wit
 unknown severity — or `ADVISORY` on a BPMN rule outside the optimization layer, whose findings would
 otherwise be dropped — refuses the profile. A profile file that is not valid JSON aborts, naming
 file, line and column.
+
+---
+
+## Regelsets
+
+Ein Regelset schaltet Regeln, setzt ihre Severity und ihre Parameter und baut auf anderen Sets auf.
+Es tritt an die Stelle eines Regel-Profils; beides zugleich ist ein Fehler. Ohne Set bleibt jede
+Ausgabe, wie sie ist. Wie ein Set übergeben wird (CLI, Bibliothek, MCP, HTTP), steht in
+`api-reference.md`, Abschnitt „Rule sets“.
+
+### Die Set-Datei
+
+Ein Set ist ein Ordner mit einer `set.json` nach `references/ruleset-schema.json`; der Ordner heißt
+wie das Set.
+
+```json
+{
+  "set": "bibliothek",
+  "title": { "de": "Bibliothek" },
+  "version": "1.0",
+  "languages": ["de"],
+  "generatorVersion": "4.0",
+  "extends": ["hausregeln"],
+  "off": ["P03"],
+  "severity": { "M01": "ERROR" },
+  "params": { "O03": { "maxHandoffs": 4 } },
+  "layers": { "workflow_net": { "enabled": true } }
+}
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `set`, `title`, `version`, `languages` | Pflicht: Name, Titel, Version und Sprachen der Texte |
+| `off`, `on` | Regeln aus- und wieder einschalten; der Name eines Sets steht für alle seine Regeln |
+| `severity` | `ERROR`, `WARNING` oder `INFO` je Regel; `ADVISORY` nur in der Schicht Optimization |
+| `params` | Werte der Parameter, die eine Regel im Regelregister erklärt |
+| `layers` | Schichten ein- und ausschalten |
+| `extends` | Sets, auf denen dieses aufbaut, von links nach rechts |
+| `generatorVersion` | Version des Generators, gegen die das Set zuletzt geprüft wurde; der Hinweis `H29` nennt die Regeln, die seither dazugekommen sind |
+
+Eine unbekannte Kennung, ein unbekannter Parameter und ein Set, das nicht gefunden wird, sind Fehler.
+Eine frühere Kennung wird umgeleitet (`H26`), eine abgekündigte gilt weiter (`H27`), eine entfernte
+hat keine Wirkung (`H28`). Eigene Regeln (`rules`) und Sprachpakete (`lang`) eines Sets führt der
+Generator noch nicht aus.
+
+### Vererbung
+
+Die ausgelieferten Sets (`generator-bpmn`, `generator-dmn`, `generator-cross`) liegen immer
+zuunterst. Darüber kommen die Sets aus `extends` von links nach rechts, jedes nach seinen eigenen,
+zuletzt das übergebene Set. Zusammengeführt wird je Schlüssel: Bei Schalter, Severity, Schicht und
+jedem einzelnen Parameter gilt die Angabe des späteren Sets. Für Parameter gilt zuerst der Standard
+des Regelregisters, darüber `BPMN_CONFIG`, darüber die Sets.
+
+### Schutzregel
+
+Die Schicht Soundness (BPMN und DMN) lässt sich nicht schwächen. Ein Set wird abgewiesen, wenn es
+eine ihrer Regeln oder die Schicht abschaltet, eine Severity unter den Standard senkt oder einen
+Parameter einer solchen Regel setzt. Anheben ist erlaubt. Das gilt auf jedem Weg und für jedes Set
+der Kette.
+
+### Suchpfad
+
+Ein Name wird zuerst unter den ausgelieferten Sets gesucht, dann in den angegebenen Ordnern
+(`--rules-dir=`, `rulesDirs`, beim MCP-Server auch `BPMN_RULESETS`). Wird das Set als Pfad
+übergeben, findet sein `extends` auch die Nachbarordner. Ein Name an zwei Orten ist ein Fehler. Die Namen der ausgelieferten Sets, `controls` und alles, was
+mit `generator-` beginnt, sind reserviert.
 
 ---
 
