@@ -15,13 +15,13 @@ const VIEW = join(ROOT, 'views/explicit-joins-view.json');
 const FIX_HINT = 'node .github/scripts/fetch-bpmn-xsd.mjs';
 const BATCH = 50;
 // Floors for the corpus, so it cannot shrink silently (a fixture that stopped generating is
-// skipped, not failed). Currently 62 generated (plain and explicit-joins) + 22 committed in
+// skipped, not failed). Currently 67 generated (32 models plain and with explicit-joins, 3 with sub-planes) + 24 committed in
 // tests/fixtures (.expected.bpmn, .refined.bpmn) + 5 committed in
-// tests/fixtures-v2 = 89. To update after adding fixtures: raise a floor
+// tests/fixtures-v2 = 96. To update after adding fixtures: raise a floor
 // to the new count of that folder (temporarily set a floor too high: the failure message shows the real count).
 // Never lower a floor to make a run pass.
-const MIN_GENERATED = 62;
-const MIN_COMMITTED_FIXTURES = 22;
+const MIN_GENERATED = 67;
+const MIN_COMMITTED_FIXTURES = 24;
 const MIN_COMMITTED_FIXTURES_V2 = 5;
 
 const status = bpmnXsdStatus();
@@ -35,7 +35,10 @@ function committed(dir, suffixes) {
     .map((f) => join(dir, f));
 }
 
-/** Every file to validate, written into `out`: generated XML (no view / explicit-joins) and committed XML. */
+/** The models with a collapsed subprocess that has children; also generated with a diagram for each (sub-planes). */
+const SUB_PLANE_FIXTURES = ['subprocess-collapsed-children', 'bibliothek-ausleihe-ausweis', 'sichten/bibliothek-ausleihe-tief'];
+
+/** Every file to validate, written into `out`: generated XML (no view / explicit-joins / sub-planes) and committed XML. */
 async function buildCorpus(out) {
   const files = [];
   for (const path of committed(FIXTURES, ['.json'])) {
@@ -53,6 +56,13 @@ async function buildCorpus(out) {
       writeFileSync(file, bpmnXml);
       files.push(file);
     }
+  }
+  for (const name of SUB_PLANE_FIXTURES) {
+    const model = JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), 'utf8'));
+    const { bpmnXml } = await runPipeline(model, { collapsedSubPlanes: true });
+    const file = join(out, `${name.replace('/', '-')}.subplanes.bpmn`);
+    writeFileSync(file, bpmnXml);
+    files.push(file);
   }
   files.push(...committed(FIXTURES, ['.expected.bpmn', '.refined.bpmn']));
   files.push(...committed(FIXTURES_V2, ['.expected.bpmn']));

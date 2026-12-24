@@ -1,0 +1,39 @@
+{
+  "$schemaVersion": "1.0",
+  "id": "p",
+  "name": "Medium ausleihen",
+  "documentation": "Ein geöffneter Unterprozess in einem zugeklappten, mit Farben: „Gebühr kassieren“ in „Ausweis prüfen“. Mit layout.collapsedSubPlanes gibt der Rückimport beides zurück; ohne den Schalter gehen isExpanded und die Farben darin verloren (bekannte Grenze).",
+  "nodes": [
+    { "id": "s", "type": "startEvent", "name": "Ausleihwunsch erfasst" },
+    {
+      "id": "chk", "type": "subProcess", "name": "Ausweis prüfen",
+      "nodes": [
+        { "id": "c_s", "type": "startEvent", "name": "Ausweis vorgelegt" },
+        {
+          "id": "inner", "type": "subProcess", "name": "Gebühr kassieren", "isExpanded": true, "color": { "fill": "#e3f2fd" },
+          "nodes": [
+            { "id": "i_s", "type": "startEvent", "name": "Gebühr fällig" },
+            { "id": "i_t", "type": "userTask", "name": "Gebühr buchen", "color": { "stroke": "#1e88e5" } },
+            { "id": "i_e", "type": "endEvent", "name": "Gebühr bezahlt" }
+          ],
+          "edges": [
+            { "id": "ie1", "source": "i_s", "target": "i_t" },
+            { "id": "ie2", "source": "i_t", "target": "i_e" }
+          ]
+        },
+        { "id": "c_e", "type": "endEvent", "name": "Ausweis geprüft" }
+      ],
+      "edges": [
+        { "id": "ce1", "source": "c_s", "target": "inner" },
+        { "id": "ce2", "source": "inner", "target": "c_e" }
+      ]
+    },
+    { "id": "t", "type": "userTask", "name": "Ausleihe buchen" },
+    { "id": "e", "type": "endEvent", "name": "Medium ausgeliehen" }
+  ],
+  "edges": [
+    { "id": "f1", "source": "s", "target": "chk" },
+    { "id": "f2", "source": "chk", "target": "t" },
+    { "id": "f3", "source": "t", "target": "e" }
+  ]
+}

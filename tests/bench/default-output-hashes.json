@@ -31,6 +31,22 @@
     "xml": "c86e48f2eee66fd5c9c28964cfdc1b927f10c3057957f833a96413986d202413",
     "svg": "113c80ce16d2514c6273fe2ddc37ce92d38d84abd7b1ce71aa1fdb95e9971423"
   },
+  "bibliothek-ausleihe-ausweis.json × default": {
+    "xml": "7d7d81c80359663ef0802c151801ad5cde353de3e1bd7dce7ee8a8796a7195ce",
+    "svg": "7c2939406c9cd872aab842124552a91e014192a197af394414bb99739356deb9"
+  },
+  "bibliothek-ausleihe-ausweis.json × no-refine": {
+    "xml": "7d7d81c80359663ef0802c151801ad5cde353de3e1bd7dce7ee8a8796a7195ce",
+    "svg": "7c2939406c9cd872aab842124552a91e014192a197af394414bb99739356deb9"
+  },
+  "bibliothek-ausleihe-ausweis.json × refine": {
+    "xml": "7d7d81c80359663ef0802c151801ad5cde353de3e1bd7dce7ee8a8796a7195ce",
+    "svg": "7c2939406c9cd872aab842124552a91e014192a197af394414bb99739356deb9"
+  },
+  "bibliothek-ausleihe-ausweis.json × refine+wrap": {
+    "xml": "7d7d81c80359663ef0802c151801ad5cde353de3e1bd7dce7ee8a8796a7195ce",
+    "svg": "7c2939406c9cd872aab842124552a91e014192a197af394414bb99739356deb9"
+  },
   "bibliothek-ausleihe-gemischt.json × default": {
     "xml": "d917660a4be7cc8b4d8f1621bab1e036ad454ef1082e49c06572ba969453ca0d",
     "svg": "346cf336d3e49a4f925e1b24950d64ed05bb7c81136ed17c31e6caad192d5f61"

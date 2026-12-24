@@ -1,5 +1,5 @@
 {
-  "corpus": 32,
+  "corpus": 33,
   "excluded": {},
   "fixtures": {
     "all-element-classes.json": {
@@ -21,6 +21,13 @@
       "codes": {
         "MG09": 3
       }
+    },
+    "bibliothek-ausleihe-ausweis.json": {
+      "status": "translated",
+      "statusWithDrop": "translated",
+      "activities": 2,
+      "laneMatches": 0,
+      "codes": {}
     },
     "bibliothek-ausleihe-gemischt.json": {
       "status": "translated",

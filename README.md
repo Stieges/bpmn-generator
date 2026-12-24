@@ -466,7 +466,7 @@ where `elements` is `[gatewayId, targetId, flowId]`, `flowId` being its onward f
 it as `ℹ [H01] …`. Hints never fail `--strict`, and `validation.infos` is unchanged.
 
 For every example model, importing the diagram generated with `explicit-joins` gives the same model
-as importing the one generated with the default view. 15 of the 31 example models get at least one
+as importing the one generated with the default view. 15 of the 32 example models get at least one
 derived gateway (19 in total, two of them inside a subprocess).
 
 ### The mixed-gateway derivation

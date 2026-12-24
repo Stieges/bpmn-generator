@@ -1,0 +1,31 @@
+{
+  "$schemaVersion": "2.0",
+  "catalog": "../bestellung-catalog.json",
+  "id": "Process_Bestellung",
+  "name": "Bestellung abwickeln",
+  "documentation": "Bestellung mit zugeklapptem Unterprozess „Rechnung abrechnen“ im Format 2.0: Unterdiagramme (layout.collapsedSubPlanes) mit gebildeten Lanes.",
+  "nodes": [
+    { "id": "start", "type": "startEvent", "name": "Bestellung eingegangen" },
+    { "id": "pruefen", "type": "userTask", "name": "Auftrag prüfen", "assignments": [ { "type": "D", "actor": "sb_einkauf" } ] },
+    {
+      "id": "abrechnen", "type": "subProcess", "name": "Rechnung abrechnen", "assignments": [ { "type": "D", "actor": "zahlung" } ],
+      "nodes": [
+        { "id": "r_start", "type": "startEvent", "name": "Rechnung eingegangen" },
+        { "id": "r_pruefen", "type": "userTask", "name": "Rechnung prüfen", "assignments": [ { "type": "D", "actor": "zahlung" } ] },
+        { "id": "r_zahlen", "type": "userTask", "name": "Zahlung anweisen", "assignments": [ { "type": "D", "actor": "zahlung" } ] },
+        { "id": "r_end", "type": "endEvent", "name": "Rechnung bezahlt" }
+      ],
+      "edges": [
+        { "id": "r1", "source": "r_start", "target": "r_pruefen" },
+        { "id": "r2", "source": "r_pruefen", "target": "r_zahlen" },
+        { "id": "r3", "source": "r_zahlen", "target": "r_end" }
+      ]
+    },
+    { "id": "end", "type": "endEvent", "name": "Auftrag erledigt" }
+  ],
+  "edges": [
+    { "id": "f1", "source": "start", "target": "pruefen" },
+    { "id": "f2", "source": "pruefen", "target": "abrechnen" },
+    { "id": "f3", "source": "abrechnen", "target": "end" }
+  ]
+}

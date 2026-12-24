@@ -140,7 +140,7 @@ function viewInvariants(n, key, againKey) {
 describe('explicit-joins over every top-level fixture', () => {
   test('the scan found the Logic-Core fixtures', () => {
     expect(blocked).toEqual(['deadlock-process.json']); // blocked on purpose (WF deadlock)
-    expect(names.length).toBe(31);
+    expect(names.length).toBe(32);
   });
 
   test('the view derives exactly the pinned gateways per fixture (the suite is not vacuous)', () => {

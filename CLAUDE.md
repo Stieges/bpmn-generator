@@ -677,6 +677,7 @@ Workflows that come up repeatedly in this codebase. Each lists the file(s) to op
 - Realistic collaboration (6 participants, 5 expanded, 3 with lanes, boundary event, black box) → `tests/fixtures/realistic-collaboration.json` — the regression guard for the whole collaboration-layout class
 - Every element class at once (artifacts, associations, boundary event, black box, message flow) → `tests/fixtures/all-element-classes.json` — the geometry-contract fixture: if a class loses its coordinates, this one fails
 - Subprocess (expanded) → `tests/fixtures/expanded-subprocess.json`
+- Collapsed subprocesses with children (sub-planes) → `tests/fixtures/subprocess-collapsed-children.json`, `tests/fixtures/bibliothek-ausleihe-ausweis.json` (an expanded one inside, with colours), `tests/fixtures/sichten/bibliothek-ausleihe-tief.json` (nested)
 - Sparse lanes (tests visual-refinement compaction) → `tests/fixtures/sparse-lanes.json`
 - Realistic German business processes (the bend rule's review examples: lanes, collapsed pools, timers, loops, expanded subprocesses) → `tests/fixtures/example-*.json` (kreditantrag, bestellung-versand, urlaubsantrag, schadenmeldung, onboarding)
 - Full list: `ls tests/fixtures/`.
