@@ -39,9 +39,13 @@ describe('the options of the bend rule', () => {
     expect(second.opts.memo).toBe(first.opts.memo);
   }, 30000);
 
-  test('without a budget nothing of it is prepared', async () => {
-    await runPipeline(fixture('example-onboarding.json'), {});
+  // The budget itself is always handed over, so the rule does not read the configured one in its place.
+  test.each([[{}], [{ sideBendBudget: 0 }]])('without a budget (%j) the rule gets budget 0 and nothing else of it', async (options) => {
+    await runPipeline(fixture('example-onboarding.json'), options);
     expect(calls).toHaveLength(2);
-    for (const { opts } of calls) expect(Object.keys(opts).sort()).toEqual(['edges', 'memo', 'skipIds']);
+    for (const { opts } of calls) {
+      expect(Object.keys(opts).sort()).toEqual(['edges', 'limits', 'memo', 'skipIds']);
+      expect(opts.limits).toEqual({ sideBendBudget: 0 });
+    }
   }, 30000);
 });

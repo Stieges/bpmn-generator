@@ -196,6 +196,10 @@ describe('sideBendBudget through the pipeline', () => {
     for (const sideBendBudget of ['1', 1.5, -1, 5, null]) {
       await expect(runPipeline(fx('simple-approval.json'), { sideBendBudget })).rejects.toThrow(/sideBendBudget must be an integer from 0 to 4/);
     }
+    // The message names the value as given: JSON has no word for these two.
+    await expect(runPipeline(fx('simple-approval.json'), { sideBendBudget: NaN })).rejects.toThrow('(got NaN)');
+    await expect(runPipeline(fx('simple-approval.json'), { sideBendBudget: Infinity })).rejects.toThrow('(got Infinity)');
+    await expect(runPipeline(fx('simple-approval.json'), { sideBendBudget: '1' })).rejects.toThrow('(got "1")');
   }, 60000);
 
   // c_f7 of this fixture lies in an expanded subprocess and enters its task from the top without a budget.
