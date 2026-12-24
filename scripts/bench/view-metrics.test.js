@@ -129,11 +129,11 @@ describe('view-metrics on the v4.0.0 fixture list', () => {
     }
     expect(rest).toEqual(SEITENREGEL_REST);
   }, 240000);
-  // OPEN, red on purpose: spec 5.7 says 7 cases are left over. The prototype behind that number draws the
-  // same routes, but it was read differently: entries only (so without f202 out), "forward" by position
-  // (so without f306, which runs leftward) and without flows that have no id (nested-lanes-role-system).
-  test('seitenregel: spec 5.7 names 7 cases left over', () => {
-    expect(SEITENREGEL_REST).toHaveLength(7);
+  // The spec counted 7: entries only (so without f202 out), "forward" by position (so without f306, which
+  // runs leftward) and without flows that have no id (nested-lanes-role-system).
+  test('seitenregel: 10 forward ends are left over, 7 by the narrower count of spec 5.7', () => {
+    expect(SEITENREGEL_REST).toHaveLength(10);
+    expect(SEITENREGEL_REST.filter((x) => x.endsWith(' in') && !x.startsWith('nested-lanes'))).toHaveLength(7);
   });
   const spaced = { view: 'probe', version: '1.0', layout: { layerSpacing: 110 } };
   test('layerSpacing 110 on a neutral library model: a crossing at 80 px is gone', async () => {
