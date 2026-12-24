@@ -21,6 +21,7 @@
 
 import { isArtifact } from './types.js';
 import { hasNestedLanes, leafLaneBands } from './topology.js';
+import { idMap } from '../shared/id-map.js';
 
 const DEFAULT_TOLERANCE = 1;
 const DEFAULT_ALONG_MIN_PX = 5; // bpmn-js arrowhead length — see DI08; the pipeline passes layout.alongOutlineMinPx
@@ -37,7 +38,7 @@ function checkDiagramIntegrity(coordMap, lc, opts = {}) {
   const tol = opts.tolerance ?? DEFAULT_TOLERANCE;
   const alongMinPx = opts.alongOutlineMinPx ?? DEFAULT_ALONG_MIN_PX;
   const issues = [];
-  const { coords = {}, poolCoords = {}, laneCoords = {} } = coordMap || {};
+  const { coords = idMap(), poolCoords = idMap(), laneCoords = idMap() } = coordMap || {};
 
   const participants = Object.entries(poolCoords)
     .filter(([id]) => id !== '_singlePool')
@@ -151,7 +152,7 @@ function checkDiagramIntegrity(coordMap, lc, opts = {}) {
   // proc.edges and are covered by DI05 / the geometry-contract tests instead.
   for (const proc of (lc.pools || [lc])) {
     for (const edge of flattenEdges(proc)) {
-      const pts = (coordMap.edgeCoords || {})[edge.id];
+      const pts = (coordMap.edgeCoords || idMap())[edge.id];
       if (!pts || pts.length < 2) continue;
       const srcC = coords[edge.source];
       const tgtC = coords[edge.target];
@@ -217,14 +218,14 @@ function checkDiagramIntegrity(coordMap, lc, opts = {}) {
   // participants a linear stack cannot avoid it, so this reports rather than
   // blocks. It is the metric that shows whether the participant ordering
   // (topology.js) did its job.
-  const participantOf = {};
+  const participantOf = idMap();
   for (const proc of (lc.pools || [])) {
     for (const n of (proc.nodes || [])) participantOf[n.id] = proc.id;
   }
   for (const p of participants) participantOf[p.id] ??= p.id;
 
   for (const mf of (lc.messageFlows || [])) {
-    const pts = (coordMap.edgeCoords || {})[mf.id || `mf_${mf.source}_${mf.target}`];
+    const pts = (coordMap.edgeCoords || idMap())[mf.id || `mf_${mf.source}_${mf.target}`];
     if (!pts || pts.length < 2) continue;
     const involved = new Set([participantOf[mf.source], participantOf[mf.target]]);
     const ys = pts.map(p => p.y);
@@ -250,7 +251,7 @@ function checkDiagramIntegrity(coordMap, lc, opts = {}) {
   const groupIds = new Set((lc.pools || [lc]).flatMap(p => flattenNodes(p.nodes)).filter(n => n.type === 'group').map(n => n.id));
   for (const mf of (lc.messageFlows || [])) {
     const id = mf.id || `mf_${mf.source}_${mf.target}`;
-    const segs = nonZeroSegments((coordMap.edgeCoords || {})[id] || []);
+    const segs = nonZeroSegments((coordMap.edgeCoords || idMap())[id] || []);
     if (!segs.length) continue;
     const src = coords[mf.source], tgt = coords[mf.target];
     for (const [nodeId, b] of Object.entries(coords)) {
@@ -276,7 +277,7 @@ function checkDiagramIntegrity(coordMap, lc, opts = {}) {
  */
 function sequenceFlowIssues(lc, coordMap, { tol, alongMinPx }) {
   const issues = [];
-  const { coords = {} } = coordMap || {};
+  const { coords = idMap() } = coordMap || {};
 
   // DI08 — a sequence flow's first or last segment lies on its own endpoint's outline (#52).
   // WARNING: the edge is attached (DI07 holds) and the model is fine, but the line covers the
@@ -287,7 +288,7 @@ function sequenceFlowIssues(lc, coordMap, { tol, alongMinPx }) {
   // a diamond the side is a tangent of its bounds; the line still visibly misses the shape.
   for (const proc of (lc.pools || [lc])) {
     for (const edge of flattenEdges(proc)) {
-      const segs = nonZeroSegments((coordMap.edgeCoords || {})[edge.id] || []);
+      const segs = nonZeroSegments((coordMap.edgeCoords || idMap())[edge.id] || []);
       if (!segs.length) continue;
       const ends = [['starts', segs[0], edge.source], ['ends', segs[segs.length - 1], edge.target]];
       for (const [verb, seg, nodeId] of ends) {
@@ -314,13 +315,13 @@ function sequenceFlowIssues(lc, coordMap, { tol, alongMinPx }) {
   // Axis-parallel segments only: segmentEntersShape's nearest-point maths holds for those alone (a
   // diagonal would be judged by its bounding box). The pipeline routes every sequence flow
   // orthogonally; a diagonal one is hand-made or detached, and the detached case is DI07's.
-  const typeOfNode = {};
+  const typeOfNode = idMap();
   for (const proc of (lc.pools || [lc])) for (const n of flattenNodes(proc.nodes)) typeOfNode[n.id] = n.type;
   const shapeOfNode = (id) => (/Event$/.test(typeOfNode[id] || '') ? 'circle'
     : /Gateway$/.test(typeOfNode[id] || '') ? 'diamond' : 'rect');
   for (const proc of (lc.pools || [lc])) {
     for (const edge of flattenEdges(proc)) {
-      const segs = nonZeroSegments((coordMap.edgeCoords || {})[edge.id] || [])
+      const segs = nonZeroSegments((coordMap.edgeCoords || idMap())[edge.id] || [])
         .filter(([a, z]) => Math.abs(a.x - z.x) < 1e-6 || Math.abs(a.y - z.y) < 1e-6);
       if (!segs.length) continue;
       for (const [role, nodeId] of [['source', edge.source], ['target', edge.target]]) {
@@ -346,11 +347,11 @@ function sequenceFlowIssues(lc, coordMap, { tol, alongMinPx }) {
   // so: it is a known case (a flow leaving its host across the host's own boundary event) but
   // still a readability defect. Shapes are the drawn ones, as in DI09; axis-parallel segments
   // only; segmentEntersShape's 1 px inset keeps a corner touch from counting as "through".
-  const hostOfNode = {};
+  const hostOfNode = idMap();
   for (const proc of (lc.pools || [lc])) for (const n of flattenNodes(proc.nodes)) if (n.attachedTo) hostOfNode[n.id] = n.attachedTo;
   for (const proc of (lc.pools || [lc])) {
     for (const edge of flattenEdges(proc)) {
-      const segs = nonZeroSegments((coordMap.edgeCoords || {})[edge.id] || [])
+      const segs = nonZeroSegments((coordMap.edgeCoords || idMap())[edge.id] || [])
         .filter(([a, z]) => Math.abs(a.x - z.x) < 1e-6 || Math.abs(a.y - z.y) < 1e-6);
       if (!segs.length) continue;
       const src = coords[edge.source], tgt = coords[edge.target];
@@ -561,7 +562,7 @@ function classifyUnavoidableDi05(coordMap, lc, issues, opts = {}) {
   const position = new Map(participants.map((p, i) => [p.id, i]));
 
   // DI05's mapping, exactly: a pool's top-level nodes, then each participant itself.
-  const ownerOf = {};
+  const ownerOf = idMap();
   for (const proc of (lc.pools || [])) for (const node of (proc.nodes || [])) ownerOf[node.id] = proc.id;
   for (const p of participants) ownerOf[p.id] ??= p.id;
 
@@ -570,7 +571,7 @@ function classifyUnavoidableDi05(coordMap, lc, issues, opts = {}) {
   const weight = participants.map(() => new Array(n).fill(0));
   for (const mf of (lc.messageFlows || [])) {
     const id = mf.id || `mf_${mf.source}_${mf.target}`;
-    const pts = (coordMap.edgeCoords || {})[id];
+    const pts = (coordMap.edgeCoords || idMap())[id];
     // DI05 skips an unrouted flow too, so it has no finding to explain. Leaving it out of `weight`
     // is sound: one flow fewer can only lower the fewest crossings, so a positive minimum without
     // it is a positive minimum with it, and the marked findings are all explained by routed flows.
@@ -618,9 +619,9 @@ function classifyUnavoidableDi05(coordMap, lc, issues, opts = {}) {
  * `issues` stay the machine contract (HTTP, MCP, tests). Largest group first, then participant id.
  */
 function groupDi05BySource(issues, lc) {
-  const participantOf = {};
+  const participantOf = idMap();
   for (const proc of (lc.pools || [])) for (const n of flattenNodes(proc.nodes)) participantOf[n.id] = proc.id;
-  const sourceOf = {};
+  const sourceOf = idMap();
   for (const mf of (lc.messageFlows || [])) sourceOf[mf.id || `mf_${mf.source}_${mf.target}`] = mf.source;
   const groups = new Map();
   for (const i of issues) {

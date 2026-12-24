@@ -73,6 +73,7 @@ import { loadPngRenderer, PngUnavailableError, writePngPreviews } from '../share
 // documentation of a Business Rule Task, never a rule — no DMN or cross-notation rule catalog is
 // reachable from here.
 import { applyDecisionDocumentation, decisionCoreErrors, stripDecisionSection, decisionSectionBody } from '../cross/decision-doc.js';
+import { idMap } from '../shared/id-map.js';
 
 // ═══════════════════════════════════════════════════════════════════════
 // PUBLIC API — programmatic usage via import
@@ -765,7 +766,7 @@ async function generateDiagramSet(logicCore, opts = {}) {
     const set = opts.rules == null && !resolvedSetOf(opts.ruleProfile) ? null : profileOrRuleSet(opts.ruleProfile ?? null, ruleSetOptions(opts));
     return {
       parent: blockedResult(refusal, undefined, errorFindings(refusal), set),
-      subProcesses: {},
+      subProcesses: idMap(),
       navigation: { subProcesses: [] },
     };
   }
@@ -784,7 +785,7 @@ async function generateDiagramSet(logicCore, opts = {}) {
     allSubs.push(...findExpandedSubProcesses(proc.nodes || []));
   }
 
-  const subProcesses = {};
+  const subProcesses = idMap();
   for (const { node } of allSubs) {
     const subLc = extractSubProcessAsLogicCore(logicCore, node.id);
     if (subLc) {

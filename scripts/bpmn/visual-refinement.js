@@ -13,6 +13,7 @@
 import { CFG } from '../shared/utils.js';
 import { flattenLanes, hasNestedLanes } from './topology.js';
 import { flattenProcessNodes, flattenProcessEdges, edgeLabelBox, labelHitsRoute, boxCrossesLines, innerLaneLines } from './coordinates.js';
+import { idMap } from '../shared/id-map.js';
 
 /** The two refinement passes, in the order of their config switches. */
 export const REFINEMENT_PASSES = Object.freeze(['laneCompaction', 'edgeLabelCollisionRepair']);
@@ -116,7 +117,7 @@ export function bboxOverlaps(a, b) {
 export function repairEdgeLabels(coordMap, opts = {}) {
   const maxShift = opts.maxShift ?? 25;
   const laneLines = opts.laneLines ?? [];
-  const labels = coordMap.edgeLabels ?? {};
+  const labels = coordMap.edgeLabels ?? idMap();
   const labelIds = Object.keys(labels);
   if (labelIds.length === 0) return coordMap;
 

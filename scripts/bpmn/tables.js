@@ -166,7 +166,7 @@ export function tablesLocaleOf(language) {
  * locale throws rather than silently falling back to another language. Like `dmnLabels`.
  */
 export function tablesLabels(locale = CFG.tables.locale) {
-  const table = locale !== 'locale' ? CFG.tables[locale] : undefined;
+  const table = locale !== 'locale' && Object.hasOwn(CFG.tables, locale) ? CFG.tables[locale] : undefined;
   if (!table || typeof table !== 'object') throw new Error(`config.json tables has no locale "${locale}"`);
   return table;
 }

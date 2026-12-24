@@ -21,6 +21,8 @@ import { resolvedMarkerOf } from './icons.js';
 import { MARKER_NONE } from './naming/markers.js';
 import { controlAttributes } from './control-xml.js';
 import { edgeLabelBox, labelBounds } from './coordinates.js';
+import { idMap } from '../shared/id-map.js';
+import { readWithModdle } from '../shared/moddle-read.js';
 
 const moddle = new BpmnModdle();
 
@@ -660,8 +662,8 @@ function buildProcess(proc, defaultFlowMap, topLevelDefsMap, associations = []) 
   inferGatewayDirections(nodes, edges);
 
   // Build incoming/outgoing maps
-  const incomingMap = {};
-  const outgoingMap = {};
+  const incomingMap = idMap();
+  const outgoingMap = idMap();
   for (const e of edges) {
     const eid = e.id;
     if (!outgoingMap[e.source]) outgoingMap[e.source] = [];
@@ -900,7 +902,7 @@ function buildLane(lane, nodes, flowNodeMap) {
  * decides it, so the SVG's default slash and the XML's `default` attribute cannot disagree (#85).
  */
 function buildDefaultFlowMap(proc) {
-  return Object.fromEntries(resolveFlowSemantics(proc.nodes || [], proc.edges || []).defaultBySource);
+  return idMap(Object.fromEntries(resolveFlowSemantics(proc.nodes || [], proc.edges || []).defaultBySource));
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -909,7 +911,7 @@ function buildDefaultFlowMap(proc) {
 
 function buildDI(lc, coordMap, processes, collaboration, allFlowNodeMaps, collapsedParticipants) {
   const { coords, laneCoords, poolCoords, edgeCoords } = coordMap;
-  const edgeLabels = coordMap.edgeLabels || {};
+  const edgeLabels = coordMap.edgeLabels || idMap();
   const isMultiPool = lc.pools && lc.pools.length > 0;
   const associations = lc.associations || [];
   const needsCollaboration = !!collaboration;
@@ -960,7 +962,7 @@ function buildDI(lc, coordMap, processes, collaboration, allFlowNodeMaps, collap
 
   // Node shapes — recursive, at every nesting depth. See buildNodeShapeDI.
   for (const proc of (lc.pools || [lc])) {
-    buildNodeShapeDI(proc.nodes, coords, edgeCoords, allFlowNodeMaps, planeElements, edgeLabels, coordMap.nodeLabels || {});
+    buildNodeShapeDI(proc.nodes, coords, edgeCoords, allFlowNodeMaps, planeElements, edgeLabels, coordMap.nodeLabels || idMap());
   }
 
   // Edge DI
@@ -1020,7 +1022,7 @@ function buildDI(lc, coordMap, processes, collaboration, allFlowNodeMaps, collap
  * flows of an expanded subprocess come with its shapes (buildNodeShapeDI).
  */
 function buildSequenceFlowDI(edges, coordMap, allFlowNodeMaps, planeElements) {
-  const { coords, edgeCoords, edgeLabels = {} } = coordMap;
+  const { coords, edgeCoords, edgeLabels = idMap() } = coordMap;
   for (const edge of (edges || [])) {
     const eid = edge.id;
     const pts = edgeCoords[eid] || [];
@@ -1082,7 +1084,7 @@ function buildSubPlaneDiagrams(subPlanes, allFlowNodeMaps) {
  * geometry in a renderer" records three times over. The loss is recorded on the `isExpanded` row
  * instead, naming all three places a fix has to touch.
  */
-function buildNodeShapeDI(nodes, coords, edgeCoords, allFlowNodeMaps, planeElements, edgeLabels = {}, nodeLabels = {}) {
+function buildNodeShapeDI(nodes, coords, edgeCoords, allFlowNodeMaps, planeElements, edgeLabels = idMap(), nodeLabels = idMap()) {
   for (const node of (nodes || [])) {
     const c = coords[node.id];
     if (!c) continue;
@@ -1431,7 +1433,7 @@ function findLaneInSets(laneSets, laneId) {
  * @returns {Promise<{valid: boolean, warnings: string[]}>}
  */
 async function validateBpmnXml(xml) {
-  const { warnings } = await moddle.fromXML(xml);
+  const { warnings } = await readWithModdle(moddle, xml);
   return {
     valid: warnings.length === 0,
     warnings: warnings.map(w => w.message || String(w)),

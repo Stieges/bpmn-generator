@@ -157,7 +157,7 @@ function usage() {
 
 export function main(argv = process.argv.slice(2)) {
   const [inputArg, transform] = argv;
-  if (!inputArg || !transform || !TRANSFORMS[transform]) {
+  if (!inputArg || !transform || !Object.hasOwn(TRANSFORMS, transform)) {
     console.error(usage());
     process.exit(1);
   }

@@ -37,6 +37,7 @@ import { CONTROLS_CHECKS } from './controls.js';
 import { markerOf } from './icons.js';
 import { NAMING_LANGUAGES, modelLanguage, namingFor, namingMessage, wordListsFor } from './naming/index.js';
 import { MARKER_NONE, allowsMarkerNone } from './naming/markers.js';
+import { idMap } from '../shared/id-map.js';
 
 /** How a finding names an edge: its id, or `source→target` for an edge that has none yet. */
 function edgeRef(e) {
@@ -48,7 +49,7 @@ function edgeRef(e) {
 // ═══════════════════════════════════════════════════════════════════════
 
 function buildAdjacency(edges, fromKey, toKey) {
-  const adj = {};
+  const adj = idMap();
   for (const e of edges) {
     if (!adj[e[fromKey]]) adj[e[fromKey]] = [];
     adj[e[fromKey]].push(e);
@@ -650,7 +651,7 @@ const SOUNDNESS_CHECKS = [
     scope: 'global',
     check: (proc, lc) => {
       if (!lc.messageFlows || !lc.pools) return { pass: true };
-      const nodePoolMap = {};
+      const nodePoolMap = idMap();
       for (const p of lc.pools) {
         for (const n of (p.nodes || [])) nodePoolMap[n.id] = p.id;
       }

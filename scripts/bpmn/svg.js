@@ -13,6 +13,7 @@ import {
   renderEventMarker, resolvedMarkerOf, renderTaskIcon, renderTaskMarkers, renderGatewaySymbol,
   renderDataObjectShape, renderDataStoreShape, renderTextAnnotationShape,
 } from './icons.js';
+import { idMap } from '../shared/id-map.js';
 
 // Every colour and dash pattern this module writes lands in an attribute, so it is escaped here,
 // once, from config — and an element's own colour (`node.color`) through `colorsOf` below.
@@ -51,14 +52,14 @@ function drawSvg(lc, coordMap) {
   // Public entry: complete any id-less edge so geometry, XML and SVG all key on the same id (#64).
   assignEdgeIds(lc);
   const { coords, laneCoords, poolCoords, edgeCoords, edgeLabels } = coordMap;
-  const nodeLabels = coordMap.nodeLabels ?? {};
+  const nodeLabels = coordMap.nodeLabels ?? idMap();
   const processes = lc.pools ? lc.pools : [lc];
   const allNodes  = processes.flatMap(p => p.nodes || []);
   // Every lane of every lane tree, a parent before its child lanes (so a child is drawn on top).
   const allLanes  = processes.flatMap(p => flattenLanes(p.lanes));
 
   // Build lane-id → pool-key lookup for laneHeaderW resolution
-  const laneToPoolKey = {};
+  const laneToPoolKey = idMap();
   if (lc.pools) {
     for (const proc of lc.pools) {
       for (const lane of flattenLanes(proc.lanes)) laneToPoolKey[lane.id] = proc.id;

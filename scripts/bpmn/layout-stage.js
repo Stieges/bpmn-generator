@@ -16,6 +16,7 @@ import { simplifyAllEdges, repairCrossings, guardAgainstLegacy, reclipStuckEnds,
 import { applyBendRule, bendCount, sideBendBudgetOf } from './bend-rule.js';
 import { backEdgeIdsOf } from './topology.js';
 import { compactLanes, repairEdgeLabels, resolveRefinement, innerLaneLines, laneLabelFloor } from './visual-refinement.js';
+import { idMap } from '../shared/id-map.js';
 
 /** Most further layouts for artifacts that do not fit their subprocess (artifactRoom). */
 const MAX_ROOM_RUNS = 2;
@@ -170,7 +171,7 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
 
   // Visual Refinement (post-layout coordinate transforms)
   if (refine.laneCompaction) {
-    const preCompaction = structuredClone(coordMap.edgeCoords);
+    const preCompaction = idMap(structuredClone(coordMap.edgeCoords));
     // bpmn-js wraps a lane label against the lane height, so a lane compacted below its
     // longest word shows that word broken mid-word in bpmn.io and Camunda Modeler.
     const laneNameOf = new Map(allProcesses.flatMap(p => p.lanes || []).map(l => [l.id, l.name]));
@@ -182,7 +183,7 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
     // compactLanes moves route points in place and shifts each label on its own, so a route whose
     // points land in different lanes ends up with its label off its leg — or across it. The
     // routes are the same arrays, so the reference test cannot see them: refresh every label.
-    refreshMovedLabels(coordMap, allEdges, {}, laneLines);
+    refreshMovedLabels(coordMap, allEdges, idMap(), laneLines);
     // compactLanes moves waypoints but never re-routes: re-run the routing chain for the flows it
     // bent and keep their legs off the lane separators (rerouteAfterCompaction), then the stuck-end
     // pass again — both on the compacted geometry. Message flows are routed later, as always.

@@ -77,6 +77,7 @@ import { CFG } from '../shared/utils.js';
 const Math = globalThis.Math;
 import { isEvent, isGateway } from './types.js';
 import { hasNestedLanes, leafLaneBands } from './topology.js';
+import { idMap } from '../shared/id-map.js';
 
 const DEFAULT_LIMITS = Object.freeze({
   shapeClearance: 8,
@@ -392,7 +393,7 @@ export function sequenceFlowsOf(lc) {
 
 function buildContext(coordMap, lc) {
   const procs = lc.pools ? lc.pools : [lc];
-  const typeOf = {}, partOf = {}, attached = new Set(), expanded = new Set(), groups = new Set();
+  const typeOf = idMap(), partOf = idMap(), attached = new Set(), expanded = new Set(), groups = new Set();
   for (const p of procs) {
     const pid = p.id ?? '_singlePool';
     const walk = (nodes) => {
@@ -409,7 +410,7 @@ function buildContext(coordMap, lc) {
   for (const g of lc.groups || []) groups.add(g.id);
   const shapeOf = (id) => (isEvent(typeOf[id]) ? 'circle' : isGateway(typeOf[id]) ? 'diamond' : 'rect');
   // Region of each participant (its lane stack, else its pool body right of the header) and its inner lane lines.
-  const regionOf = {}, linesOf = {}, nestedOf = {};
+  const regionOf = idMap(), linesOf = idMap(), nestedOf = idMap();
   for (const p of procs) {
     const pid = p.id ?? '_singlePool';
     nestedOf[pid] = hasNestedLanes(p);
@@ -735,7 +736,7 @@ export function applyBendRule(coordMap, lc, opts = {}) {
   }
   closeMemo(memo, entries);
   if (!changed.size) return coordMap.edgeCoords;
-  const out = { ...coordMap.edgeCoords };
+  const out = idMap(coordMap.edgeCoords);
   for (const [id, p] of changed) out[id] = p;
   return out;
 }
@@ -840,7 +841,7 @@ export function bendMetrics(coordMap, lc, opts = {}) {
   const ctx = buildContext(coordMap, lc);
   const entries = entriesOf(coordMap, opts.edges ?? sequenceFlowsOf(lc), opts.skipIds ?? new Set());
   const budget = cfg.limits.sideBendBudget;
-  const perEdge = {};
+  const perEdge = idMap();
   let scope = 0, avoidableBends = 0, avoidableEdges = 0, againstFlowEntries = 0;
   for (const en of entries) {
     if (!inScope(en, ctx.coords)) continue;
