@@ -374,7 +374,7 @@ export const DMN_MODES = Object.keys(MODES);
  * @returns {object|null}
  */
 export function dmnProfileForMode(baseProfile, mode = 'semantic') {
-  const layers = MODES[mode];
+  const layers = Object.hasOwn(MODES, mode) ? MODES[mode] : null;
   if (!layers) {
     throw new Error(`Unknown DMN mode "${mode}". Known modes: ${DMN_MODES.join(', ')}.`);
   }

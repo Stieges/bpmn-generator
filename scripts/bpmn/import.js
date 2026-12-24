@@ -27,6 +27,7 @@ import { removeDerivedElements, DERIVED_JOIN_FLOW } from './derivations.js';
 import { EXTENSION_NS } from '../shared/utils.js';
 import { LANGUAGE_TAG } from './naming/index.js';
 import { controlFromAttributes, securedDataToSteps } from './control-xml.js';
+import { idMap } from '../shared/id-map.js';
 
 // ═══════════════════════════════════════════════════════════════
 // Simple XML parser (no dependencies, handles BPMN subset)
@@ -50,7 +51,7 @@ function parseElement(xml, pos) {
   while (pos < xml.length && !/[\s/>]/.test(xml[pos])) { tagName += xml[pos]; pos++; }
 
   // Parse attributes
-  const attrs = {};
+  const attrs = idMap();
   while (pos < xml.length && xml[pos] !== '>' && !(xml[pos] === '/' && xml[pos+1] === '>')) {
     while (pos < xml.length && /\s/.test(xml[pos])) pos++;
     if (xml[pos] === '>' || (xml[pos] === '/' && xml[pos+1] === '>')) break;
@@ -159,7 +160,7 @@ function readLegacy(xml) {
   const xmlMessageFlows = collab ? findChildren(collab, 'messageFlow') : [];
 
   // Build participant → process mapping
-  const partMap = {};
+  const partMap = idMap();
   for (const p of participants) {
     partMap[p.attrs.id] = {
       processRef: p.attrs.processRef || null,
@@ -178,7 +179,7 @@ function readLegacy(xml) {
   // A Group's label lives in a CategoryValue held by a top-level Category, which
   // the Group references. Flatten them to id → value so convertProcess can
   // resolve categoryValueRef without walking back up to the root.
-  const categoryValues = {};
+  const categoryValues = idMap();
   for (const child of defs.children) {
     if (stripNs(child.tag) !== 'category') continue;
     for (const cv of findChildren(child, 'categoryValue')) {
@@ -187,7 +188,7 @@ function readLegacy(xml) {
   }
 
   // `<bpmn:resource>` RootElements, id → name, for the `role` read (a performer's resourceRef).
-  const resourcesById = {};
+  const resourcesById = idMap();
   for (const child of defs.children) {
     if (stripNs(child.tag) === 'resource' && child.attrs.id) resourcesById[child.attrs.id] = child.attrs.name || '';
   }
@@ -228,7 +229,7 @@ function readLegacy(xml) {
   const defTags = { 'error': 'error', 'message': 'message', 'signal': 'signal', 'escalation': 'escalation' };
   for (const child of defs.children) {
     const tag = stripNs(child.tag);
-    if (defTags[tag]) {
+    if (Object.hasOwn(defTags, tag)) {
       const def = { type: tag, id: child.attrs.id, name: child.attrs.name || '' };
       if (tag === 'error' && child.attrs.errorCode) def.errorCode = child.attrs.errorCode;
       if (tag === 'escalation' && child.attrs.escalationCode) def.escalationCode = child.attrs.escalationCode;
@@ -408,7 +409,7 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
   // Lanes
   const laneSet = findChild(proc, 'laneSet');
   const lanes = [];
-  const nodeLaneMap = {};
+  const nodeLaneMap = idMap();
 
   if (laneSet) {
     parseLanes(laneSet, lanes, nodeLaneMap);
@@ -424,7 +425,7 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
   // the same wherever it is looked up — and because a nested data object lives in its subprocess's
   // flowElements while the reference to it may be read from any level. Built once instead of
   // rescanning per reference.
-  const dataObjectsById = {};
+  const dataObjectsById = idMap();
   (function indexDataObjects(element) {
     for (const c of (element.children || [])) {
       if (stripNs(c.tag) === 'dataObject' && c.attrs.id) dataObjectsById[c.attrs.id] = c;
@@ -719,7 +720,7 @@ function detectEventMarkerFull(element) {
 
   for (const child of element.children) {
     const tag = stripNs(child.tag);
-    if (!markerMap[tag]) continue;
+    if (!Object.hasOwn(markerMap, tag)) continue;
     result.marker = markerMap[tag];
 
     // Message / signal / error / escalation: the referenced top-level definition

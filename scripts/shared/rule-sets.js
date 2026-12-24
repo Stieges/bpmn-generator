@@ -34,6 +34,7 @@ import {
 import { overlayLists, readLangpack, shippedLists } from './langpacks.js';
 import { checkDataRuleEntry, isMessageLanguage, selfTestDataRule } from './data-rules.js';
 import { RULESET_LIMITS, RuleSetRejectedError, assertBounds, assertSchema, plain, readJson, refuse } from './ruleset-input.js';
+import { idMap } from './id-map.js';
 
 export { RULESET_LIMITS, RuleSetRejectedError };
 
@@ -175,7 +176,7 @@ function readPacks(set, dir, channel) {
   if (dir && set.lang) refuse(`${who} has a folder; its language packs are the files lang/<language>.json there, not lang in set.json`);
   const unlisted = Object.keys(set.lang ?? {}).find((language) => !set.languages.includes(language));
   if (unlisted !== undefined) refuse(`${who} brings a language pack for ${quoteForMessage(unlisted)}, which its languages do not list`);
-  const packs = {};
+  const packs = idMap();
   for (const language of set.languages) {
     const label = `${set.set}/lang/${language}.json`;
     const name = `language pack "${label}"`;
@@ -270,7 +271,7 @@ function givenSet(given, { rulesDirs, showPaths }, channel) {
 export function loadSetChain(given, { rulesDirs = [], channel = 'library', showPaths = channel === 'library', register = REGISTER } = {}) {
   if (!CHANNELS.includes(channel)) throw new TypeError(`unknown rule set channel ${quoteForMessage(channel)}`);
   const { shippedName = null, loaded: top = null, siblingDir = null } = givenSet(given, { rulesDirs, showPaths }, channel);
-  const chain = [...register.sets].map(([name, s]) => ({ ...s, packs: {}, shipped: true, given: name === shippedName }));
+  const chain = [...register.sets].map(([name, s]) => ({ ...s, packs: idMap(), shipped: true, given: name === shippedName }));
   if (!top) return chain;
 
   const places = { rulesDirs, siblingDir, showPaths };
@@ -487,12 +488,12 @@ export function assertSetNotWeakened(merged, register = REGISTER) {
 
 // ─── Resolving ───
 
-/** A Map as an object, each value through `f`. fromEntries defines keys, so `__proto__` is one like any other. */
-const asObject = (map, f) => Object.fromEntries([...map].map(([key, value]) => [key, f(value)]));
+/** A Map as an object (id-map.js), each value through `f`. */
+const asObject = (map, f) => idMap(Object.fromEntries([...map].map(([key, value]) => [key, f(value)])));
 
 /** The language packs of a chain by language, lowest set first. */
 function packsOf(chain) {
-  const packs = {};
+  const packs = idMap();
   for (const [language, pack] of chain.flatMap((c) => Object.entries(c.packs))) (packs[language] ??= []).push(pack);
   return packs;
 }

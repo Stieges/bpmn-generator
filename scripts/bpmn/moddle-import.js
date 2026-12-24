@@ -13,6 +13,8 @@ import { EXTENSION_NS } from '../shared/utils.js';
 import { controlFromAttributes } from './control-xml.js';
 import { MARKER_NONE } from './naming/markers.js';
 import { collectDocumentIds } from './topology.js';
+import { idMap } from '../shared/id-map.js';
+import { readWithModdle } from '../shared/moddle-read.js';
 
 const moddle = new BpmnModdle();
 
@@ -334,7 +336,7 @@ function artifactFromElement(el) {
  * @returns {Promise<{rootElement: object, warnings: string[]}>}
  */
 async function moddleParse(xml) {
-  const { rootElement, warnings } = await moddle.fromXML(xml);
+  const { rootElement, warnings } = await readWithModdle(moddle, xml);
   return { rootElement, warnings: warnings.map(w => w.message || String(w)) };
 }
 
@@ -349,7 +351,7 @@ function moddleToLogicCore(definitions) {
 
   // Build participant → process mapping
   const participants = collaboration?.participants || [];
-  const partMap = {};
+  const partMap = idMap();
   for (const p of participants) {
     partMap[p.id] = {
       processRef: p.processRef?.id || null,
@@ -475,7 +477,7 @@ function convertProcess(proc, partMap, expandedIds = new Set(), prefixes = []) {
 
   // Lanes (recursive)
   const lanes = [];
-  const nodeLaneMap = {};
+  const nodeLaneMap = idMap();
   if (proc.laneSets?.length) {
     for (const laneSet of proc.laneSets) {
       parseLanes(laneSet, lanes, nodeLaneMap);
@@ -488,7 +490,7 @@ function convertProcess(proc, partMap, expandedIds = new Set(), prefixes = []) {
 
   // Every DataObject in this process, at any depth, keyed by id — the fallback path for a file
   // that carries no `dataObjectRef`. See the twin index in import.js.
-  const dataObjectsById = {};
+  const dataObjectsById = idMap();
   (function indexDataObjects(container) {
     for (const el of (container.flowElements || [])) {
       if (shortType(el.$type) === 'dataObject' && el.id) dataObjectsById[el.id] = el;

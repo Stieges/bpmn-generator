@@ -175,6 +175,10 @@ scripts/shared/ — format-independent core (used by both bpmn/ and dmn/)
   ontology.js                ← resource-paths.js, ajv (loads + validates references/ontology.jsonld at import; `VOCABULARY`)
   outbound-url.js            (no deps beyond node: — the one validator + pinned, redirect-free transport
                                for every outbound request to a client-supplied URL: callbacks, LLM base URLs)
+  id-map.js                  (no deps — idMap: every object used as a map keyed by input (ids, names, language tags) is made
+                               with it, without a prototype, so `constructor` and `__proto__` are ids like any other; fenced by
+                               prototype-ids.test.js)
+  moddle-read.js             ← id-map.js (readWithModdle: `fromXML` of both moddle packages with the reader's id table as an idMap)
   safe-text.js               (no deps — quoteForMessage / boundText: client text bounded and escaped on
                                its way into a message, a log line or a response)
   text-layout.js             (no deps — layoutText/lineWidth: Arial advance widths + diagram-js Text.js

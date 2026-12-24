@@ -145,6 +145,7 @@ flows of a mixed gateway carry conditions and a default in the XML.
 
 ### Security
 
+- **Ids that are also names of JavaScript's object prototype** (`constructor`, `toString`, `__proto__`). A model with such an id could stop the generator with an error (HTTP 500), lose the element on import, or, with `__proto__`, write into an object the whole process shares: an HTTP or MCP server then failed on every further request until it was restarted, and a decision model with such a node id ran without end. 4.0.0 and earlier are affected too; update a server that takes models from others. Every map keyed by input is now an object without a prototype (`scripts/shared/id-map.js`), also the id table of the moddle readers, so these ids work like any other, `__proto__` included, in the library, on the CLI, over HTTP and over MCP. Catalogue ids start with a letter as before, so the schema refuses `__proto__` there. Output and JSON do not change. For library callers: the maps of a result that are keyed by ids (`coordMap.coords` and the others there, `metrics.workflowNet`, `subProcesses`, `coordMap` of a DMN diagram, `cycleUseCounts`, `sinkTokens`) no longer have methods such as `hasOwnProperty`; use `Object.hasOwn(map, id)`.
 - Lockfile: `hono` 4.13.21 → 4.13.27, for a low advisory in its AWS Lambda adapters (fixed in 4.13.26). It reaches the tree through the MCP SDK (shipped); the generator does not use those adapters. No source change.
 
 ## [4.0.0] - 2026-12-10

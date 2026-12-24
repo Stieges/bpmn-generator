@@ -63,6 +63,7 @@ import {
   IMPORT_CODE_KINDS, coverageForModdleType,
 } from './import-scope.js';
 import { requirementKey } from './requirement-order.js';
+import { readWithModdle } from '../shared/moddle-read.js';
 import { validateDecisionCoreSchema } from './schema-gate.js';
 import { decisionCoreSchemaPath } from '../shared/resource-paths.js';
 import { isMainModule } from '../shared/entry-point.js';
@@ -1010,7 +1011,7 @@ export function canonicalizeDecisionCore(dc) {
  * shaping belongs.
  */
 export async function parseDmnXml(xml) {
-  const { rootElement, warnings } = await moddle.fromXML(xml);
+  const { rootElement, warnings } = await readWithModdle(moddle, xml);
   return { definitions: rootElement, warnings: (warnings ?? []).map((w) => w.message || String(w)) };
 }
 

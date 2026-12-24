@@ -23,6 +23,7 @@
 import { routeAroundObstacles, ROUTER_PAD, DEFAULT_MAX_GRID_POINTS } from './orthogonal-router.js';
 import { CFG } from '../shared/utils.js';
 import { isEvent, isGateway, isArtifact } from './types.js';
+import { idMap } from '../shared/id-map.js';
 
 // px buffer around each node bbox for clearance; config.json → layout.shapeClearance, shared with
 // coordinates.js's message-flow routing.
@@ -143,8 +144,8 @@ export function simplifyEdge(waypoints, boxes, sourceId, targetId, { legacy = fa
  * routing done in coordinates.js §5.4.
  */
 export function simplifyAllEdges(edgeCoords, coords, edges, skipIds = new Set(), { legacy = false } = {}) {
-  const out = {};
-  const edgeBySrcTarget = {};
+  const out = idMap();
+  const edgeBySrcTarget = idMap();
   for (const e of edges || []) {
     edgeBySrcTarget[e.id] = { source: e.source, target: e.target };
   }
@@ -579,7 +580,7 @@ export function repairCrossings(edgeCoords, coords, edges, skipIds = new Set(), 
   }
 
   if (!changed.size) return edgeCoords;
-  const out = { ...edgeCoords };
+  const out = idMap(edgeCoords);
   for (const [id, points] of changed) out[id] = points;
   return out;
 }
@@ -620,7 +621,7 @@ export function guardAgainstLegacy(routes, legacyRoutes, coords, edges, skipIds 
     if (n <= target) break;
     if (skipIds.has(e.id) || !legacyRoutes[e.id]) continue;
     if (JSON.stringify(current[e.id]) === JSON.stringify(legacyRoutes[e.id])) continue;
-    const trial = { ...current, [e.id]: legacyRoutes[e.id] };
+    const trial = Object.assign(idMap(current), { [e.id]: legacyRoutes[e.id] });
     const m = crossingsAfterRepair(trial);
     if (m < n) { current = trial; n = m; reverted.push(e.id); }
   }
@@ -702,8 +703,8 @@ export function rerouteAfterCompaction(edgeCoords, preEdgeCoords, coords, edges,
   const { laneLines = [], laneLineClearance = 10, guard = true, repair = true, repairOpts = {} } = opts;
   const affected = (edges || []).filter((e) => !skipIds.has(e.id) && movedNonRigidly(preEdgeCoords[e.id], edgeCoords[e.id]));
   if (!affected.length) return edgeCoords;
-  let routes = { ...edgeCoords };
-  const legacy = { ...edgeCoords };
+  let routes = idMap(edgeCoords);
+  const legacy = idMap(edgeCoords);
   for (const e of affected) {
     const pts = withoutCollinear(edgeCoords[e.id]);
     routes[e.id] = simplifyEdge(pts, coords, e.source, e.target);
@@ -1041,7 +1042,7 @@ export function reclipStuckEnds(edgeCoords, coords, edges, skipIds = new Set(), 
   }
 
   if (!changed.size) return edgeCoords;
-  const out = { ...edgeCoords };
+  const out = idMap(edgeCoords);
   for (const [id, points] of changed) out[id] = points;
   return out;
 }
@@ -1144,7 +1145,7 @@ export function repairRemainingFlowDefects(edgeCoords, coords, edges, skipIds = 
     entries.push({ id: e.id, source: e.source, target: e.target, points, budget: { calls: REPAIR_ROUTER_CALLS } });
   }
   const contains = (o, i) => o.x <= i.x && o.y <= i.y && o.x + o.w >= i.x + i.w && o.y + o.h >= i.y + i.h;
-  const flowNodes = Object.fromEntries(Object.entries(coords).filter(([id]) => isFlowNode(id)));
+  const flowNodes = idMap(Object.fromEntries(Object.entries(coords).filter(([id]) => isFlowNode(id))));
   const poolAreas = pools.map(({ x, y, w, h, laneHeaderWidth = 0 }) => ({ x: x + laneHeaderWidth, y, w: w - laneHeaderWidth, h }));
   const changed = new Map();
 
@@ -1184,7 +1185,7 @@ export function repairRemainingFlowDefects(edgeCoords, coords, edges, skipIds = 
       const inContainer = (pts) => !container || pts.every(p => p.x > container.x && p.x < container.x + container.w
         && p.y > container.y && p.y < container.y + container.h);
       const foreignBoxes = around.length
-        ? Object.fromEntries(Object.entries(flowNodes).filter(([id]) => !around.some(([a]) => a === id))) : flowNodes;
+        ? idMap(Object.fromEntries(Object.entries(flowNodes).filter(([id]) => !around.some(([a]) => a === id)))) : flowNodes;
       const artifactsNow = hostBox ? artifactHits(entry.points, coords, entry, isFlowNode) : 0;
       let best = null;
       const search = (gridPoints, around_) => {
@@ -1222,7 +1223,7 @@ export function repairRemainingFlowDefects(edgeCoords, coords, edges, skipIds = 
   }
 
   if (!changed.size) return edgeCoords;
-  const out = { ...edgeCoords };
+  const out = idMap(edgeCoords);
   for (const [id, points] of changed) out[id] = points;
   return out;
 }
@@ -1289,7 +1290,7 @@ export function centreCornerDocks(edgeCoords, coords, edges, skipIds = new Set()
     if (!moved) break;
   }
   if (!changed.size) return edgeCoords;
-  return { ...edgeCoords, ...Object.fromEntries(changed) };
+  return Object.assign(idMap(edgeCoords), idMap(Object.fromEntries(changed)));
 }
 
 /** centreCornerDocks for one end of one flow: its new route, or null when it stays. */
@@ -1352,7 +1353,7 @@ function betterDock(entry, reversed, entries, coords, shapeOf, isFlowNode) {
  * endpoint is fixed — its place on the host is placeBoundaryEvents' contract (coordinates.js §5.0-).
  */
 export function reclipOptionsFor(nodes) {
-  const typeOf = {};
+  const typeOf = idMap();
   const fixedEndpoints = new Set();
   const hostOf = new Map();
   for (const n of nodes || []) {
@@ -1828,7 +1829,7 @@ export function snapGatewayTips(edgeCoords, coords, edges, skipIds = new Set(), 
   }
 
   if (!changed.size) return edgeCoords;
-  const out = { ...edgeCoords };
+  const out = idMap(edgeCoords);
   for (const [id, points] of changed) out[id] = points;
   return out;
 }

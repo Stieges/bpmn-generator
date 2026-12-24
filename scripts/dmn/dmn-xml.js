@@ -14,6 +14,7 @@
 import { DmnModdle } from 'dmn-moddle';
 import { rn } from '../shared/utils.js';
 import { requirementKey, orderedRequirements } from './requirement-order.js';
+import { readWithModdle } from '../shared/moddle-read.js';
 
 const moddle = new DmnModdle();
 
@@ -349,6 +350,6 @@ export async function generateDmnXml(dc, diagrams) {
  * key — the interface contract (Task 6 depends on this) is `Promise<{ warnings: [...] }>`.
  */
 export async function validateDmnXml(xml) {
-  const { warnings } = await moddle.fromXML(xml);
+  const { warnings } = await readWithModdle(moddle, xml);
   return { warnings: warnings.map((w) => w.message || String(w)) };
 }

@@ -4,6 +4,7 @@
  */
 
 import { isGateway, isBoundaryEvent, edgeFieldSpec, isArtifact } from './types.js';
+import { idMap } from '../shared/id-map.js';
 
 /**
  * Infer gateway directions (Diverging/Converging/Mixed) based on edge counts.
@@ -23,7 +24,7 @@ export function inferGatewayDirections(nodes, edges) {
 
 /** The direction `inferGatewayDirections` would assign, per gateway id — without writing it. */
 function gatewayDirections(nodes, edges) {
-  const outCount = {}, inCount = {};
+  const outCount = idMap(), inCount = idMap();
   for (const e of edges) {
     outCount[e.source] = (outCount[e.source] || 0) + 1;
     inCount[e.target]  = (inCount[e.target]  || 0) + 1;
@@ -144,7 +145,7 @@ export function sortNodesTopologically(proc) {
   const edges = proc.edges || [];
   if (nodes.length === 0) return;
 
-  const outgoing = {};
+  const outgoing = idMap();
   for (const e of edges) {
     if (!outgoing[e.source]) outgoing[e.source] = [];
     outgoing[e.source].push(e);
@@ -178,7 +179,7 @@ export function sortNodesTopologically(proc) {
     if (!visited.has(n.id)) sorted.push(n.id);
   }
 
-  const nodeMap = Object.fromEntries(nodes.map(n => [n.id, n]));
+  const nodeMap = idMap(Object.fromEntries(nodes.map(n => [n.id, n])));
   proc.nodes = sorted.map(id => nodeMap[id]).filter(Boolean);
 }
 
@@ -311,7 +312,7 @@ export function orderLanesByFlow(proc) {
   // these are skipped; a 1.x artifact still counts, so 1.x output keeps its lane order.
   const counts = (n) => !n._dataRef;
   if (hasNestedLanes(proc)) {
-    const nodeIndex = {};
+    const nodeIndex = idMap();
     nodes.forEach((n, i) => { nodeIndex[n.id] = i; });
     const measure = (lane) => {
       const ids = new Set(flattenLanes([lane]).map(l => l.id));
@@ -336,11 +337,11 @@ export function orderLanesByFlow(proc) {
   }
   if (lanes.length <= 1) return;
 
-  const nodeIndex = {};
+  const nodeIndex = idMap();
   nodes.forEach((n, i) => { nodeIndex[n.id] = i; });
 
-  const laneScores = {};
-  const laneStartCount = {};
+  const laneScores = idMap();
+  const laneStartCount = idMap();
 
   for (const lane of lanes) {
     const laneNodes = nodes.filter(n => counts(n) && n.lane === lane.id);
@@ -405,7 +406,7 @@ export function orderParticipantsByMessageFlow(lc) {
 
   // Which participant owns a message flow endpoint? Endpoints are node ids for
   // expanded pools and the participant id itself for black boxes.
-  const ownerOf = {};
+  const ownerOf = idMap();
   for (const p of (lc.pools || [])) {
     for (const n of (p.nodes || [])) ownerOf[n.id] = p.id;
   }
@@ -420,12 +421,12 @@ export function orderParticipantsByMessageFlow(lc) {
   if (links.length === 0) { lc._participantOrder = ids; return; }
 
   const cost = (order) => {
-    const pos = {};
+    const pos = idMap();
     order.forEach((id, i) => { pos[id] = i; });
     return links.reduce((s, [a, b]) => s + Math.max(0, Math.abs(pos[a] - pos[b]) - 1), 0);
   };
 
-  const declaredIndex = {};
+  const declaredIndex = idMap();
   ids.forEach((id, i) => { declaredIndex[id] = i; });
 
   // Up to EXACT_MAX participants the optimum is simply searched for: 8! is
@@ -454,7 +455,7 @@ export function orderParticipantsByMessageFlow(lc) {
     permute([...ids], consider);
   } else {
     // Larger collaborations: barycentre seed plus relocation moves.
-    const partners = {};
+    const partners = idMap();
     for (const [a, b] of links) {
       (partners[a] ??= []).push(b);
       (partners[b] ??= []).push(a);
@@ -619,7 +620,7 @@ export function normalizeLaneAssignments(proc) {
   const nodes = proc.nodes || [];
   if (lanes.length === 0 || nodes.length === 0) return;
 
-  const nodeIdToLane = {};
+  const nodeIdToLane = idMap();
   for (const lane of flattenLanes(lanes)) {
     if (!lane.nodeIds) continue;
     for (const nodeId of lane.nodeIds) {

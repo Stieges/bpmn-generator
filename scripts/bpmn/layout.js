@@ -10,6 +10,7 @@ import { CFG } from '../shared/utils.js';
 import { boundText } from '../shared/safe-text.js';
 import ELK from 'elkjs/lib/elk.bundled.js';
 import { preprocessLogicCore, assignEdgeIds, laneNestingDepth } from './topology.js';
+import { idMap } from '../shared/id-map.js';
 
 /**
  * Public entry: fills MISSING edge ids on the caller's object (in place, idempotent, deterministic via
@@ -279,7 +280,7 @@ function buildSingleProcessElk(proc, wrappingOpts = {}, dataRows = dataRowsOf(pr
  * endpoint is clipped back onto the boundary event in §5.1.
  */
 function buildElkEdges(nodes, edges) {
-  const hostOf = {};
+  const hostOf = idMap();
   for (const n of nodes) {
     if (isBoundaryEvent(n) && n.attachedTo) hostOf[n.id] = n.attachedTo;
   }
@@ -393,7 +394,7 @@ function buildMultiPoolElk(lc, wrappingOpts = {}, dataRows = dataRowsOf(lc), lay
   // boxes interleaved, so partners end up adjacent.
   const order = lc._participantOrder;
   if (order) {
-    const rank = {};
+    const rank = idMap();
     order.forEach((id, i) => { rank[id] = i; });
     poolElkChildren.sort((a, b) => (rank[a.id] ?? 1e9) - (rank[b.id] ?? 1e9));
   }

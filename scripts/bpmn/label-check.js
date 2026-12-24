@@ -25,6 +25,7 @@ import { edgeLabelBox } from './coordinates.js';
 import { isEvent, isGateway } from './types.js';
 import { rn } from '../shared/utils.js';
 import { LABEL_CROSS_DEPTH_PX, segmentEntersBox } from '../shared/geometry.js';
+import { idMap } from '../shared/id-map.js';
 
 /**
  * (a) A route has to reach LABEL_CROSS_DEPTH_PX (2) into a label box, on both axes, to cross it
@@ -179,10 +180,10 @@ function sequenceRoute(pts, coords, source, target) {
  * not the wider BPMNLabel bounds (see the header).
  */
 export function labelGeometry(lc, coordMap) {
-  const coords = coordMap.coords || {};
-  const edgeCoords = coordMap.edgeCoords || {};
-  const edgeLabels = coordMap.edgeLabels || {};
-  const nodeLabels = coordMap.nodeLabels || {};
+  const coords = coordMap.coords || idMap();
+  const edgeCoords = coordMap.edgeCoords || idMap();
+  const edgeLabels = coordMap.edgeLabels || idMap();
+  const nodeLabels = coordMap.nodeLabels || idMap();
   const labels = [], flows = [], shapes = [];
   const edgeLabelOf = [];
 

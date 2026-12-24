@@ -16,11 +16,12 @@
 
 import { cloneLc, checkGate, nextId, isProtected, refusal, resolveLaneId, warningsDelta } from './redesign-core.js';
 import { TASK_TYPES, isActivity, MARKER_GROUPS } from './types.js';
+import { idMap } from '../shared/id-map.js';
 
 const procOf = (lc) => (lc.pools ? lc.pools[0] : lc);
 
 function findNodes(proc, ids) {
-  const map = {};
+  const map = idMap();
   for (const n of (proc.nodes || [])) map[n.id] = n;
   return ids.map(id => map[id]);
 }
@@ -92,7 +93,7 @@ function dependencyState(lc, ids) {
   if (touching.length === 0) return 'unmodelled';
   if (touching.some(a => !a.directed)) return 'unprovable';
   // Schreibt ein Schritt ein Datenobjekt, das ein späterer Schritt liest?
-  const writes = {}, reads = {};
+  const writes = idMap(), reads = idMap();
   for (const a of touching) {
     if (ids.includes(a.source)) (writes[a.target] ??= []).push(a.source);
     if (ids.includes(a.target)) (reads[a.source] ??= []).push(a.target);
@@ -395,7 +396,7 @@ export function applyMergeTasks(lc, params = {}) {
  * und handoffsBefore/handoffsAfter würden faelschlich immer 0 melden.
  */
 function countHandoffs(proc) {
-  const map = {};
+  const map = idMap();
   for (const n of (proc.nodes || [])) map[n.id] = n;
   let c = 0;
   for (const e of (proc.edges || [])) {
@@ -490,7 +491,7 @@ const EXCEPTION_END_MARKERS = MARKER_GROUPS.exception;
 const EXCEPTION_END_NAME_RE = /fehler|error|abbruch|abgebroch|eskal|storn|ablehn|abgelehnt|reject|cancel|verwerf|verworf/i;
 
 function buildNodeMap(proc) {
-  const map = {};
+  const map = idMap();
   for (const n of (proc.nodes || [])) map[n.id] = n;
   return map;
 }
@@ -745,7 +746,7 @@ export function previewIsolateException(lc, { endId, attachTo, marker, cancelAct
   // oben) — entweder ist die Lage unzweideutig (genau eine eingehende Kante),
   // oder der Aufrufer benennt sie explizit über edgeIds.
   const allIncoming = (proc.edges || []).filter(e => e.target === endId);
-  const edgeById = {};
+  const edgeById = idMap();
   for (const e of (proc.edges || [])) edgeById[e.id] = e;
 
   let incomingToEnd;
@@ -788,9 +789,9 @@ export function previewIsolateException(lc, { endId, attachTo, marker, cancelAct
   // Zweigen wird zu einem trivialen Durchlauf-Gateway mit einem Zweig —
   // strukturell gueltig, hoechstens stilistisch fragwuerdig, das bereits M02
   // als WARNUNG abdeckt).
-  const outgoingCount = {};
+  const outgoingCount = idMap();
   for (const e of (proc.edges || [])) outgoingCount[e.source] = (outgoingCount[e.source] || 0) + 1;
-  const removedCount = {};
+  const removedCount = idMap();
   for (const e of incomingToEnd) removedCount[e.source] = (removedCount[e.source] || 0) + 1;
   const stranded = Object.keys(removedCount)
     .filter(src => (outgoingCount[src] || 0) - removedCount[src] <= 0);

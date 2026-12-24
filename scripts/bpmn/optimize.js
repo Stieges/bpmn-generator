@@ -20,6 +20,7 @@ import { isGateway, TASK_TYPES, MARKER_GROUPS } from './types.js';
 import { resolveLaneId, findBackEdges } from './topology.js';
 import { registerRule } from '../shared/rule-register.js';
 import { optimizationParams } from '../shared/rule-sets.js';
+import { idMap } from '../shared/id-map.js';
 
 const EXCEPTION_MARKERS = MARKER_GROUPS.exception;
 // German-first exception stems (match inflected forms: eskaliert/eskalation,
@@ -36,9 +37,9 @@ const adviceOf = (id) => {
   return { tradeoff: { ...advisory.tradeoff }, ref: { ...source[0].ref } };
 };
 
-const out = (edges) => { const m = {}; for (const e of edges) (m[e.source] ??= []).push(e); return m; };
-const inc = (edges) => { const m = {}; for (const e of edges) (m[e.target] ??= []).push(e); return m; };
-const byId = (nodes) => { const m = {}; for (const n of nodes) m[n.id] = n; return m; };
+const out = (edges) => { const m = idMap(); for (const e of edges) (m[e.source] ??= []).push(e); return m; };
+const inc = (edges) => { const m = idMap(); for (const e of edges) (m[e.target] ??= []).push(e); return m; };
+const byId = (nodes) => { const m = idMap(); for (const n of nodes) m[n.id] = n; return m; };
 // The shared `TASK_TYPES` (types.js), not a private copy of the same eight names, and
 // deliberately NOT the wider `isActivity`. Every advisory that reads this predicate is about a
 // leaf work step: O04 nominates a linear same-lane chain for parallelisation, and the transform

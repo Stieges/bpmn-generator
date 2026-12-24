@@ -9,6 +9,7 @@ import { CFG } from '../shared/utils.js';
 import { identifyHappyPathNodes, resolveLaneId, assignEdgeIds, flattenLanes, hasNestedLanes } from './topology.js';
 import { clipStraight, segmentEntersBox, boxOverlap, LABEL_CROSS_DEPTH_PX } from '../shared/geometry.js';
 import { layoutText, lineWidth } from '../shared/text-layout.js';
+import { idMap } from '../shared/id-map.js';
 
 /**
  * Public entry: fills MISSING edge ids on the caller's object (in place, idempotent, deterministic via
@@ -18,10 +19,10 @@ import { layoutText, lineWidth } from '../shared/text-layout.js';
 function buildCoordinateMap(elkResult, lc, { relaid = false } = {}) {
   // Public entry: complete any id-less edge so geometry, XML and SVG all key on the same id (#64).
   assignEdgeIds(lc);
-  const coords     = {};
-  const laneCoords = {};
-  const poolCoords = {};
-  const edgeCoords = {};
+  const coords     = idMap();
+  const laneCoords = idMap();
+  const poolCoords = idMap();
+  const edgeCoords = idMap();
 
   const allProcesses = lc.pools ? lc.pools : [lc];
   const allCollapsedPools = lc.collapsedPools || [];
@@ -35,7 +36,7 @@ function buildCoordinateMap(elkResult, lc, { relaid = false } = {}) {
 
   // containerId → the band at the bottom of an expanded subprocess that layout.js kept free for
   // the artifacts it declares (see artifactReserveHeight there). placeArtifacts fills it.
-  const artifactBands = {};
+  const artifactBands = idMap();
   // Steps whose ELK box is wider or longer than their shape (data references and reserved space,
   // layout.js `_dataPadX`, `_reserveBottom`): ELK ends their flows on the box, so §5.1 clips them onto
   // the shape at any depth.
@@ -164,7 +165,7 @@ function buildCoordinateMap(elkResult, lc, { relaid = false } = {}) {
     // children. Those bands are measured and stacked in `bandCoords`; laneCoords is filled from
     // them below, once they are stacked — a parent's rectangle is the union of its bands.
     const nested = hasNestedLanes(proc);
-    const bandCoords = nested ? {} : laneCoords;
+    const bandCoords = nested ? idMap() : laneCoords;
     let bandLanes = lanes;
     if (nested) {
       const withOwnNodes = new Set(procNodes.filter(n => coords[n.id]).map(n => laneOfNode(n, proc)));
@@ -175,7 +176,7 @@ function buildCoordinateMap(elkResult, lc, { relaid = false } = {}) {
     }
 
     // Group nodes by lane
-    const laneNodeGroups = {};
+    const laneNodeGroups = idMap();
     for (const lane of bandLanes) laneNodeGroups[lane.id] = [];
     for (const n of procNodes) {
       const laneId = laneOfNode(n, proc);
@@ -219,7 +220,7 @@ function buildCoordinateMap(elkResult, lc, { relaid = false } = {}) {
     //        edges whose two ends moved differently lose their ELK route — §5.2
     //        re-routes exactly those.
     const laneOrder = bandLanes.map(l => l.id).filter(id => bandCoords[id]);
-    const laneDelta = {};
+    const laneDelta = idMap();
     let cursorY = Math.min(...laneOrder.map(id => bandCoords[id].y));
 
     for (const laneId of laneOrder) {
@@ -415,7 +416,7 @@ function buildCoordinateMap(elkResult, lc, { relaid = false } = {}) {
   for (const proc of allProcesses) {
     const edges = proc.edges || [];
     const nodes = proc.nodes || [];
-    const outgoing = {};
+    const outgoing = idMap();
     for (const e of edges) (outgoing[e.source] ||= []).push(e.target);
     // Is `to` reachable from `from` without passing `gateway`? (Loops back to the gateway are not branches.)
     const reaches = (from, to, gateway) => {
@@ -445,7 +446,7 @@ function buildCoordinateMap(elkResult, lc, { relaid = false } = {}) {
         const x = Math.max(...ids.map(id => coords[id].x));
         return ids.map(id => [id, { ...coords[id], x }]);
       };
-      const aligned = Object.fromEntries([...column(targets), ...(succs.length >= 2 ? column(succs) : [])]);
+      const aligned = idMap(Object.fromEntries([...column(targets), ...(succs.length >= 2 ? column(succs) : [])]));
       if (alignmentHarms(aligned, coords, proc, poolCoords[proc.id] || poolCoords['_singlePool'])) continue;
       for (const [id, box] of Object.entries(aligned)) coords[id].x = box.x;
     }
@@ -489,7 +490,7 @@ function buildCoordinateMap(elkResult, lc, { relaid = false } = {}) {
   //         of cross-lane edges and nudge them apart to reduce visual confusion.
   if (CFG.layout?.crossLaneDeconflict !== false) {
     // Build set of lane-id per node for cross-lane detection
-    const nodeLane = {};
+    const nodeLane = idMap();
     for (const proc of allProcesses) {
       for (const lane of (proc.lanes || [])) {
         for (const nid of (lane.nodeIds || [])) nodeLane[nid] = lane.id;
@@ -676,7 +677,7 @@ function buildCoordinateMap(elkResult, lc, { relaid = false } = {}) {
 
   // §5.6  Edge label boxes — see placeEdgeLabel. Every depth: a subprocess child's flow is
   //        drawn by both renderers too.
-  const edgeLabels = {};
+  const edgeLabels = idMap();
   const laneLines = innerLaneLines({ laneCoords }, lc);
 
   // Sequence-flow labels
@@ -872,7 +873,7 @@ function onHostTop(c, hostC) {
  * by calling this again, never by moving the box on its own.
  */
 function placeNodeLabels(coords, lc) {
-  const nodeLabels = {};
+  const nodeLabels = idMap();
   for (const proc of (lc.pools ? lc.pools : [lc])) {
     for (const node of flattenProcessNodes(proc.nodes)) {
       const c = coords[node.id];
@@ -946,12 +947,12 @@ function boxesOverlap(a, b) {
  * `coordMap.nodeLabels` itself otherwise.
  */
 function placeNodeLabelsAvoidingFlows(coordMap, lc) {
-  const { coords = {}, edgeCoords = {}, edgeLabels = {}, poolCoords = {} } = coordMap;
-  const current = coordMap.nodeLabels ?? {};
+  const { coords = idMap(), edgeCoords = idMap(), edgeLabels = idMap(), poolCoords = idMap() } = coordMap;
+  const current = coordMap.nodeLabels ?? idMap();
   const processes = lc.pools ? lc.pools : [lc];
 
   // Which flows end on which node: sequence flows at every depth, message flows.
-  const ends = {};                                    // nodeId -> [{ pts, at: 'start' | 'end' }]
+  const ends = idMap();                               // nodeId -> [{ pts, at: 'start' | 'end' }]
   const flowKeys = new Set();                         // sequence and message flows, not associations
   const addEnd = (id, key, at) => {
     if (edgeCoords[key]) { (ends[id] ??= []).push({ pts: edgeCoords[key], at }); flowKeys.add(key); }
@@ -987,7 +988,7 @@ function placeNodeLabelsAvoidingFlows(coordMap, lc) {
   // A child of an expanded subprocess keeps inside its container's area below the title band
   // (layout.subProcessTitleBand, the top padding layout.js gives ELK) — a label above the child
   // would otherwise leave the subprocess or cover its title. Innermost container wins.
-  const containerOf = {};
+  const containerOf = idMap();
   const containers = new Set();                       // never "a foreign shape" for the trigger
   const mapChildren = (nodes, parent) => {
     for (const n of nodes || []) {
@@ -1040,7 +1041,7 @@ function placeNodeLabelsAvoidingFlows(coordMap, lc) {
         && !edgeBoxes.some(b => boxesOverlap(b, box));
       const pick = candidates.find(k => free(k.box));
       if (!pick || pick === candidates[0]) continue;
-      if (out === current) out = { ...current };
+      if (out === current) out = idMap(current);
       out[node.id] = pick.box;
     }
   }
@@ -1288,7 +1289,7 @@ function enforceOrthogonal(pts) {
  * association may point either way; an artifact's partner is whichever end is not the artifact itself.
  */
 function artifactPartners(associations) {
-  const partnerOf = {};
+  const partnerOf = idMap();
   for (const a of associations || []) {
     partnerOf[a.source] ??= a.target;
     partnerOf[a.target] ??= a.source;
@@ -1360,15 +1361,15 @@ function overlapsBeyondTouch(a, b) {
  * An artifact inside a collapsed subprocess gets no coordinates, like the steps beside it: it is in no
  * drawing, and a place would only make the diagram larger and give DI03 or DI06 for nothing visible.
  */
-function placeArtifacts(coords, allProcesses, lc, artifactBands = {}, relaid = false) {
+function placeArtifacts(coords, allProcesses, lc, artifactBands = idMap(), relaid = false) {
   const partnerOf = artifactPartners(lc.associations);
 
-  const stackBelow = {};    // anchorId → px already taken below it by stacked artifacts
+  const stackBelow = idMap(); // anchorId → px already taken below it by stacked artifacts
   const orphans = [];
   const bandOrphans = [];   // unassociated artifacts that go into their container's band
 
   // Which subprocess, if any, directly declares each node, and what lies inside a collapsed one.
-  const containerOf = {};
+  const containerOf = idMap();
   const hidden = new Set();
   const indexContainers = (nodes, containerId, isHidden = false) => {
     for (const n of nodes || []) {
@@ -1431,7 +1432,7 @@ function placeArtifacts(coords, allProcesses, lc, artifactBands = {}, relaid = f
   // hangs into the band, so the band's free slots are only known once every anchored one is down.
   // Row by row, left to right, skipping anything already there. The band holds one row per
   // artifact the container declares, so it has room for every one of them.
-  const cursor = {};        // containerId → { x, y, rowH }
+  const cursor = idMap();     // containerId → { x, y, rowH }
   // In a second layout an artifact that encloses the slot is a collision, and so is a node's label. In a
   // first one they are not, a flaw kept because mending it would move artifacts in diagrams that have no
   // finding.
@@ -2111,8 +2112,8 @@ function findNodeInAllProcesses(nodeId, processes) {
 const BOUNDARY_EVENT_GAP = 4;
 
 function placeBoundaryEvents(coords, allProcesses) {
-  const byHost = {};
-  const procOf = {};
+  const byHost = idMap();
+  const procOf = idMap();
   const collect = (nodes, proc) => {
     for (const n of nodes || []) {
       if (isBoundaryEvent(n) && n.attachedTo) { (byHost[n.attachedTo] ||= []).push(n); procOf[n.id] = proc; }
@@ -2122,11 +2123,11 @@ function placeBoundaryEvents(coords, allProcesses) {
   for (const p of allProcesses) collect(p.nodes, p);
 
   // The first outgoing flow of each node decides; a boundary event has one in every fixture.
-  const targetOf = {};
+  const targetOf = idMap();
   for (const p of allProcesses) {
     for (const e of flattenProcessEdges(p)) if (targetOf[e.source] === undefined) targetOf[e.source] = e.target;
   }
-  const nodeById = {};
+  const nodeById = idMap();
   for (const p of allProcesses) for (const n of flattenProcessNodes(p.nodes || [])) nodeById[n.id] = n;
 
   const sideFor = (ev, host) => {
@@ -2630,7 +2631,7 @@ function routeMessageFlows(coordMap, lc, { alignParticipantPorts = CFG.layout?.a
     coords[mf.source] || poolCoords[mf.source],
     coords[mf.target] || poolCoords[mf.target],
   ];
-  const typeOf = {};
+  const typeOf = idMap();
   for (const proc of (lc.pools || [lc])) {
     for (const n of flattenProcessNodes(proc.nodes)) typeOf[n.id] = n.type;
   }
@@ -2766,7 +2767,7 @@ function routeMessageFlows(coordMap, lc, { alignParticipantPorts = CFG.layout?.a
  * (null for a black box).
  */
 function participantBoxes(coordMap, lc) {
-  const { poolCoords = {}, laneCoords = {} } = coordMap;
+  const { poolCoords = idMap(), laneCoords = idMap() } = coordMap;
   const out = [];
   const procs = lc.pools ? lc.pools.map(p => [p, p.id]) : [[lc, '_singlePool']];
   for (const [proc, key] of procs) {
@@ -2828,8 +2829,8 @@ function participantOutlines(coordMap, lc) {
  * routes only, never a label: moving a label changes no other label's answer.
  */
 function messageFlowLabelJudge(coordMap, lc) {
-  const { coords = {}, edgeCoords = {}, nodeLabels = {} } = coordMap;
-  const labels0 = coordMap.edgeLabels ?? {};
+  const { coords = idMap(), edgeCoords = idMap(), nodeLabels = idMap() } = coordMap;
+  const labels0 = coordMap.edgeLabels ?? idMap();
   const keys = (lc.messageFlows || []).map(messageFlowKey)
     .filter((k, i, all) => all.indexOf(k) === i && labels0[k] && edgeCoords[k]?.length >= 2);
   const mfKeys = new Set(keys);
@@ -2868,7 +2869,7 @@ function messageFlowLabelJudge(coordMap, lc) {
 /** Message-flow labels of `coordMap.edgeLabels` that are not clear (messageFlowLabelJudge), in order. */
 function unclearMessageFlowLabels(coordMap, lc) {
   const { keys, clear } = messageFlowLabelJudge(coordMap, lc);
-  const labels = coordMap.edgeLabels ?? {};
+  const labels = coordMap.edgeLabels ?? idMap();
   return keys.filter(k => !clear(k, edgeLabelBox(labels[k]), labels));
 }
 
@@ -2930,8 +2931,8 @@ function unclearMessageFlowLabels(coordMap, lc) {
  * Pure: returns a new edgeLabels object when a label moved, `coordMap.edgeLabels` itself otherwise.
  */
 function repairMessageFlowLabels(coordMap, lc) {
-  const { edgeCoords = {} } = coordMap;
-  const current = coordMap.edgeLabels ?? {};
+  const { edgeCoords = idMap() } = coordMap;
+  const current = coordMap.edgeLabels ?? idMap();
   const { keys, staticClear, offLabels, attributable } = messageFlowLabelJudge(coordMap, lc);
   if (!keys.length) return current;
 
@@ -2979,7 +2980,7 @@ function repairMessageFlowLabels(coordMap, lc) {
   };
 
   const moveTo = (k, pick) => {
-    if (out === current) out = { ...current };
+    if (out === current) out = idMap(current);
     out[k] = { ...out[k], x: pick.x, y: pick.y, side: pick.side };
   };
   // What can be said of a label, or of its candidates, without looking at the other labels —
@@ -3130,7 +3131,7 @@ function growParticipantGapsForLabels(coordMap, lc, routeOpts = {}) {
       }
       for (const delta of deltas) {
         const saved = Object.fromEntries(KEYS.map(n => [n, coordMap[n]]));
-        for (const n of KEYS) coordMap[n] = { ...coordMap[n] };
+        for (const n of KEYS) coordMap[n] = idMap(coordMap[n]);
         shiftParticipantsBelow(coordMap, lc, boxes, best.g, delta);
         routeMessageFlows(coordMap, lc, routeOpts);
         coordMap.edgeLabels = repairMessageFlowLabels(coordMap, lc);

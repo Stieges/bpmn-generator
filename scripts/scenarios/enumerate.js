@@ -26,6 +26,7 @@
 
 import { bpmnToPN, getEnabledTransitions, fireTransition } from '../bpmn/workflow-net.js';
 import { CFG } from '../shared/utils.js';
+import { idMap } from '../shared/id-map.js';
 
 const DEFAULTS = {
   defaultCycleBound: 1,
@@ -330,7 +331,7 @@ export function enumerateNet(net, limits) {
       transitions: [...trace],
       nodes: trace.map(t => transitions.get(t)?.bpmnNodeId ?? t),
       interleavingCount: countLinearExtensions(trace, inputs, outputs, initialMarking, idealCap),
-      cycleUseCounts: Object.fromEntries(counts),
+      cycleUseCounts: idMap(Object.fromEntries(counts)),
     });
   };
 
