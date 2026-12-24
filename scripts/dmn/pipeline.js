@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 import { validateDecisionCoreSchema } from './schema-gate.js';
 import { runDmnRules } from './rules.js';
-import { profileOrRuleSet, ruleSetOptions, fingerprintPart, warnHints } from '../shared/rule-sets.js';
+import { profileOrRuleSet, ruleSetOptions, ruleSetFromFlags, fingerprintPart, warnHints, RuleSetRejectedError } from '../shared/rule-sets.js';
 import { resolvedSetOf } from '../shared/rule-profile.js';
 import { decisionCoreToElk, runDmnElkLayout } from './layout.js';
 import { buildDmnDiagrams } from './coordinates.js';
@@ -30,7 +30,7 @@ import { layoutDecisionTables } from './table.js';
 import { generateTablesSvg } from './table-svg.js';
 import { generateTablesHtml } from './table-html.js';
 import { generateDmnMarkdown } from './doc.js';
-import { splitArgs, wantsHelp, unknownFlag, unknownFlagMessage, UNKNOWN_FLAG_EXIT } from '../shared/cli-flags.js';
+import { splitArgs, wantsHelp, unknownFlag, unknownFlagMessage, UNKNOWN_FLAG_EXIT, RULE_SET_FLAGS } from '../shared/cli-flags.js';
 import { isMainModule } from '../shared/entry-point.js';
 
 /**
@@ -117,7 +117,7 @@ export async function runDmnPipeline(dc, opts = {}) {
 // CLI ENTRY POINT
 // ═══════════════════════════════════════════════════════════════════════
 
-const USAGE = 'Usage: node pipeline.js <input.json | -> [output-basename] [--strict] [--best-practice | --mode=best-practice] [--doc] [-h | --help]';
+const USAGE = 'Usage: node pipeline.js <input.json | -> [output-basename] [--strict] [--best-practice | --mode=best-practice] [--doc] [--rules=<name|path/to/set.json>] [--rules-dir=<dir>]... [-h | --help]';
 const KNOWN_FLAGS = ['--strict', '--best-practice', '--mode=best-practice', '--doc', '--help'];
 
 async function main() {
@@ -126,9 +126,9 @@ async function main() {
     process.stdout.write(`${USAGE}\n`);
     return;
   }
-  const badFlag = unknownFlag(args, { known: KNOWN_FLAGS });
+  const badFlag = unknownFlag(args, { known: KNOWN_FLAGS, prefixes: RULE_SET_FLAGS });
   if (badFlag) {
-    console.error(`✗ ${unknownFlagMessage(badFlag, KNOWN_FLAGS)}\n${USAGE}`);
+    console.error(`✗ ${unknownFlagMessage(badFlag, [...KNOWN_FLAGS, ...RULE_SET_FLAGS])}\n${USAGE}`);
     process.exit(UNKNOWN_FLAG_EXIT);
   }
   // A bare `--` ends the options: every token after it is a file name.
@@ -143,6 +143,15 @@ async function main() {
 
   if (!inputArg) {
     console.error(USAGE);
+    process.exit(1);
+  }
+
+  let ruleSet;
+  try {
+    ruleSet = ruleSetFromFlags(flags);
+  } catch (e) {
+    if (!(e instanceof RuleSetRejectedError)) throw e;
+    console.error(`✗ ${e.message}`);
     process.exit(1);
   }
 
@@ -161,7 +170,7 @@ async function main() {
     console.error(`✗ ${e.message}`);
     process.exit(1);
   }
-  const result = await runDmnPipeline(parsedInput, { mode: bestPractice ? 'best-practice' : 'semantic', doc });
+  const result = await runDmnPipeline(parsedInput, { mode: bestPractice ? 'best-practice' : 'semantic', doc, ...ruleSet });
 
   if (result.validation.warnings.length) {
     console.warn('\n⚠ Warnings:');

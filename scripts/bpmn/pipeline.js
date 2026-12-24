@@ -34,7 +34,7 @@ import { loadCliCatalog, CatalogRejectedError } from '../shared/catalog.js';
 import { resolveFields, formLanes, responsibilityNotes } from './model-v2.js';
 import { resolveRuleProfile } from './rules.js';
 import { resolvedSetOf } from '../shared/rule-profile.js';
-import { resolveRuleSet, profileOrRuleSet, ruleSetOptions, fingerprintPart } from '../shared/rule-sets.js';
+import { resolveRuleSet, profileOrRuleSet, ruleSetOptions, ruleSetFromFlags, fingerprintPart, RuleSetRejectedError } from '../shared/rule-sets.js';
 import { inferGatewayDirections, sortNodesTopologically, orderLanesByFlow, preprocessLogicCore, identifyHappyPathNodes, normalizeEdgeIds } from './topology.js';
 import { logicCoreToElk, runElkLayout } from './layout.js';
 import { buildCoordinateMap, enforceOrthogonal, clipOrthogonal, messageFlowKey } from './coordinates.js';
@@ -58,7 +58,7 @@ import { messageCatcherHints } from './message-catcher-hint.js';
 import { labelHints } from './label-check.js';
 import { lossyFeatureHints } from './lossy-feature-hint.js';
 import { coded, codeOf } from '../shared/message-codes.js';
-import { splitArgs, wantsHelp, unknownFlag, unknownFlagMessage, UNKNOWN_FLAG_EXIT } from '../shared/cli-flags.js';
+import { splitArgs, wantsHelp, unknownFlag, unknownFlagMessage, UNKNOWN_FLAG_EXIT, RULE_SET_FLAGS } from '../shared/cli-flags.js';
 // Static on purpose: png.js imports only node: builtins at the top, so loading it costs nothing,
 // and the docs gate's package-integrity check follows static imports only, so it sees the font
 // path png.js reads. The optional renderer itself is imported lazily, only for --png.
@@ -742,7 +742,7 @@ export {
 // CLI ENTRY POINT
 // ═══════════════════════════════════════════════════════════════════════
 
-const USAGE = 'Usage: node pipeline.js <input.json | -> [output-basename] [--strict] [--optimize | --mode=optimize | --mode=soll] [--doc] [--decisions <files>] [--tables[=role|unit]] [--dot | --format=dot] [--import-dot] [--png] [--drill-down] [--refine | --no-refine] [--wrap] [--bend-rule | --no-bend-rule] [--label-avoidance | --no-label-avoidance] [--foreign-shape-repair | --no-foreign-shape-repair] [--view <name|path>] [--catalog <path>] [-h | --help]';
+const USAGE = 'Usage: node pipeline.js <input.json | -> [output-basename] [--strict] [--optimize | --mode=optimize | --mode=soll] [--doc] [--decisions <files>] [--tables[=role|unit]] [--dot | --format=dot] [--import-dot] [--png] [--drill-down] [--refine | --no-refine] [--wrap] [--bend-rule | --no-bend-rule] [--label-avoidance | --no-label-avoidance] [--foreign-shape-repair | --no-foreign-shape-repair] [--view <name|path>] [--catalog <path>] [--rules=<name|path/to/set.json>] [--rules-dir=<dir>]... [-h | --help]';
 
 // Every flag the CLI reads. A value flag (`--decisions`, `--view`, `--catalog`) is taken out of the
 // command line before the check, in both spellings; it stays in the list for the suggestion.
@@ -791,9 +791,9 @@ async function main() {
   const catalogArg = values['--catalog'];
   // An unknown flag (a typo such as --strcit) stops the run before anything is read: ignored, it
   // would drop the check the caller asked for. `--tables=<value>` judges its value itself below.
-  const badFlag = unknownFlag(args, { known: KNOWN_FLAGS, prefixes: ['--tables='] });
+  const badFlag = unknownFlag(args, { known: KNOWN_FLAGS, prefixes: ['--tables=', ...RULE_SET_FLAGS] });
   if (badFlag) {
-    console.error(`✗ ${unknownFlagMessage(badFlag, KNOWN_FLAGS)}\n${USAGE}`);
+    console.error(`✗ ${unknownFlagMessage(badFlag, [...KNOWN_FLAGS, ...RULE_SET_FLAGS])}\n${USAGE}`);
     process.exit(UNKNOWN_FLAG_EXIT);
   }
   const flags      = args.filter(a => a.startsWith('--'));
@@ -896,6 +896,16 @@ async function main() {
     }
   }
 
+  // --rules=<name|path>, --rules-dir=<dir>: likewise resolved before the model is read.
+  let ruleSet;
+  try {
+    ruleSet = ruleSetFromFlags(flags);
+  } catch (e) {
+    if (!(e instanceof RuleSetRejectedError)) throw e;
+    console.error(`✗ ${e.message}`);
+    process.exit(1);
+  }
+
   // Read input
   let rawInput;
   if (inputArg === '-') {
@@ -991,6 +1001,7 @@ async function main() {
     ...(decisions ? { decisions } : {}),
     ...(view ? { view } : {}),
     ...(catalog ? { catalog } : {}),
+    ...ruleSet,
   };
 
   // Hints (derived elements) are information, never a warning: they do not fail --strict. One
@@ -999,13 +1010,13 @@ async function main() {
   // Information, like NC05: printed, never fatal (workflowNetStopLines).
   const printWorkflowNetStops = (validation) => workflowNetStopLines(validation).forEach((line) => console.log(line));
 
-  // A view the model refuses (a lanes view on a 1.x model) is the caller's input, as above: a
-  // message and exit 1.
+  // A view the model refuses (a lanes view on a 1.x model), or one that names a refused rule set, is
+  // the caller's input, as above: a message and exit 1.
   const refusingView = async (run) => {
     try {
       return await run();
     } catch (e) {
-      if (!(e instanceof ViewRejectedError)) throw e;
+      if (!(e instanceof ViewRejectedError || e instanceof RuleSetRejectedError)) throw e;
       console.error(`✗ ${e.message}`);
       process.exit(1);
     }
