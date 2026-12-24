@@ -122,7 +122,7 @@ function everyNode(lc) {
  * on its own.
  *
  * A link name names one target: a `LinkEventDefinition` has any number of `source` but at most
- * one `target` (Semantic.xsd, tLinkEventDefinition: `target` maxOccurs="1"; OMG §10.4.5), so
+ * one `target` (Semantic.xsd, tLinkEventDefinition: `target` maxOccurs="1"; OMG §10.5.5), so
  * several throw events may lead to one catch event, never one throw event to several. `linkPairs`
  * pairs by name and so leads a throw event to every catch event of its name; with two of them the
  * model is ambiguous, the written XML is still XSD-valid, and nothing else reports it.
@@ -910,9 +910,9 @@ const SOUNDNESS_CHECKS = [
       // level would be silent about exactly the nesting level CLAUDE.md says gets forgotten.
       const walk = (nodes, edges, parent) => {
         // The two scopes a class set cannot state (review of #84/#83), each dropped by the writer:
-        // `isInterrupting` needs the parent to be an event subprocess (OMG §10.3.5), and a
+        // `isInterrupting` needs the parent to be an event subprocess (OMG §10.5.2), and a
         // condition needs a source that may carry one and a flow that is not its source's default
-        // (OMG §10.3.1, §10.5). `resolveFlowSemantics` is the writer's own decision, so this
+        // (OMG §8.4.13, §10.6). `resolveFlowSemantics` is the writer's own decision, so this
         // reports exactly what it drops.
         const byId = new Map((nodes || []).map((n) => [n.id, n]));
         const { defaultBySource } = resolveFlowSemantics(nodes || [], edges || []);

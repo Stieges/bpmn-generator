@@ -452,7 +452,7 @@ function buildFlowNode(node, topLevelDefsMap, registerNode, parent = null) {
     attrs[spec.attr] = value;
   }
 
-  // SendTask / ReceiveTask carry `messageRef` as an attribute of the TASK (BPMN 2.0.2 §10.2.4),
+  // SendTask / ReceiveTask carry `messageRef` as an attribute of the TASK (BPMN 2.0.2 §10.3.3),
   // not of an event definition. Only an explicit field is written: a task has no marker to infer
   // from, so "the only message" would be a guess about intent, not a default.
   if ((node.type === 'sendTask' || node.type === 'receiveTask') && node.messageRef) {

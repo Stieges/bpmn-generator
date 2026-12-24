@@ -241,7 +241,7 @@ function drawSvg(lc, coordMap) {
 
   for (const draw of nestedFlows) draw();
 
-  // §7.8  Message flows (dashed, orthogonal routing, OMG spec Fig 9.5)
+  // §7.8  Message flows (dashed, orthogonal routing, OMG spec Figure 9.11)
   if (lc.messageFlows) {
     for (const mf of lc.messageFlows) {
       // Route comes from coordinates.js §5.4 — the same waypoints the DI gets.
@@ -257,7 +257,7 @@ function drawSvg(lc, coordMap) {
     }
   }
 
-  // §7.9  Associations (dotted lines, OMG spec §7.2)
+  // §7.9  Associations (dotted lines, OMG spec §8.4.1)
   const allAssociations = lc.associations || [];
   for (const assoc of allAssociations) {
     // Route from coordinates.js §5.4 — the same waypoints the DI gets.
@@ -460,7 +460,7 @@ function renderNode(node, c, tx, ty, label, parent = null) {
   return `<g data-element-id="${esc(node.id)}">\n${title}${svg}\n</g>`;
 }
 
-// ── Events (OMG spec §10.4) — 'bpmn:StartEvent', 'bpmn:IntermediateEvent', 'bpmn:BoundaryEvent',
+// ── Events (OMG spec §10.5) — 'bpmn:StartEvent', 'bpmn:IntermediateEvent', 'bpmn:BoundaryEvent',
 // 'bpmn:EndEvent' ─────────────────────────────────────────────────────────────────────────────────
 function renderEvent(node, c, tx, ty, label, parent = null) {
   const type   = node.type;
@@ -488,7 +488,7 @@ function renderEvent(node, c, tx, ty, label, parent = null) {
   // Outer circle — a boundary event is fully opaque over its host's border
   o.push(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" fill-opacity="${isBoundary ? 1 : SYM.fillOpacity}" stroke="${stroke}" stroke-width="${sw}"${dash}/>`);
 
-  // Intermediate/boundary: inner ring (OMG spec Table 10.87; bpmn-js INNER_OUTER_DIST)
+  // Intermediate/boundary: inner ring (OMG spec §10.5.4; bpmn-js INNER_OUTER_DIST)
   if (isInter) {
     o.push(`<circle cx="${cx}" cy="${cy}" r="${Math.round((w + h) / 4 - INNER_OUTER_GAP)}" fill="none" stroke="${stroke}" stroke-width="${SW.intermediate}"${isBoundary ? dash : ''}/>`);
   }
@@ -505,7 +505,7 @@ function renderEvent(node, c, tx, ty, label, parent = null) {
   return o.join('\n');
 }
 
-// ── Gateways (OMG spec §10.5) — the gateway handlers ───────────────
+// ── Gateways (OMG spec §10.6) — the gateway handlers ───────────────
 function renderGateway(node, c, tx, ty, label) {
   const x = tx(c.x), y = ty(c.y), w = c.w, h = c.h;
   const cx = rn(x + w / 2), cy = rn(y + h / 2);
@@ -521,7 +521,7 @@ function renderGateway(node, c, tx, ty, label) {
   return o.join('\n');
 }
 
-// ── Activities (OMG spec §10.2) — `renderTask`, `renderSubProcess`, 'bpmn:Transaction',
+// ── Activities (OMG spec §10.3) — `renderTask`, `renderSubProcess`, 'bpmn:Transaction',
 // 'bpmn:CallActivity' ─────────────────────────────────────────────────────────────────────────────
 // A collapsed container or call activity gets the [+] (`renderSubProcess`, also behind 'bpmn:CallActivity').
 const isCollapsedContainerType = (type) => CONTAINER_TYPES.has(type) || type === 'callActivity';
@@ -542,7 +542,7 @@ function renderActivity(node, c, tx, ty) {
 
   o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${TASK_RX}" ry="${TASK_RX}" fill="${fill}" fill-opacity="${SYM.fillOpacity}" stroke="${stroke}" stroke-width="${sw}"${dash}/>`);
 
-  // Transaction: inner border, INNER_OUTER_DIST inside, radius reduced by the same (OMG spec §13.2.2)
+  // Transaction: inner border, INNER_OUTER_DIST inside, radius reduced by the same (OMG spec §10.3.5)
   if (isTransaction) {
     const g = INNER_OUTER_GAP;
     o.push(`<rect x="${rn(x + g)}" y="${rn(y + g)}" width="${rn(w - 2 * g)}" height="${rn(h - 2 * g)}" rx="${TASK_RX - g}" ry="${TASK_RX - g}" fill="none" stroke="${stroke}" stroke-width="${SW.transaction}"/>`);
@@ -571,7 +571,7 @@ function renderActivity(node, c, tx, ty) {
   return o.join('\n');
 }
 
-// ── Data Objects & Artifacts (OMG spec §10.6) ───────────────────────
+// ── Data Objects & Artifacts (OMG spec §10.4.1, §8.4.1) ───────────────────────
 function renderDataArtifact(node, c, tx, ty, label) {
   const type = node.type;
   const x = tx(c.x), y = ty(c.y), w = c.w, h = c.h;

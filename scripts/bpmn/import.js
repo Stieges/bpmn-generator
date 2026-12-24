@@ -222,7 +222,7 @@ function readLegacy(xml) {
     target: resolveParticipantRef(mf.attrs.targetRef, partMap),
   }));
 
-  // Extract top-level definitions (error, message, signal, escalation) — OMG spec §8.4
+  // Extract top-level definitions (error, message, signal, escalation) — OMG spec §8.4, §10.5.5
   const topLevelDefs = [];
   const defTags = { 'error': 'error', 'message': 'message', 'signal': 'signal', 'escalation': 'escalation' };
   for (const child of defs.children) {
@@ -488,7 +488,7 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
       node.messageRef = child.attrs.messageRef;
     }
 
-    // isForCompensation (OMG spec §10.2.1)
+    // isForCompensation (OMG spec §10.3)
     if (child.attrs.isForCompensation === 'true') node.isCompensation = true;
 
     // isCollection is read off the companion <bpmn:dataObject>, NOT off the reference.
@@ -510,17 +510,17 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
       if (companion?.attrs.isCollection === 'true') node.isCollection = true;
     }
 
-    // CallActivity: calledElement (OMG spec §10.2.3)
+    // CallActivity: calledElement (OMG spec §10.3.6)
     if (tag === 'callActivity' && child.attrs.calledElement) node.calledElement = child.attrs.calledElement;
 
-    // ScriptTask: scriptFormat + script body (OMG spec §10.2.5)
+    // ScriptTask: scriptFormat + script body (OMG spec §10.3.3)
     if (tag === 'scriptTask') {
       if (child.attrs.scriptFormat) node.scriptFormat = child.attrs.scriptFormat;
       const scriptEl = findChild(child, 'script');
       if (scriptEl?.text) node.script = scriptEl.text;
     }
 
-    // ServiceTask/SendTask/ReceiveTask: implementation, messageRef (OMG spec §10.2.5)
+    // ServiceTask/SendTask/ReceiveTask: implementation, messageRef (OMG spec §10.3.3)
     if (child.attrs.implementation && child.attrs.implementation !== '##WebService' && child.attrs.implementation !== '##unspecified') {
       node.implementation = child.attrs.implementation;
     }
@@ -543,15 +543,15 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
     const roleName = readRoleFromDom(child, resourcesById);
     if (roleName) node.role = roleName;
 
-    // EventBasedGateway: eventGatewayType (OMG spec §10.5.6). `instantiate` is read one line down
-    // and NOT under this guard — OMG grants it to ReceiveTask too (§10.2.4); see
+    // EventBasedGateway: eventGatewayType (OMG spec §10.6.6). `instantiate` is read one line down
+    // and NOT under this guard — OMG grants it to ReceiveTask too (§10.3.3); see
     // INSTANTIATE_TYPES's doc comment in moddle-import.js.
     if (tag === 'eventBasedGateway') {
       if (child.attrs.eventGatewayType && child.attrs.eventGatewayType !== 'Exclusive') node.eventGatewayType = child.attrs.eventGatewayType;
     }
     if (INSTANTIATE_TYPES.has(tag) && child.attrs.instantiate === 'true') node.instantiate = true;
 
-    // Event SubProcess: triggeredByEvent (OMG spec §10.2.4), also a Transaction —
+    // Event SubProcess: triggeredByEvent (OMG spec §10.3.5), also a Transaction —
     // see EVENT_SUBPROCESS_TYPES's doc comment in moddle-import.js
     if (EVENT_SUBPROCESS_TYPES.has(tag) && child.attrs.triggeredByEvent === 'true') node.isEventSubProcess = true;
 
@@ -627,7 +627,7 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
 function parseLanes(laneSet, lanes, nodeLaneMap) {
   for (const lane of findChildren(laneSet, 'lane')) {
     const laneObj = { id: lane.attrs.id, name: lane.attrs.name || lane.attrs.id };
-    // Nested lanes via childLaneSet (OMG spec §10.5)
+    // Nested lanes via childLaneSet (OMG spec §10.8)
     const childLaneSet = findChild(lane, 'childLaneSet');
     if (childLaneSet) {
       laneObj.children = [];

@@ -705,7 +705,7 @@ export function previewIsolateException(lc, { endId, attachTo, marker, cancelAct
   if (!host) return refusal(`Unbekannte Aufgabe: ${attachTo}`);
   // isActivity statt der frueheren TASK_TYPES-Pruefung: die alte Fassung ("Boundary-Ereignisse
   // haengen nur an Aufgaben") verweigerte legales BPMN. BoundaryEvent.attachedToRef ist laut OMG
-  // §10.4.3 Table 10.86 auf *Activity* typisiert, und SubProcess/Transaction/CallActivity sind
+  // §10.5.4 Table 10.91 auf *Activity* typisiert, und SubProcess/Transaction/CallActivity sind
   // Activity-Unterklassen — an einem Sub-Prozess haengt ein Boundary-Ereignis genauso zulaessig
   // wie an einer Aufgabe (der uebliche Fall fuer ein Error-Boundary-Event ueberhaupt).
   //

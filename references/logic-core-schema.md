@@ -1119,7 +1119,7 @@ subprocess or transaction at any depth, into the same top-level `associations` l
 are data nodes, linked by these associations.
 
 In the XML an `<association>` (with `associationDirection`) sits in the process's `<artifacts>`,
-next to the TextAnnotation or Group it connects — never in `<flowElements>` (OMG §10.7).
+next to the TextAnnotation or Group it connects — never in `<flowElements>` (OMG §8.4.1).
 
 ```json
 {
