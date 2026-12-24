@@ -1,6 +1,6 @@
 /**
- * Round-trip invariants of the `explicit-joins` view, and of an inline view that also splits mixed
- * gateways, over every top-level fixture.
+ * Round-trip invariants of the `explicit-joins` view, and of `lint-sauber` (joins, mixed gateways split,
+ * a diagram per collapsed subprocess), over every top-level fixture.
  *
  * Guarantees (a failure is a defect, never a reason to loosen the test): derivations are invisible
  * on the way back (transparency), every derivation is reported (hints match the XML markers), the
@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { runPipeline } from './pipeline.js';
 import { bpmnToLogicCore, bpmnToLogicCoreLegacy } from './import.js';
 import { loadNamedView } from '../shared/view.js';
+import { loadCatalog } from '../shared/catalog.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = resolve(__dirname, '../../tests/fixtures');
@@ -29,8 +30,9 @@ const FINDINGS_PATH = resolve(BENCH, 'view-di-findings.json');
 const UPDATE = process.env.UPDATE_VIEW_INVENTORIES === '1';
 
 const JOINS = loadNamedView('explicit-joins');
-// No shipped view sets mixedGateways, so this one is written here.
-const MIXED = { view: 'mixed-gateways', version: '1.0', derivations: { joinGateways: true, mixedGateways: true } };
+const LINT = loadNamedView('lint-sauber');
+// What lint-sauber is transparent against: the diagrams of collapsed subprocesses, nothing derived.
+const SUBPLANES = { view: 'sub-planes', version: '1.0', layout: { collapsedSubPlanes: true } };
 const DEFAULT = loadNamedView('default');
 const READERS = [['bpmnToLogicCore', bpmnToLogicCore], ['bpmnToLogicCoreLegacy', async (xml) => bpmnToLogicCoreLegacy(xml)]];
 
@@ -56,7 +58,7 @@ const DERIVED_PER_FIXTURE = {
   'wrapping-back-edge.json': 1,
 };
 
-/** The same under MIXED: the two fixtures with a mixed gateway get one join more per such gateway. */
+/** The same under lint-sauber: the two fixtures with a mixed gateway get one join more per such gateway. */
 const DERIVED_MIXED = {
   ...DERIVED_PER_FIXTURE,
   'bibliothek-ausleihe-gemischt.json': 3, // t6, and the mixed gM and g2
@@ -98,25 +100,26 @@ function normalise(value) {
 // Generated once per view at load time (describe.each needs the names while collecting). A model
 // the pipeline blocks on purpose has no XML and is not part of the corpus; the blocked list is
 // pinned so a fixture cannot drop out unnoticed.
-const results = {}; // name -> { plain, joined, again, mixed, mixedAgain }
+const results = {}; // name -> { plain, joined, again, planes, lint, lintAgain }
 const blocked = [];
 for (const n of modelNames) {
   const plain = await runPipeline(load(n), { view: DEFAULT });
   if (!plain.bpmnXml) { blocked.push(n); continue; }
   const joined = await runPipeline(load(n), { view: JOINS });
   const again = await runPipeline(load(n), { view: JOINS });
-  const mixed = await runPipeline(load(n), { view: MIXED });
-  const mixedAgain = await runPipeline(load(n), { view: MIXED });
-  results[n] = { plain, joined, again, mixed, mixedAgain };
+  const planes = await runPipeline(load(n), { view: SUBPLANES });
+  const lint = await runPipeline(load(n), { view: LINT });
+  const lintAgain = await runPipeline(load(n), { view: LINT });
+  results[n] = { plain, joined, again, planes, lint, lintAgain };
 }
 const names = Object.keys(results);
 
 /** The invariants of one view for the fixture `n`: `key` names its run in `results`, `againKey` a second one. */
-function viewInvariants(n, key, againKey) {
-  test.each(READERS)('transparency (%s): importing the view output gives the default output\'s model', async (_r, read) => {
+function viewInvariants(n, key, againKey, baseKey = 'plain') {
+  test.each(READERS)('transparency (%s): importing the view output gives the model of the base output', async (_r, read) => {
     const viaView = await read(results[n][key].bpmnXml);
-    const viaDefault = await read(results[n].plain.bpmnXml);
-    expect(normalise(viaView)).toEqual(normalise(viaDefault));
+    const viaBase = await read(results[n][baseKey].bpmnXml);
+    expect(normalise(viaView)).toEqual(normalise(viaBase));
   });
 
   test('hints match: one H01 per derived gateway and its onward flow in the XML', () => {
@@ -152,18 +155,58 @@ describe('explicit-joins over every top-level fixture', () => {
   describe.each(names)('%s', (n) => viewInvariants(n, 'joined', 'again'));
 });
 
-describe('joinGateways with mixedGateways over every top-level fixture', () => {
+describe('lint-sauber over every top-level fixture', () => {
+  const PLANES = ['bibliothek-ausleihe-ausweis.json', 'subprocess-collapsed-children.json'];
+
   test('the view derives exactly the pinned gateways per fixture', () => {
-    const actual = Object.fromEntries(names.map((n) => [n, markerCount(results[n].mixed.bpmnXml)]).filter(([, c]) => c > 0));
+    const actual = Object.fromEntries(names.map((n) => [n, markerCount(results[n].lint.bpmnXml)]).filter(([, c]) => c > 0));
     expect(actual).toEqual(DERIVED_MIXED);
   });
 
-  test('a fixture without a mixed gateway gets the output of explicit-joins', () => {
-    const differ = names.filter((n) => results[n].mixed.bpmnXml !== results[n].joined.bpmnXml || results[n].mixed.svg !== results[n].joined.svg);
-    expect(differ).toEqual(['bibliothek-ausleihe-gemischt.json', 'raumbuchung-gemischt-parallel.json']);
+  test('a diagram of its own for each collapsed subprocess, in exactly these fixtures', () => {
+    const diagrams = (r) => (r.bpmnXml.match(/<bpmndi:BPMNDiagram /g) ?? []).length;
+    expect(names.filter((n) => diagrams(results[n].lint) > 1)).toEqual(PLANES);
+    for (const n of names) expect([n, diagrams(results[n].lint)]).toEqual([n, diagrams(results[n].planes)]);
   });
 
-  describe.each(names)('%s', (n) => viewInvariants(n, 'mixed', 'mixedAgain'));
+  test('only a mixed gateway or a collapsed subprocess sets it apart from explicit-joins', () => {
+    const xml = names.filter((n) => results[n].lint.bpmnXml !== results[n].joined.bpmnXml);
+    expect(xml).toEqual(['bibliothek-ausleihe-ausweis.json', 'bibliothek-ausleihe-gemischt.json',
+      'raumbuchung-gemischt-parallel.json', 'subprocess-collapsed-children.json']);
+    // the picture of the main diagram is the same with and without the sub-planes
+    expect(names.filter((n) => results[n].lint.svg !== results[n].joined.svg))
+      .toEqual(['bibliothek-ausleihe-gemischt.json', 'raumbuchung-gemischt-parallel.json']);
+  });
+
+  describe.each(names)('%s', (n) => viewInvariants(n, 'lint', 'lintAgain', 'planes'));
+});
+
+describe('RF4: an own view with lanes and the lint-sauber keys on a 2.x model', () => {
+  const root = resolve(__dirname, '../../tests/fixtures-v2');
+  const model = () => JSON.parse(readFileSync(resolve(root, 'sichten/bestellung-rechnung-zugeklappt.json'), 'utf8'));
+  const catalog = loadCatalog(resolve(root, 'bestellung-catalog.json'));
+  const own = { view: 'rollen-lint', version: '1.0', lanes: 'role', derivations: { joinGateways: true, mixedGateways: true }, layout: { collapsedSubPlanes: true } };
+  const base = { view: 'rollen-planes', version: '1.0', lanes: 'role', layout: { collapsedSubPlanes: true } };
+
+  /** The fixture merges nowhere; `loop` sends the payment back to the check, inside the collapsed subprocess. */
+  const withLoop = () => {
+    const lc = model();
+    const sub = lc.nodes.find((n) => n.id === 'abrechnen');
+    sub.nodes.push({ id: 'r_ok', type: 'exclusiveGateway', name: 'Zahlung angewiesen?' });
+    sub.edges = sub.edges.filter((e) => e.id !== 'r3');
+    sub.edges.push({ id: 'r3', source: 'r_zahlen', target: 'r_ok' },
+      { id: 'r4', source: 'r_ok', target: 'r_end', label: 'ja' }, { id: 'r5', source: 'r_ok', target: 'r_pruefen', label: 'nein' });
+    return lc;
+  };
+
+  test.each([['the fixture as it is', model, 0], ['with a loop in the subprocess', withLoop, 1]])('%s: transparent, one H01 per derived join', async (_n, make, joins) => {
+    const a = await runPipeline(make(), { view: own, catalog });
+    const b = await runPipeline(make(), { view: base, catalog });
+    expect((a.bpmnXml.match(/<bpmndi:BPMNDiagram /g) ?? []).length).toBe(2);
+    for (const [, read] of READERS) expect(normalise(await read(a.bpmnXml))).toEqual(normalise(await read(b.bpmnXml)));
+    expect(markerCount(a.bpmnXml)).toBe(joins);
+    expect((a.validation.hints ?? []).filter((h) => h.code === 'H01').length).toBe(joins);
+  });
 });
 
 describe('inventories', () => {

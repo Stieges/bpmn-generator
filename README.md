@@ -307,7 +307,7 @@ bpmn-generator/
 │   ├── omg-spec/                         Normative DMN 1.3 XSDs
 │   └── review-set/                       Third-party fixtures for visual review (sources and licenses in its README)
 ├── rules/                                Rule profiles (default, strict, DMN default/best-practice; custom/)
-├── views/                                Views (default, explicit-joins, aligned-ports, centered-ports, rollen, einheiten, organigramm, systeme, ueberblick, schleifen-vorwaerts): named processing settings outside the model
+├── views/                                Views (default, explicit-joins, aligned-ports, centered-ports, rollen, einheiten, organigramm, systeme, ueberblick, schleifen-vorwaerts, lint-sauber): named processing settings outside the model
 ├── scripts/                              Pipeline modules (see above)
 ├── docs/                                 Screenshots and guides
 └── tests/
@@ -424,8 +424,8 @@ The format: `view` (the name), `version` (`"1.0"`), and the optional `descriptio
 `visualRefinement`, `poolOrder`, `elkWrapping`, `cycleBreaking`, `layerSpacing`, `reserveAttachedSpace`), `lanes` (format 2.x models), `derivations` (`joinGateways`, `mixedGateways`) and `hide` (`automatic`, `types`, `steps`; format 2.x models, see `references/logic-core-schema.md`, "Hiding steps"). Unknown keys are
 rejected at every level.
 
-Ten views ship. `centered-ports` switches `layout.alignParticipantPorts` off: a message flow to or from a participant (a black-box pool, or an expanded pool named as endpoint) then docks at the middle of the participant's band, as it did before docking level with its other end became the default. `aligned-ports` sets the same key to `true`; that is the default now, so the view is kept as a compatibility alias and its diagram equals a call without a view (the `.bpmn` of a format 2.x model records the view's name, as with every view). `rollen`, `einheiten`, `organigramm` (units nested along `partOf`) and `systeme` (one lane per system of the task, format 2.1) form the lanes of a format 2.x model. `ueberblick` forms role lanes and hides the automatic steps (an automatic task without a performer): the diagram is an overview, the model, the rule verdict and the tables stay complete, and the flows are bridged around what is left out. A view of your own can hide steps by type or by id (`hide`, see `references/logic-core-schema.md`, "Hiding steps"); the diagram of such a view is read-only, so save it as `<process>.<view>.bpmn`. `schleifen-vorwaerts` sets `layout.cycleBreaking` to `depth-first`: a review loop reads from left to right, and only the flow that closes it runs back. Without it the layout can place the start of such a loop on the right and run a forward flow from right to left. The price: the diagram gets wider, and the closing flow can get long and cross other flows or a label (hint H18); a process without a loop normally stays as it is. `default` derives nothing, and its output is byte-identical to a call without a
-view. `explicit-joins` switches on the join-gateway derivation and names no rule profile. Like the
+Eleven views ship. `centered-ports` switches `layout.alignParticipantPorts` off: a message flow to or from a participant (a black-box pool, or an expanded pool named as endpoint) then docks at the middle of the participant's band, as it did before docking level with its other end became the default. `aligned-ports` sets the same key to `true`; that is the default now, so the view is kept as a compatibility alias and its diagram equals a call without a view (the `.bpmn` of a format 2.x model records the view's name, as with every view). `rollen`, `einheiten`, `organigramm` (units nested along `partOf`) and `systeme` (one lane per system of the task, format 2.1) form the lanes of a format 2.x model. `ueberblick` forms role lanes and hides the automatic steps (an automatic task without a performer): the diagram is an overview, the model, the rule verdict and the tables stay complete, and the flows are bridged around what is left out. A view of your own can hide steps by type or by id (`hide`, see `references/logic-core-schema.md`, "Hiding steps"); the diagram of such a view is read-only, so save it as `<process>.<view>.bpmn`. `schleifen-vorwaerts` sets `layout.cycleBreaking` to `depth-first`: a review loop reads from left to right, and only the flow that closes it runs back. Without it the layout can place the start of such a loop on the right and run a forward flow from right to left. The price: the diagram gets wider, and the closing flow can get long and cross other flows or a label (hint H18); a process without a loop normally stays as it is. `default` derives nothing, and its output is byte-identical to a call without a
+view. `explicit-joins` switches on the join-gateway derivation and names no rule profile. `lint-sauber` removes the findings of `bpmnlint` that the generator causes: see "A diagram bpmnlint accepts" below. Like the
 `rules/` profiles, the `views/` files are part of a repository checkout and live outside the npm
 package: in an npm install, view names are refused and view files are read by path. A small view can be given
 inline instead, for example `{"view":"schleifen-vorwaerts","version":"1.0","layout":{"cycleBreaking":"depth-first"}}`.
@@ -439,6 +439,18 @@ Precedence: an explicit option of the call wins over the view's value, which win
 | Library | `runPipeline(lc, { view })` with a path or an inline object |
 | MCP | `view` as a shipped view name or an inline view object on `generate_bpmn`, `validate_bpmn` and `orchestrate_bpmn`; an inline object must not carry `ruleProfile` (give the tool argument `ruleProfile`) |
 | HTTP | `view` as an inline object on `/api/v1/generate`, `/api/v1/validate` and `/api/v1/orchestrate`; it must not carry `ruleProfile` (the request's own `ruleProfile` field applies). A rejected view answers `400` with status `view_error` |
+
+### A diagram bpmnlint accepts
+
+`--view=lint-sauber` switches on both derivations below and `layout.collapsedSubPlanes` (a diagram of its own for the content of every collapsed subprocess). Over MCP the name works too; over HTTP, or as an inline view, give the same keys:
+
+```json
+{"view":"lint-sauber","version":"1.0","derivations":{"joinGateways":true,"mixedGateways":true},"layout":{"collapsedSubPlanes":true}}
+```
+
+What it promises is **no finding of class generator** under `bpmnlint:recommended` on the bundled example models, not an empty report: findings the model itself causes stay (in deliberately odd fixtures: a subprocess without start and end event, a gateway with one flow in and one out, a start event with several flows out), and each is pinned with its reason in `tests/bench/bpmnlint-known-findings.json`. A mixed complex gateway is left alone, and what a sub-plane does not draw (a message flow or association that ends inside a collapsed subprocess, the data references of a step in one) stays in the XML only, where `bpmnlint` can report it as `no-bpmndi`. Importing the `.bpmn` gives the same model as without the derivations. The picture changes: the added gateways move things, so a diagram usually gets somewhat longer and larger (the figures are in the CHANGELOG).
+
+A call takes one view. To have lanes as well (format 2.x), write a view file of your own with the same keys, for example `{"view":"rollen-lint","version":"1.0","lanes":"role","derivations":{"joinGateways":true,"mixedGateways":true},"layout":{"collapsedSubPlanes":true}}`.
 
 ### The join-gateway derivation
 

@@ -27,7 +27,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const fixturesDir = join(__dirname, '..', '..', 'tests', 'fixtures');
 export const SNAPSHOT_PATH = join(__dirname, '..', '..', 'tests', 'bench', 'view-output-hashes.json');
 
-export const VIEW_NAMES = ['default', 'schleifen-vorwaerts'];
+export const VIEW_NAMES = ['default', 'schleifen-vorwaerts', 'lint-sauber'];
 
 const DESCRIPTION = 'SHA-256 of BPMN XML and SVG per view and top-level fixture, shipped layout switches; '
   + 'null = blocked by the rules. Rewrite only when a view\'s output is meant to change; an elkjs update can move it.';

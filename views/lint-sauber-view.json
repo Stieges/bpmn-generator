@@ -1,0 +1,7 @@
+{
+  "view": "lint-sauber",
+  "version": "1.0",
+  "description": "Removes the bpmnlint findings the generator causes: explicit joins, mixed gateways split, a diagram per collapsed subprocess.",
+  "derivations": { "joinGateways": true, "mixedGateways": true },
+  "layout": { "collapsedSubPlanes": true }
+}

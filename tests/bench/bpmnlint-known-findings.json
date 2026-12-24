@@ -1,5 +1,5 @@
 {
-  "_": "Known bpmnlint findings on the generated fixtures, compared by scripts/bench/bpmnlint-fixtures.test.js. One entry per (fixture, rule, element id) and the settings it occurs in: \"default\" (no view), \"explicit-joins\" (that view) and \"mixed-gateways\" (an inline view with joinGateways and mixedGateways). class \"model\": the fixture models it that way, the entry stays. class \"generator\": the generator causes it, the entry should go when the generator is fixed. A new finding and a pinned finding that no longer occurs both fail the test; edit this list by hand, with a reason per entry.",
+  "_": "Known bpmnlint findings on the generated fixtures, compared by scripts/bench/bpmnlint-fixtures.test.js. One entry per (fixture, rule, element id) and the settings it occurs in: \"default\" (no view), \"explicit-joins\" (that view) and \"lint-sauber\" (that view). class \"model\": the fixture models it that way, the entry stays. class \"generator\": the generator causes it, the entry should go when the generator is fixed. A new finding and a pinned finding that no longer occurs both fail the test; edit this list by hand, with a reason per entry.",
   "linter": "bpmnlint 12.2.0",
   "skipped": [
     "deadlock-process"
@@ -12,7 +12,7 @@
       "settings": [
         "default",
         "explicit-joins",
-        "mixed-gateways"
+        "lint-sauber"
       ],
       "class": "model",
       "reason": "the fixture is an element inventory: this gateway has one incoming and one outgoing flow"
@@ -23,8 +23,7 @@
       "id": "c_e",
       "settings": [
         "default",
-        "explicit-joins",
-        "mixed-gateways"
+        "explicit-joins"
       ],
       "class": "generator",
       "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
@@ -35,8 +34,7 @@
       "id": "c_s",
       "settings": [
         "default",
-        "explicit-joins",
-        "mixed-gateways"
+        "explicit-joins"
       ],
       "class": "generator",
       "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
@@ -47,8 +45,7 @@
       "id": "ce1",
       "settings": [
         "default",
-        "explicit-joins",
-        "mixed-gateways"
+        "explicit-joins"
       ],
       "class": "generator",
       "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
@@ -59,8 +56,7 @@
       "id": "ce2",
       "settings": [
         "default",
-        "explicit-joins",
-        "mixed-gateways"
+        "explicit-joins"
       ],
       "class": "generator",
       "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
@@ -71,8 +67,7 @@
       "id": "i_e",
       "settings": [
         "default",
-        "explicit-joins",
-        "mixed-gateways"
+        "explicit-joins"
       ],
       "class": "generator",
       "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
@@ -83,8 +78,7 @@
       "id": "i_s",
       "settings": [
         "default",
-        "explicit-joins",
-        "mixed-gateways"
+        "explicit-joins"
       ],
       "class": "generator",
       "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
@@ -95,8 +89,7 @@
       "id": "i_t",
       "settings": [
         "default",
-        "explicit-joins",
-        "mixed-gateways"
+        "explicit-joins"
       ],
       "class": "generator",
       "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
@@ -107,8 +100,7 @@
       "id": "ie1",
       "settings": [
         "default",
-        "explicit-joins",
-        "mixed-gateways"
+        "explicit-joins"
       ],
       "class": "generator",
       "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
@@ -119,8 +111,7 @@
       "id": "ie2",
       "settings": [
         "default",
-        "explicit-joins",
-        "mixed-gateways"
+        "explicit-joins"
       ],
       "class": "generator",
       "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
@@ -131,8 +122,7 @@
       "id": "inner",
       "settings": [
         "default",
-        "explicit-joins",
-        "mixed-gateways"
+        "explicit-joins"
       ],
       "class": "generator",
       "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
@@ -347,7 +337,7 @@
       "settings": [
         "default",
         "explicit-joins",
-        "mixed-gateways"
+        "lint-sauber"
       ],
       "class": "model",
       "reason": "the fixture gives this collapsed subprocess two tasks and one flow, no end event (optional in BPMN)"
@@ -358,8 +348,7 @@
       "id": "a_end",
       "settings": [
         "default",
-        "explicit-joins",
-        "mixed-gateways"
+        "explicit-joins"
       ],
       "class": "generator",
       "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
@@ -370,8 +359,7 @@
       "id": "a_start",
       "settings": [
         "default",
-        "explicit-joins",
-        "mixed-gateways"
+        "explicit-joins"
       ],
       "class": "generator",
       "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
@@ -382,8 +370,7 @@
       "id": "a_task",
       "settings": [
         "default",
-        "explicit-joins",
-        "mixed-gateways"
+        "explicit-joins"
       ],
       "class": "generator",
       "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
@@ -394,8 +381,7 @@
       "id": "af1",
       "settings": [
         "default",
-        "explicit-joins",
-        "mixed-gateways"
+        "explicit-joins"
       ],
       "class": "generator",
       "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
@@ -406,8 +392,7 @@
       "id": "af2",
       "settings": [
         "default",
-        "explicit-joins",
-        "mixed-gateways"
+        "explicit-joins"
       ],
       "class": "generator",
       "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
@@ -418,8 +403,7 @@
       "id": "b_task1",
       "settings": [
         "default",
-        "explicit-joins",
-        "mixed-gateways"
+        "explicit-joins"
       ],
       "class": "generator",
       "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
@@ -430,8 +414,7 @@
       "id": "b_task2",
       "settings": [
         "default",
-        "explicit-joins",
-        "mixed-gateways"
+        "explicit-joins"
       ],
       "class": "generator",
       "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
@@ -442,8 +425,7 @@
       "id": "bf1",
       "settings": [
         "default",
-        "explicit-joins",
-        "mixed-gateways"
+        "explicit-joins"
       ],
       "class": "generator",
       "reason": "child of a collapsed subprocess: present in the semantic XML, but the file has one diagram plane and no shape or edge for it"
@@ -455,7 +437,7 @@
       "settings": [
         "default",
         "explicit-joins",
-        "mixed-gateways"
+        "lint-sauber"
       ],
       "class": "model",
       "reason": "last task of a subprocess the fixture models without an end event"
@@ -467,7 +449,7 @@
       "settings": [
         "default",
         "explicit-joins",
-        "mixed-gateways"
+        "lint-sauber"
       ],
       "class": "model",
       "reason": "first task of a subprocess the fixture models without a start event"
@@ -479,7 +461,7 @@
       "settings": [
         "default",
         "explicit-joins",
-        "mixed-gateways"
+        "lint-sauber"
       ],
       "class": "model",
       "reason": "the fixture gives this collapsed subprocess two tasks and one flow, no start event (optional in BPMN)"
@@ -501,7 +483,7 @@
       "settings": [
         "default",
         "explicit-joins",
-        "mixed-gateways"
+        "lint-sauber"
       ],
       "class": "model",
       "reason": "the fixture gives this subprocess two unconditional outgoing flows (a parallel split in BPMN)"
@@ -513,7 +495,7 @@
       "settings": [
         "default",
         "explicit-joins",
-        "mixed-gateways"
+        "lint-sauber"
       ],
       "class": "model",
       "reason": "the fixture gives this subprocess two plain start events"

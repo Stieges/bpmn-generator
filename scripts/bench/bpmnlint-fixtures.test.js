@@ -1,7 +1,7 @@
 /**
  * The fence around what bpmnlint (`bpmnlint:recommended`, no plugin) says about the generated
  * fixtures: every top-level fixture and every tests/fixtures-v2 model, without a view and under
- * the view `explicit-joins` and an inline view that also splits mixed gateways, against the pinned list tests/bench/bpmnlint-known-findings.json.
+ * the views `explicit-joins` and `lint-sauber`, against the pinned list tests/bench/bpmnlint-known-findings.json.
  * A new finding fails, and so does a pinned finding that no longer occurs — the list cannot rot.
  *
  * The linter runs in a child process (bench/bpmnlint-fixtures.mjs), one per setting, all at once:
@@ -25,7 +25,7 @@ const pinned = JSON.parse(readFileSync(PINNED_PATH, 'utf8'));
 const SETTINGS = {
   default: [],
   'explicit-joins': ['--view=explicit-joins'],
-  'mixed-gateways': ['--inline-view={"view":"mixed-gateways","version":"1.0","derivations":{"joinGateways":true,"mixedGateways":true}}'],
+  'lint-sauber': ['--view=lint-sauber'],
 };
 const CLASSES = ['model', 'generator'];
 
@@ -89,6 +89,31 @@ describe('the pinned list itself', () => {
     }
     expect(problems).toEqual([]);
   });
+
+  test('lint-sauber: no finding of class generator, the 7 model findings in 3 fixtures (spec 5.4)', () => {
+    const under = pinned.findings.filter((e) => e.settings.includes('lint-sauber'));
+    expect(under.filter((e) => e.class === 'generator')).toEqual([]);
+    expect(under.map((e) => `${e.fixture} ${e.rule} ${e.id}`).sort()).toEqual([
+      'all-element-classes superfluous-gateway g',
+      'subprocess-collapsed-children end-event-required B', 'subprocess-collapsed-children no-implicit-end b_task2',
+      'subprocess-collapsed-children no-implicit-start b_task1', 'subprocess-collapsed-children start-event-required B',
+      'subprocess-merge-fanout no-implicit-split batch', 'subprocess-merge-fanout single-blank-start-event batch']);
+  });
+});
+
+// RF4: a view of one's own with lanes and the keys of lint-sauber, on a 2.x model outside the listed ones.
+(runComparison ? describe : describe.skip)('a model named with --model', () => {
+  const own = { view: 'rollen-lint', version: '1.0', lanes: 'role', derivations: { joinGateways: true, mixedGateways: true }, layout: { collapsedSubPlanes: true } };
+
+  test('RF4: a 2.x model under lanes and the lint-sauber keys has no finding', async () => {
+    const r = await runScript(['--model=../tests/fixtures-v2/sichten/bestellung-rechnung-zugeklappt.json',
+      '--inline-view=' + JSON.stringify(own), 'extra/bestellung-rechnung-zugeklappt']);
+    expect(r.view).toBe('rollen-lint');
+    expect(r.models).toEqual(['extra/bestellung-rechnung-zugeklappt']);
+    expect(r.skipped).toEqual([]);
+    expect(r.parseWarnings).toEqual([]);
+    expect(r.findings).toEqual([]);
+  }, 120000);
 });
 
 (runComparison ? describe : describe.skip)('bpmnlint findings on the generated fixtures', () => {
