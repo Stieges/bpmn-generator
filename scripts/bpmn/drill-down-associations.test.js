@@ -82,6 +82,40 @@ describe('collapseSubProcesses: an association into a subprocess that loses its 
     expect(collapsed(written, { expanded: false })).toEqual(written);
   });
 
+  test('a note linked to a flow inside: the subprocess stands for the flow as it does for a step', () => {
+    expect(collapsed([{ id: 'as1', source: 'note', target: 'i1' }, { id: 'as2', source: 'j1', target: 'card' }]))
+      .toEqual([{ id: 'as1', source: 'note', target: 'sub' }, { id: 'as2', source: 'sub', target: 'card' }]);
+  });
+
+  test('an undirected link read from the other end is the same link; a directed one is another', () => {
+    expect(collapsed([{ id: 'as1', source: 'note', target: 't' }, { id: 'as2', source: 'deep', target: 'note' }]))
+      .toEqual([{ id: 'as1', source: 'note', target: 'sub' }]);
+    expect(collapsed([{ id: 'as1', source: 'card', target: 't', directed: true }, { id: 'as2', source: 'deep', target: 'card', directed: true },
+      { id: 'as3', source: 'card', target: 'deep', directed: true }, { id: 'as4', source: 'card', target: 't' }]))
+      .toEqual([{ id: 'as1', source: 'card', target: 'sub', directed: true }, { id: 'as2', source: 'sub', target: 'card', directed: true },
+        { id: 'as4', source: 'card', target: 'sub' }]);
+  });
+
+  test('a model that is one process without pools is treated the same', () => {
+    const { pools: [process], ...rest } = library({ associations: [{ id: 'as1', source: 'note', target: 't' }, { id: 'as2', source: 'noteIn', target: 'e' }] });
+    expect(collapseSubProcesses({ ...process, ...rest }).associations).toEqual([{ id: 'as1', source: 'note', target: 'sub' }]);
+  });
+
+  test('a note inside a subprocess that is collapsed in the model is still there and keeps its link', () => {
+    const lc = library({ associations: [{ id: 'as1', source: 'noteKept', target: 't' }] });
+    lc.pools[0].nodes.push({ id: 'closed', type: 'subProcess', name: 'Mahnung schreiben', lane: 'L', isExpanded: false,
+      nodes: [{ id: 'ca', type: 'startEvent', name: 'Frist abgelaufen' }, { id: 'cz', type: 'endEvent', name: 'Mahnung geschrieben' },
+        { id: 'noteKept', type: 'textAnnotation', name: 'Nach vier Wochen' }],
+      edges: [{ id: 'c1', source: 'ca', target: 'cz' }] });
+    expect(collapseSubProcesses(lc).associations).toEqual([{ id: 'as1', source: 'noteKept', target: 'sub' }]);
+  });
+
+  test('an id the parent still has names that element, not the one of the same id inside', () => {
+    const lc = library({ associations: [{ id: 'as1', source: 'note', target: 't' }] });
+    lc.pools[0].nodes.push({ id: 't', type: 'userTask', name: 'Mahnung schreiben', lane: 'L' });
+    expect(collapseSubProcesses(lc).associations).toEqual([{ id: 'as1', source: 'note', target: 't' }]);
+  });
+
   test('a model without associations gets none', () => {
     expect(collapseSubProcesses(library())).not.toHaveProperty('associations');
   });
@@ -99,6 +133,11 @@ describe('extractSubProcessAsLogicCore: associations of the content', () => {
     expect(extractSubProcessAsLogicCore(lc, 'inner')).not.toHaveProperty('associations');
   });
 
+  test('a link of a note inside to a flow inside comes along as well', () => {
+    const lc = library({ associations: [{ id: 'as1', source: 'noteIn', target: 'i2' }, { id: 'as2', source: 'noteIn', target: 'j1' }, { id: 'as3', source: 'noteIn', target: 'f1' }] });
+    expect(extractSubProcessAsLogicCore(lc, 'sub').associations.map((a) => a.id)).toEqual(['as1', 'as2']);
+  });
+
   test('without such a link the result has no associations key', () => {
     expect(Object.keys(extractSubProcessAsLogicCore(library(), 'sub'))).toEqual(['pools']);
   });
@@ -111,9 +150,10 @@ describe('generateDiagramSet: no reference to an element the diagram does not ha
     const set = await generateDiagramSet(library({ associations: [
       { id: 'as1', source: 'note', target: 't' }, { id: 'as2', source: 'card', target: 'deep', directed: true },
       { id: 'as3', source: 'noteIn', target: 'e' }, { id: 'as4', source: 'noteIn', target: 't' },
+      { id: 'as5', source: 'note', target: 'i1' }, { id: 'as6', source: 'noteIn', target: 'i2' },
     ] }), {});
     expect(refs(set.parent.bpmnXml)).toEqual([['note', 'sub'], ['card', 'sub']]);
-    expect(refs(set.subProcesses.sub.bpmnXml)).toEqual([['noteIn', 't']]);
+    expect(refs(set.subProcesses.sub.bpmnXml)).toEqual([['noteIn', 't'], ['noteIn', 'i2']]);
     expect(refs(set.subProcesses.inner.bpmnXml)).toEqual([]);
     for (const result of [set.parent, ...Object.values(set.subProcesses)]) {
       expect(result.bpmnXml).not.toContain('undefined');

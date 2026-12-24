@@ -603,27 +603,29 @@ function findExpandedSubProcesses(nodes, parentPath = []) {
   return result;
 }
 
-/** The ids of `nodes` and of everything below them. */
-function idsBelow(nodes, ids = new Set()) {
-  for (const node of nodes || []) {
+/** The ids of the nodes and flows of `container` (a process or a subprocess), at any depth. */
+function idsBelow(container, ids = new Set()) {
+  for (const edge of container.edges || []) ids.add(edge.id);
+  for (const node of container.nodes || []) {
     ids.add(node.id);
-    idsBelow(node.nodes, ids);
+    idsBelow(node, ids);
   }
   return ids;
 }
 
 /**
- * The associations of a parent diagram. `boxOf` gives, for the id of a node that left with the
- * content of a subprocess, the subprocess left in its place. A note, group or data object that is
- * still there is linked to that subprocess instead of the step it named; a link whose note left as
- * well is dropped (the diagram of the subprocess shows it), and so is one the note already has to
- * that subprocess. Links that touch no removed node stay as written.
+ * The associations of a parent diagram. `boxOf` gives, for the id of a node or flow that left with
+ * the content of a subprocess, the subprocess left in its place. A note, group or data object that
+ * is still there is linked to that subprocess instead of the element it named; a link whose note
+ * left as well is dropped (the diagram of the subprocess shows it), and so is one the note already
+ * has to that subprocess in the same direction. Links that touch no removed element stay as written.
  */
 function liftAssociations(lc, boxOf) {
   const typeOf = new Map();
   const collect = (nodes) => { for (const n of nodes || []) { typeOf.set(n.id, n.type); collect(n.nodes); } };
   for (const proc of lc.pools ? lc.pools : [lc]) collect(proc.nodes);
-  const keyOf = (a) => JSON.stringify([a.source, a.target, a.directed === true]);
+  // An undirected link is the same link read from either end.
+  const keyOf = (a) => JSON.stringify(a.directed === true ? [a.source, a.target, true] : [...[a.source, a.target].sort(), false]);
   const touched = (a) => boxOf.has(a.source) || boxOf.has(a.target);
   const seen = new Set(lc.associations.filter((a) => !touched(a)).map(keyOf));
   return lc.associations.flatMap((a) => {
@@ -640,7 +642,7 @@ function liftAssociations(lc, boxOf) {
 /**
  * Deep-clone LogicCore with all expanded subprocesses collapsed.
  * Collapsed = remove inner nodes/edges, set isExpanded: false. An association that named a removed
- * node follows liftAssociations, so the parent diagram refers to nothing it does not have.
+ * node or flow follows liftAssociations, so the parent diagram refers to nothing it does not have.
  */
 function collapseSubProcesses(logicCore) {
   const lc = JSON.parse(JSON.stringify(logicCore));
@@ -649,13 +651,15 @@ function collapseSubProcesses(logicCore) {
   for (const proc of processes) {
     proc.nodes = (proc.nodes || []).map(n => {
       if (n.type === 'subProcess' && n.isExpanded) {
-        for (const id of idsBelow(n.nodes)) boxOf.set(id, n.id);
+        for (const id of idsBelow(n)) boxOf.set(id, n.id);
         const { nodes: _n, edges: _e, ...rest } = n;
         return { ...rest, isExpanded: false };
       }
       return n;
     });
   }
+  // An id the parent still has (a model with the same id inside and outside) names that element.
+  for (const proc of processes) for (const id of idsBelow(proc)) boxOf.delete(id);
   if (boxOf.size && Array.isArray(lc.associations)) lc.associations = liftAssociations(lc, boxOf);
   return lc;
 }
@@ -663,13 +667,13 @@ function collapseSubProcesses(logicCore) {
 /**
  * Extract a subprocess's internal flow as a standalone Logic-Core. A valid `language` of the
  * source root comes along (first key), so a child diagram names the language of its parent, and so
- * do the associations whose two ends lie inside the subprocess (last key).
+ * do the associations whose two ends (nodes or flows) lie inside the subprocess (last key).
  */
 function extractSubProcessAsLogicCore(logicCore, subProcessId) {
   const sub = findSubProcessAsLogicCore(logicCore, subProcessId);
   if (!sub) return sub;
   const language = languageTag(logicCore);
-  const inside = idsBelow(sub.pools[0].nodes);
+  const inside = idsBelow(sub.pools[0]);
   const associations = (Array.isArray(logicCore.associations) ? logicCore.associations : [])
     .filter((a) => inside.has(a.source) && inside.has(a.target));
   return { ...(language !== null ? { language } : {}), ...sub, ...(associations.length ? { associations } : {}) };
