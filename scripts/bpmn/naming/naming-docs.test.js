@@ -145,7 +145,7 @@ describe('the fields change no behaviour', () => {
     return out;
   }
 
-  test('all 32 fixtures are in the language map', () => {
+  test('all 33 fixtures are in the language map', () => {
     expect(readdirSync(root).filter((f) => f.endsWith('.json') && !f.endsWith('.expected.json'))).toHaveLength(33);
   });
 

@@ -120,8 +120,17 @@ describe('layoutSubPlanes: one laid out plane per collapsed container with child
   });
 
   test('elkWrapping never reaches a sub-plane; the other layout options do', async () => {
+    // Long enough that the main diagram, with the same chain at the top level, does wrap.
+    const steps = Array.from({ length: 20 }, (_, i) => ({ id: `t${i}`, type: 'task', name: `Schritt ${i}` }));
+    const nodes = [{ id: 'on', type: 'startEvent', name: 'Beginn' }, ...steps, { id: 'off', type: 'endEvent', name: 'Fertig' }];
+    const chain = { nodes, edges: nodes.slice(1).map((n, i) => ({ id: `k${i}`, source: nodes[i].id, target: n.id })) };
+    const rows = (coords) => new Set(steps.map((t) => coords[t.id].y)).size;
+    const lc = { id: 'p', name: 'Ausleihe', ...around('p', { id: 'A', type: 'subProcess', name: 'Regal prüfen', ...structuredClone(chain) }) };
+    for (const elkWrapping of ['auto', 'always']) {
+      expect(rows((await runPipeline({ id: 'q', name: 'Regal prüfen', ...structuredClone(chain) }, { elkWrapping })).coordMap.coords)).toBeGreaterThan(1);
+      expect(rows((await layoutSubPlanes(lc, { elkWrapping }))[0].coordMap.coords)).toBe(1);
+    }
     const plain = await layoutSubPlanes(collapsed(), {});
-    expect(await layoutSubPlanes(collapsed(), { elkWrapping: 'always' })).toEqual(plain);
     const spread = await layoutSubPlanes(collapsed(), { layerSpacing: 200 });
     expect(spread[1].coordMap.coords.b_task2.x).toBeGreaterThan(plain[1].coordMap.coords.b_task2.x);
   });
@@ -170,6 +179,21 @@ describe('sub-planes in the written file', () => {
     expect(plane).toMatch(/bpmnElement="af1">(?:(?!<\/bpmndi:BPMNEdge>)[\s\S])*<bpmndi:BPMNLabel>/);
   });
 
+  test('a plane is written as the main diagram of the same content: every shape, flow and label, also in an expanded subprocess', async () => {
+    const lc = threeLevels();
+    const [, A] = lc.nodes;
+    const [, B] = A.nodes;
+    A.edges[0].label = 'vollständig';
+    B.edges[0].label = 'bar bezahlt';
+    const C = B.nodes[1];
+    C.nodes = C.nodes.filter((n) => !['d', 'n', 'g'].includes(n.id)); // the main diagram still gives them a place
+    const content = (xml, plane) => xml.match(new RegExp(`<bpmndi:BPMNPlane id="${plane}"[^>]*>([\\s\\S]*?)</bpmndi:BPMNPlane>`))[1];
+    const alone = content((await runPipeline({ id: 'A', name: A.name, nodes: A.nodes, edges: A.edges })).bpmnXml, 'BPMNPlane_1');
+    // The names of A's and B's start and end event, and the two flow labels.
+    expect(alone.match(/<bpmndi:BPMNLabel>/g).length).toBeGreaterThanOrEqual(6);
+    expect(content((await runPipeline(lc, ON)).bpmnXml, 'BPMNPlane_A')).toBe(alone);
+  });
+
   test('a view switches it on; an option of the call wins, and anything but a boolean is refused', async () => {
     const view = { view: 'sub-planes', version: '1.0', layout: { collapsedSubPlanes: true } };
     expect(diagramIds((await runPipeline(collapsed(), { view })).bpmnXml)).toHaveLength(3);
@@ -197,6 +221,30 @@ describe('sub-planes in the written file', () => {
     expect(issues.map((i) => [i.code, i.severity])).toEqual([['DI12', 'WARNING']]);
     expect(issues[0].message).toMatch(/^\[BPMNPlane_X\] /);
     expect(issues[0].elements).toEqual(['a', 'b', 'BPMNPlane_X']);
+  });
+
+  test('the DI08 threshold given applies, not the default of the check', () => {
+    // The last segment runs 12 px along the top side of b.
+    const plane = {
+      planeId: 'BPMNPlane_X',
+      lc: { id: 'X', nodes: [{ id: 'a', type: 'task' }, { id: 'b', type: 'task' }], edges: [{ id: 'f', source: 'a', target: 'b' }] },
+      coordMap: { coords: { a: { x: 0, y: 0, w: 100, h: 80 }, b: { x: 200, y: 40, w: 100, h: 80 } },
+        edgeCoords: { f: [{ x: 100, y: 40 }, { x: 212, y: 40 }] }, edgeLabels: {}, nodeLabels: {} },
+    };
+    expect(subPlaneDiagnostics([plane], 5).map((i) => i.code)).toEqual(['DI08']);
+    expect(subPlaneDiagnostics([plane], 20)).toEqual([]);
+  });
+
+  // Two flows with one id, in the collapsed subprocess and in the expanded one inside it: no rule
+  // reports it, and one flow is drawn on the other's route. Should a rule ever refuse such a model,
+  // this needs another ERROR inside a sub-plane only, not a weaker test.
+  test('an ERROR inside a sub-plane only makes diagnostics.ok false', async () => {
+    const lc = threeLevels();
+    lc.nodes[1].nodes[1].edges[0].id = 'A_1';
+    expect((await runPipeline(lc)).diagnostics).toEqual({ ok: true, issues: [] });
+    const { diagnostics } = await runPipeline(lc, ON);
+    expect(diagnostics.ok).toBe(false);
+    expect(diagnostics.issues.map((i) => [i.code, i.severity, i.elements.at(-1)])).toContainEqual(['DI07', 'ERROR', 'BPMNPlane_A']);
   });
 
   test('edge labels handed back carry the author\'s text, as in the main diagram', async () => {
