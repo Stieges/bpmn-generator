@@ -40,12 +40,18 @@ function detectMode(state) {
   return 'extract';
 }
 
+/**
+ * The template with its placeholders filled in one pass: a value is text, so neither `$'` nor a
+ * placeholder in it (a name in the model can say anything) is read as one.
+ */
+const fill = (template, values) => template.replace(/\{\{([A-Z_]+)\}\}/g, (token, key) => (Object.hasOwn(values, key) ? values[key] : token));
+
 export function buildPrompt(state) {
   const sections = loadPromptSections();
   const mode = detectMode(state);
 
   if (mode === 'extract') {
-    const systemPrompt = sections.masterExtraction.replace('{{USER_TEXT}}', '');
+    const systemPrompt = fill(sections.masterExtraction, { USER_TEXT: '' });
     const userPrompt = state.userText;
     return { systemPrompt, userPrompt, mode };
   }
@@ -54,9 +60,7 @@ export function buildPrompt(state) {
     const issueText = state.reviewIssues
       .map(i => `[${i.severity}] ${i.problem}`)
       .join('\n');
-    const systemPrompt = sections.refinement
-      .replace('{{ISSUES}}', issueText)
-      .replace('{{CURRENT_JSON}}', JSON.stringify(state.logicCore, null, 2));
+    const systemPrompt = fill(sections.refinement, { ISSUES: issueText, CURRENT_JSON: JSON.stringify(state.logicCore, null, 2) });
     return { systemPrompt: systemPrompt + languageLine(state.logicCore), userPrompt: 'Fix the issues listed above.', mode };
   }
 
@@ -64,9 +68,7 @@ export function buildPrompt(state) {
   const feedbackText = state.layoutFeedback
     .map(f => `- ${f.issue}: ${f.suggestion}`)
     .join('\n');
-  const systemPrompt = sections.amendment
-    .replace('{{CURRENT_JSON}}', JSON.stringify(state.logicCore, null, 2))
-    .replace('{{CHANGE_DESCRIPTION}}', feedbackText);
+  const systemPrompt = fill(sections.amendment, { CURRENT_JSON: JSON.stringify(state.logicCore, null, 2), CHANGE_DESCRIPTION: feedbackText });
   return { systemPrompt: systemPrompt + languageLine(state.logicCore), userPrompt: 'Apply the layout improvements above.', mode };
 }
 
