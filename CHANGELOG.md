@@ -85,6 +85,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The OMG citations of the validation rules, of `references/fachliches-regelwerk.md`, of `references/omg-compliance.md` and of code comments follow the numbering of BPMN 2.0.2; many followed 2.0. S01, S02 and S11 say that the events they ask for are optional in OMG, S16 and S17 have their rows in the rule table, and a test holds the BPMN clauses of the register and of the tables together. No rule behaves differently; the fingerprint of a rule set changes, because it covers the sources.
 - **Drill-down: an association across the split no longer makes the parent file invalid.** With `--drill-down` (MCP `drillDown`, the library's `generateDiagramSet`), an association between a note, group or data object in the parent and a step or flow inside an expanded subprocess was written with `sourceRef="undefined"` or `targetRef="undefined"`, and one between two elements inside the subprocess was in no diagram at all.
   - In the parent the association now points at the collapsed subprocess; a second one of the same note into the same subprocess, in the same direction, is left out.
   - The diagram of a subprocess has the associations whose two ends lie inside it.
