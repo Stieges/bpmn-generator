@@ -40,7 +40,7 @@
     },
     "rules": {
       "type": "array",
-      "description": "The rules the set brings: files under rules/, or the rules themselves (rule-schema.json). Accepted, checked and part of the fingerprint, but not run yet: they give no finding.",
+      "description": "The rules the set brings: files under rules/, or the rules themselves (rule-schema.json). They run after the rules of the generator, and their self-tests when the set is loaded.",
       "items": {
         "oneOf": [
           {
