@@ -39,9 +39,9 @@ scripts/bpmn/ — Core Pipeline (run on every generate call)
     ├── layout-stage.js      ← layout.js, coordinates.js, edge-simplify.js, bend-rule.js, visual-refinement.js,
     │                          di-check.js (sequenceFlowDefects), ../shared/utils.js (layoutStage: every layout
     │                          pass of one diagram, from ELK to the finished coordMap; called by pipeline.js)
-    ├── sub-planes.js        ← layout-stage.js, topology.js, derivations.js (mintId) (layoutSubPlanes: the content of
-    │                          every collapsed container laid out as a diagram of its own; the main diagram stays
-    │                          as it is)
+    ├── sub-planes.js        ← layout-stage.js, topology.js, derivations.js (mintId), di-check.js (layoutSubPlanes:
+    │                          the content of every collapsed container laid out as a diagram of its own; the main
+    │                          diagram stays as it is; subPlaneDiagnostics: DI01–DI12 per plane)
     ├── validate.js          ← rules.js, ../shared/rule-sets.js (fingerprint and hints of a set)
     ├── rules.js             ← ../shared/rule-sets.js (parameters in effect, `profileOrRuleSet`), types.js, workflow-net.js, optimize.js, icons.js (markerOf), naming/index.js (M01/M02 follow the model's `language`)
     ├── scenario-rules.js    ← workflow-net.js, ../shared/rule-catalog.js (SC01, SC06 — the BPMN rules of the scenario pipeline; called only by scenarios/pipeline.js)
@@ -414,7 +414,7 @@ membership instead of coordinates.
 |------|---------|
 | `scripts/bpmn/pipeline.js` | Orchestrator + CLI + Public API (`runPipeline`). Options `rules`, `rulesDirs`, `rulesChannel`: a rule set instead of `ruleProfile`, resolved before any work; `validation.rulesFingerprint` is then the last key and the hints of the set the last of `hints` |
 | `scripts/bpmn/layout-stage.js` | `layoutStage(lc, opts, refine)` → `{ coordMap, layoutInfos }` — the order of the layout passes: ELK graph, coordinates, edge simplification and repair, lane compaction, bend rule, gateway tips, label and message-flow passes. Changes `lc` in place (`logicCoreToElk` sorts `proc.nodes`) |
-| `scripts/bpmn/sub-planes.js` | `collapsedContainers(lc)` — every collapsed container with children, at any depth, in document order; `layoutSubPlanes(lc, opts)` → `[{ containerId, diagramId, planeId, lc, coordMap }]` — the content of each one as a copied model without lanes, laid out by `layoutStage` with the options of the main diagram (never `elkWrapping`), under ids free in the document |
+| `scripts/bpmn/sub-planes.js` | `collapsedContainers(lc)` — every collapsed container with children, at any depth, in document order; `layoutSubPlanes(lc, opts)` → `[{ containerId, diagramId, planeId, lc, coordMap }]` — the content of each one as a copied model without lanes, laid out by `layoutStage` with the options of the main diagram (never `elkWrapping`), under ids free in the document. runPipeline puts them on `coordMap.subPlanes` when `layout.collapsedSubPlanes` is on, and `bpmn-xml.js` writes one `BPMNDiagram` each; `subPlaneDiagnostics(subPlanes, alongOutlineMinPx)` — DI01–DI12 per plane, the plane id in `message` and as the last of `elements` |
 | `scripts/bpmn/rules.js` | Rule engine of the BPMN rule set: 42 BPMN rules, 5 layers (Soundness/Style/Pragmatics/Workflow-Net/Optimization; last two opt-in) — 40 run here, SC01/SC06 in the scenario pipeline; M05 and M06 judge message flow and event names only under a declared `language`. Counts per rule set: `VOCABULARY.ruleSets` (`scripts/shared/ontology.js`). Layer and default severity of every rule come from the register (`references/rulesets/generator-bpmn/`) via `buildRuleCatalog`; the checks stand in `RULE_REGISTER`. |
 | `scripts/bpmn/optimize.js` | `runOptimizationAnalysis` — graph-heuristic redesign advisories (O01–O04) + Lean metrics; opt-in via `optimize`/`soll` mode |
 | `scripts/bpmn/redesign.js` | Five deterministic redesign transforms (`parallelize`, `mergeTasks`, `relane`, `reorderKnockouts`, `isolateException`), each as a `preview*` (feasible? why/why not) + `apply*` pair; no LLM |
