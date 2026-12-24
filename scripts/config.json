@@ -233,7 +233,8 @@
       "corridorStepPx": 5,
       "messageFlowLinePx": 3,
       "collinearPx": 4,
-      "portCornerMarginPx": 15
+      "portCornerMarginPx": 15,
+      "sideBendBudget": 0
     }
   },
   "elk": {
