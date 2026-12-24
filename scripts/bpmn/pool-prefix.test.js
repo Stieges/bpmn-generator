@@ -37,12 +37,12 @@ describe('poolPrefix', () => {
     expect(poolPrefix({ id: 'P_Ausleihe' })).toBe('[P_Ausleihe] ');
     expect(poolPrefix({ id: 'P_Ausleihe', name: '' })).toBe('[P_Ausleihe] ');
   });
-  test('the cut counts UTF-16 units: it can leave the first half of a character outside the BMP', () => {
-    expect(poolPrefix({ id: 'P', name: `${'a'.repeat(199)}\u{1F4DA}b` })).toBe(`[${'a'.repeat(199)}\ud83d…] `);
+  test('the cut is not inside a character outside the BMP', () => {
+    expect(poolPrefix({ id: 'P', name: `${'a'.repeat(199)}\u{1F4DA}b` })).toBe(`[${'a'.repeat(199)}…] `);
     expect(poolPrefix({ id: 'P', name: `${'a'.repeat(198)}\u{1F4DA}` })).toBe(`[${'a'.repeat(198)}\u{1F4DA}] `);
   });
-  test('control and format characters are written as escapes, as the data rules write them', () => {
-    expect(poolPrefix({ id: 'P', name: 'Lese\nsaal\u00ad' })).toBe('[Lese\\u000asaal\\u00ad] ');
+  test('a name of up to 200 characters is written as it is, line break and soft hyphen included', () => {
+    expect(poolPrefix({ id: 'P', name: 'Lese\nsaal\u00ad' })).toBe('[Lese\nsaal\u00ad] ');
   });
 });
 
@@ -62,6 +62,13 @@ describe('code rules', () => {
     expect(at(200).filter((m) => !m.startsWith(`[${'b'.repeat(200)}] `))).toEqual([]);
     expect(at(201).filter((m) => !m.startsWith(`[${'b'.repeat(200)}…] `))).toEqual([]);
     expect(at(201)).toEqual(at(200).map((m) => m.replace('] ', '…] ')));
+  });
+  test('a pool name with a line break reads as before; only the data rule escapes it', () => {
+    const found = findings(shelf('Lese\nsaal', 2), unnamed);
+    expect(found.filter((f) => f.code === 'BIB-W01').map((f) => f.message)).toEqual(['[Lese\\u000asaal] t0 ohne Namen', '[Lese\\u000asaal] t1 ohne Namen']);
+    const ofCode = found.filter((f) => f.code !== 'BIB-W01');
+    expect(ofCode.length).toBeGreaterThan(3);
+    expect(ofCode.filter((f) => !f.message.startsWith('[Lese\nsaal] '))).toEqual([]);
   });
   test('a short pool name reads as before', () => {
     const r = runRules(shelf('Ausleihe', 2), null, undefined, { withFindings: true });

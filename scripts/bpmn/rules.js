@@ -22,7 +22,8 @@ import { buildRuleCatalog, profileContext } from '../shared/rule-catalog.js';
 import { registerRule } from '../shared/rule-register.js';
 import { hintCollector, optimizationParams, paramsFor, profileOrRuleSet } from '../shared/rule-sets.js';
 import { assertMessageLanguage, compileDataRule, cutText, messageLanguages, renderMessage } from '../shared/data-rules.js';
-import { poolPrefix } from './pool-prefix.js';
+import { boundText } from '../shared/safe-text.js';
+import { poolPrefix, POOL_NAME_MAX } from './pool-prefix.js';
 import {
   isEvent, isGateway, isBoundaryEvent, isArtifact, isContainerNode, CONTAINER_TYPES, TASK_TYPES,
   isActivity, isInteractionNode, isSequenceFlowExempt, isLinkThrowEvent, isLinkCatchEvent, linkPairs,
@@ -1632,7 +1633,7 @@ function dataRuleElements(lc) {
       walk(node.nodes, prefix);
     }
   };
-  for (const proc of lc.pools ?? [lc]) walk(proc.nodes, lc.pools ? poolPrefix(proc) : '');
+  for (const proc of lc.pools ?? [lc]) walk(proc.nodes, lc.pools ? `[${boundText(proc.name || proc.id, POOL_NAME_MAX)}] ` : '');
   return elements;
 }
 
