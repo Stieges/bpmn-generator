@@ -10,6 +10,7 @@
 
 import { labelTokenWords, isPlaceholderShape, PLACEHOLDER_CONTAINER, tokensAfterFirstWord } from './tokens.js';
 import { inferMarker } from './markers.js';
+import { verbLast } from './verb-last.js';
 
 const HAS_LETTER = /\p{L}/u;
 const MIN_PARTICIPLE = 5;
@@ -32,6 +33,26 @@ function read(name) {
   } catch {
     return { wordCount: 0, tokens: [] };
   }
+}
+
+/**
+ * German with the verb first ("Prüfen Antrag"), as a language pack can ask for. The infinitive is
+ * told by its form, as in verb-last.js: the name passes when it is a verb-last name once its first
+ * word stands at the end. A noun can look like an infinitive ("Rechnungen prüfen"), so a name that is
+ * in verb-last order already needs a listed verb in front. Every word is judged, none is "unlisted".
+ */
+function germanTaskName(lexicon) {
+  const judge = verbLast(lexicon).taskName;
+  const STARTS_WITH_INFINITIVE = 'A task name starts with a verb in the infinitive, e.g. "Prüfen Antrag".';
+  return (name) => {
+    const words = String(name).split(/\s+/);
+    const at = words.findIndex((w) => HAS_LETTER.test(w));
+    if (at === -1) return flag(STARTS_WITH_INFINITIVE);
+    const [first] = words.splice(at, 1);
+    const listed = lexicon.verbs.has(read(first).tokens[0]?.folded);
+    const fits = judge([...words, first.toLowerCase()].join(' ')) === null && (listed || judge(name) !== null);
+    return fits ? ok : flag(STARTS_WITH_INFINITIVE);
+  };
 }
 
 export function verbFirst(lexicon) {
@@ -244,11 +265,12 @@ export function verbFirst(lexicon) {
     };
   }
 
+  const german = lexicon.language === 'de';
   return Object.freeze({
     language: lexicon.language,
     wordOrder: lexicon.wordOrder,
-    taskName: guard(taskName),
-    unlistedFirstWord: guard(unlistedFirstWord),
+    taskName: guard(german ? germanTaskName(lexicon) : taskName),
+    unlistedFirstWord: german ? () => null : guard(unlistedFirstWord),
     containerName: guard(containerName),
     eventName: guard(eventName),
     messageName: guard(messageName),

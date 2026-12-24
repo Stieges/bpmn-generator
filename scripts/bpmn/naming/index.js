@@ -43,22 +43,33 @@ export function modelLanguage(lc) {
 
 const BUILDERS = { 'verb-last': verbLast, 'verb-first': verbFirst };
 const strategies = new Map();
+// Strategies with language packs live as long as the array of packs, so as the resolved rule set: a
+// remote client brings packs with every request, and a map keyed by their content would only grow.
+const packed = new WeakMap();
+
+/** The word order a pack sets is that of task names; the other judges stay with the shipped order. */
+function strategyOf(lexicon) {
+  const strategy = BUILDERS[lexicon.wordOrder](lexicon);
+  if (lexicon.wordOrder === lexicon.shippedOrder) return strategy;
+  const { wordOrder, taskName, unlistedFirstWord } = strategy;
+  return Object.freeze({ ...BUILDERS[lexicon.shippedOrder](lexicon), wordOrder, taskName, unlistedFirstWord });
+}
 
 /**
  * The naming strategy of a registered language, else `null` (no language, or one without data).
- * Word lists are extended by the file `BPMN_NAMING` names, read when this is called. Nothing is
+ * Word lists are extended by the file `BPMN_NAMING` names, read when this is called, and then by
+ * `packs`, the language packs of a rule set. Nothing is
  * read before the first call for a registered language; an unusable data file or overlay throws
- * a `NamingDataError`. Cached with the lexicon.
+ * a `NamingDataError`. Cached with the lexicon, with packs per array of packs.
  */
-export function namingFor(language) {
+export function namingFor(language, { packs = [] } = {}) {
   if (typeof language !== 'string' || !Object.hasOwn(NAMING_LANGUAGES, language)) return null;
   const overlayPath = process.env.BPMN_NAMING || null;
   const key = `${language}\0${overlayPath ?? ''}`;
-  if (!strategies.has(key)) {
-    const lexicon = loadLexicon(language, { overlayPath });
-    strategies.set(key, BUILDERS[lexicon.wordOrder](lexicon));
-  }
-  return strategies.get(key);
+  if (packs.length > 0 && !packed.has(packs)) packed.set(packs, new Map());
+  const known = packs.length === 0 ? strategies : packed.get(packs);
+  if (!known.has(key)) known.set(key, strategyOf(loadLexicon(language, { overlayPath, packs })));
+  return known.get(key);
 }
 
 /** The English name of a language ("German"), else `language "<code>"`. */
@@ -245,12 +256,16 @@ function unlistedVerbHint(lc, language, strategy) {
  * event whose marker was inferred from its name, then H11 per event whose name gave a marker before
  * a language was declared and now gives none or another one (such an event gets H11 only). In a
  * collaboration the H10/H11 message starts with `[<pool name>] `. Without a valid `language`: `[]`.
+ *
+ * With a rule set, `language` is the language it checks in (`checkLanguage` in rules.js), which a model
+ * without `language` can have too, and `packs` its language packs for it: H12 to H14 follow them, as
+ * M01 does. The markers, and so H10 and H11, stay with the language of the model.
  */
-export function namingHints(lc, { inferred = [], changed = [] } = {}) {
-  const tag = languageTag(lc);
-  if (tag === null) return [];
-  const language = modelLanguage(lc);
-  const strategy = namingFor(language);
+export function namingHints(lc, { inferred = [], changed = [] } = {}, { language: checked = null, packs = [] } = {}) {
+  const language = checked ?? modelLanguage(lc);
+  if (language === null) return [];
+  const tag = languageTag(lc) ?? language;
+  const strategy = namingFor(language, { packs });
   const lead = (e) => `${e.pool === null ? '' : `[${e.pool}] `}Event "${e.name}" (${e.id})`;
   // The way out names `"none"` only where a plain event is valid (S15 reports it elsewhere).
   const symbol = (e) => `"marker" to the symbol you want${allowsMarkerNone(e, null) && !e.needsTrigger ? `, or to "${MARKER_NONE}" for a plain event` : ''}.`;
