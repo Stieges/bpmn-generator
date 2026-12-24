@@ -1608,10 +1608,13 @@ function unspoken(language, { setName, languages, packs }) {
 
 /**
  * How much the data rules of one run may write out. They come from anywhere, and there can be
- * hundreds of them on a model with thousands of elements; what is beyond is counted, per rule in one
- * finding of its severity, so no verdict gets lost.
+ * hundreds of them on a model with thousands of elements. Every rule with a hit writes out its first
+ * finding; what is left of the budget goes to the errors, then the warnings, then the infos. What is
+ * beyond is counted, per rule in one finding of its severity, so no verdict gets lost.
  */
 const DATA_FINDINGS = { perRule: 200, chars: 128 * 1024, overhead: 40, pool: 200 }; // overhead: what each one costs in an answer besides its text
+
+const BUDGET_ORDER = ['ERROR', 'WARNING', 'INFO'];
 
 /** What the data rules look at: every node at every level, with the marker its event has in the XML, and the prefix of its pool. */
 function dataRuleElements(lc) {
@@ -1638,9 +1641,8 @@ function dataRuleElements(lc) {
  */
 function runDataRules(lc, profile, { language, mute, languages }, { report, notChecked }) {
   const { setName, dataRules, packs, params } = resolvedSetOf(profile);
-  let elements = null;
   let lists = null;
-  let budget = DATA_FINDINGS.chars;
+  const runs = []; // in the order of the set, as they are reported
   for (const entry of dataRules) {
     if (!isRuleEnabled(entry, profile)) continue;
     const severity = getEffectiveSeverity({ id: entry.id, defaultSeverity: entry.severity }, profile);
@@ -1654,20 +1656,35 @@ function runDataRules(lc, profile, { language, mute, languages }, { report, notC
       }
     }
     const param = Object.fromEntries(Object.entries(entry.params ?? {}).map(([name, p]) => [name, params.get(rule.id)?.get(name)?.value ?? p.default]));
-    elements ??= dataRuleElements(lc);
-    const messages = [];
-    let beyond = 0;
+    runs.push({ entry, rule, severity, param });
+  }
+  if (runs.length === 0) return;
+
+  const elements = dataRuleElements(lc);
+  for (const run of runs) {
+    Object.assign(run, { count: 0, hits: [], messages: [] });
     for (const { prefix, element } of elements) {
-      if (rule.appliesTo && !rule.appliesTo.includes(element.type)) continue;
-      const hit = rule.evaluate(element, { language, lists, params: param });
-      if (hit === null) continue;
-      if (messages.length === DATA_FINDINGS.perRule || budget <= 0) { beyond++; continue; }
-      const message = prefix + renderMessage(entry, hit.key, { ...hit.args, param }, languages);
-      budget -= message.length + DATA_FINDINGS.overhead;
-      messages.push(message);
+      if (run.rule.appliesTo && !run.rule.appliesTo.includes(element.type)) continue;
+      const hit = run.rule.evaluate(element, { language, lists, params: run.param });
+      if (hit !== null && ++run.count <= DATA_FINDINGS.perRule) run.hits.push({ prefix, hit });
     }
-    if (beyond) messages.push(`Rule ${rule.id}: ${beyond}${messages.length ? ' more' : ''} finding${beyond === 1 ? ' is' : 's are'} not listed.`);
-    if (messages.length) report(messages, severity, rule.id);
+  }
+  let budget = DATA_FINDINGS.chars;
+  const writeNext = ({ entry, param, hits, messages }) => {
+    const { prefix, hit } = hits[messages.length];
+    const message = prefix + renderMessage(entry, hit.key, { ...hit.args, param }, languages);
+    budget -= message.length + DATA_FINDINGS.overhead;
+    messages.push(message);
+  };
+  const found = runs.filter((run) => run.count > 0);
+  for (const run of found) writeNext(run);
+  for (const run of [...found].sort((x, y) => BUDGET_ORDER.indexOf(x.severity) - BUDGET_ORDER.indexOf(y.severity))) {
+    while (budget > 0 && run.messages.length < run.hits.length) writeNext(run);
+  }
+  for (const { rule, severity, count, messages } of found) {
+    const beyond = count - messages.length;
+    if (beyond) messages.push(`Rule ${rule.id}: ${beyond} more finding${beyond === 1 ? ' is' : 's are'} not listed.`);
+    report(messages, severity, rule.id);
   }
 }
 
