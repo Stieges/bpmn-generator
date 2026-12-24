@@ -25,6 +25,7 @@ import { AUTOMATIC_ACTIVITY_TYPES, isAutomaticStep } from './automatic-steps.js'
 import { CFG } from '../shared/utils.js';
 import { catalogErrors, resolveScheme, catalogFingerprint, CATALOG_LIMITS, SHIPPED_SCHEMES } from '../shared/catalog.js';
 import { boundText } from '../shared/safe-text.js';
+import { poolPrefix } from './pool-prefix.js';
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -606,7 +607,7 @@ export function unitKeyOf(resolved, actorId) {
 export function processesOf(lc) {
   if (Array.isArray(lc.pools)) {
     return lc.pools.filter((p) => isPlainObject(p) && Array.isArray(p.nodes))
-      .map((p) => ({ container: p, id: p.id, label: p.name || p.id, prefix: `[${p.name || p.id}] ` }));
+      .map((p) => ({ container: p, id: p.id, label: p.name || p.id, prefix: poolPrefix(p) }));
   }
   return [{ container: lc, id: lc.id, label: lc.name || lc.id, prefix: '' }];
 }

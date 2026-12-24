@@ -15,6 +15,7 @@ import { verbLast } from './verb-last.js';
 import { foldWord } from './tokens.js';
 import { MARKER_NONE, allowsMarkerNone } from './markers.js';
 import { isEvent, TASK_TYPES } from '../types.js';
+import { poolPrefixOf } from '../pool-prefix.js';
 // A cycle with ../icons.js (it imports `namingFor`): both sides use the other's binding inside
 // functions only, never while the module is evaluated.
 import { inferEventMarker } from '../icons.js';
@@ -272,7 +273,7 @@ export function namingHints(lc, { inferred = [], changed = [] } = {}, { language
   if (language === null) return [];
   const tag = shownTag(languageTag(lc) ?? language);
   const strategy = namingFor(language, { packs });
-  const lead = (e) => `${e.pool === null ? '' : `[${e.pool}] `}Event "${e.name}" (${e.id})`;
+  const lead = (e) => `${e.pool === null ? '' : poolPrefixOf(e.pool)}Event "${e.name}" (${e.id})`;
   // The way out names `"none"` only where a plain event is valid (S15 reports it elsewhere).
   const symbol = (e) => `"marker" to the symbol you want${allowsMarkerNone(e, null) && !e.needsTrigger ? `, or to "${MARKER_NONE}" for a plain event` : ''}.`;
   const isChanged = new Set(changed);
