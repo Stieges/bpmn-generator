@@ -67,6 +67,7 @@ describe.each(ENDPOINTS)('POST %s', (path) => {
     expect(await refusal(path, { rules: 'kunde-x' })).toBe('over HTTP, a rule set is an inline object; "kunde-x" is a name');
     expect(await refusal(path, { rules: join(dir, 'kunde-x', 'set.json') })).toContain('over HTTP, a rule set is an inline object');
     for (const rules of [[], 7, '', true, false]) await refusal(path, { rules });
+    expect(await refusal(path, { rules: [] })).toBe('over HTTP, a rule set is an inline object, not an array');
     expect(await refusal(path, { rules: set, ruleProfile: {} })).toBe('give either ruleProfile or rules, not both');
   });
 
