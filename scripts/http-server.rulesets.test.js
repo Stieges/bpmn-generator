@@ -78,7 +78,8 @@ describe.each(ENDPOINTS)('POST %s', (path) => {
   });
 
   test('what a rule sent along says about itself can neither swell the answer nor forge a line', async () => {
-    const rule = (i, over) => ({ ...M10, id: `KX-${i}`, check: { nameLength: { max: 40 } }, title: { de: 'L' }, description: { de: 'x' }, source: undefined, ...over });
+    const rule = (i, over) => ({ ...M10, id: `KX-${i}`, check: { elementsForbidden: { taskTypes: ['sendTask'] } }, title: { de: 'L' }, description: { de: 'x' }, source: undefined,
+      messages: { default: { de: 'x' } }, tests: [{ element: { type: 'sendTask' }, expect: 'hit' }, { element: { type: 'task' }, expect: 'ok' }], ...over });
     const written = [];
     for (const m of ['log', 'warn', 'error']) jest.spyOn(console, m).mockImplementation((...a) => { written.push(a.join(' ')); });
     jest.spyOn(process.stderr, 'write').mockImplementation((text) => { written.push(String(text).replace(/\n$/, '')); return true; });
@@ -93,7 +94,7 @@ describe.each(ENDPOINTS)('POST %s', (path) => {
 
     const long = 'v'.repeat(40);
     const rules = [0, 1, 2].map((g) => Array.from({ length: 130 }, (_, i) => rule(`${g}X${i}`, {
-      previousIds: [`A${g}X${i}`], ...(g > 0 && { deprecated: { since: '1', replacedBy: Array(20).fill('KX-ABCDEFGHIJKLMNOP'), ...(g > 1 && { removedIn: long }) } }),
+      previousIds: [`A${g}X${i}`], ...(g > 0 && { deprecated: { since: '1', ...(g > 1 ? { removedIn: long } : { replacedBy: Array(20).fill('KX-ABCDEFGHIJKLMNOP') }) } }),
     }))).flat();
     const plain = JSON.stringify((await post(path, { logicCore: model })).data).length;
     written.length = 0;

@@ -98,10 +98,10 @@
     "appliesTo": {
       "type": "array",
       "items": {
-        "type": "string",
-        "minLength": 1
+        "$ref": "#/$defs/elementName"
       },
-      "description": "Element types the rule looks at, named as in the Logic-Core."
+      "description": "Element types the rule looks at, named as in the Logic-Core.",
+      "maxItems": 50
     },
     "params": {
       "type": "object",
@@ -156,9 +156,13 @@
     },
     "messages": {
       "type": "object",
-      "description": "Message templates by key.",
+      "maxProperties": 10,
+      "description": "Data rules only: the message templates by key. default is needed; markerFromName too in a rule on eventMarkers, for an event whose marker was read from its name. {name}, {id} and {param.<parameter>} stand for the name and the id of the element and for a parameter of the rule; {{ and }} are braces.",
+      "propertyNames": {
+        "pattern": "^[A-Za-z][A-Za-z0-9]{0,39}$"
+      },
       "additionalProperties": {
-        "$ref": "#/$defs/text"
+        "$ref": "#/$defs/template"
       }
     },
     "description": {
@@ -255,10 +259,54 @@
     },
     "tests": {
       "type": "array",
+      "maxItems": 50,
+      "description": "The self-tests of a data rule, at least one hit and one ok; they run when the set is loaded, against the word lists up to that set.",
       "items": {
-        "type": "object"
-      },
-      "description": "Self-tests of a data rule."
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "element",
+          "expect"
+        ],
+        "properties": {
+          "element": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/elementName"
+              },
+              "type": {
+                "$ref": "#/$defs/elementName"
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "marker": {
+                "$ref": "#/$defs/elementName",
+                "description": "The event marker as it stands in the XML; none, or no marker, for a plain event."
+              }
+            }
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 35,
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+            "description": "The language the name is judged in. Needed where the rule depends on one and the set has several."
+          },
+          "expect": {
+            "enum": [
+              "hit",
+              "ok"
+            ],
+            "description": "hit: the rule reports the element."
+          }
+        }
+      }
     },
     "export": {
       "type": "boolean",
@@ -290,7 +338,7 @@
     "dataCheck": {
       "type": "object",
       "additionalProperties": false,
-      "description": "A check without code; exactly one key.",
+      "description": "A check without code on one element; exactly one key.",
       "minProperties": 1,
       "maxProperties": 1,
       "properties": {
@@ -298,27 +346,16 @@
           "type": "object",
           "additionalProperties": false,
           "minProperties": 1,
+          "description": "Per category, everything that is not listed is a hit; a category that is not named is free. Start and end events without a marker are always allowed.",
           "properties": {
             "gatewayTypes": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
+              "$ref": "#/$defs/elementNames"
             },
             "eventMarkers": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
+              "$ref": "#/$defs/elementNames"
             },
             "taskTypes": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
+              "$ref": "#/$defs/elementNames"
             }
           }
         },
@@ -326,99 +363,26 @@
           "type": "object",
           "additionalProperties": false,
           "minProperties": 1,
+          "description": "What is listed is a hit.",
           "properties": {
             "gatewayTypes": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
+              "$ref": "#/$defs/elementNames"
             },
             "eventMarkers": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
+              "$ref": "#/$defs/elementNames"
             },
             "taskTypes": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
+              "$ref": "#/$defs/elementNames"
             }
           }
         },
         "nameStartsWith": {
-          "description": "The words to compare with: a list of a language pack by name, or the words themselves.",
-          "oneOf": [
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "list"
-              ],
-              "properties": {
-                "list": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              }
-            },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "words"
-              ],
-              "properties": {
-                "words": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "minItems": 1
-                }
-              }
-            }
-          ]
+          "$ref": "#/$defs/words",
+          "description": "A hit when the first word of the name is not listed."
         },
         "nameEndsWith": {
-          "description": "The words to compare with: a list of a language pack by name, or the words themselves.",
-          "oneOf": [
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "list"
-              ],
-              "properties": {
-                "list": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              }
-            },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "words"
-              ],
-              "properties": {
-                "words": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "minItems": 1
-                }
-              }
-            }
-          ]
+          "$ref": "#/$defs/words",
+          "description": "A hit when the last word of the name is not listed."
         },
         "namePattern": {
           "type": "object",
@@ -429,7 +393,8 @@
           "properties": {
             "pattern": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "maxLength": 1000
             },
             "flags": {
               "type": "string",
@@ -437,12 +402,19 @@
             },
             "byLanguage": {
               "type": "object",
+              "description": "Another pattern per check language, by its primary tag (de also for de-AT).",
+              "maxProperties": 20,
+              "propertyNames": {
+                "pattern": "^[a-z]{2,3}$"
+              },
               "additionalProperties": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 1000
               }
             }
-          }
+          },
+          "description": "A hit when the name does not match the regular expression. Not over HTTP: a pattern can take exponential time on a name (catastrophic backtracking), so write it without nested repetition."
         },
         "nameLength": {
           "type": "object",
@@ -457,12 +429,79 @@
               "type": "integer",
               "minimum": 0
             }
-          }
+          },
+          "description": "A hit when the name has fewer or more characters."
         },
         "nameRequired": {
-          "const": true
+          "const": true,
+          "description": "A hit when the element has no name. The other name checks leave such an element alone."
         }
       }
+    },
+    "elementName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "elementNames": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+        "$ref": "#/$defs/elementName"
+      }
+    },
+    "template": {
+      "type": "object",
+      "description": "A message template per language; at least one language.",
+      "minProperties": 1,
+      "maxProperties": 20,
+      "propertyNames": {
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      }
+    },
+    "words": {
+      "description": "The words to compare with, in any case: a list of the language packs by name, or the words themselves. Whole words count, split at spaces and punctuation.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "list"
+          ],
+          "properties": {
+            "list": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9]{0,40}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "words"
+          ],
+          "properties": {
+            "words": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5000,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[^\\s\\p{P}\\p{Cc}\\p{Cf}]+$"
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

@@ -32,6 +32,7 @@ import {
   quoteForMessage, resolvedSetOf,
 } from './rule-profile.js';
 import { overlayLists, readLangpack, shippedLists } from './langpacks.js';
+import { checkDataRuleEntry, selfTestDataRule } from './data-rules.js';
 import { RULESET_LIMITS, RuleSetRejectedError, assertBounds, assertSchema, plain, readJson, refuse } from './ruleset-input.js';
 
 export { RULESET_LIMITS, RuleSetRejectedError };
@@ -497,6 +498,31 @@ function packsOf(chain) {
 }
 
 /**
+ * The data rules of a chain that run, each checked and put to its own tests: against the word lists
+ * up to the set that brings it, so a higher set that changes a list fails no rule below it.
+ * @returns {object[]} the entries, without the rules that were removed (`deprecated.removedIn`)
+ * @throws {RuleSetRejectedError}
+ */
+function dataRulesOf(chain) {
+  const found = [];
+  chain.forEach(({ set, entries, shipped }, i) => {
+    const rules = shipped ? [] : entries.filter((e) => !e.deprecated?.removedIn);
+    const lists = new Map();
+    const listsFor = (language) => {
+      if (!lists.has(language)) lists.set(language, overlayLists(shippedLists(language), packsOf(chain.slice(0, i + 1))[language] ?? []).lists);
+      return lists.get(language);
+    };
+    for (const rule of rules) {
+      const errors = checkDataRuleEntry(rule);
+      if (!errors.length) errors.push(...selfTestDataRule(rule, listsFor, set));
+      if (errors.length) refuse(`rule set "${set.set}": ${capMessages(errors).join('; ')}`);
+      found.push(rule);
+    }
+  });
+  return found;
+}
+
+/**
  * `sha256:<hex>` over what a chain decides: its sets with their versions, every rule, every setting,
  * the languages and the language packs. Where a set was found, the order of its keys and who set what do not count.
  */
@@ -566,7 +592,7 @@ function changeListHint({ generatorVersion }, register) {
  * @param {{ rulesDirs?: string[], channel?: 'library'|'mcp'|'http', showPaths?: boolean, register?: object }} [options] - as loadSetChain
  * @returns {{ layers: object, overrides: object }} resolvedSetOf gives `{ setName, fingerprint, hints,
  *   params: Map<ruleId, Map<name, { value, set }>>, dataRules, packs, languages, generatorVersion, provenance }`;
- *   `packs`: language → the language packs of the chain, lowest set first
+ *   `packs`: language → the language packs of the chain, lowest set first; `dataRules`: the rules without code (data-rules.js)
  * @throws {RuleSetRejectedError}
  */
 export function resolveRuleSet(given, { register = REGISTER, ...options } = {}) {
@@ -587,7 +613,7 @@ export function resolveRuleSet(given, { register = REGISTER, ...options } = {}) 
     fingerprint: rulesFingerprint(chain, merged),
     hints: [...merged.hints, ...changeListHint(merged.top, register)],
     params: merged.params,
-    dataRules: [],
+    dataRules: dataRulesOf(chain),
     packs,
     languages: merged.top.languages,
     generatorVersion: merged.top.generatorVersion ?? null,
