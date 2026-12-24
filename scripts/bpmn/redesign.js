@@ -174,6 +174,9 @@ function addToLane(proc, nodeIds, laneId) {
   return changed ? [lane.id] : [];
 }
 
+/** Die als Freigabe markierten Schritte (`control`): sie bleiben ein eigener Schritt nach dem, was sie freigeben. */
+const markedAsApproval = (nodes) => nodes.filter(n => n.control !== undefined && n.control !== null);
+
 export function previewParallelize(lc, { nodeIds = [], policy = {} } = {}) {
   const proc = procOf(lc);
   if (nodeIds.length < 2) return refusal('Mindestens zwei Schritte nötig.');
@@ -207,6 +210,11 @@ export function previewParallelize(lc, { nodeIds = [], policy = {} } = {}) {
   // einem Format-B-only-Modell (Lane.nodeIds ohne node.lane) wirkungslos.
   const laneSet = new Set(nodes.map(n => currentLaneOf(proc, n)));
   if (laneSet.size > 1) return refusal('Die Schritte liegen in verschiedenen Bahnen.');
+  const marked = markedAsApproval(nodes);
+  if (marked.length) {
+    return refusal(`Als Freigabe markierter Schritt (control) betroffen (${marked.map(n => n.id).join(', ')}) — ` +
+                   `Parallelisieren würde die Freigabe neben das stellen, was sie freigibt, Regel K01 könnte die Trennung nicht mehr prüfen.`);
+  }
   if (!isLinearChain(proc, nodeIds)) return refusal('Die Schritte bilden keine zusammenhängende Kette.');
 
   const dep = dependencyState(lc, nodeIds);
@@ -314,7 +322,7 @@ export function previewMergeTasks(lc, { nodeIds = [], name = '', policy = {} } =
   if (nodes.some(n => n.loopType || n.multiInstance)) {
     return refusal('Schleifen- oder Mehrfach-Marker vorhanden — Bündeln würde die Semantik verändern.');
   }
-  const marked = nodes.filter(n => n.control !== undefined && n.control !== null);
+  const marked = markedAsApproval(nodes);
   if (marked.length) {
     return refusal(`Als Freigabe markierter Schritt (control) betroffen (${marked.map(n => n.id).join(', ')}) — ` +
                    `Bündeln würde Ausführung und Freigabe zusammenlegen, Regel K01 könnte die Trennung nicht mehr prüfen.`);

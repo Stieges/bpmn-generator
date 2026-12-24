@@ -139,16 +139,18 @@ function checkHandoffs(proc, cfg, handoffCount, handoffTargetIds) {
   return null;
 }
 
-// O04 — Parallelism candidate. Maximal linear same-lane task run (no gateway/branch).
+// O04 — Parallelism candidate. Maximal linear same-lane task run (no gateway/branch), without a step marked as an
+// approval (`control`): parallelize refuses those (redesign.js).
 function checkParallelismCandidate(proc, cfg) {
   const nodes = proc.nodes || [], edges = proc.edges || [];
   const nmap = byId(nodes), outMap = out(edges), incMap = inc(edges);
   const min = cfg.minParallelChain ?? DEFAULTS.minParallelChain;
-  const linear = (id) => isTask(nmap[id]) && (outMap[id] || []).length === 1 && (incMap[id] || []).length === 1;
+  const candidate = (n) => isTask(n) && (n.control === undefined || n.control === null);
+  const linear = (id) => candidate(nmap[id]) && (outMap[id] || []).length === 1 && (incMap[id] || []).length === 1;
   const seen = new Set();
   let best = null;
   for (const n of nodes) {
-    if (!isTask(n) || seen.has(n.id)) continue;
+    if (!candidate(n) || seen.has(n.id)) continue;
     // walk forward while linear + same lane + task.
     // Bahn formatuebergreifend aufloesen: bei einem Format-B-Modell (Zuordnung nur
     // ueber Lane.nodeIds) waere rohes n.lane bei JEDEM Knoten undefined, und

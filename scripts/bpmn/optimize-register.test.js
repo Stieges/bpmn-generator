@@ -33,3 +33,13 @@ test('an advisory is the caller\'s own copy: changing it changes neither the reg
   for (const a of first) { a.tradeoff.time = 'x'; a.ref.reijers = 'x'; }
   expect(run()).toEqual(before);
 });
+
+test('O04 names no chain with a step marked as an approval, which parallelize refuses', () => {
+  const steps = (marked) => ({ id: 'p', lanes: [{ id: 'L', name: 'Ausleihe' }],
+    nodes: [{ id: 's', type: 'startEvent', lane: 'L' }, ...['a', 'b', 'c', 'd'].map((id) => ({ id, type: 'userTask', name: id, lane: 'L', ...(id === marked && { control: { type: 'approval' } }) })), { id: 'e', type: 'endEvent', lane: 'L' }],
+    edges: ['s', 'a', 'b', 'c', 'd'].map((source, i) => ({ id: `f${i}`, source, target: ['a', 'b', 'c', 'd', 'e'][i] })) });
+  const targets = (marked) => runOptimizationAnalysis(steps(marked), { minParallelChain: 2 }).advisories.filter((a) => a.id === 'O04').map((a) => a.targets);
+  expect(targets(null)).toEqual([['a', 'b', 'c', 'd']]);
+  expect(targets('d')).toEqual([['a', 'b', 'c']]);
+  expect(targets('a')).toEqual([['b', 'c', 'd']]);
+});
