@@ -387,6 +387,27 @@ describe('a secured subprocess is read once', () => {
     expect(readsOf(type, 40)).toBe(readsOf(type, 1));
   });
 
+  test('the work for a step does not grow with its depth', () => {
+    /** How often K01 reads a field of any step for the second of two approvals that secure `depth` nested subprocesses. */
+    const readsAt = (depth) => {
+      let nodes = [];
+      for (let i = 0; i < depth; i++) nodes = [{ id: `s${i}`, type: 'subProcess', name: 'x', lane: 'L1', nodes: [...nodes, user(`m${i}`)], edges: [] }];
+      const secures = approval({ secures: [`s${depth - 1}`] });
+      const { approvals } = controls.controlledApprovals(chain([...nodes, user('f', 'L2', secures), user('g', 'L2', secures)], []), null, () => true);
+      let reads = 0;
+      const watch = (container) => {
+        for (const step of container.steps.values()) {
+          if (step.inner) watch(step.inner);
+          for (const [key, value] of Object.entries(step)) Object.defineProperty(step, key, { get: () => { reads += 1; return value; } });
+        }
+      };
+      watch(approvals.next().value.approval.container);
+      expect(approvals.next().value.steps).toHaveLength(depth);
+      return reads;
+    };
+    expect(readsAt(400)).toBeLessThan(5 * readsAt(100));
+  });
+
   test('a step named 5000 times counts once', () => {
     const sub = { id: 'sub', type: 'subProcess', name: 'Sub', isExpanded: true, lane: 'L1', nodes: Array.from({ length: 1000 }, (_, i) => user(`i${i}`)), edges: [] };
     const { k01, hints } = run(chain([sub, user('f', 'L1', approval({ secures: Array(5000).fill('sub') }))]));

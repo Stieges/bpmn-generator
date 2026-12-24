@@ -81,8 +81,8 @@ function laneRoles(proc) {
 }
 
 /**
- * Every node at every depth as a step `{ node, order, parent, container, role }`, `role` its performer
- * (a lane name or an actor id) or null, found once so that nothing below searches a list.
+ * Every node at every depth as a step `{ node, order, last, container, role }`, `role` its performer
+ * (a lane name or an actor id) or null, `last` the `order` of the last step in it, found once so that nothing below searches a list.
  */
 function indexSteps(lc, { performsType }) {
   const byId = new Map(); // in the whole document; the first one with an id counts
@@ -98,11 +98,12 @@ function indexSteps(lc, { performsType }) {
       for (const node of listOf(scope.nodes)) {
         if (!isNode(node)) continue;
         const performer = performsType === null ? laneRole(node) : listOf(node._assignments).find((a) => a.type === performsType)?.actor;
-        const step = { node, order: all.length, parent, container, own, inner: null, role: performer ?? parent?.role ?? null };
+        const step = { node, order: all.length, last: all.length, container, own, inner: null, role: performer ?? parent?.role ?? null };
         all.push(step);
         for (const map of [container.steps, own, byId]) if (!map.has(node.id)) map.set(node.id, step);
         if (isApproval(node)) approvals.push(step);
         if (Array.isArray(node.nodes)) step.inner = walk(node, step);
+        step.last = all.length - 1;
       }
       return container;
     };
@@ -239,10 +240,7 @@ function securedSteps(approval, index, context, budget) {
 }
 
 /** Does `step` lie in the subprocess `outer`? What an approval itself consists of is not secured by it. */
-function isInside(step, outer) {
-  for (let up = step.parent; up !== null; up = up.parent) if (up === outer) return true;
-  return false;
-}
+const isInside = (step, outer) => step.order > outer.order && step.order <= outer.last;
 
 /** Each approval with `securedSteps`, one after the other, within the work one run may do. */
 function* withSecuredSteps(approvals, index, context) {
