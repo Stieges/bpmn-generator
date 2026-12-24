@@ -43,6 +43,7 @@ describe('poolPrefix', () => {
   });
   test('a name of up to 200 characters is written as it is, line break and soft hyphen included', () => {
     expect(poolPrefix({ id: 'P', name: 'Lese\nsaal\u00ad' })).toBe('[Lese\nsaal\u00ad] ');
+    expect(poolPrefix({ id: 'P', name: ' Lesesaal \n' })).toBe('[ Lesesaal \n] ');
   });
 });
 
