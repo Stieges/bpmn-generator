@@ -1601,7 +1601,10 @@ export function checkLanguage(lc, resolved) {
   return modelLanguage(lc) ?? (resolved?.languages.length === 1 ? resolved.languages[0] : null);
 }
 
-/** Why a language-bound rule cannot run under a rule set, as `[hint code, reason]`, or null when it can. */
+/**
+ * Why a language-bound rule cannot run under a rule set, as `[hint code, reason]`, or null when it can.
+ * With H31 a pattern rule with `byLanguage` still runs (runDataRules); only rules that need a word list wait.
+ */
 function unspoken(language, { setName, languages, packs }) {
   if (language === null) return ['H30', `The model declares no language, and rule set "${setName}" has several (${languages.join(', ')})`];
   if (Object.hasOwn(NAMING_LANGUAGES, language) || Object.hasOwn(packs, language)) return null;
@@ -1638,7 +1641,7 @@ function dataRuleElements(lc) {
  * @param {object} lc
  * @param {object} profile - the resolved set
  * @param {{ language: string|null, mute: [string, string]|null, languages: string[] }} speech - the check
- *   language, why language-bound rules cannot run, and the languages of the messages (messageLanguages)
+ *   language, what `unspoken` says about it, and the languages of the messages (messageLanguages)
  * @param {{ report: (messages: string[], severity: string, id: string) => void, notChecked: (id: string, why: [string, string]) => void }} out
  */
 function runDataRules(lc, profile, { language, mute, languages }, { report, notChecked }) {
