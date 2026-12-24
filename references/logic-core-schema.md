@@ -175,7 +175,7 @@ nothing in the drawing.
 | Field                 | Required | Meaning |
 |-----------------------|----------|---------|
 | `type`                | Yes      | `"approval"`, the only type so far |
-| `secures`             | No       | What is approved: a list of step ids (at most 5000). In format 2.2 also the id of one data item, which stands for every step that writes it |
+| `secures`             | No       | What is approved: a list of step ids (activities only, at most 5000). In format 2.2 also the id of one data item, which stands for every step that writes it |
 | `risk`                | No       | The risk the approval covers, free text or an id of your own risk map, at most 500 characters |
 | `sameRoleAllowed`     | No       | `true`: a second person of the role that did the work approves |
 | `compensatingControl` | No       | What replaces the missing separation, at most 500 characters; only together with `sameRoleAllowed: true` |

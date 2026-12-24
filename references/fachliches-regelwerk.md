@@ -984,7 +984,8 @@ Whoever approves has not performed what the approval secures. K01 looks at every
 
 **What an approval secures:**
 
-1. the steps in `secures`; a subprocess stands for the steps in it;
+1. the steps in `secures`, which are activities; a subprocess stands for the steps in it that are not
+   automatic. An event, a gateway or a data object node named there is not a step (H32);
 2. with a data item in `secures` (2.2), every other step that writes it;
 3. without `secures`, the other steps that write what the approval step reads (2.x, `dataAccess`);
 4. else every step that is not automatic and from which a path leads to the approval, in the same
@@ -1002,7 +1003,7 @@ does not count.
 | the role of the approval performs none of the steps | nothing |
 | it performs at least one | finding, one per approval step (WARNING, so `--strict` fails) |
 | the same with `sameRoleAllowed: true` | hint H33, with the `compensatingControl` |
-| a step or the approval has no performer, `secures` names nothing in the model, or nothing is secured | hint H32 |
+| a step or the approval has no performer, `secures` names something that is no activity (or nothing) in the model, or nothing is secured | hint H32 |
 
 **A step without the marking.** On generate, an activity that has a word of the list `approvalWords` in
 its name gets hint H34, which asks for the marking. It is a guess by the name and never more than a
