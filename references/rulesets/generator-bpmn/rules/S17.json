@@ -19,7 +19,7 @@
   "source": [
     {
       "ref": {
-        "omg": "§8.4.3, §8.4.4, §10.5.3 (the *Ref of an EventDefinition is optional, [0..1])",
+        "omg": "§8.4.11 (Message), §8.4.3 (Error), §8.4.4 (Escalation), §10.5.5 (Signal; the *Ref of an EventDefinition is optional, [0..1])",
         "cmof": "MessageEventDefinition.messageRef, SignalEventDefinition.signalRef, ErrorEventDefinition.errorRef, EscalationEventDefinition.escalationRef (multiplicity 0..1) — which is why the XML stays valid and the finding is a WARNING."
       }
     }

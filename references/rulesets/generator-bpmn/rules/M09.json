@@ -15,5 +15,12 @@
   "description": {
     "de": "Nennt eine Lane in `nodeIds` einen Knoten der obersten Ebene, nennt dieser Knoten in `lane` dieselbe Lane. Geprüft werden die Lanes der ersten Ebene, nicht ihre Unterlanes.",
     "en": "If a lane names a node of the top level in `nodeIds`, that node names the same lane in `lane`. The rule checks the first level of lanes, not their sub-lanes."
-  }
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§10.8 Lanes"
+      }
+    }
+  ]
 }

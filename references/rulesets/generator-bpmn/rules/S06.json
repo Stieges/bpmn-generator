@@ -19,7 +19,7 @@
   "source": [
     {
       "ref": {
-        "omg": "§10.5 Gateways",
+        "omg": "§10.6 Gateways",
         "cmof": "InclusiveGateway superClass=\"Gateway\" with default : SequenceFlow — an inclusive split may activate a single outgoing flow, so one branch alone can starve a ParallelGateway superClass=\"Gateway\" join downstream."
       }
     }

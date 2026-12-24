@@ -85,21 +85,23 @@ Registereintrag und passt diese Zeile sinngemäß an.
 
 | ID | Regel | Referenz | Status |
 |----|-------|----------|--------|
-| S01 | Jeder Prozess hat mindestens ein Start-Event | OMG §10.4.2, 7PMG G3 | implementiert |
-| S02 | Jeder Prozess hat mindestens ein End-Event | OMG §10.4.2, 7PMG G3 | implementiert |
-| S03 | Kanten referenzieren nur existierende Nodes (source/target) | OMG §10.3.1 | implementiert |
+| S01 | Jeder Prozess hat mindestens ein Start-Event | OMG §10.5.2, 7PMG G3 (laut OMG ist das Start-Event optional) | implementiert |
+| S02 | Jeder Prozess hat mindestens ein End-Event | OMG §10.5.3, 7PMG G3 (laut OMG ist das End-Event optional) | implementiert |
+| S03 | Kanten referenzieren nur existierende Nodes (source/target) | OMG §8.4.13, §7.6.1 | implementiert |
 | S04 | Jeder Node wird von einer eingehenden Sequenzkante erreicht — keine isolierten und keine unerreichbaren Nodes; ein Link-Catch-Event erreicht ein Link-Throw-Event gleichen Link-Namens auf derselben Ebene, und je Ebene hat höchstens ein Link-Catch-Event einen Link-Namen (Severity WARNING) | van der Aalst (1997), WF-Netz-Zusammenhang (erschoepfend: WF01) — bewusst keine OMG-Stelle, siehe unten | implementiert |
-| S05 | Kein Deadlock: XOR-Split oder Randereignis darf keinen AND-Join auf exklusiven Pfaden speisen | OMG §10.5, Silver Ch.5, 7PMG G4, CMOF: ExclusiveGateway/ParallelGateway superClass="Gateway"; Gateway.gatewayDirection : GatewayDirection {Unspecified, Converging, Diverging, Mixed} | implementiert |
-| S06 | Kein Deadlock: Inclusive-Split darf keinen AND-Join auf exklusiven Pfaden speisen | OMG §10.5, CMOF: InclusiveGateway superClass="Gateway" mit default : SequenceFlow | implementiert |
-| S07 | Jeder Pfad vom Start muss ein End-Event erreichen koennen — Nodes ohne ausgehende Kante; ein Link-Throw-Event setzt das Link-Catch-Event gleichen Link-Namens auf derselben Ebene fort (Severity WARNING) | 7PMG G1 | implementiert |
-| S08 | Boundary-Event-Pfade muessen in End-Event terminieren (Severity WARNING) | OMG §10.4.4, BEF4LLM | implementiert |
-| S09 | Message Flows nur zwischen verschiedenen Pools | OMG §9.4 | implementiert |
+| S05 | Kein Deadlock: XOR-Split oder Randereignis darf keinen AND-Join auf exklusiven Pfaden speisen | OMG §10.6, Silver Ch.5, 7PMG G4, CMOF: ExclusiveGateway/ParallelGateway superClass="Gateway"; Gateway.gatewayDirection : GatewayDirection {Unspecified, Converging, Diverging, Mixed} | implementiert |
+| S06 | Kein Deadlock: Inclusive-Split darf keinen AND-Join auf exklusiven Pfaden speisen | OMG §10.6, CMOF: InclusiveGateway superClass="Gateway" mit default : SequenceFlow | implementiert |
+| S07 | Jeder Pfad vom Start muss ein End-Event erreichen koennen — Nodes ohne ausgehende Kante; ein Link-Throw-Event setzt das Link-Catch-Event gleichen Link-Namens auf derselben Ebene fort (Severity WARNING) | OMG §13.2, 7PMG G3 | implementiert |
+| S08 | Boundary-Event-Pfade muessen in End-Event terminieren (Severity WARNING) | OMG §10.5.4, Silver M14, BEF4LLM | implementiert |
+| S09 | Message Flows nur zwischen verschiedenen Pools | OMG §9.4, §7.6.2 | implementiert |
 | S10 | Message Flows: Endpunkte muessen existieren, und wo sie einen Knoten benennen, muss dieser ein InteractionNode sein | OMG §9.4, §7.6.2 Table 7.4, CMOF: MessageFlow.sourceRef/targetRef typed as InteractionNode; TextAnnotation/Group sind superClass="Artifact" (nicht einmal FlowNodes), DataObject-/DataStoreReference sind FlowElements | implementiert |
-| S11 | SubProcess-Kinder: Start-Event + End-Event vorhanden | OMG §10.2.1 | implementiert |
+| S11 | SubProcess-Kinder: Start-Event + End-Event vorhanden | OMG §10.3.5; Generator-Konvention (laut OMG sind Start- und End-Event optional) | implementiert |
 | S12 | Message Flow source/target darf kein Gateway sein | OMG §7.6.2 Table 7.4, CMOF: MessageFlow.sourceRef/targetRef typed as InteractionNode (Gateway extends FlowNode, not InteractionNode) | implementiert |
-| S13 | Boundary Event muss an einer existierenden Aktivität im selben Container hängen — und der Host muss wirklich eine Aktivität sein | OMG §10.4.3 Table 10.86, CMOF: BoundaryEvent.attachedToRef : Activity [1..1] | implementiert |
+| S13 | Boundary Event muss an einer existierenden Aktivität im selben Container hängen — und der Host muss wirklich eine Aktivität sein | OMG §10.5.4 Table 10.91, CMOF: BoundaryEvent.attachedToRef : Activity [1..1] | implementiert |
 | S14 | Message Flow source/target darf kein Container sein — der Klasse nach (SubProcess/Transaction/AdHocSubProcess/CallActivity) oder der Struktur nach (eigenes `nodes`-Array) (Severity WARNING) | OMG §7.6.2 Table 7.4, CMOF: MessageFlow.sourceRef/targetRef typed as InteractionNode; Activity superClass="FlowNode" only (BPMN20.cmof:1095) | implementiert |
-| S15 | Ein Knoten- oder Kantenfeld muss dort sitzen, wo OMG das Attribut definiert — `isInterrupting` nur am Startereignis eines Event-Subprozesses, `marker: "none"` (ein bewusst leeres Ereignis) nur an End- und Zwischenereignis (auslösend) und an einem Startereignis außerhalb eines Event-Subprozesses, eine Kantenbedingung nur auf einem Nicht-Default-Fluss aus einer Activity oder einem exklusiven, inklusiven oder komplexen Gateway, `isForCompensation` nur auf Activity, `implementation` nur auf den fünf aufrufenden Task-Typen, `triggeredByEvent` nur auf SubProcess und dessen Spezialisierung Transaction, `calledElement` nur auf CallActivity, `scriptFormat` und der Script-Rumpf nur auf ScriptTask, `isCollection` nur auf DataObjectReference, `cancelActivity` nur auf BoundaryEvent, `eventGatewayType` nur auf EventBasedGateway, `instantiate` auf EventBasedGateway **und** ReceiveTask, Loop- und Multi-Instance-Merkmale nur auf einer Activity, `role` (Performer) nur auf einer Activity, `system` (Generator-Erweiterung) nur auf einem Task (Severity WARNING; `decisionRef` gehört ebenfalls nur auf einen businessRuleTask, wird aber von M11 gemeldet — dafür gibt es keine OMG-Stelle, die S15 zitieren könnte) | OMG §10.2, §10.2.2/§10.2.3, §10.2.4, §10.2.5, §10.2.6, §10.3.1, §10.3.5, §10.5, §10.5.6; CMOF: Activity.isForCompensation (BPMN20.cmof:1095), Activity.loopCharacteristics (:1095), BoundaryEvent.cancelActivity (:301), EventBasedGateway.eventGatewayType (:1015), `instantiate` per Klasse an EventBasedGateway (:1015)/ReceiveTask (:1214), `implementation` per Klasse an UserTask (:1263)/ServiceTask (:1240)/SendTask (:1229)/ReceiveTask (:1214)/BusinessRuleTask (:1177) | implementiert |
+| S15 | Ein Knoten- oder Kantenfeld muss dort sitzen, wo OMG das Attribut definiert — `isInterrupting` nur am Startereignis eines Event-Subprozesses, `marker: "none"` (ein bewusst leeres Ereignis) nur an End- und Zwischenereignis (auslösend) und an einem Startereignis außerhalb eines Event-Subprozesses, eine Kantenbedingung nur auf einem Nicht-Default-Fluss aus einer Activity oder einem exklusiven, inklusiven oder komplexen Gateway, `isForCompensation` nur auf Activity, `implementation` nur auf den fünf aufrufenden Task-Typen, `triggeredByEvent` nur auf SubProcess und dessen Spezialisierung Transaction, `calledElement` nur auf CallActivity, `scriptFormat` und der Script-Rumpf nur auf ScriptTask, `isCollection` nur auf DataObjectReference, `cancelActivity` nur auf BoundaryEvent, `eventGatewayType` nur auf EventBasedGateway, `instantiate` auf EventBasedGateway **und** ReceiveTask, Loop- und Multi-Instance-Merkmale nur auf einer Activity, `role` (Performer) nur auf einer Activity, `system` (Generator-Erweiterung) nur auf einem Task (Severity WARNING; `decisionRef` gehört ebenfalls nur auf einen businessRuleTask, wird aber von M11 gemeldet — dafür gibt es keine OMG-Stelle, die S15 zitieren könnte) | OMG §8.4.13, §10.3, §10.3.2/§10.3.3, §10.3.5, §10.3.6, §10.5.2, §10.6, §10.6.6; CMOF: Activity.isForCompensation (BPMN20.cmof:1095), Activity.loopCharacteristics (:1095), BoundaryEvent.cancelActivity (:301), EventBasedGateway.eventGatewayType (:1015), `instantiate` per Klasse an EventBasedGateway (:1015)/ReceiveTask (:1214), `implementation` per Klasse an UserTask (:1263)/ServiceTask (:1240)/SendTask (:1229)/ReceiveTask (:1214)/BusinessRuleTask (:1177) | implementiert |
+| S16 | `messageRef`, `signalRef`, `errorRef` und `escalationRef` nennen eine Definition der passenden Art, an einem Element, das den Verweis tragen kann | OMG §8.4.11, §8.4.3, §8.4.4, §10.5.5, §10.3.3 | implementiert |
+| S17 | Ein Ereignis ohne Verweis bei mehreren Definitionen seiner Art ist mehrdeutig (Severity WARNING) | OMG §8.4.11, §8.4.3, §8.4.4, §10.5.5 | implementiert |
 
 **Zu S04:** Die Regel fragt nach **eingehenden** Kanten, nicht nach Kanten überhaupt — und das
 ist eine Korrektur, keine Umformulierung.
@@ -192,7 +194,7 @@ aktiven Regeln: `{ type: 'parallelGateway', isCompensation: true }` ganz ohne Ka
 deshalb so eng wie das OMG-Attribut, für das sie steht, und nicht so weit wie das Schema-Feld.
 
 **Zu S04, S07 und S08 — Link-Ereignisse.** Ein Paar aus Link-Throw-Event und Link-Catch-Event mit
-demselben Link-Namen ist ein Seitenverbinder (OMG §10.4.5, `LinkEventDefinition`): Das Catch-Event
+demselben Link-Namen ist ein Seitenverbinder (OMG §10.5.5, `LinkEventDefinition`): Das Catch-Event
 setzt fort, wo das Throw-Event den Pfad verlässt, ohne Sequenzkante dazwischen. Ein Throw-Event ohne
 ausgehende und ein Catch-Event ohne eingehende Kante ist also die richtige Form. Die drei Regeln
 behandeln ein solches Paar als verbunden (`linkPairs`, `scripts/bpmn/types.js`): S04 meldet das
@@ -212,7 +214,7 @@ it` bzw. `no link name, so no link catch event continues it`.
 
 Ein Link-Name hat genau ein Ziel: Eine `LinkEventDefinition` hat beliebig viele `source`, aber
 höchstens ein `target` (Semantic.xsd, `tLinkEventDefinition`, `target` mit `maxOccurs="1"`; OMG
-§10.4.5). Zwei Link-Catch-Events mit demselben Link-Namen auf einer Ebene machen das Modell
+§10.5.5). Zwei Link-Catch-Events mit demselben Link-Namen auf einer Ebene machen das Modell
 mehrdeutig, obwohl das geschriebene XML XSD-gültig bleibt. S04 meldet das auf jeder Ebene (Prozess
 und jeder Subprozess, aufgeklappt oder zugeklappt), einmal je Link-Name:
 
@@ -339,14 +341,14 @@ Modellierungsrichtlinien. Warnt, blockiert nicht.
 | M01 | Tasks benennen mit Objekt+Verb-Pattern (Verb im Infinitiv) | 7PMG G6, Silver Ch.3 | implementiert (Heuristik; mit `language` die Sprachstrategie) |
 | M02 | Divergierende XOR-Gateways: Label als Frage formulieren | Silver Ch.3 | implementiert |
 | M03 | Convergierende Gateways: kein Label an ausgehenden Kanten | Silver Ch.5 | implementiert |
-| M04 | Divergierende XOR-Gateways: Kanten muessen Labels haben | Silver Ch.5, OMG §10.5.1 | implementiert |
+| M04 | Divergierende XOR-Gateways: Kanten muessen Labels haben | Silver Ch.5, OMG §10.6.2 | implementiert |
 | M05 | Message-Flow-Labels: Nominalphrase in der deklarierten Sprache (`language`) | Silver Ch.5 | implementiert (nur mit `language`) |
 | M06 | Event-Labels: Zustand oder Substantiv in der deklarierten Sprache (`language`) | Silver Ch.3 | implementiert (nur mit `language`) |
 | M07 | Vermeide OR-Gateways (inclusive) | Silver Ch.5, 7PMG G5 | implementiert |
 | M08 | Jeder XOR-Split hat einen Default-Flow | Silver Ch.5 | implementiert |
-| M09 | Lane-Node-Zuweisung: Format B (lane.nodeIds) ohne Format A (node.lane) | OMG §10.5 | implementiert |
+| M09 | Lane-Node-Zuweisung: Format B (lane.nodeIds) ohne Format A (node.lane) | OMG §10.8 Lanes | implementiert |
 | M10 | Lane- und Pool-Namen: max. 25 Zeichen | Silver §4.2 | implementiert |
-| M11 | `decisionRef` only on a businessRuleTask | generator convention (no OMG attribute exists) | implementiert |
+| M11 | `decisionRef` only on a businessRuleTask | OMG §10.3.3 Business Rule Task; generator convention (no OMG attribute exists) | implementiert |
 | M12 | Every lane holds at least one element at the top level | OMG §10.8 Lanes; generator convention | implementiert |
 | M13 | In a process with lanes, every top-level step belongs to a declared lane | OMG §10.8 Lanes; generator convention | implementiert |
 
@@ -746,6 +748,7 @@ Each entry of `source` has a `ref` with one or more of these keys:
 | `babok` | A section of BABOK v3 (2015); §10.34 is Process Analysis |
 | `vdaalst` | A part of the soundness definition for workflow nets by van der Aalst ("Workflow Nets", 1998; "Soundness of WF-Nets", 2011) |
 | `wfnet` | van der Aalst (1997), *Verification of Workflow Nets* |
+| `bef4llm` | BEF4LLM (Kourani et al., 2025) |
 | `quote` | Words taken from the cited work |
 | `note` | A remark of the generator itself, not a citation |
 
@@ -760,8 +763,8 @@ quality.
 The register states the sources named in the code. Corrected in the tables: M02, P01, P02 and
 P03. Known and left as they are, until someone has checked which source is right:
 
-- Different sources: S03, S05, S07, S08, S09, S10, S11, M03, M04, M07, M08, M09, M11 and D01.
-- Missing in the table of layer 1: S16 and S17.
+- Different sources: S05, M03, M04, M07, M08 (a Silver chapter differs, or stands on one side only)
+  and D01. The OMG clauses of the two agree; `scripts/shared/rule-citations.test.js` holds them so.
 
 ---
 
@@ -913,7 +916,7 @@ Camunda binding it does not have. See `EXTENSION_NS` in `scripts/shared/utils.js
 | schlecht | `userTask` mit `decisionRef` | a person decides here, not a rule set |
 | schlecht | `serviceTask` mit `decisionRef` | use `implementation` for the service binding |
 
-**Referenz:** OMG BPMN 2.0.2 §10.2.5 (Business Rule Task); OMG DMN 1.3 `tDecision` for the
+**Referenz:** OMG BPMN 2.0.2 §10.3.3 (Business Rule Task); OMG DMN 1.3 `tDecision` for the
 standardised reverse link.
 
 ---
@@ -1084,14 +1087,14 @@ and `enforcedBy` is what keeps the rule from making it.
 | `isCollection` | `isCollection` | boolean | `dataObjectReference` — but the attribute is written onto the companion `<bpmn:dataObject>`, see below |
 | `cancelActivity` | `cancelActivity` | boolean | `boundaryEvent` — the guard used to be `isBoundaryEvent`, which also answers true for anything carrying `attachedTo`, so a task with an `attachedTo` got the attribute |
 | `eventGatewayType` | `eventGatewayType` | string | `eventBasedGateway` |
-| `instantiate` | `instantiate` | boolean | `eventBasedGateway`, `receiveTask` — OMG grants it to both (§10.2.4: an instantiating Receive Task starts a process on an incoming message without a message start event). The writer and both importers said `eventBasedGateway` alone, so the field was unreachable from both ends at once |
+| `instantiate` | `instantiate` | boolean | `eventBasedGateway`, `receiveTask` — OMG grants it to both (§10.3.3: an instantiating Receive Task starts a process on an incoming message without a message start event). The writer and both importers said `eventBasedGateway` alone, so the field was unreachable from both ends at once |
 | `script` | `script` | string | `scriptTask` |
 | `loopType` | `loopCharacteristics` | string \| object | any `Activity` — a child element, not an attribute, and previously unguarded: `loopType` on a `startEvent` produced no element and no moddle warning, because bpmn-moddle discards a property it has no descriptor for in silence |
 | `multiInstance` | `loopCharacteristics` | string \| object | any `Activity` — same slot, same previous silence (`multiInstance` on a `parallelGateway`). OMG gives an Activity one `loopCharacteristics`, so a node carrying both fields keeps only `loopType` |
 | `role` | `resources` (a `performer` / `humanPerformer` with `resourceRef` to a `<bpmn:resource>`) | string | any `Activity` (`adHocSubProcess` included in the scope, though nothing can emit that class yet) |
 | `system` | none — generator extension `bg:system` in `extensionElements` | string | any Task type. OMG has no element for an IT system, so S15's message for this row says the *generator* writes it only on a Task, not that OMG defines it there |
-| `isInterrupting` | `isInterrupting` | boolean | `startEvent` — and only one of an **event subprocess** (OMG §10.3.5: ignored on any other start event). A class set cannot say "inside an event subprocess", so the writer, `svg.js` and S15 share `writesIsInterrupting` (`types.js`); S15 reports a `false` outside an event subprocess |
-| `condition` (edge) | `conditionExpression` | string | a flow leaving an `Activity` or an `exclusiveGateway`, `inclusiveGateway`, `complexGateway` (OMG §10.3.1) — and not the source's default flow, whose condition OMG ignores (§10.5): the default wins. `isConditional` with a `label` and no `condition` makes the label the condition and falls under the same limits. Decided once in `resolveFlowSemantics` (`topology.js`); S15 reports an authored condition it drops, at every depth |
+| `isInterrupting` | `isInterrupting` | boolean | `startEvent` — and only one of an **event subprocess** (OMG §10.5.2: ignored on any other start event). A class set cannot say "inside an event subprocess", so the writer, `svg.js` and S15 share `writesIsInterrupting` (`types.js`); S15 reports a `false` outside an event subprocess |
+| `condition` (edge) | `conditionExpression` | string | a flow leaving an `Activity` or an `exclusiveGateway`, `inclusiveGateway`, `complexGateway` (OMG §8.4.13) — and not the source's default flow, whose condition OMG ignores (§10.6): the default wins. `isConditional` with a `label` and no `condition` makes the label the condition and falls under the same limits. Decided once in `resolveFlowSemantics` (`topology.js`); S15 reports an authored condition it drops, at every depth |
 | `marker` = `"none"` | none — no event definition; generator extension `bg:marker="none"` on the event | string | `endEvent`, `intermediateThrowEvent`, and a `startEvent` outside an event subprocess (a None event, OMG §10.5). A `boundaryEvent`, an `intermediateCatchEvent` and the start event of an event subprocess (OMG §10.5.2) need a trigger: the event is still written without a definition (and with the attribute), and S15 reports it, at every depth (`allowsMarkerNone`, `naming/markers.js`) |
 
 `decisionRef` is guarded by the same table but is **not** reported by S15. It is the one row whose
@@ -1193,8 +1196,8 @@ that nothing legitimate trips it, is a reasonable later step.
 | schlecht | `{ type: "task", isCompensation: "no" }` | same, and the case that rules out coercion: `!!"no"` is `true` |
 | schlecht | `{ type: "userTask", implementation: 42 }` | right class, wrong type — a number, not a string |
 
-**Referenz:** OMG BPMN 2.0.2 §10.2 (Activity), §10.2.2/§10.2.3 (Task attributes), §10.2.5
-(SubProcess), §10.2.6 (CallActivity); `BPMN20.cmof` lines as listed in the rule's register entry.
+**Referenz:** OMG BPMN 2.0.2 §10.3 (Activity), §10.3.2/§10.3.3 (Task attributes), §10.3.5
+(SubProcess), §10.3.6 (CallActivity); `BPMN20.cmof` lines as listed in the rule's register entry.
 
 ---
 
@@ -1222,7 +1225,7 @@ S16 reports a reference the serialiser cannot honour. One finding per node and f
 (no reference). Nothing is guessed in its place, so the model is wrong rather than merely verbose.
 The marker check applies to events only; a task has no marker. Subprocess children are walked.
 
-**Reference:** OMG BPMN 2.0.2 §8.4 (Message, Signal), §10.5 (Error, Escalation), §10.2.4 (SendTask,
+**Reference:** OMG BPMN 2.0.2 §8.4.11 (Message), §10.5.5 (Signal), §8.4.3 (Error), §8.4.4 (Escalation), §10.3.3 (SendTask,
 ReceiveTask); the IDREF properties named above in `bpmn-moddle`'s `bpmn.json`.
 
 ## Rule S17: an event with several candidate definitions and no reference is ambiguous
@@ -1244,7 +1247,7 @@ lost is the link the author presumably wanted. The CLI's `--strict` aborts on it
 definition is unambiguous and stays silent. A field naming something unusable is S16's finding, not
 S17's.
 
-**Reference:** OMG BPMN 2.0.2 §8.4, §10.5 (the `*Ref` of an EventDefinition is `[0..1]`).
+**Reference:** OMG BPMN 2.0.2 §8.4.3, §8.4.4, §8.4.11, §10.5.5 (the `*Ref` of an EventDefinition is `[0..1]`).
 
 ---
 

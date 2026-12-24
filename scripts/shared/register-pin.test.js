@@ -45,10 +45,10 @@ test('every rule has its pinned category', () => {
   expect([...byId.keys()].filter((id) => !REGISTER.rules.has(id))).toEqual([]);
   expect(Object.fromEntries(rules.map((r) => [r.id, r.category]))).toEqual(Object.fromEntries(rules.map((r) => [r.id, byId.get(r.id) ?? 'technical'])));
 });
-test('every BPMN rule of the main run except M09 and P02 names a source', () => {
+test('every BPMN rule of the main run except P02 names a source', () => {
   const main = rules.filter((r) => r.set === 'generator-bpmn' && r.runsIn === 'main' && r.export !== false);
   expect(main).toHaveLength(40);
-  expect(main.filter((r) => !r.source).map((r) => r.id)).toEqual(['P02', 'M09'].sort());
+  expect(main.filter((r) => !r.source).map((r) => r.id)).toEqual(['P02']);
 });
 test('the thresholds of P01 to P03, which the checks read from the register', () => {
   expect(['P01', 'P02', 'P03'].map((id) => paramDefaults(id))).toEqual([{ threshold: 50 }, { threshold: 3 }, { threshold: 30 }]);

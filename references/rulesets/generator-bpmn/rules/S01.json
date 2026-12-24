@@ -19,8 +19,9 @@
   "source": [
     {
       "ref": {
-        "omg": "§10.4.2",
-        "pmg": "G3"
+        "omg": "§10.5.2",
+        "pmg": "G3",
+        "note": "generator convention: OMG makes the start event optional"
       }
     }
   ]

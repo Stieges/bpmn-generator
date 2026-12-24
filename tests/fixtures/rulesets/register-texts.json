@@ -11,8 +11,9 @@
     "source": [
       {
         "ref": {
-          "omg": "§10.4.2",
-          "pmg": "G3"
+          "omg": "§10.5.2",
+          "pmg": "G3",
+          "note": "generator convention: OMG makes the start event optional"
         }
       }
     ]
@@ -29,8 +30,9 @@
     "source": [
       {
         "ref": {
-          "omg": "§10.4.2",
-          "pmg": "G3"
+          "omg": "§10.5.3",
+          "pmg": "G3",
+          "note": "generator convention: OMG makes the end event optional"
         }
       }
     ]
@@ -47,7 +49,7 @@
     "source": [
       {
         "ref": {
-          "omg": "§7.6.1"
+          "omg": "§8.4.13, §7.6.1"
         }
       }
     ]
@@ -81,7 +83,7 @@
     "source": [
       {
         "ref": {
-          "omg": "§10.5 Gateways",
+          "omg": "§10.6 Gateways",
           "cmof": "ExclusiveGateway superClass=\"Gateway\", ParallelGateway superClass=\"Gateway\", Gateway isAbstract superClass=\"FlowNode\" with gatewayDirection : GatewayDirection {Unspecified, Converging, Diverging, Mixed} — \"Mixed\" is why this rule tests the outgoing degree instead of trusting the has_join hint.",
           "pmg": "G4"
         }
@@ -100,7 +102,7 @@
     "source": [
       {
         "ref": {
-          "omg": "§10.5 Gateways",
+          "omg": "§10.6 Gateways",
           "cmof": "InclusiveGateway superClass=\"Gateway\" with default : SequenceFlow — an inclusive split may activate a single outgoing flow, so one branch alone can starve a ParallelGateway superClass=\"Gateway\" join downstream."
         }
       }
@@ -136,7 +138,9 @@
     "source": [
       {
         "ref": {
-          "silver": "M14"
+          "omg": "§10.5.4",
+          "silver": "M14",
+          "bef4llm": "BEF4LLM (Kourani et al., 2025)"
         }
       }
     ]
@@ -153,7 +157,7 @@
     "source": [
       {
         "ref": {
-          "omg": "§7.6.2"
+          "omg": "§9.4, §7.6.2"
         }
       }
     ]
@@ -170,7 +174,7 @@
     "source": [
       {
         "ref": {
-          "omg": "§7.6.2",
+          "omg": "§9.4, §7.6.2 Table 7.4",
           "cmof": "MessageFlow.sourceRef/targetRef type=InteractionNode. Per BPMN20.cmof the property is granted per class and never inherited: Task superClass=\"Activity InteractionNode\", Event superClass=\"FlowNode InteractionNode\", Participant superClass=\"InteractionNode BaseElement\", ConversationNode likewise — and nothing else. TextAnnotation and Group are superClass=\"Artifact\" (Artifact superClass=\"BaseElement\"), i.e. not even FlowNodes, and DataObjectReference/DataStoreReference are FlowElements, not InteractionNodes. Same argument S14 makes for the Activity container classes; the class and superclass names are the reference, not line numbers into the untracked references/omg-spec/."
         }
       }
@@ -188,7 +192,8 @@
     "source": [
       {
         "ref": {
-          "omg": "§10.2"
+          "omg": "§10.3.5",
+          "note": "generator convention: OMG makes start and end events optional"
         }
       }
     ]
@@ -223,7 +228,7 @@
     "source": [
       {
         "ref": {
-          "omg": "§10.4.3 Table 10.86",
+          "omg": "§10.5.4 Table 10.91",
           "cmof": "BoundaryEvent.attachedToRef : Activity [1..1]"
         }
       }
@@ -259,7 +264,7 @@
     "source": [
       {
         "ref": {
-          "omg": "§10.2 (Activity), §10.2.2/§10.2.3 (Task attributes), §10.2.5 (SubProcess), §10.2.6 (CallActivity), §10.3.1 (Sequence Flow conditionExpression), §10.3.5 (StartEvent isInterrupting in an Event Sub-Process), §10.5 (a default flow's condition is ignored)",
+          "omg": "§10.3 (Activity), §10.3.2/§10.3.3 (Task attributes), §10.3.3 (instantiate), §10.3.5 (SubProcess), §10.3.6 (CallActivity), §8.4.13 (Sequence Flow conditionExpression), §10.5.2 (StartEvent isInterrupting in an Event Sub-Process), §10.6 (a default flow's condition is ignored), §10.6.6 (eventGatewayType)",
           "cmof": "Activity.isForCompensation (BPMN20.cmof:1095), SubProcess.triggeredByEvent (:1147, inherited by Transaction :1233), CallActivity.calledElement (:1188), ScriptTask.scriptFormat (:1251), DataObjectReference.isCollection (:641), ScriptTask.script (:1251), BoundaryEvent.cancelActivity (:301), EventBasedGateway.eventGatewayType (:1015), `instantiate` granted per class to EventBasedGateway (:1015) and ReceiveTask (:1214), Activity.loopCharacteristics (:1095), Activity.resources (the ResourceRole a `role` becomes), and `implementation` granted per class to UserTask (:1263), ServiceTask (:1240), SendTask (:1229), ReceiveTask (:1214) and BusinessRuleTask (:1177) — never inherited from Activity, which is why a plain Task, a scriptTask, a manualTask and every container may not carry it. The scopes live once in `OMG_NODE_FIELD_SCOPE` (types.js) and are shared with the serialiser."
         }
       }
@@ -277,7 +282,7 @@
     "source": [
       {
         "ref": {
-          "omg": "§8.4.3 (Message), §8.4.4 (Signal), §10.5.3 (Error, Escalation), §10.2.4 (SendTask, ReceiveTask)",
+          "omg": "§8.4.11 (Message), §10.5.5 (Event Definitions, Signal), §8.4.3 (Error), §8.4.4 (Escalation), §10.3.3 (SendTask, ReceiveTask)",
           "cmof": "MessageEventDefinition.messageRef, SignalEventDefinition.signalRef, ErrorEventDefinition.errorRef and EscalationEventDefinition.escalationRef are IDREFs to the matching root element; SendTask.messageRef and ReceiveTask.messageRef likewise (bpmn-moddle bpmn.json). The domains live once in `OMG_NODE_FIELD_SCOPE` (types.js)."
         }
       }
@@ -295,7 +300,7 @@
     "source": [
       {
         "ref": {
-          "omg": "§8.4.3, §8.4.4, §10.5.3 (the *Ref of an EventDefinition is optional, [0..1])",
+          "omg": "§8.4.11 (Message), §8.4.3 (Error), §8.4.4 (Escalation), §10.5.5 (Signal; the *Ref of an EventDefinition is optional, [0..1])",
           "cmof": "MessageEventDefinition.messageRef, SignalEventDefinition.signalRef, ErrorEventDefinition.errorRef, EscalationEventDefinition.escalationRef (multiplicity 0..1) — which is why the XML stays valid and the finding is a WARNING."
         }
       }
@@ -365,7 +370,8 @@
     "source": [
       {
         "ref": {
-          "silver": "Ch.4"
+          "silver": "Ch.4",
+          "omg": "§10.6.2"
         }
       }
     ]
@@ -379,7 +385,13 @@
       "de": "Nennt eine Lane in `nodeIds` einen Knoten der obersten Ebene, nennt dieser Knoten in `lane` dieselbe Lane. Geprüft werden die Lanes der ersten Ebene, nicht ihre Unterlanes.",
       "en": "If a lane names a node of the top level in `nodeIds`, that node names the same lane in `lane`. The rule checks the first level of lanes, not their sub-lanes."
     },
-    "source": null
+    "source": [
+      {
+        "ref": {
+          "omg": "§10.8 Lanes"
+        }
+      }
+    ]
   },
   "M05": {
     "title": {
@@ -478,7 +490,7 @@
     "source": [
       {
         "ref": {
-          "omg": "§10.2.5 Business Rule Task",
+          "omg": "§10.3.3 Business Rule Task",
           "note": "generator extension, no OMG attribute exists"
         }
       }

@@ -19,7 +19,9 @@
   "source": [
     {
       "ref": {
-        "silver": "M14"
+        "omg": "§10.5.4",
+        "silver": "M14",
+        "bef4llm": "BEF4LLM (Kourani et al., 2025)"
       }
     }
   ]
