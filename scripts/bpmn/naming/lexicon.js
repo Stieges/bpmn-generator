@@ -74,11 +74,12 @@ function readData(path) {
   return data;
 }
 
-function buildLexicon(data) {
+/** `shippedOrder`: the word order before the packs; an argument, because a pack names lists of `data` as it likes. */
+function buildLexicon(data, shippedOrder = data.wordOrder) {
   const lexicon = {
     language: data.language,
     wordOrder: data.wordOrder,
-    shippedOrder: data.shippedOrder ?? data.wordOrder,
+    shippedOrder,
     verbs: foldedSet(data.verbs),
     nounVerbHomographs: foldedSet(data.nounVerbHomographs),
     stateWords: foldedSet(data.stateWords),
@@ -198,7 +199,7 @@ function withPacks(data, packs) {
   for (const [list, words] of Object.entries(lists)) out[list] = words.filter(says(list));
   if (wordOrder === null || wordOrder === data.wordOrder) return out;
   const examples = { ...data.examples, task: turnedExample(data.examples.task, data.nounsCapitalized) };
-  return { ...out, wordOrder, shippedOrder: data.wordOrder, examples };
+  return { ...out, wordOrder, examples };
 }
 
 function loadData(language, overlayPath) {
@@ -224,7 +225,7 @@ function loadData(language, overlayPath) {
  */
 export function loadLexicon(language, { overlayPath = null, packs = [] } = {}) {
   const { data, lexicon } = loadData(language, overlayPath);
-  return packs.length === 0 ? lexicon : buildLexicon(withPacks(data, packs));
+  return packs.length === 0 ? lexicon : buildLexicon(withPacks(data, packs), data.wordOrder);
 }
 
 /**

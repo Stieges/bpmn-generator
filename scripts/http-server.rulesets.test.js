@@ -141,6 +141,16 @@ describe.each(ENDPOINTS)('POST %s', (path) => {
     }
   });
 
+  test('a pack may name a list as it likes: none is mistaken for an entry of the lexicon', async () => {
+    for (const list of ['shippedOrder', 'constructor', 'toString']) {
+      for (const change of ['add', 'replace']) {
+        const rules = kx({ lang: { de: { language: 'de', version: '1.0', [change]: { [list]: ['x'] } } } });
+        const { status, data } = await post(path, { logicCore: { ...model, language: 'de' }, rules });
+        expect([list, change, status, data.error]).toEqual([list, change, 200, undefined]);
+      }
+    }
+  });
+
   test('refuses maxStates in a set, whatever its value', async () => {
     expect(await refusal(path, { rules: kx({ params: { WF03: { maxStates: 1000 } } }) })).toBe('over HTTP, parameter maxStates of WF03 cannot be set');
   });
