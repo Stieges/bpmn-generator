@@ -1,0 +1,6 @@
+{
+  "view": "seitenregel",
+  "version": "1.0",
+  "description": "Forward flows leave right and enter left, for one extra bend at most: the sides come before 'fewest bends first'. Back edges keep their route.",
+  "layout": { "sideBendBudget": 1 }
+}

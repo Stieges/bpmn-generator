@@ -7,7 +7,7 @@ import { PROFILE_LIMITS } from './rule-profile.js';
 import { viewsDirFor, viewsDirPath } from './resource-paths.js';
 
 describe('shipped views', () => {
-  test.each(['aligned-ports', 'centered-ports', 'default', 'einheiten', 'explicit-joins', 'lint-sauber', 'organigramm', 'rollen', 'schleifen-vorwaerts', 'systeme', 'ueberblick'])('%s loads by name and passes the gate', (name) => {
+  test.each(['aligned-ports', 'centered-ports', 'default', 'einheiten', 'explicit-joins', 'lint-sauber', 'organigramm', 'rollen', 'schleifen-vorwaerts', 'seitenregel', 'systeme', 'ueberblick'])('%s loads by name and passes the gate', (name) => {
     const view = loadNamedView(name);
     expect(view.view).toBe(name);
     expect(() => assertView(view)).not.toThrow();
@@ -20,6 +20,11 @@ describe('shipped views', () => {
     expect(loadNamedView('explicit-joins').ruleProfile).toBeUndefined();
   });
 
+  test('seitenregel sets the side bend budget to 1, nothing else', () => {
+    const { description, ...view } = loadNamedView('seitenregel');
+    expect(description).toEqual(expect.any(String));
+    expect(view).toEqual({ view: 'seitenregel', version: '1.0', layout: { sideBendBudget: 1 } });
+  });
   test('lint-sauber derives both kinds of join and draws a diagram per collapsed subprocess, nothing else', () => {
     const { description, ...view } = loadNamedView('lint-sauber');
     expect(description).toEqual(expect.any(String));

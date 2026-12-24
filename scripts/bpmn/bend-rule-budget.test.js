@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { runPipeline } from './pipeline.js';
 import { applyBendRule, bendCount, bendMetrics, bendRuleLimits, entrySide, exitSide, sequenceFlowsOf } from './bend-rule.js';
 import { backEdgeIdsOf, normalizeEdgeIds } from './topology.js';
+import { loadNamedView } from '../shared/view.js';
 
 const fx = (n) => normalizeEdgeIds(JSON.parse(readFileSync(new URL(`../../tests/fixtures/${n}`, import.meta.url), 'utf8')));
 const base = (cm) => new Map(Object.entries(cm.edgeCoords).map(([id, p]) => [id, bendCount(p)]));
@@ -192,5 +193,23 @@ describe('sideBendBudget through the pipeline', () => {
       expect(entrySide(before)).not.toBe('left');
       expect([entrySide(after), exitSide(after), bendCount(after)]).toEqual(['left', exitSide(before), bendCount(before) + 1]);
     }
+  }, 60000);
+});
+
+describe('the view seitenregel', () => {
+  const routes = async (n, view) => (await runPipeline(fx(n), view ? { view: loadNamedView(view) } : {})).coordMap.edgeCoords;
+
+  test('urlaubsantrag f202 is a 3-bend staircase entering left; bestellung-versand f115 enters left', async () => {
+    const { f202 } = await routes('example-urlaubsantrag.json', 'seitenregel');
+    expect([bendCount(f202), entrySide(f202)]).toEqual([3, 'left']);
+    expect(entrySide((await routes('example-bestellung-versand.json', 'seitenregel')).f115)).toBe('left');
+  }, 60000);
+
+  // A flow of a boundary event may change its entry, never its start: that is the event's place on the host.
+  test('raumbuchung-randereignis: f3 enters left with and without the view, and leaves the event below', async () => {
+    const n = 'sichten/raumbuchung-randereignis.json';
+    const plain = await routes(n), on = await routes(n, 'seitenregel');
+    expect([exitSide(on.f3), entrySide(on.f3), bendCount(on.f3)]).toEqual(['bottom', 'left', 1]);
+    expect(on).toEqual(plain);
   }, 60000);
 });
