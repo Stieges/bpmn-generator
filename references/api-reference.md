@@ -286,6 +286,17 @@ data references of a format 2.1 step keep their width as before, but no height; 
 association is placed as before. A note keeps the layout's node distance to a step below it only within one
 layer; between steps of different layers it can be less (21 px measured).
 
+`layout.sideBendBudget` exists in views only as well (no request field, no CLI flag; for a whole project it is
+`layout.bendRuleLimits.sideBendBudget` in a file named by `BPMN_CONFIG`). It is an integer from 0 (default) to 4.
+The routing prefers the fewest bends and looks at the sides of a step only between routes with equally many.
+With a budget that order is turned round for forward flows: such a flow may take up to that many bends more than
+it had before the bend rule to leave a step or event to the right and enter one from the left, and it does not give
+up a side for a route with fewer bends. Gateways may still be entered and left at any corner, and a flow that
+closes a loop keeps its route. The usual limits hold, so a flow stays as it is when the route with the better sides
+would be more than a tenth longer, cross more flows or run through a label. Flows in expanded subprocesses and in the diagrams of collapsed
+ones are treated the same. Nothing happens with `bendRule: false`. A value outside the range, a fraction or a string is refused with `view_error`, and the
+message names `/layout/sideBendBudget`. Over the example models, 2 and 4 gave the same diagrams as 1.
+
 A view may also carry `hide` (format 2.x models only), which leaves steps out of the diagram: `/generate` and `/orchestrate` apply it, `/validate` accepts it and derives nothing from it, and a 1.x model refuses it with `view_error`. Its hints are `H22`, `H23` and `H24`, and the import notice of such a diagram is `N02` (see "Message codes" and `references/logic-core-schema.md`, "Hiding steps").
 
 Eleven views ship: `default`, `explicit-joins`, `centered-ports` (sets `layout.alignParticipantPorts` to `false`: a message flow to or from a participant docks at the middle of its band, not level with its other end as by default), `aligned-ports` (sets it to `true`, the default; a compatibility alias), `rollen`, `einheiten`, `organigramm`, `systeme`, `ueberblick` (lanes per performer, automatic steps hidden; format 2.x models only), `lint-sauber` (explicit joins, mixed gateways split, a diagram per collapsed subprocess: `bpmnlint` reports nothing the generator causes, except what a sub-plane does not draw; over HTTP: `{"view":"lint-sauber","version":"1.0","derivations":{"joinGateways":true,"mixedGateways":true},"layout":{"collapsedSubPlanes":true}}`) and `schleifen-vorwaerts` (sets `layout.cycleBreaking` to `"depth-first"`; over HTTP: `{"view":"schleifen-vorwaerts","version":"1.0","layout":{"cycleBreaking":"depth-first"}}`). The MCP tools are not described in this file: they take `view` as a shipped view name or as an inline view object (a `ruleProfile` inside it is refused; give the profile in the tool argument `ruleProfile`), see the MCP table in

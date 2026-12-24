@@ -6,7 +6,7 @@
 import { describe, test, expect } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { runPipeline } from './pipeline.js';
-import { applyBendRule, bendCount, bendRuleLimits, entrySide, exitSide, sequenceFlowsOf } from './bend-rule.js';
+import { applyBendRule, bendCount, bendMetrics, bendRuleLimits, entrySide, exitSide, sequenceFlowsOf } from './bend-rule.js';
 import { backEdgeIdsOf, normalizeEdgeIds } from './topology.js';
 
 const fx = (n) => normalizeEdgeIds(JSON.parse(readFileSync(new URL(`../../tests/fixtures/${n}`, import.meta.url), 'utf8')));
@@ -128,4 +128,69 @@ describe('sideBendBudget on hand-made routes', () => {
     expect(run(cm, lc, 1, { memo, backEdgeIds: new Set(['e']) })).toBe(cm.edgeCoords);
     expect(bendCount(run(cm, lc, 1, { memo }).e)).toBe(2);
   });
+});
+
+describe('bendMetrics under a budget', () => {
+  const { lc, cm } = { lc: { id: 'P', nodes: [{ id: 's', type: 'task' }, { id: 't', type: 'task' }], edges: [{ id: 'e', source: 's', target: 't' }] },
+    cm: { coords: { s: { x: 0, y: 0, w: 100, h: 80 }, t: { x: 300, y: 200, w: 100, h: 80 } },
+      edgeCoords: { e: [P(100, 40), P(200, 40), P(200, 240), P(300, 240)] } } };
+  const avoidable = (opts, route = cm.edgeCoords.e) => bendMetrics({ ...cm, edgeCoords: { e: route } }, lc, opts).avoidableBends;
+
+  test('a bend spent on the side is not avoidable, one beyond the budget is', () => {
+    expect(avoidable({})).toBe(1);
+    expect(avoidable({ limits: { sideBendBudget: 1 } })).toBe(0);
+    const stairs = [P(100, 40), P(150, 40), P(150, 100), P(200, 100), P(200, 240), P(300, 240)]; // four bends
+    expect(avoidable({ limits: { sideBendBudget: 1 } }, stairs)).toBe(2);
+  });
+
+  test('on a back edge, and where the route with fewer bends keeps the sides, every bend counts as before', () => {
+    expect(avoidable({ limits: { sideBendBudget: 1 }, backEdgeIds: new Set(['e']) })).toBe(1);
+    // bottom → left again, but with a detour of two bends: the route with one bend has the same sides
+    const detour = [P(50, 80), P(50, 150), P(200, 150), P(200, 240), P(300, 240)];
+    expect(avoidable({ limits: { sideBendBudget: 1 } }, detour)).toBe(avoidable({}, detour));
+  });
+});
+
+describe('sideBendBudget through the pipeline', () => {
+  const view = (layout) => ({ view: 's', version: '1.0', layout });
+
+  // RF5
+  test.each(['wrapping-back-edge.json', 'wide-pipeline.json'])('with elkWrapping auto on %s: back edges, second run, no new ERROR', async (n) => {
+    const v = view({ sideBendBudget: 1, elkWrapping: 'auto' }), v0 = view({ elkWrapping: 'auto' });
+    const lc = fx(n), a = await runPipeline(fx(n), { view: v }), b = await runPipeline(fx(n), { view: v }), z = await runPipeline(fx(n), { view: v0 });
+    for (const id of backEdgeIdsOf(lc)) expect(bendCount(a.coordMap.edgeCoords[id])).toBeLessThanOrEqual(bendCount(z.coordMap.edgeCoords[id]));
+    expect(b.bpmnXml).toBe(a.bpmnXml);
+    const err = (r) => r.diagnostics.issues.filter((i) => i.severity === 'ERROR').map((i) => i.code).sort();
+    expect(err(a).filter((c) => !err(z).includes(c))).toEqual([]);
+  }, 60000);
+
+  test('0 gives the output without the option; the library refuses what the view schema refuses', async () => {
+    const plain = await runPipeline(fx('example-urlaubsantrag.json'));
+    const zero = await runPipeline(fx('example-urlaubsantrag.json'), { sideBendBudget: 0 });
+    expect([zero.bpmnXml, zero.svg]).toEqual([plain.bpmnXml, plain.svg]);
+    for (const sideBendBudget of ['1', 1.5, -1, 5, null]) {
+      await expect(runPipeline(fx('simple-approval.json'), { sideBendBudget })).rejects.toThrow(/sideBendBudget must be an integer from 0 to 4/);
+    }
+  }, 60000);
+
+  // c_f7 of this fixture lies in an expanded subprocess and enters its task from the top without a budget.
+  // Drawn collapsed, the same content is a sub-plane, laid out with the options of the main diagram.
+  test('the budget reaches an expanded subprocess and a sub-plane', async () => {
+    const lc = (isExpanded) => {
+      const model = fx('subprocess-child-fidelity.json');
+      const walk = (nodes) => { for (const n of nodes ?? []) { if (n.nodes?.length) n.isExpanded = isExpanded; walk(n.nodes); } };
+      for (const p of model.pools ?? [model]) walk(p.nodes);
+      return model;
+    };
+    const drawn = (xml) => {
+      const [, body] = xml.match(/<bpmndi:BPMNEdge [^>]*bpmnElement="c_f7"[^>]*>([\s\S]*?)<\/bpmndi:BPMNEdge>/);
+      return [...body.matchAll(/<di:waypoint x="([^"]+)" y="([^"]+)"/g)].map(([, x, y]) => P(+x, +y));
+    };
+    for (const isExpanded of [true, false]) {
+      const [r0, r1] = [0, 1].map((sideBendBudget) => runPipeline(lc(isExpanded), { collapsedSubPlanes: true, sideBendBudget }));
+      const before = drawn((await r0).bpmnXml), after = drawn((await r1).bpmnXml);
+      expect(entrySide(before)).not.toBe('left');
+      expect([entrySide(after), exitSide(after), bendCount(after)]).toEqual(['left', exitSide(before), bendCount(before) + 1]);
+    }
+  }, 60000);
 });

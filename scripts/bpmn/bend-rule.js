@@ -107,6 +107,16 @@ export function bendRuleLimits(over = {}) {
   return { ...DEFAULT_LIMITS, ...(CFG.layout?.bendRuleLimits ?? {}), ...over };
 }
 
+const MAX_SIDE_BEND_BUDGET = 4;
+/** The side bend budget in effect: `value`, or the configured one when it is undefined. */
+export function sideBendBudgetOf(value) {
+  const budget = value === undefined ? bendRuleLimits().sideBendBudget : value;
+  if (!Number.isInteger(budget) || budget < 0 || budget > MAX_SIDE_BEND_BUDGET) {
+    throw new RangeError(`sideBendBudget must be an integer from 0 to ${MAX_SIDE_BEND_BUDGET} (got ${JSON.stringify(budget)})`);
+  }
+  return budget;
+}
+
 const EPS = 1e-6;
 const SIDES = ['left', 'right', 'top', 'bottom'];
 const OUTWARD = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
@@ -818,7 +828,9 @@ function unaffected(memo, en, reach) {
 /**
  * The measure, on any coordMap (the final one included): per sequence flow the current bends, the
  * fewest bends of an admissible route, and whether it enters an activity/event against the flow
- * although an admissible left entry with no more bends exists.
+ * although an admissible left entry with no more bends exists. Under a side bend budget
+ * (`opts.limits.sideBendBudget`, with `opts.backEdgeIds` left out of it) up to that many bends of a
+ * flow are not avoidable where every route with the fewest bends would give up a side.
  *
  * @returns {{ scope: number, avoidableBends: number, avoidableEdges: number, againstFlowEntries: number,
  *   perEdge: Object<string, { bends: number, minBends: number, entry: string|null, againstFlow: boolean }> }}
@@ -827,6 +839,7 @@ export function bendMetrics(coordMap, lc, opts = {}) {
   const cfg = resolveConfig(opts);
   const ctx = buildContext(coordMap, lc);
   const entries = entriesOf(coordMap, opts.edges ?? sequenceFlowsOf(lc), opts.skipIds ?? new Set());
+  const budget = cfg.limits.sideBendBudget;
   const perEdge = {};
   let scope = 0, avoidableBends = 0, avoidableEdges = 0, againstFlowEntries = 0;
   for (const en of entries) {
@@ -835,12 +848,16 @@ export function bendMetrics(coordMap, lc, opts = {}) {
     const bends = bendCount(en.points);
     const r = search(en, entries, ctx, cfg, { maxBends: bends });
     const minBends = r ? Math.min(r.minBends, bends) : bends;
+    // Bends the budget bought: every route with the fewest bends would face more ends against the flow.
+    const bought = budget > 0 && r && bends > minBends && !opts.backEdgeIds?.has(en.id)
+      && r.cands.every((c) => sidePenalty(c.pts, en, ctx) > sidePenalty(en.points, en, ctx));
+    const avoidable = Math.max(0, bends - minBends - (bought ? budget : 0));
     let againstFlow = false;
     if (hasFlowDirection(ctx, en.target) && entrySide(en.points) !== 'left') {
       againstFlow = !!search(en, entries, ctx, cfg, { maxBends: bends, targetSide: 'left' });
     }
-    avoidableBends += bends - minBends;
-    if (bends > minBends) avoidableEdges++;
+    avoidableBends += avoidable;
+    if (avoidable) avoidableEdges++;
     if (againstFlow) againstFlowEntries++;
     perEdge[en.id] = { bends, minBends, entry: entrySide(en.points), againstFlow };
   }

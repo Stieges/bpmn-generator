@@ -3,9 +3,36 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { runPipeline } from '../bpmn/pipeline.js';
 import { loadNamedView } from '../shared/view.js';
+import { normalizeEdgeIds } from '../bpmn/topology.js';
+import { sideMetrics, sideRest } from './flow-metrics.mjs';
 import { measureView, V4_FIXTURES } from './view-metrics.mjs';
 
 const sha = (x) => createHash('sha256').update(x).digest('hex');
+
+describe('sideMetrics and sideRest', () => {
+  const P = (x, y) => ({ x, y });
+  const node = (id, type, extra) => ({ id, type, ...extra });
+  const lc = { id: 'P', nodes: [node('s', 'startEvent'), node('a', 'task'), node('g', 'exclusiveGateway'), node('b', 'task'), node('x', 'boundaryEvent', { attachedTo: 'a' })],
+    edges: [{ id: 'f1', source: 's', target: 'a' }, { source: 'a', target: 'g' }, { id: 'f3', source: 'g', target: 'b' },
+      { id: 'back', source: 'b', target: 'a' }, { id: 'f5', source: 'x', target: 'b' }] };
+  const idless = normalizeEdgeIds(lc).edges[1].id;
+  const box = (x, y) => ({ x, y, w: 100, h: 80 });
+  const cm = { coords: { s: box(0, 0), a: box(200, 0), g: box(400, 0), b: box(600, 200), x: box(240, 60) },
+    edgeCoords: {
+      f1: [P(100, 40), P(200, 40)],                                             // right, left
+      [idless]: [P(250, 0), P(250, -40), P(450, -40), P(450, 0)],               // out of the top, into a gateway
+      f3: [P(450, 80), P(450, 150), P(650, 150), P(650, 200)],                  // out of a gateway, in from the top
+      back: [P(650, 280), P(650, 400), P(150, 400), P(150, 100), P(220, 100), P(220, 80)], // four bends
+      f5: [P(290, 140), P(290, 240), P(600, 240)] } };                          // out of a boundary event, left
+  test('count forward flows by structure; a gateway and the start at a boundary event have no side', () => {
+    expect(sideMetrics(cm, lc)).toEqual({ fwdSrcN: 2, fwdSrcRight: 1, fwdTgtN: 3, fwdTgtLeft: 2, backN: 1, back4: 1 });
+    expect(sideRest(cm, lc)).toEqual([{ edge: idless, side: 'out' }, { edge: 'f3', side: 'in' }]);
+  });
+  test('a back edge with three bends is no turn of four', () => {
+    const edgeCoords = { ...cm.edgeCoords, back: [P(650, 280), P(650, 400), P(180, 400), P(180, 40), P(200, 40)] };
+    expect(sideMetrics({ ...cm, edgeCoords }, lc)).toMatchObject({ backN: 1, back4: 0 });
+  });
+});
 
 describe('view-metrics on the v4.0.0 fixture list', () => {
   test('the list is the 27 fixtures of v4.0.0 that lay out', () => {
@@ -17,6 +44,9 @@ describe('view-metrics on the v4.0.0 fixture list', () => {
     // toMatchObject: columns added later are pinned by their own assertions.
     expect(total).toMatchObject({ crossings: 5, bends: 149, len: 69697, areaK: 23250, labelHits: 0, di05: 4, overlapLen: 326, n: 27 });
     expect(total.fwdLeft).toBe(1); // example-schadenmeldung f306
+    // The prototype of the side bend budget counted 229 of 245 and 260 of 277: "forward" by position, and
+    // without the six flows that have no id. By structure and with those six it is four more of each.
+    expect(total).toMatchObject({ fwdSrcRight: 231, fwdSrcN: 249, fwdTgtLeft: 263, fwdTgtN: 281, back4: 1 });
   }, 120000);
   test('under explicit-joins the derived flows are measured; only the pinned fixture without edge ids is not', async () => {
     const { perFixture, total } = await measureView({ view: 'explicit-joins' });
@@ -61,7 +91,8 @@ describe('view-metrics on the v4.0.0 fixture list', () => {
     expect(fl.perFixture['fernleihe-schleife.json'].fwdLeft).toBe(0);
   }, 480000);
   // An inventory of what the view costs, not a threshold (spec 5.4).
-  const LINT_SAUBER_TOTAL = { crossings: 5, bends: 146, len: 71602, areaK: 24437, labelHits: 0, di05: 4, overlapLen: 331, fwdLeft: 1, unmeasured: 6, n: 27 };
+  const LINT_SAUBER_TOTAL = { crossings: 5, bends: 146, len: 71602, areaK: 24437, labelHits: 0, di05: 4, overlapLen: 331, fwdLeft: 1, unmeasured: 6, n: 27,
+    fwdSrcRight: 232, fwdSrcN: 247, fwdTgtLeft: 261, fwdTgtN: 272, back4: 0 };
   test('lint-sauber: costs against no view over the v4.0.0 list are recorded', async () => {
     const r = await measureView({ view: 'lint-sauber' });
     expect(r.total).toEqual(LINT_SAUBER_TOTAL);

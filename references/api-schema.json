@@ -135,6 +135,12 @@
               "type": "boolean",
               "description": "Room in the layout for the artifacts linked to a step (notes, data objects) and for the lower half of its boundary events (default false: they are placed afterwards, in whatever space is left)."
             },
+            "sideBendBudget": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4,
+              "description": "Extra bends a forward flow may take to leave right and enter left (0 to 4, default 0); back edges excluded. Also config.json layout.bendRuleLimits.sideBendBudget."
+            },
             "collapsedSubPlanes": {
               "type": "boolean",
               "description": "A diagram of its own (one more BPMNDiagram in the .bpmn) for the content of every collapsed subprocess with children (default false: the content has no diagram interchange)."

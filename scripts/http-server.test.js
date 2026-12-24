@@ -1313,6 +1313,16 @@ describe('views over HTTP — inline objects only, gated, bounded', () => {
     expect(data.validation.hints).toEqual([expect.objectContaining({ code: 'H01' })]);
   });
 
+  // RF1
+  test.each([['layerSpacing', '110'], ['sideBendBudget', 5], ['sideBendBudget', 1.5], ['sideBendBudget', '1'], ['cycleBreaking', 'DEPTH_FIRST']])(
+    'an inline view with layout.%s = %j is a view_error naming the key, without output', async (key, value) => {
+      const res = await post('/api/v1/generate', { logicCore: lc, view: { view: 'v', version: '1.0', layout: { [key]: value } } });
+      const data = await res.json();
+      expect([res.status, data.status]).toEqual([400, 'view_error']);
+      expect(data.error).toContain(`/layout/${key}`);
+      expect(data.bpmnXml).toBeUndefined();
+    });
+
   test('/api/v1/generate: an inline lanes view on a 1.x model is a view_error', async () => {
     const res = await post('/api/v1/generate', { logicCore: lc, view: { view: 'rollen', version: '1.0', lanes: 'role' } });
     const data = await res.json();
