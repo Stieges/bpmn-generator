@@ -128,6 +128,26 @@ if (status.mismatch) {
       }
     });
 
+    test.each([true, false])('notes, groups and data in a subprocess validate, expanded: %s', async (isExpanded) => {
+      const dir = mkdtempSync(join(tmpdir(), 'bpmn-xsd-sub-'));
+      try {
+        const sub = { id: 'sub', type: 'subProcess', name: 'Ausweis prüfen', isExpanded, nodes: [
+          { id: 'n', type: 'textAnnotation', name: 'Nur mit gültigem Ausweis' }, { id: 'g', type: 'group', name: 'Theke' },
+          { id: 'd', type: 'dataObjectReference', name: 'Leserkonto' }, { id: 'ds', type: 'dataStoreReference', name: 'Katalog' },
+          { id: 'i', type: 'startEvent', name: 'Ausweis vorgelegt' }, { id: 't', type: 'userTask', name: 'Ausweis prüfen' },
+          { id: 'o', type: 'endEvent', name: 'Ausweis geprüft' }],
+          edges: [{ id: 'f1', source: 'i', target: 't' }, { id: 'f2', source: 't', target: 'o' }] };
+        const lc = { id: 'P', name: 'Ausleihe', nodes: [{ id: 's', type: 'startEvent', name: 'Wunsch erfasst' }, sub, { id: 'e', type: 'endEvent', name: 'Medium ausgeliehen' }],
+          edges: [{ id: 'f3', source: 's', target: 'sub' }, { id: 'f4', source: 'sub', target: 'e' }],
+          associations: [{ id: 'a1', source: 'n', target: 't' }, { id: 'a2', source: 'd', target: 't' }] };
+        const file = join(dir, 'sub.bpmn');
+        writeFileSync(file, (await runPipeline(lc)).bpmnXml);
+        expect(validateBatch([file])).toEqual([]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
     test('generated and committed BPMN XML validates against BPMN20.xsd', async () => {
       const out = mkdtempSync(join(tmpdir(), 'bpmn-xsd-'));
       try {

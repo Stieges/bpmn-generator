@@ -1356,6 +1356,9 @@ function overlapsBeyondTouch(a, b) {
  * one owned them (#86). An artifact that an expanded subprocess declares but that is
  * linked to something outside it goes into that band too, unless the place below its anchor
  * happens to lie inside the subprocess.
+ *
+ * An artifact inside a collapsed subprocess gets no coordinates, like the steps beside it: it is in no
+ * drawing, and a place would only make the diagram larger and give DI03 or DI06 for nothing visible.
  */
 function placeArtifacts(coords, allProcesses, lc, artifactBands = {}, relaid = false) {
   const partnerOf = artifactPartners(lc.associations);
@@ -1364,12 +1367,14 @@ function placeArtifacts(coords, allProcesses, lc, artifactBands = {}, relaid = f
   const orphans = [];
   const bandOrphans = [];   // unassociated artifacts that go into their container's band
 
-  // Which expanded subprocess, if any, directly declares each node.
+  // Which subprocess, if any, directly declares each node, and what lies inside a collapsed one.
   const containerOf = {};
-  const indexContainers = (nodes, containerId) => {
+  const hidden = new Set();
+  const indexContainers = (nodes, containerId, isHidden = false) => {
     for (const n of nodes || []) {
       if (containerId) containerOf[n.id] = containerId;
-      if (n.nodes?.length) indexContainers(n.nodes, n.id);
+      if (isHidden) hidden.add(n.id);
+      if (n.nodes?.length) indexContainers(n.nodes, n.id, isHidden || !n.isExpanded);
     }
   };
   for (const proc of allProcesses) indexContainers(proc.nodes, null);
@@ -1381,7 +1386,7 @@ function placeArtifacts(coords, allProcesses, lc, artifactBands = {}, relaid = f
   const dataRows = new Map(); // anchorId → the data references a step's dataAccess derived (format 2.1)
   for (const proc of allProcesses) {
     for (const node of flattenProcessNodes(proc.nodes)) {
-      if (!isArtifact(node.type) || coords[node.id]) continue;
+      if (!isArtifact(node.type) || coords[node.id] || hidden.has(node.id)) continue;
       const sz = artifactSize(node);
       const anchor = coords[partnerOf[node.id]];
       const containerId = containerOf[node.id];

@@ -158,8 +158,6 @@ describe('an artifact at the border of an expanded subprocess', () => {
     expect(covered(map, ids, ids)).toEqual([]);
   });
 
-  // The note in the folded step has no place of its own and ends up below everything (a known limit). In
-  // the wider layout it would also leave the pool, so the group stays where it is.
   test.each([['beside', {}], ['inside', {}], ['inside', { nodes: [], edges: [] }]])('an empty expanded subprocess %s the one that gets the room (%j)', async (where, content) => {
     const empty = { id: 'empty', type: 'subProcess', name: 'Empty', isExpanded: true, ...content };
     const lc = lending(printing([note('n'), ...(where === 'inside' ? [empty] : [])]), [link('n', 'in')]);
@@ -172,7 +170,7 @@ describe('an artifact at the border of an expanded subprocess', () => {
     expect(inside(coords.sub, coords.n)).toBe(true);
   });
 
-  test('a further layout with as many errors is not used', async () => {
+  test('a group in a deep subprocess gets its room although a collapsed subprocess beside it holds a note', async () => {
     const at = (type, id, name) => ({ id, type, name });
     const box = (id, name, nodes, edges) => ({ id, type: 'subProcess', name, isExpanded: true, nodes, edges: edges.map(flow) });
     const check = box('check', 'Check request', [
@@ -196,7 +194,8 @@ describe('an artifact at the border of an expanded subprocess', () => {
       }],
       associations: [link('desk', 'c-in')],
     });
-    expect(map.findings.filter((f) => /^DI0[36]/.test(f))).toEqual(['DI06:lost>handle', 'DI06:desk>check']);
+    expect(map.findings.filter((f) => /^DI0[36]/.test(f))).toEqual([]);
+    expect(map.coords).not.toHaveProperty('lost');
   });
 
   test('several, in stacks under both events', async () => {

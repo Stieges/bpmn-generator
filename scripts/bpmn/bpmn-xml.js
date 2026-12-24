@@ -597,7 +597,9 @@ function buildFlowNode(node, topLevelDefsMap, registerNode, parent = null) {
     for (const child of node.nodes) {
       const childEl = buildFlowNode(child, topLevelDefsMap, registerNode, node);
       childMap.set(child.id, childEl);
-      el.get('flowElements').push(childEl);
+      // tSubProcess wants its artifacts after ALL flow elements, as tProcess does; moddle writes the
+      // list `artifacts` there. Among the flow elements a note stood before the sequence flows.
+      el.get(isBpmnArtifact(child.type) ? 'artifacts' : 'flowElements').push(childEl);
       // A nested data object needs its DataObject in the subprocess's own flowElements — a
       // SubProcess is a FlowElementsContainer, so that is where it belongs. Without this the
       // reference existed with nothing to reference, and (since the move above) `isCollection`
