@@ -1617,7 +1617,7 @@ function unspoken(language, { setName, languages, packs }) {
  * finding, cut to `late` characters once the budget is spent; what is left of it goes to further
  * findings. Both go to the errors first, then the warnings, then the infos. What is beyond is counted, per rule in one finding of its severity, so no verdict gets lost.
  */
-const DATA_FINDINGS = { perRule: 200, chars: 128 * 1024, overhead: 40, pool: 200, late: 200 }; // overhead: what each one costs in an answer besides its text
+const DATA_FINDINGS = { perRule: 200, chars: 128 * 1024, overhead: 40, pool: 200, late: 200, latePool: 60 }; // overhead: what each one costs in an answer besides its text
 
 const BUDGET_ORDER = ['ERROR', 'WARNING', 'INFO'];
 
@@ -1679,8 +1679,10 @@ function runDataRules(lc, profile, { language, mute, languages }, { report, notC
   let budget = DATA_FINDINGS.chars;
   const writeNext = ({ entry, param, hits, messages }) => {
     const { prefix, hit } = hits[messages.length];
-    const text = prefix + renderMessage(entry, hit.key, { ...hit.args, param }, languages);
-    const message = budget > 0 ? text : cutText(text, DATA_FINDINGS.late);
+    const body = renderMessage(entry, hit.key, { ...hit.args, param }, languages);
+    // With the budget spent the pool name gives way first, so that what the rule says is still there.
+    const head = budget > 0 || prefix.length <= DATA_FINDINGS.latePool + 3 ? prefix : `${cutText(prefix, DATA_FINDINGS.latePool)}] `;
+    const message = budget > 0 ? prefix + body : head + cutText(body, DATA_FINDINGS.late - head.length);
     budget -= message.length + DATA_FINDINGS.overhead;
     messages.push(message);
   };

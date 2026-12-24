@@ -156,6 +156,14 @@ describe('how much the rules of a set may say', () => {
     expect(found[398].message).toBe(`${'y'.repeat(200)}…`);
     expect(found.reduce((n, f) => n + f.message.length, 0)).toBeLessThan(128 * 1024 + 400 * 201);
   });
+  test('with the budget spent, a long pool name gives way before the text of the rule', () => {
+    const rules = Array.from({ length: 250 }, (_, i) => ({ ...required, id: `BIB-${i}`, messages: { default: { de: `Regel ${i}: ${'z'.repeat(480)}` } } }));
+    const pool = (name) => ({ pools: [{ id: 'P', name, nodes: [{ id: 't', type: 'task', name: '' }], edges: [] }] });
+    const last = own(run(pool('x'.repeat(5000)), inline(rules))).at(-1).message;
+    expect(last.startsWith(`[${'x'.repeat(59)}…] Regel 249: zzz`)).toBe(true);
+    expect(last.length).toBeLessThanOrEqual(201);
+    expect(own(run(pool('Bibliothek'), inline(rules))).at(-1).message.startsWith('[Bibliothek] Regel 249: zzz')).toBe(true);
+  });
   test('the budget serves ERROR, then WARNING, then INFO; the findings stay in the order of the set', () => {
     const rules = ['INFO', 'INFO', 'INFO', 'INFO', 'WARNING', 'WARNING', 'ERROR', 'ERROR'].map((severity, i) => ({ ...required, id: `BIB-${i}`, severity, messages: { default: { de: 'x'.repeat(500) } } }));
     const found = own(run(flat(300), inline(rules)));
