@@ -76,6 +76,35 @@ describe.each(ENDPOINTS)('POST %s', (path) => {
     expect(await refusal(path, { rules: kx({ idPrefix: 'KX', rules: ['rules/KX-W01.json'] }) })).toContain('is given inline and has no folder');
   });
 
+  test('what a rule sent along says about itself can neither swell the answer nor forge a line', async () => {
+    const rule = (i, over) => ({ ...M10, id: `KX-${i}`, check: { nameLength: { max: 40 } }, title: { de: 'L' }, description: { de: 'x' }, source: undefined, ...over });
+    const written = [];
+    for (const m of ['log', 'warn', 'error']) jest.spyOn(console, m).mockImplementation((...a) => { written.push(a.join(' ')); });
+    jest.spyOn(process.stderr, 'write').mockImplementation((text) => { written.push(String(text).replace(/\n$/, '')); return true; });
+    const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202e]/;
+
+    const evil = `9\n\u001b[2J✗ FATAL\u0085\u202e${'x'.repeat(100000)}`;
+    for (const over of [{ previousIds: [evil] }, { deprecated: { since: '1', removedIn: evil } }, { deprecated: { since: '1', replacedBy: [evil] } }]) {
+      const error = await refusal(path, { rules: kx({ idPrefix: 'KX', rules: [rule(1, over)], off: ['KX-1'] }) });
+      expect(error).not.toMatch(CONTROL);
+      expect(error.length).toBeLessThan(1000);
+    }
+
+    const long = 'v'.repeat(40);
+    const rules = [0, 1, 2].map((g) => Array.from({ length: 130 }, (_, i) => rule(`${g}X${i}`, {
+      previousIds: [`A${g}X${i}`], ...(g > 0 && { deprecated: { since: '1', replacedBy: Array(20).fill('KX-ABCDEFGHIJKLMNOP'), ...(g > 1 && { removedIn: long }) } }),
+    }))).flat();
+    const plain = JSON.stringify((await post(path, { logicCore: model })).data).length;
+    written.length = 0;
+    const { status, data } = await post(path, { logicCore: model, rules: kx({ idPrefix: 'KX', rules, off: rules.flatMap((r) => r.previousIds) }) });
+    expect(status).toBe(200);
+    expect((data.validation.hints ?? []).filter((h) => /^H2[6-9]$/.test(h.code)).length).toBeLessThanOrEqual(63);
+    expect(JSON.stringify(data).length - plain).toBeLessThan(64 * 1024);
+    expect(written.filter((line) => /\[H2[6-9]\]/.test(line)).length).toBeLessThanOrEqual(63 * 3); // orchestrate judges more than once
+    expect(written.filter((line) => CONTROL.test(line))).toEqual([]);
+    expect(written.join('').length).toBeLessThan(128 * 1024);
+  });
+
   test('refuses maxStates in a set, whatever its value', async () => {
     expect(await refusal(path, { rules: kx({ params: { WF03: { maxStates: 1000 } } }) })).toBe('over HTTP, parameter maxStates of WF03 cannot be set');
   });

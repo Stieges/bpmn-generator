@@ -216,7 +216,7 @@
       }
     },
     "since": {
-      "type": "string",
+      "$ref": "#/$defs/token",
       "description": "The version of the set from which the rule applies."
     },
     "deprecated": {
@@ -227,29 +227,29 @@
       ],
       "properties": {
         "since": {
-          "type": "string"
+          "$ref": "#/$defs/token"
         },
         "replacedBy": {
           "type": "array",
+          "maxItems": 20,
           "items": {
-            "type": "string",
-            "minLength": 1
+            "$ref": "#/$defs/token"
           }
         },
         "reason": {
           "type": "string"
         },
         "removedIn": {
-          "type": "string",
+          "$ref": "#/$defs/token",
           "description": "The version in which the rule stopped running."
         }
       }
     },
     "previousIds": {
       "type": "array",
+      "maxItems": 20,
       "items": {
-        "type": "string",
-        "minLength": 1
+        "$ref": "#/$defs/token"
       },
       "description": "Earlier ids of the rule."
     },
@@ -266,6 +266,11 @@
     }
   },
   "$defs": {
+    "token": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]{0,39}$",
+      "description": "A rule id or a version: at most 40 characters, without spaces."
+    },
     "text": {
       "type": "object",
       "additionalProperties": false,

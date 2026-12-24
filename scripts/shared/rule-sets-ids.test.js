@@ -1,4 +1,5 @@
-import { loadSetChain, mergeChain } from './rule-sets.js';
+import { jest } from '@jest/globals';
+import { loadSetChain, mergeChain, resolveRuleSet, warnHints } from './rule-sets.js';
 import { kx, changedRegister } from '../../tests/support/ruleset-tree.mjs';
 
 const run = (set, register) => mergeChain(loadSetChain(set, { register }));
@@ -59,4 +60,61 @@ test('a set cannot take over an id of the generator as a former id of its own ru
   expect([...run(set(['S01'], ['S01'])).switches.keys()]).toEqual(['S01']);
   expect([...run(set(['M03'], ['M03']), changedRegister()).switches.keys()]).toEqual(['M14']);
   expect([...run(set(['KX-ALT'], ['KX-ALT'])).switches.keys()]).toEqual(['KX-W01']);
+});
+
+describe('what a set brings along stays small and harmless in a hint', () => {
+  const EVIL = `9\n\u001b[2J✗ FATAL\u0085\u202e${'x'.repeat(5000)}`;
+  const many = (n, over) => Array.from({ length: n }, (_, i) => own({ id: `KX-${i}`, previousIds: [`A${i}`], ...over }));
+
+  test('free text in the three fields fails the rule schema', () => {
+    const at = (over) => () => run(kx({ idPrefix: 'KX', rules: [own(over)] }));
+    for (const bad of [EVIL, 'a b', '', 'x'.repeat(41)]) {
+      expect(at({ previousIds: [bad] })).toThrow('"/previousIds/0"');
+      expect(at({ deprecated: { since: '1', replacedBy: [bad] } })).toThrow('"/deprecated/replacedBy/0"');
+      expect(at({ deprecated: { since: '1', removedIn: bad } })).toThrow('"/deprecated/removedIn"');
+    }
+    expect(at({ previousIds: Array.from({ length: 21 }, (_, i) => `A${i}`) })).toThrow('"/previousIds" must NOT have more than 20 items');
+    expect(at({ deprecated: { since: '1', replacedBy: Array(21).fill('M01') } })).toThrow('"/deprecated/replacedBy" must NOT have more than 20 items');
+  });
+  test('a chain that did not pass the schema gives bounded, masked hints as well', () => {
+    const chain = loadSetChain(kx({ idPrefix: 'KX', rules: [own(), own({ id: 'KX-W02' })], off: ['KX-W01', 'KX-W02'] }));
+    const [removed, replaced] = chain.at(-1).entries;
+    removed.previousIds = [EVIL];
+    removed.deprecated = { since: '1', removedIn: EVIL };
+    replaced.deprecated = { since: '1', replacedBy: Array(500).fill(EVIL) };
+    chain.at(-1).set.on = [EVIL];
+    const { hints } = mergeChain(chain);
+    expect(hints.map((h) => h.code)).toEqual(['H28', 'H27', 'H28']);
+    for (const { message } of hints) {
+      expect(message.length).toBeLessThan(3000);
+      expect(message).not.toMatch(/[\u0000-\u001f\u007f-\u009f\u202e]/);
+    }
+  });
+  test('at most 20 hints of a code, then one that counts the rest', () => {
+    const { hints } = run(kx({ idPrefix: 'KX', rules: many(300, { deprecated: { since: '1' } }), off: many(300).map((r) => r.previousIds[0]), severity: { A0: 'ERROR' } }));
+    expect(hints).toHaveLength(42);
+    expect(hints.slice(-2)).toEqual([
+      { code: 'H26', message: '… and 280 more', elements: [] },
+      { code: 'H27', message: '… and 280 more', elements: [] },
+    ]);
+  });
+  test('the name of a parameter is bounded and masked', () => {
+    const rule = own({ params: { [EVIL]: { type: 'integer', default: 1, description: { de: 'x' } } } });
+    const read = () => { try { run(kx({ idPrefix: 'KX', rules: [rule], params: { 'KX-W01': { [EVIL]: 'a' } } })); } catch (e) { return e.message; } return null; };
+    expect(read()).toMatch(/^rule set "kunde-x": parameter 9\\n/);
+    expect(read()).not.toMatch(/[\u0000-\u001f\u007f-\u009f\u202e]/);
+    expect(read().length).toBeLessThan(300);
+  });
+  test('a generatorVersion is short', () => {
+    expect(() => resolveRuleSet(kx({ generatorVersion: `4.${'0'.repeat(100)}` }))).toThrow('"/generatorVersion" must NOT have more than 20 characters');
+  });
+  test('warnHints writes one bounded line per hint', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    warnHints([{ code: 'H28', message: EVIL, elements: [] }]);
+    const [[line]] = warn.mock.calls;
+    warn.mockRestore();
+    expect(line).toMatch(/^⚠ \[H28\] 9\\u000a/);
+    expect(line).not.toMatch(/[\u0000-\u001f\u007f-\u009f\u202e]/);
+    expect(line.length).toBeLessThan(2200);
+  });
 });
