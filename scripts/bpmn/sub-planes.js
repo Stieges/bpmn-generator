@@ -7,7 +7,6 @@
  * the main diagram (layoutStage); bpmn-xml.js writes one more `BPMNDiagram` per entry.
  */
 import { collectDocumentIds } from './topology.js';
-import { isArtifact } from './types.js';
 import { mintId } from './derivations.js';
 import { layoutStage } from './layout-stage.js';
 import { checkDiagramIntegrity } from './di-check.js';
@@ -29,23 +28,17 @@ export function collapsedContainers(lc) {
   return found;
 }
 
-/**
- * The content of a container as a single-process model: a copy, without the lanes of the main diagram
- * and without the artifacts (notes, groups, data references) inside a container collapsed further in.
- * Such an artifact is drawn in the plane of its own container; `placeArtifacts` would give it a place
- * here as well, and the diagram checks would judge a place nothing is drawn at.
- */
+/** The content of a container as a single-process model: a copy, without the lanes of the main diagram. */
 function containerModel(container) {
   const { nodes, edges = [] } = JSON.parse(JSON.stringify({ nodes: container.nodes, edges: container.edges }));
-  const drawnHere = (list, inCollapsed) => {
-    const kept = inCollapsed ? list.filter((node) => !isArtifact(node.type)) : list;
-    for (const node of kept) {
+  const dropLane = (list) => {
+    for (const node of list) {
       delete node.lane;
-      if (node.nodes) node.nodes = drawnHere(node.nodes, inCollapsed || !node.isExpanded);
+      dropLane(node.nodes ?? []);
     }
-    return kept;
   };
-  return { id: container.id, name: container.name, nodes: drawnHere(nodes, false), edges };
+  dropLane(nodes);
+  return { id: container.id, name: container.name, nodes, edges };
 }
 
 /**

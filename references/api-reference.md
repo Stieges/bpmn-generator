@@ -201,10 +201,6 @@ to it, except `elkWrapping`.
   the data references of a step (format 2.1). They stay in the XML. A note, group or data object inside the subprocess is
   drawn, but at the bottom of the sub-plane and without its line; one inside a subprocess collapsed further in is
   drawn in that one's sub-plane only.
-- Known limitation, with and without sub-planes: the layout of the main diagram gives such a note, group or data
-  object a place too, although it does not draw it. The SVG grows by it, and the check can report the place as
-  outside the pool (DI03) or outside the expanded subprocess that holds the collapsed one (DI06). These are
-  errors: HTTP answers `diagram_error`, and the CLI writes no files, the sub-planes included.
 
 ### Views over HTTP
 
