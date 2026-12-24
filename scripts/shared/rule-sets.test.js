@@ -34,6 +34,12 @@ describe('loadSetChain', () => {
     expect(() => loadSetChain('nope', { rulesDirs: [root] })).toThrow(/rule set "nope" not found \(searched: .*\)/);
     for (const name of ['generator-dmn', 'controls']) expect(() => findSet(name, { rulesDirs: [root] })).toThrow(`rule set name "${name}" is reserved for a shipped set; ${join(root, name)} cannot shadow it`);
     expect(() => loadSetChain(kx({ set: 'generator-bpmn' }))).toThrow(/reserved for a shipped set/);
+    // By path too, whatever the folder is called.
+    const byPath = writeSetTree({ 'controls/set.json': kx({ set: 'controls' }), 'mine/set.json': kx({ set: 'controls' }) });
+    for (const folder of ['controls', 'mine']) {
+      const path = join(byPath, folder, 'set.json');
+      expect(() => loadSetChain(path)).toThrow(`rule set name "controls" is reserved for a shipped set; ${path} cannot shadow it`);
+    }
     expect(() => loadSetChain(kx({ extends: ['generator-dmn'] }), { rulesDirs: [root] })).toThrow(/reserved for a shipped set/);
   });
   test('extends nests at most 8 deep', () => {
