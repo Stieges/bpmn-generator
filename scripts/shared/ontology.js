@@ -30,6 +30,8 @@ const LINKS = { type: 'array', items: { type: 'string', pattern: '^(omg|bbo|dmn|
 const REF = (kind) => ({ type: 'string', pattern: `^bg:${kind}-[A-Za-z0-9_-]+$` });
 const NOTATION_REFS = { type: 'array', minItems: 1, items: REF('notation') };
 const KIND = { enum: ['specific', 'crossNotation'] };
+/** The shipped rule set a rule or layer belongs to, when it is not one of the generator's own (`generator-*`). */
+const SHIPPED_SET = { type: 'string', pattern: '^(?!generator-)[a-z0-9][a-z0-9-]{0,63}$' };
 /** The six DMN term classes and the VOCABULARY.dmn view each one feeds. */
 export const DMN_TERM_TYPES = Object.freeze({
   'bg:DecisionNodeKind': 'nodeKinds', 'bg:RequirementKind': 'requirementKinds', 'bg:HitPolicy': 'hitPolicies',
@@ -108,13 +110,13 @@ const ONTOLOGY_SCHEMA = {
           { if: { properties: { '@type': { const: 'bg:Layer' } } },
             then: { required: ['name', 'label', 'kind', 'notation'],
                     properties: { ...BASE, name: { type: 'string', pattern: '^[a-z][a-z_]*$' }, label: { type: 'string' },
-                                  kind: KIND, notation: NOTATION_REFS },
+                                  kind: KIND, notation: NOTATION_REFS, set: SHIPPED_SET },
                     additionalProperties: false } },
           // No description, ref or checked-types field yet: parked. Their absence is deliberate.
           { if: { properties: { '@type': { const: 'bg:Rule' } } },
             then: { required: ['name', 'kind', 'notation', 'layer', 'defaultSeverity', 'runsIn'],
                     properties: { ...BASE, name: { type: 'string', pattern: '^[A-Z]+[0-9]+$' }, kind: KIND, notation: NOTATION_REFS,
-                                  layer: REF('layer'), defaultSeverity: REF('severity'), runsIn: { enum: ['main', 'scenario'] } },
+                                  layer: REF('layer'), defaultSeverity: REF('severity'), runsIn: { enum: ['main', 'scenario'] }, set: SHIPPED_SET },
                     additionalProperties: false } },
           // DMN terms: one block per class (same shape), each tied to the DMN notation and linked to
           // the DMN 1.3 XSD namespace only.
@@ -162,7 +164,7 @@ export function validateOntology(onto) {
  * Reference step — runs after the schema step and checks what JSON Schema cannot: every notation,
  * layer and severity a rule or layer names exists; a specific rule/layer names exactly one notation
  * and a cross-notation one at least two; a specific rule sits in a layer of its own notation
- * and a cross-notation rule in a cross-notation layer; a rule id and a layer name (per
+ * and a cross-notation rule in a cross-notation layer, each in a layer of its own shipped set; a rule id and a layer name (per
  * rule set) are declared once. Pure; `[]` when clean. Defensive about shape, so it can also
  * guard `buildVocabulary` on an ontology that never went through `validateOntology`.
  */
@@ -182,6 +184,7 @@ export function checkReferences(onto) {
     if (e.kind === 'crossNotation' && ns.length < 2) out.push(`${what} is cross-notation but names only ${ns.join(', ') || 'no notation'} — a cross-notation entry names at least two`);
     return ns;
   };
+  const ownSet = ({ set }) => (set === undefined ? 'no shipped set of its own' : `rule set ${set}`);
   const layerKeys = new Map();
   for (const { e, i } of of('bg:Layer')) {
     const ns = notationsOf(`layer ${e.name} (${e['@id']})`, e);
@@ -205,6 +208,7 @@ export function checkReferences(onto) {
     if (e.kind === 'specific' && (layer.kind !== 'specific' || layerNs[0] !== ns[0])) {
       out.push(`${what} has notation ${ns.join(', ')}, but layer ${e.layer} belongs to ${layerNs.join(' + ')}`);
     }
+    if (e.set !== layer.set) out.push(`${what} belongs to ${ownSet(e)}, but layer ${e.layer} to ${ownSet(layer)}`);
   }
   return out;
 }
@@ -222,6 +226,19 @@ export function loadOntology(path = ontologyPath()) {
 
 const local = (id) => id.slice('bg:'.length);
 const ALL = ['supported', 'lossy', 'announced'];
+
+/**
+ * Rule ids and layer names by rule set, in the order given: one set per notation, CROSS_NOTATION, and
+ * one for every other shipped set (`set` of a rule or layer), which then counts there alone.
+ */
+export function groupRuleSets(notations, layers, rules) {
+  const ruleSets = {};
+  const at = (name) => (ruleSets[name] ??= { rules: [], layers: [] });
+  for (const { name } of [...notations, { name: CROSS_NOTATION }]) at(name);
+  for (const l of layers) at(l.set ?? l.ruleSet).layers.push(l.name);
+  for (const r of rules) at(r.set ?? r.ruleSet).rules.push(r.id);
+  return ruleSets;
+}
 
 /**
  * Pure: every view the code derives from the ontology. Expects a valid ontology; one with broken
@@ -250,7 +267,7 @@ export function buildVocabulary(onto) {
   const typeById = new Map(graph.filter(e => e['@type'] === 'bg:NodeType').map(e => [e['@id'], e.name]));
 
   // Rule catalog: notations, severities, layers, rules — and rule sets (one per notation, plus
-  // CROSS_NOTATION), each with its rule ids and layer names in @graph order.
+  // CROSS_NOTATION, plus one per `set`), each with its rule ids and layer names in @graph order.
   const notationEntries = graph.filter(e => e['@type'] === 'bg:Notation');
   const notationName = new Map(notationEntries.map(e => [e['@id'], e.name]));
   const notations = notationEntries.map(e => ({ name: e.name, label: e.label, status: e.status }));
@@ -260,23 +277,20 @@ export function buildVocabulary(onto) {
   const ruleSetOf = (e) => (e.kind === 'crossNotation' ? CROSS_NOTATION : notationName.get(e.notation[0]));
   const layerEntries = graph.filter(e => e['@type'] === 'bg:Layer');
   const layers = layerEntries.map(e => ({
-    name: e.name, label: e.label, kind: e.kind, notations: e.notation.map(n => notationName.get(n)), ruleSet: ruleSetOf(e),
+    name: e.name, label: e.label, kind: e.kind, notations: e.notation.map(n => notationName.get(n)), ruleSet: ruleSetOf(e), ...(e.set && { set: e.set }),
   }));
   const layerById = new Map(layerEntries.map((e, i) => [e['@id'], layers[i]]));
   const rules = graph.filter(e => e['@type'] === 'bg:Rule').map(e => ({
     id: e.name, kind: e.kind, notations: e.notation.map(n => notationName.get(n)), ruleSet: ruleSetOf(e),
     layer: layerById.get(e.layer).name, defaultSeverity: severityName.get(e.defaultSeverity), runsIn: e.runsIn,
+    ...(e.set && { set: e.set }),
   }));
   const dmnTerms = graph.filter(e => DMN_TERM_TYPES[e['@type']]).map(e => ({
     kind: DMN_TERM_TYPES[e['@type']], name: e.name, label: e.label, status: e.status,
   }));
   const dmn = Object.fromEntries(Object.values(DMN_TERM_TYPES).map(kind => [kind,
     (statuses = ALL) => dmnTerms.filter(t => t.kind === kind && statuses.includes(t.status)).map(t => t.name)]));
-  const ruleSets = {};
-  for (const n of notations) ruleSets[n.name] = { rules: [], layers: [] };
-  ruleSets[CROSS_NOTATION] = { rules: [], layers: [] };
-  for (const l of layers) ruleSets[l.ruleSet].layers.push(l.name);
-  for (const r of rules) ruleSets[r.ruleSet].rules.push(r.id);
+  const ruleSets = groupRuleSets(notations, layers, rules);
 
   return {
     version: graph.find(e => e['@type'] === 'owl:Ontology').version,

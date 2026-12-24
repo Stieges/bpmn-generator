@@ -1,0 +1,34 @@
+{
+  "id": "K01",
+  "title": {
+    "de": "Funktionstrennung Durchführung und Freigabe (Vier-Augen)",
+    "en": "Segregation of duties between performing and approving (four eyes)"
+  },
+  "category": "domain",
+  "notation": "BPMN",
+  "layer": "controls",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "since": "4.1.0",
+  "check": {
+    "impl": "K01"
+  },
+  "description": {
+    "de": "Wer freigibt, hat das Abgesicherte nicht selbst durchgeführt. Geprüft wird jeder Schritt, der mit `control` als Freigabe gekennzeichnet ist: Seine Rolle darf keinen der Schritte durchführen, die er absichert. Das sind die Schritte in `secures`, bei einem Datenobjekt dort (Format 2.2) die Schritte, die es schreiben. Ohne `secures` sind es die Schritte, die schreiben, was die Freigabe liest, sonst alle nicht-automatischen Schritte, von denen ein Weg zur Freigabe führt, auch in einer Nacharbeitsschleife. K01 vergleicht Rollen im Modell. Nicht geprüft werden: Personen (zwei Rollen können dieselbe Person sein), Vertretung, Konten und Berechtigungen in den Systemen, die Besetzung einer Rolle und ob die Freigabe inhaltlich genügt.",
+    "en": "Whoever approves has not performed what the approval secures. The rule looks at every step marked as an approval with `control`: its role must perform none of the steps it secures. These are the steps in `secures`, for a data item there (format 2.2) the steps that write it. Without `secures` they are the steps that write what the approval reads, else every step that is not automatic and from which a path leads to the approval, rework in a loop included. K01 compares the roles of the model. It does not check: persons (two roles can be the same person), deputies, accounts and permissions in the systems, the staffing of a role, and whether the approval is sufficient in substance."
+  },
+  "source": [
+    {
+      "ref": "Riesner, Pernul: ACIS 2010"
+    },
+    {
+      "ref": "MaRisk, Rundschreiben 06/2024 (BA)"
+    },
+    {
+      "ref": "GAO-14-704G (Green Book)"
+    },
+    {
+      "ref": "NIST CSRC: Role Based Access Control FAQ"
+    }
+  ]
+}

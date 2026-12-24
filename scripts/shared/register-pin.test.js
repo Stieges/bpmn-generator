@@ -18,7 +18,7 @@ import { RULE_REGISTER as CROSS } from '../cross/rules.js';
 
 /** Every rule not named here is `technical`. */
 const CATEGORIES = {
-  domain: 'M13 O01 O02 O03 O04 SC04 SC05',
+  domain: 'K01 M13 O01 O02 O03 O04 SC04 SC05',
   graphical: '',
   symbol: 'M07',
   wording: 'M01 M02 M03 M04 M05 M06 M10 B03',
@@ -69,8 +69,8 @@ test('P01 to P03 judge by the threshold of the register, and by an override befo
   expect(check('P03', split(31)).message).toContain('is 31 (threshold: 30)');
   expect(check('P03', split(3), { overrides: { P03: { threshold: 2 } } }).message).toContain('is 3 (threshold: 2)');
 });
-test.each([[BPMN_MAIN, 'generator-bpmn', 'main'], [BPMN_SCENARIO, 'generator-bpmn', 'scenario'], [DMN_MAIN, 'generator-dmn', 'main'],
+test.each([[BPMN_MAIN, 'generator-bpmn', 'main'], [BPMN_MAIN, 'controls', 'main'], [BPMN_SCENARIO, 'generator-bpmn', 'scenario'], [DMN_MAIN, 'generator-dmn', 'main'],
   [DMN_SCENARIO, 'generator-dmn', 'scenario'], [CROSS, 'generator-cross', 'scenario']])('%#: the set lists its rules in the order of the code', (module, set, runsIn) => {
   const listed = REGISTER.sets.get(set).entries.filter((e) => e.runsIn === runsIn && e.export !== false).map((e) => e.id);
-  expect(listed).toEqual(module.entries.map((e) => e.id));
+  expect(listed).toEqual(module.entries.map((e) => e.id).filter((id) => REGISTER.rules.get(id)?.set === set));
 });

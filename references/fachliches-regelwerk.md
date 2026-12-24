@@ -27,7 +27,7 @@
 - [DMN Rules — a separate engine, three layers, two modes](#dmn-rules--a-separate-engine-three-layers-two-modes)
 - [Erweiterung](#erweiterung)
 
-Konfigurierbare Validierungsregeln fuer BPMN-Prozesse. 5 Schichten, **40 registrierte Regeln**, davon 40 aktiv (keine steht auf `severity: OFF`; M05 und M06 sind WARNING, pruefen aber nur Modelle mit deklarierter `language`). Schicht 4 (Workflow-Net) und Schicht 5 (Optimization) sind opt-in.
+Konfigurierbare Validierungsregeln fuer BPMN-Prozesse. 5 Schichten, **40 registrierte Regeln**, davon 40 aktiv (keine steht auf `severity: OFF`; M05 und M06 sind WARNING, pruefen aber nur Modelle mit deklarierter `language`). Schicht 4 (Workflow-Net) und Schicht 5 (Optimization) sind opt-in. Dazu kommt das mitgelieferte Regelset `controls` mit K01, eigener Schicht und eigener Zählung.
 
 ## Architektur
 
@@ -602,7 +602,7 @@ Ein Set ändert die Wortlisten einer Sprache mit `lang/<Sprache>.json` nach
 
 `replace` ersetzt eine Liste, `add` ergänzt sie oder legt sie neu an, `remove` nimmt Wörter heraus; ein
 Wort, das die Liste nicht hat, ist dabei ein Fehler. Darunter liegen die Listen des Generators
-(`references/naming/<Sprache>.json`), dann die Pakete der Sets aus `extends`. `BPMN_NAMING` gilt weiter:
+(`references/naming/<Sprache>.json`) und des Sets `controls` (`approvalWords`), dann die Pakete der Sets aus `extends`. `BPMN_NAMING` gilt weiter:
 Die Wörter des Betreibers kommen vor den Paketen. `wordOrder` (`verb-last`, `verb-first`) setzt die
 Wortstellung, die M01 bei Aufgaben erwartet. `version` nennt die Version des Sets, für die das Paket geschrieben
 ist; liegt sie unter `minimumLangpackVersion`, wird das Set abgewiesen. Die Bibliothek vergleicht
@@ -618,7 +618,7 @@ nicht lief. Marker, Silbentrennung und XML richten sich weiter allein nach dem M
 
 ### Vererbung
 
-Die ausgelieferten Sets (`generator-bpmn`, `generator-dmn`, `generator-cross`) liegen immer
+Die ausgelieferten Sets (`generator-bpmn`, `generator-dmn`, `generator-cross`, `controls`) liegen immer
 zuunterst. Darüber kommen die Sets aus `extends` von links nach rechts, jedes nach seinen eigenen,
 zuletzt das übergebene Set. Zusammengeführt wird je Schlüssel: Bei Schalter, Severity, Schicht und
 jedem einzelnen Parameter gilt die Angabe des späteren Sets. Für Parameter gilt zuerst der Standard
@@ -638,7 +638,7 @@ Ein Name wird zuerst unter den ausgelieferten Sets gesucht, dann in den angegebe
 übergeben, findet sein `extends` auch die Nachbarordner. Der Ordner muss heißen wie das Set, wenn es
 über seinen Namen gefunden werden soll (auch aus `extends`); bei der Übergabe als Pfad zählt allein
 `set` in der Datei, der Ordnername ist frei. Ein Name an zwei Orten ist ein Fehler. Die Namen der
-ausgelieferten Sets, `controls` und alles, was mit `generator-` beginnt, sind reserviert, auch bei
+ausgelieferten Sets und alles, was mit `generator-` beginnt, sind reserviert, auch bei
 der Übergabe als Pfad oder Objekt.
 
 ---
@@ -700,8 +700,8 @@ Der **Codeeintrag** im Regelmodul enthält die Prüfung:
 > Written in English: new content in this file is English (convention above).
 
 `references/rulesets/` holds one folder per rule set (`generator-bpmn`, `generator-dmn`,
-`generator-cross`), each with a `set.json` that lists its rules in order, and `layers.json` with the
-layers of all sets. A register entry carries title and description in German and English, category,
+`generator-cross`, `controls`), each with a `set.json` that lists its rules in order, `controls` also
+with language packs (`lang/`), and `layers.json` with the layers of all sets. A register entry carries title and description in German and English, category,
 notation, layer, default severity (`severity`), run location (`runsIn`: `main` for
 `runRules`/`runDmnRules`, `scenario` for the scenario pipeline), sources, parameters with their
 defaults and, for the optimization rules, the trade-off.
@@ -718,8 +718,9 @@ defaults and, for the optimization rules, the trade-off.
 - `WF_OR` and `WF_LIMIT` are findings of the workflow-net analysis, not rules of their own. They are
   registered with `export: false`: not in the ontology and not in the counts below.
 
-Three rule sets, one per notation plus one across notations: 42 BPMN rules, 5 layers; 19 DMN rules,
-3 layers; 2 cross-notation rules, 1 layer. Layers are named per notation (BPMN `soundness` and DMN
+Four rule sets, one per notation, one across notations and `controls`: 42 BPMN rules, 5 layers;
+19 DMN rules, 3 layers; 2 cross-notation rules, 1 layer; 1 controls rule, 1 layer. K01 is a rule on
+BPMN models and runs with the BPMN rules, but counts in its own set (`set` in the ontology). Layers are named per notation (BPMN `soundness` and DMN
 `soundness` are two layers) and by purpose, never by where a rule runs.
 
 #### What the categories mean

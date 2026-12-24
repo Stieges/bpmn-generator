@@ -24,7 +24,7 @@ Used as a Claude Code Skill (SKILL.md) — the LLM extracts Logic-Core JSON from
 
 ## Architecture
 
-7 top-level scripts (standalone tooling) + 48 bpmn-pipeline + 20 dmn (growing) + 22 shared + 2 cross-notation + 7 agent +
+7 top-level scripts (standalone tooling) + 49 bpmn-pipeline + 20 dmn (growing) + 22 shared + 2 cross-notation + 7 agent +
 11 robustness + 6 scenarios (growing) modules under `scripts/`. Verify current inventory with
 `find scripts -name '*.js' -not -path '*/node_modules/*' -not -name '*.test.js' | wc -l`.
 
@@ -43,9 +43,11 @@ scripts/bpmn/ — Core Pipeline (run on every generate call)
     │                          the content of every collapsed container laid out as a diagram of its own; the main
     │                          diagram stays as it is; subPlaneDiagnostics: DI01–DI12 per plane)
     ├── validate.js          ← rules.js, ../shared/rule-sets.js (fingerprint and hints of a set)
-    ├── rules.js             ← ../shared/rule-sets.js (parameters in effect, `profileOrRuleSet`), ../shared/data-rules.js (the rules a rule set brings), ../shared/safe-text.js, types.js, workflow-net.js, optimize.js, icons.js (markerOf), naming/index.js (M01/M02 follow the model's `language`)
+    ├── rules.js             ← ../shared/rule-sets.js (parameters in effect, `profileOrRuleSet`), ../shared/data-rules.js (the rules a rule set brings), ../shared/safe-text.js, types.js, workflow-net.js, optimize.js, controls.js, icons.js (markerOf), naming/index.js (M01/M02 follow the model's `language`)
     ├── scenario-rules.js    ← workflow-net.js, ../shared/rule-catalog.js (SC01, SC06 — the BPMN rules of the scenario pipeline; called only by scenarios/pipeline.js)
     ├── optimize.js          ← types.js, topology.js, ../shared/rule-register.js, ../shared/rule-sets.js (limits) (opt-in Optimization Advisory layer O01–O04, invoked by rules.js)
+    ├── controls.js          (no deps — the layer `controls` of the shipped rule set references/rulesets/controls/:
+    │                          CONTROLS_CHECKS for rules.js, K01)
     ├── workflow-net.js      ← types.js
     ├── topology.js          ← types.js
     ├── derivations.js       ← types.js, topology.js (applyDerivations: elements a view adds on a JSON copy —
@@ -147,8 +149,8 @@ scripts/shared/ — format-independent core (used by both bpmn/ and dmn/)
                                `REGISTER_VOCABULARY`, `registerRule`, `paramDefaults`)
   rule-catalog.js            ← ontology.js, rule-register.js (buildRuleCatalog: checks in code ⋈ register metadata, checked at import)
   ruleset-input.js           ← rule-profile.js (limits, `RuleSetRejectedError`, bounded reading and the schema refusal, for the three below)
-  langpacks.js               ← ruleset-input.js, rule-profile.js, resource-paths.js, ajv (language packs: `readLangpack`, `overlayLists`,
-                               `shippedLists`, `NAMING_LANGUAGES`)
+  langpacks.js               ← ruleset-input.js, rule-profile.js, rule-register.js, resource-paths.js, ajv (language packs: `readLangpack`, `overlayLists`,
+                               `shippedPacks`, `shippedLists`, `NAMING_LANGUAGES`)
   data-rules.js              ← ontology.js, langpacks.js, ruleset-input.js, rule-profile.js, safe-text.js (the rules a set brings without code:
                                `compileDataRule`, `renderMessage`, `checkDataRuleEntry`, `selfTestDataRule`)
   rule-sets.js               ← ruleset-input.js, langpacks.js, data-rules.js, rule-register.js, rule-profile.js, catalog.js (canonicalJson),
@@ -433,7 +435,7 @@ membership instead of coordinates.
 | `scripts/bpmn/validate.js` | Thin wrapper around `runRules()`; `validateModel(model, profile, { catalog })` is the one verdict for both formats (1.x: `validateLogicCore` unchanged; 2.0: `resolveFields` errors, else the rules on the resolved model with `findings`; no `formLanes`, so no C10; the C09 lines of `responsibilityNotes` lead `infos` and `findings` once resolve succeeded, also beside rule errors). With `{ rules, rulesDirs, mode, channel }` it judges by a rule set: `rulesFingerprint` as the last key, the hints of the set as `hints` before it and on stderr |
 | `scripts/shared/message-codes.js` | `MESSAGE_CODES`: the registry of message codes (C, F, H, N families) of a format 2.x run; `coded(code, text)`, `codeOf(text)`, `withCode(err, code)`. `message-codes.test.js` fences unregistered codes in the sources and codes missing from the "Message codes" section of `references/api-reference.md`. `format1-responses.test.js` pins the 1.x responses on every surface |
 | `scripts/shared/ontology.js` | Loader for `references/ontology.jsonld` (read as plain JSON, ajv-validated at import — an invalid ontology fails the process, a missing file names both paths tried). `buildVocabulary`/`VOCABULARY`: class members, node types and their status (`supported`/`announced`), markers (incl. lossy ones, which need a reason), definition kinds, per-field domains. Exported as `bpmn-generator/ontology`. `ontology-audit.js` finds vocabulary lists outside it; `ontology.test.js` fences schema enums equal to it |
-| `references/rulesets/` | The rule register: one folder per rule set (`generator-bpmn`, `generator-dmn`, `generator-cross`) with `set.json` and one `rules/<ID>.json` per rule (titles and descriptions in German and English, category, layer, severity, run location, sources, parameter defaults, trade-off), plus `layers.json`. Schemas: `references/rule-schema.json`, `references/ruleset-schema.json`. Authoritative for rule metadata; `WF_OR` and `WF_LIMIT` stand here with `export: false` |
+| `references/rulesets/` | The rule register: one folder per rule set (`generator-bpmn`, `generator-dmn`, `generator-cross`, `controls`) with `set.json`, language packs under `lang/` where a set has words of its own, and one `rules/<ID>.json` per rule (titles and descriptions in German and English, category, layer, severity, run location, sources, parameter defaults, trade-off), plus `layers.json`. Schemas: `references/rule-schema.json`, `references/ruleset-schema.json`. Authoritative for rule metadata; `WF_OR` and `WF_LIMIT` stand here with `export: false` |
 | `scripts/rulesets/derive.mjs` | Writes the rule and layer nodes of `references/ontology.jsonld` from the register: `--write`, or `--check` (exit 1 when they differ) |
 | `references/ontology.jsonld` | The vocabulary and rule catalog, one JSON-LD file (its rule and layer nodes are derived from `references/rulesets/`, never edited by hand): BPMN classes, 26 node types (announced ones such as `adHocSubProcess` included), 13 markers, 4 definition kinds, one `rdf:Property` per schema field with `allowedOn` (`bg:allowedOn`, not `rdfs:domain`) — BPMN fields only: the `rdf:Property` schema admits the Decision-Core element names (the `decision-core-schema.json` `$defs` names `Requirement`, `DecisionTable`, `InputClause`, `OutputClause`, `DecisionRule`, plus `DecisionCore` for the root; `Node` is shared with BPMN, a DMN property being told apart by its notation) but no per-field DMN `rdf:Property` entries exist yet; the DMN terms (node kinds, requirement kinds, hit policies, aggregations, orientations, expression kinds — `context`/`invocation`/`list`/`relation` announced); notations (BPMN, DMN; ArchiMate announced), severities, layers and every rule. Linked to the OMG metamodel (BPMN20.cmof), the DMN 1.3 XSD namespace, SHACL and BBO via `rdfs:seeAlso` only — no import, no reasoner. Labels are proper element names |
 | `scripts/bpmn/types.js` | `isEvent`, `isGateway` (all type sets derive from `references/ontology.jsonld` via `scripts/shared/ontology.js` — no list of its own), `isArtifact` (layout sense — kept out of the ELK graph; wider than the BPMN class, includes data references), `isBpmnArtifact` (the actual OMG Artifact class — TextAnnotation, Group; use this one for anything that has to be right against the XSD), `bpmnXmlTag` (strict: an unknown or announced type throws), plus `OMG_NODE_FIELD_SCOPE`/`isFieldOutOfScope` — the single table of which node classes may carry which OMG-scoped per-node field (`isCompensation`, `implementation`, `isEventSubProcess`, `calledElement`, `scriptFormat`, `isCollection`). Read by **both** `bpmn-xml.js`'s `buildFlowNode` (drops an out-of-scope field, so the XML stays valid) and `rules.js`'s S15 (reports the drop, so it is not silent). Add a scoped field here, never inline in either consumer — the two disagreeing is the defect the table exists to prevent. Note `implementation`'s scope is narrower than `Activity` (five invoking Task types only), which is why the table is per-field rather than one `isActivity` test |
@@ -494,7 +496,7 @@ membership instead of coordinates.
 | `scripts/shared/rule-profile.js` | `assertRuleProfile`, `loadRuleProfile`, `loadNamedRuleProfile`, `isRuleEnabled`, `getEffectiveSeverity`, `auditProfile` — what a profile *means*, shared by both rule engines. Nothing here prints or knows about processes or decisions. **Every profile passes `assertRuleProfile` before any rule logic reads it** — a 64 KiB / 4-level bound (an early-exit walk, never a full stringify), then `references/rule-profile-schema.json` (ajv strict; top-level keys exactly those of the committed profiles, severities fenced equal to the ontology); both runners and both `profileForMode` variants call it. `loadRuleProfile` (CLI/library, a path) and `loadNamedRuleProfile` (MCP, a name inside `rules/`) open the file non-blocking and refuse anything that is not a regular file of at most 256 KiB; a missing path is an empty profile marked missing (the runner warns), a file that is not JSON throws `ProfileRejectedError` naming line and column, never content. Provenance travels out of band (`profileProvenance`), so a client cannot forge it with `$source`/`$missing` keys (the schema refuses those). `auditProfile` lists unknown rule ids, unknown layers and scenario-rule overrides (warnings), and unknown severities and an `ADVISORY` override outside the optimization layer (errors — `classifyResult` would drop the finding) — capped at 20 plus a count, every client token through `quoteForMessage`; the runner reports them. `assertLayerNotWeakened` is the HTTP API's refusal to let a client disable the soundness layer or set a soundness rule below its default severity (`profileContext().ruleDefaultSeverity`). The HTTP API maps `ProfileRejectedError` to `400 profile_error` |
 | `scripts/shared/rule-register.js` | `REGISTER`, `REGISTER_VOCABULARY`, `loadShippedRegister`, `registerVocabulary`, `registerRule`, `paramDefaults` — reads `references/rulesets/` at import, checks every file against its schema and throws a `RegisterDataError` naming a broken one. Imports only `resource-paths.js`, `ontology.js` and ajv |
 | `scripts/shared/rule-sets.js` | Rule sets (`references/ruleset-schema.json`): `findSet` (a name to its folder), `loadSetChain` (the shipped sets, then `extends` left to right, then the set handed over), `mergeChain` (one key at a time, the later set wins, each setting with the set it comes from). A set is untrusted input: size and depth before the schema (`RULESET_LIMITS`, `ruleset-input.js`), rule files and language packs inside the folder of their set, a set found by name inside its search folder, checks in code only from the shipped sets. `assertSetNotWeakened` refuses, on every channel, a chain that weakens the soundness layer. `resolveRuleSet` returns a profile `{ layers, overrides }` both engines take; fingerprint, hints, parameters, data rules, language packs and provenance travel out of band (`resolvedSetOf` in `rule-profile.js`). `paramsFor` gives the parameters a rule runs with: register default, then `BPMN_CONFIG`, then the set; an option of the call (`workflowNet.maxStates`, `runDmnRules`' `config`) wins over all three. `channel` (`library`, `mcp`, `http`) says what a set may do; `ruleSetOptions` maps the options of a call, so every way that passes a set on keeps its channel |
-| `scripts/shared/langpacks.js` | Language packs of a rule set (`references/langpack-schema.json`): `readLangpack` (a file or an object, bounded before the schema, named by its label and never by a path), `overlayLists` (per pack `replace`, `add`, `remove`; removing a missing word is an error unless `lenient`), `shippedLists` and `NAMING_LANGUAGES` (the languages with naming data) |
+| `scripts/shared/langpacks.js` | Language packs of a rule set (`references/langpack-schema.json`): `readLangpack` (a file or an object, bounded before the schema, named by its label and never by a path), `overlayLists` (per pack `replace`, `add`, `remove`; removing a missing word is an error unless `lenient`), `shippedPacks` (the packs of the shipped rule sets, so far those of `controls`), `shippedLists` (the naming data with those packs over it) and `NAMING_LANGUAGES` (the languages with naming data) |
 | `scripts/shared/data-rules.js` | Data rules, the rules a set brings without code: `compileDataRule` (one check on one element; a hit is a violation), `checkDataRuleEntry` and `selfTestDataRule` (what is refused when the set is loaded), `renderMessage` (template by language; values cut, no control characters). `runRules` runs them after the WF rules and bounds what they write out (`DATA_FINDINGS` in `bpmn/rules.js`); beyond it one line per rule counts the rest |
 | `scripts/shared/rule-catalog.js` | `buildRuleCatalog(register)` — joins a rule module's checks (`{ module, partition, entries }`) with the metadata of the rule register at import, and aborts that module's import on a rule only in code, only in the register, in the wrong module, or carrying metadata in code (`layer`, `defaultSeverity`, `description`, `ref`, `tradeoff`, …); `registerFindings`, `rulesExpectedIn`, `partitionForModule` (path ⇒ rule set + run location). Imports only `ontology.js` and `rule-register.js` |
 | `scripts/dmn/schema-gate.js` | `validateDecisionCoreSchema` — ajv gate for `references/decision-core-schema.json` |
@@ -902,8 +904,8 @@ it without a code change (README, "Naming languages").
 Rules, their titles, descriptions, sources, layers, default severities and run locations live in the
 rule register `references/rulesets/`; the rule and layer nodes of `references/ontology.jsonld` are
 derived from it. The code holds only each rule's `id`, `scope` and `check`; an entry that carries `description`,
-`ref`, `tradeoff`, `layer` or `defaultSeverity` makes the import fail. Three rule sets — one per
-notation plus one across notations — and every count below is per rule set.
+`ref`, `tradeoff`, `layer` or `defaultSeverity` makes the import fail. Four rule sets — one per
+notation, one across notations and `controls` — and every count below is per rule set.
 
 ### BPMN rule set — 42 BPMN rules, 5 layers
 
@@ -936,6 +938,15 @@ under `rules/custom/` — **loaded by path, never scanned**, so dropping a file 
 behaviour silently. Thresholds are parameters in the rule register; `BPMN_CONFIG` (block `dmn`) and
 rule sets override them.
 
+### Controls rule set — 1 controls rule, 1 layer
+
+| Layer | Default severity | Rules | Focus |
+|-------|-----------------|-------|-------|
+| controls | WARNING | K01 | Whoever approves (`control` on a step) has not performed what the approval secures; on by default |
+
+K01 judges BPMN models and runs in `runRules` with the BPMN rules (`scripts/bpmn/controls.js`), but it counts
+in its own set: `off: ["controls"]` in a rule set or `layers.controls.enabled: false` in a profile switches it off.
+
 ### Cross-notation rule set — 2 cross-notation rules, 1 layer
 
 | Layer | Default severity | Rules | Focus |
@@ -946,7 +957,8 @@ SC01–SC06 run only in the scenario pipeline (`scripts/scenarios/pipeline.js`),
 rule set (`rules`) but no rule profile — a profile cannot switch them (see Known Limitations).
 
 Every rule-count claim in the docs names its rule set right at the number — "42 BPMN rules, 5
-layers", "19 DMN rules, 3 layers", "2 cross-notation rules, 1 layer" (German: "42 BPMN-Regeln in 5
+layers", "19 DMN rules, 3 layers", "2 cross-notation rules, 1 layer",
+"1 controls rule, 1 layer" (German: "42 BPMN-Regeln in 5
 Schichten"). The docs gate counts each rule set from `references/ontology.jsonld` and fails a claim
 that does not name its rule set there: a sentence a reader cannot attribute is the ambiguity worth
 failing on.

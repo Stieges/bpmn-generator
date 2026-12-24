@@ -17,10 +17,13 @@ import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { ruleSchemaPath, rulesetSchemaPath, rulesetsDirPath } from './resource-paths.js';
-import { VOCABULARY, CROSS_NOTATION } from './ontology.js';
+import { VOCABULARY, CROSS_NOTATION, groupRuleSets } from './ontology.js';
 
 /** The sets the generator brings, lowest first. */
-export const SHIPPED_SETS = Object.freeze(['generator-bpmn', 'generator-dmn', 'generator-cross']);
+export const SHIPPED_SETS = Object.freeze(['generator-bpmn', 'generator-dmn', 'generator-cross', 'controls']);
+
+/** The sets counted by notation; every other shipped set is a rule set of its own in the vocabulary. */
+const isGeneratorSet = (name) => name.startsWith('generator-');
 
 /** A shipped file of the register is unusable; the message starts with its path below references/rulesets/. */
 export class RegisterDataError extends Error {
@@ -70,8 +73,10 @@ function checkShippedRule(path, rule, layers) {
   const refuse = (message) => { throw new RegisterDataError(`${path}: ${message}`); };
   if (basename(path) !== `${id}.json`) refuse(`holds rule ${id}; the file must be named ${id}.json`);
   if (rule.check.impl !== id) refuse(`rule ${id} must have check.impl "${id}"`);
-  if (!layers.some((l) => l.name === layer && l.notation === notation)) {
-    refuse(`rule ${id} names layer "${layer}", which layers.json does not have for notation ${notation}`);
+  const home = layers.find((l) => l.name === layer && l.notation === notation);
+  if (!home) refuse(`rule ${id} names layer "${layer}", which layers.json does not have for notation ${notation}`);
+  if (home.set && home.set !== rule.set) {
+    refuse(`rule ${id} names layer "${layer}", which layers.json does not have for notation ${notation} in set ${rule.set}, only in set ${home.set}`);
   }
   // bpmn/rules.js reads the default threshold of P01 to P03 from here and has no value of its own.
   if (layer === 'pragmatics' && !Number.isInteger(rule.params?.threshold?.default)) {
@@ -124,7 +129,9 @@ const notationFields = (notation) => ({
  * The vocabulary of `base` with rules, layers and rule sets taken from the register, in the form of
  * `buildVocabulary` (ontology.js). Rules come in the order of the ontology: the main rules of each
  * set, then every scenario rule by id. Each also carries its texts, source and parameters. Entries
- * with `export: false` are left out.
+ * with `export: false` are left out. A rule or layer of a shipped set other than the generator's own
+ * carries it as `set` and counts there, not with its notation; `ruleSet` still names the notation, by
+ * which the rule modules are found.
  */
 export function registerVocabulary(register = REGISTER, base = VOCABULARY) {
   const exported = [...register.rules.values()].filter((e) => e.export !== false);
@@ -132,17 +139,14 @@ export function registerVocabulary(register = REGISTER, base = VOCABULARY) {
     ...exported.filter((e) => e.runsIn === 'main'),
     ...exported.filter((e) => e.runsIn === 'scenario').sort((a, b) => (a.id < b.id ? -1 : 1)),
   ];
+  const own = (set) => (set && !isGeneratorSet(set) ? { set } : {});
   const rules = ordered.map((e) => ({
-    id: e.id, ...notationFields(e.notation), layer: e.layer, defaultSeverity: e.severity, runsIn: e.runsIn,
+    id: e.id, ...notationFields(e.notation), ...own(e.set), layer: e.layer, defaultSeverity: e.severity, runsIn: e.runsIn,
     category: e.category, title: e.title, description: e.description,
     source: e.source ?? [], params: e.params ?? {}, advisory: e.advisory ?? null,
   }));
-  const layers = register.layers.map((l) => ({ name: l.name, label: l.label, ...notationFields(l.notation) }));
-  const ruleSets = {};
-  for (const name of [...base.notations.map((n) => n.name), CROSS_NOTATION]) ruleSets[name] = { rules: [], layers: [] };
-  for (const l of layers) ruleSets[l.ruleSet].layers.push(l.name);
-  for (const r of rules) ruleSets[r.ruleSet].rules.push(r.id);
-  return { ...base, rules, layers, ruleSets };
+  const layers = register.layers.map((l) => ({ name: l.name, label: l.label, ...notationFields(l.notation), ...own(l.set) }));
+  return { ...base, rules, layers, ruleSets: groupRuleSets(base.notations, layers, rules) };
 }
 
 export const REGISTER_VOCABULARY = registerVocabulary();

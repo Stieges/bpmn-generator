@@ -84,11 +84,12 @@ describe('rules in the ontology', () => {
     expect(validateOntology(o).join(' ')).toMatch(/additional properties.*\[bg:rule-S01\]/);
   });
 
-  test('rule counts per rule set: BPMN 42/5, DMN 19/3, cross-notation 2/1; scenario = SC01–SC06', () => {
+  test('rule counts per rule set: BPMN 42/5, DMN 19/3, cross-notation 2/1, controls 1/1; scenario = SC01–SC06', () => {
     const count = (rs) => [VOCABULARY.ruleSets[rs].rules.length, VOCABULARY.ruleSets[rs].layers.length];
     expect(count('BPMN')).toEqual([42, 5]);
     expect(count('DMN')).toEqual([19, 3]);
     expect(count(CROSS_NOTATION)).toEqual([2, 1]);
+    expect(count('controls')).toEqual([1, 1]);
     const scenario = VOCABULARY.rules.filter((r) => r.runsIn === 'scenario');
     expect(scenario.map((r) => r.id).sort()).toEqual(['SC01', 'SC02', 'SC03', 'SC04', 'SC05', 'SC06']);
     expect(scenario.map((r) => r.ruleSet).sort()).toEqual(['BPMN', 'BPMN', 'DMN', 'DMN', CROSS_NOTATION, CROSS_NOTATION].sort());
@@ -337,4 +338,12 @@ describe('DMN vocabulary', () => {
     expect(dmn.length).toBe(6);
     for (const n of dmn.filter((v) => v !== 'DecisionCore')) expect(dcSchema.$defs).toHaveProperty(n);
   });
+});
+
+test('a rule of a shipped set and its layer carry the same set', () => {
+  const o = raw();
+  delete entry(o, 'bg:rule-K01').set;
+  expect(checkReferences(o)).toEqual(['rule K01 (bg:rule-K01) belongs to no shipped set of its own, but layer bg:layer-BPMN-controls to rule set controls']);
+  entry(o, 'bg:rule-K01').set = 'generator-bpmn';
+  expect(validateOntology(o).join(' ')).toMatch(/set must match pattern.*\[bg:rule-K01\]/);
 });

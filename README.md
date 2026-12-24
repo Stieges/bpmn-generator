@@ -327,8 +327,10 @@ bpmn-generator/
 | Workflow-Net | ERROR/WARNING | WF01-WF03 (opt-in); SC01, SC06 (scenario pipeline) | Liveness, boundedness, deadlock-freedom (opt-in) |
 | Optimization | ADVISORY | O01-O04 | Redesign opportunities — `optimize`/`soll` mode only (opt-in); each names a transform in the redesign toolbox |
 
-Two more rule sets exist beside it: 19 DMN rules, 3 layers (see [DMN Support](#dmn-support-opt-in))
-and 2 cross-notation rules, 1 layer (SC02/SC03, see [Scenario Enumeration](#scenario-enumeration-opt-in)).
+Three more rule sets exist beside it: 19 DMN rules, 3 layers (see [DMN Support](#dmn-support-opt-in)),
+2 cross-notation rules, 1 layer (SC02/SC03, see [Scenario Enumeration](#scenario-enumeration-opt-in)),
+and 1 controls rule, 1 layer (K01, WARNING, on by default: whoever approves has not performed what the
+approval secures; it looks only at steps marked with `control`).
 
 **Profiles** (`rules/*.json`) switch layers and rules and override severities. How each interface
 takes one:
