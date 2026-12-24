@@ -13,6 +13,7 @@ test('a pack with add, remove and replace passes', () => {
 test('a pack without version, or above the entry limit, is refused', () => {
   expect(() => readLangpack({ language: 'de' }, { label: 'x' })).toThrow(/version/);
   const many = Array.from({ length: 5001 }, (_, i) => `w${i}`);
+  expect(readLangpack(pack({ add: { verbs: many.slice(1) } }), { label: 'x' }).add.verbs).toHaveLength(5000);
   expect(() => readLangpack(pack({ add: { verbs: many } }), { label: 'x' })).toThrow(/5000/);
   // The limit counts over all lists.
   const half = many.slice(0, 2501);

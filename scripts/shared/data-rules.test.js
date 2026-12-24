@@ -39,6 +39,8 @@ describe('the checks', () => {
     expect(hit({ nameLength: { max: 5 } }, task('Bücher'))).not.toBeNull();
     expect(hit({ nameLength: { max: 2 } }, task('📚📚'))).toBeNull();
     expect(hit({ nameLength: { min: 3 } }, task('AB'))).not.toBeNull();
+    const element = task('ABC'); // an element of the caller can get another name between two runs
+    expect([hit({ nameLength: { min: 3 } }, element), hit({ nameLength: { min: 3 } }, Object.assign(element, { name: 'AB' }))]).toEqual([null, expect.anything()]);
     expect(hit({ nameRequired: true }, task(' '))).not.toBeNull();
     expect(hit({ nameRequired: true }, { id: 't', type: 'task' })).toEqual({ key: 'default', args: { name: '', id: 't' } });
   });
@@ -87,6 +89,10 @@ describe('messages', () => {
     expect(say({ name: 'n'.repeat(200), id: 'i', param: { p: 'p' } })).toBe(`${'n'.repeat(200)}|i|p`);
     expect(say({ name: 'n'.repeat(201), id: 'i'.repeat(5000), param: { p: 'p'.repeat(201) } }))
       .toBe(['n', 'i', 'p'].map((c) => `${c.repeat(200)}…`).join('|'));
+  });
+  test('a value is not cut inside a character, and only a parameter of the rule is one', () => {
+    expect(renderMessage(text({ de: '{name}' }), 'default', { name: `a${'📚'.repeat(5000)}` }, ['de'])).toBe(`a${'📚'.repeat(99)}…`);
+    expect(renderMessage(text({ de: '[{param.toString}]' }), 'default', { param: {} }, ['de'])).toBe('[]');
   });
   test('parameters, and a value is text, never a template', () => {
     expect(renderMessage(text({ de: 'höchstens {param.max}: {name}' }), 'default', { id: 't', name: '{id} $& {{', param: { max: 5 } }, messageLanguages([]))).toBe('höchstens 5: {id} $& {{');
