@@ -1159,6 +1159,17 @@ describe('layout switches over HTTP', () => {
       expect((await refused.json()).errors[0].path).toBe('collapsedSubPlanes');
     });
   }
+  // Two flows with one id inside the collapsed subprocess: see the same defect in bpmn/sub-planes.test.js.
+  test('an ERROR inside a sub-plane only is a diagram_error; without the switch the call succeeds', async () => {
+    const model = JSON.parse(readFileSync(new URL('../tests/fixtures/bibliothek-ausleihe-ausweis.json', import.meta.url), 'utf8'));
+    const chk = model.nodes.find((n) => n.id === 'chk');
+    chk.nodes.find((n) => n.id === 'inner').edges[0].id = chk.edges[0].id;
+    const on = await (await post('/api/v1/generate', { logicCore: model, collapsedSubPlanes: true })).json();
+    expect(on.status).toBe('diagram_error');
+    expect(on.diagnostics.ok).toBe(false);
+    expect(on.diagnostics.issues.filter((i) => i.severity === 'ERROR').map((i) => i.elements.at(-1))).toContain('BPMNPlane_chk');
+    expect((await (await post('/api/v1/generate', { logicCore: model })).json()).status).toBe('success');
+  });
   test('/orchestrate refuses an invalid switch before any LLM work', async () => {
     // userText only makes sense with an LLM; the gate has to answer before that question is asked
     const res = await post('/api/v1/orchestrate', { userText: 'a process', bendRule: 'yes', llmConfig: { apiKey: 'k', model: 'm', baseUrl: 'http://127.0.0.1:1' } });

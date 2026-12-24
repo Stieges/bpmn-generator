@@ -4169,11 +4169,14 @@ describe('CLI layout-switch flags', () => {
     const { spawnSync } = await import('node:child_process');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switch-'));
     const out = path.join(dir, 'out');
-    const res = spawnSync(process.execPath, ['bpmn/pipeline.js', `../tests/fixtures/${fixture}`, out, ...args],
+    const model = typeof fixture === 'string' ? `../tests/fixtures/${fixture}` : path.join(dir, 'model.json');
+    if (typeof fixture !== 'string') fs.writeFileSync(model, JSON.stringify(fixture));
+    const res = spawnSync(process.execPath, ['bpmn/pipeline.js', model, out, ...args],
       { encoding: 'utf8', env: { ...process.env, ...env } });
+    const written = fs.readdirSync(dir).filter((f) => f.startsWith('out'));
     const xml = res.status === 0 ? fs.readFileSync(`${out}.bpmn`, 'utf8') : null;
     fs.rmSync(dir, { recursive: true, force: true });
-    return { ...res, xml };
+    return { ...res, xml, written };
   };
   const cli = (args, env) => cliOn(FIXTURE, args, env);
   const lib = async (opts) => (await runPipeline(loadFixture(FIXTURE), opts)).bpmnXml;
@@ -4242,6 +4245,40 @@ describe('CLI layout-switch flags', () => {
     expect(on.stderr).toMatch(/--strict: \d+ diagram diagnostic/);
     expect((await cliOn(NAME, ['--strict'])).status).toBe(0);
     expect((await cliOn(NAME, ['--sub-planes'])).status).toBe(0);
+  }, 60_000);
+
+  // A project config with a tiny expanded subprocess: one that holds nothing but artifacts stays too
+  // small for them (DI06). It sits inside a collapsed one, so only the sub-plane draws it.
+  test('an ERROR inside a sub-plane stops the CLI before it writes; without the switch the same model is written', async () => {
+    const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+    const lc = loadFixture('bibliothek-ausleihe-ausweis.json');
+    const inner = lc.nodes.find((n) => n.id === 'chk').nodes.find((n) => n.id === 'inner');
+    inner.nodes = [{ id: 'kasse', type: 'group', name: 'Kasse' }];
+    inner.edges = [];
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switch-cfg-'));
+    const BPMN_CONFIG = path.join(dir, 'config.json');
+    fs.writeFileSync(BPMN_CONFIG, JSON.stringify({ shape: { _expandedSubProcess: { w: 10, h: 10 } } }));
+    const on = await cliOn(lc, ['--sub-planes'], { BPMN_CONFIG });
+    const off = await cliOn(lc, [], { BPMN_CONFIG });
+    fs.rmSync(dir, { recursive: true, force: true });
+    expect(on.status).toBe(1);
+    expect(on.stderr).toMatch(/the geometry is broken, no files written:\n\s+· DI06 \[BPMNPlane_chk\] /);
+    expect(on.written).toEqual([]);
+    expect(off).toMatchObject({ status: 0, written: ['out.bpmn', 'out.svg'] });
+  }, 60_000);
+
+  // No model at hand has a DI08 inside a collapsed subprocess. With a threshold below 0 every end that
+  // meets a side counts, so the finding shows that the configured value reaches the sub-planes.
+  test('layout.alongOutlineMinPx of a project config judges the sub-planes too', async () => {
+    const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switch-cfg-'));
+    const BPMN_CONFIG = path.join(dir, 'config.json');
+    fs.writeFileSync(BPMN_CONFIG, JSON.stringify({ layout: { alongOutlineMinPx: -1 } }));
+    const res = await cliOn('subprocess-collapsed-children.json', ['--sub-planes'], { BPMN_CONFIG });
+    fs.rmSync(dir, { recursive: true, force: true });
+    expect(res.status).toBe(0);
+    expect(res.stderr).toMatch(/· DI08 \[BPMNPlane_A\] /);
+    expect((await cliOn('subprocess-collapsed-children.json', ['--sub-planes'])).stderr).not.toContain('DI08');
   }, 60_000);
 });
 
