@@ -70,8 +70,11 @@ describe('runPipeline', () => {
     const english = () => ({ ...model(), language: 'en' }); // without one, the set would check in its own language
     const plain = (await runPipeline(english(), {})).validation.hints;
     const { hints } = (await runPipeline(english(), { rules })).validation;
+    const approval = plain.pop(); // H34, of the rules: after the hints of the set
+    expect(approval.code).toBe('H34');
     expect(hints.slice(0, plain.length)).toEqual(plain);
-    expect(hints.slice(plain.length).map((h) => h.code)).toEqual(['H26']);
+    expect(hints.slice(plain.length).map((h) => h.code)).toEqual(['H26', 'H34']);
+    expect(hints.at(-1)).toEqual(approval);
   });
 
   test('rulesChannel decides what may be handed over', async () => {

@@ -17,6 +17,7 @@ import { namingFor, namingMessage } from './naming/index.js';
 import { resolveFields } from './model-v2.js';
 import { generateDiagramSet, runPipeline } from './pipeline.js';
 import { loadNamedView } from '../shared/view.js';
+import { APPROVAL_HINTS } from '../../tests/support/approval-hint.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..', '..');
@@ -573,16 +574,16 @@ describe('hints for an unsupported language and for labels in another language t
   }, 60_000);
 
   const INVALID = [undefined, 'German', 'DE', 5, null, 'de" x="1'];
-  test.each(INVALID.map((v) => [String(v), v]))('language %s: validation.hints is [] for all 33 fixtures; explicit-joins gives H01 only (H16, a label cut inside a word, H17, a message catcher without a message flow, and H18, a label crossed or crowded, are ignored)', async (_label, value) => {
+  test.each(INVALID.map((v) => [String(v), v]))('language %s: validation.hints is [] for all 33 fixtures but the H34 of five; explicit-joins gives H01 and those only (H16, a label cut inside a word, H17, a message catcher without a message flow, and H18, a label crossed or crowded, are ignored)', async (_label, value) => {
     expect(ALL).toHaveLength(33);
     const view = loadNamedView('explicit-joins');
     for (const file of ALL) {
       const model = fixture(file);
       if (value !== undefined) model.language = value;
       const plain = await run(structuredClone(model));
-      expect({ file, hints: plain.validation.hints.filter((h) => h.code !== 'H16' && h.code !== 'H17' && h.code !== 'H18') }).toEqual({ file, hints: [] });
+      expect({ file, hints: plain.validation.hints.filter((h) => h.code !== 'H16' && h.code !== 'H17' && h.code !== 'H18') }).toEqual({ file, hints: APPROVAL_HINTS[file] ?? [] });
       const joined = await run(structuredClone(model), { view });
-      expect({ file, codes: [...new Set(joined.validation.hints.map((h) => h.code))].filter((c) => c !== 'H01' && c !== 'H16' && c !== 'H17' && c !== 'H18') }).toEqual({ file, codes: [] });
+      expect({ file, codes: [...new Set(joined.validation.hints.map((h) => h.code))].filter((c) => c !== 'H01' && c !== 'H16' && c !== 'H17' && c !== 'H18') }).toEqual({ file, codes: APPROVAL_HINTS[file] ? ['H34'] : [] });
     }
   }, 600_000);
 

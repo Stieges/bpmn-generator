@@ -14,6 +14,7 @@ import { bpmnToLogicCore, bpmnToLogicCoreLegacy } from './import.js';
 import { validateLogicCoreSchema } from './schema-gate.js';
 import { loadCatalog } from '../shared/catalog.js';
 import { loadNamedView } from '../shared/view.js';
+import { h34 } from '../../tests/support/approval-hint.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
@@ -66,7 +67,8 @@ describe('the reproduction: lane tables in three views, switch off and on', () =
           [L(v.ids.first), v.names[0], spec.off.first],
           [L(v.ids.second), v.names[1], spec.off.second],
         ]);
-        const hints = r.validation.hints.filter((h) => h.code !== 'H18');
+        expect(r.validation.hints.at(-1)).toEqual(h34('approve', 'Approve order'));
+        const hints = r.validation.hints.slice(0, -1).filter((h) => h.code !== 'H18');
         expect(hints.map((h) => h.code)).toEqual(['H03', 'H03']);
         expect(hints.map((h) => h.elements)).toEqual([
           ['register', L(spec.off.first.includes('register') ? v.ids.first : v.ids.second)],
@@ -86,7 +88,7 @@ describe('the reproduction: lane tables in three views, switch off and on', () =
           [L(v.ids.second), v.names[1], spec.on.second],
         ]);
         expect(r.validation.hints.filter((h) => h.code !== 'H18')).toEqual([
-          h19('register', NAMES.register, spec.proc), h19('send', NAMES.send, spec.proc),
+          h19('register', NAMES.register, spec.proc), h19('send', NAMES.send, spec.proc), h34('approve', 'Approve order'),
         ]);
         expect(r.bpmnXml).toMatch(new RegExp(`<bg:derived by="${v.by}" actor="_automatic">lane</bg:derived>`));
         expect(r.svg).toContain('(automatisch)');

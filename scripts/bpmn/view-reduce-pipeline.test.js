@@ -19,6 +19,7 @@ import { reduceView } from './view-reduce.js';
 import { buildTables } from './tables.js';
 import { loadNamedView } from '../shared/view.js';
 import { V2_PAIRS, FIXTURES_V2_DIR, goldenBase, generateV2 } from '../bench/v2-output-hashes.mjs';
+import { h34 } from '../../tests/support/approval-hint.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, '..', '..');
@@ -193,14 +194,23 @@ describe('a hide that hides nothing changes no byte', () => {
 });
 
 describe('the overview of automatic-steps: the automatic steps hidden', () => {
-  test('no finding and no hint; the automatic-step hints of the full diagram are gone', async () => {
+  test('no finding and no hint but H34; the automatic-step hints of the full diagram are gone', async () => {
     const r = await run('automatic-steps × ueberblick');
     expect(r.validation.errors).toEqual([]);
     expect(r.validation.warnings).toEqual([]);
-    expect(r.validation.hints).toEqual([]);
+    expect(r.validation.hints).toEqual([h34('approve', 'Approve order')]);
     expect(r.diagnostics.issues).toEqual([]);
     expect(r.netDiagnostics.issues).toEqual([]);
-    expect(codes(await run('automatic-steps × rollen'))).toEqual(['H03', 'H03']);
+    expect(codes(await run('automatic-steps × rollen'))).toEqual(['H03', 'H03', 'H34']);
+  });
+
+  test('H34 of a hidden step is dropped, H32 of a hidden approval stays', async () => {
+    const lc = { ...fixture('automatic-steps'), $schemaVersion: '2.2' };
+    const at = (id) => lc.nodes.find((n) => n.id === id);
+    at('register').name = 'Approve entry';
+    at('send').control = { type: 'approval', secures: ['check'] };
+    const { hints } = (await runPipeline(lc, { catalog: fixture('automatic-steps-catalog'), view: loadNamedView('ueberblick') })).validation;
+    expect(hints.map((h) => [h.code, h.elements[0]])).toEqual([['H32', 'send'], ['H34', 'approve']]);
   });
 
   test('the XML lacks register and send and marks the two bridged flows', async () => {

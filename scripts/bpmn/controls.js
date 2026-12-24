@@ -6,6 +6,9 @@
  * compares roles as the model names them: in format 1.x the lane of a step, in 2.x the actor that
  * performs it. A step in a subprocess that names no performer takes that of the subprocess.
  *
+ * A step that carries no marking but has a word of the list `approvalWords` in its name gives hint H34,
+ * never a finding.
+ *
  * Names, risks and control texts come from outside: every text in a message is bounded and masked,
  * and hints, findings, named steps and the work itself are limited, with what is beyond counted.
  */
@@ -14,9 +17,12 @@ import { isActivity, isBoundaryEvent, isLinkCatchEvent, isLinkThrowEvent, linkEv
 import { isAutomaticStep } from './automatic-steps.js';
 import { boundText, quoteForMessage } from '../shared/safe-text.js';
 import { hintCollector } from '../shared/rule-sets.js';
+import { overlayLists, shippedPacks, wordKey } from '../shared/langpacks.js';
+import { REGISTER } from '../shared/rule-register.js';
+import { resolvedSetOf } from '../shared/rule-profile.js';
 
 /** `visits`: steps and flows followed in one run over all approvals; without it the work is quadratic. */
-export const CONTROL_LIMITS = Object.freeze({ visits: 2_000_000, findings: 200, steps: 10, reasons: 3, elements: 200, name: 100, text: 500 });
+export const CONTROL_LIMITS = Object.freeze({ visits: 2_000_000, findings: 200, steps: 10, reasons: 3, elements: 200, name: 100, text: 500, nameSearched: 1000 });
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const processesOf = (lc) => (Array.isArray(lc.pools) ? lc.pools : [lc]);
@@ -226,6 +232,44 @@ function isInside(step, outer) {
   return false;
 }
 
+// ─── Approvals by name ───
+
+/** The words of a text in lower case, joined by blanks; hyphens and slashes divide, a soft hyphen does not. */
+const wordsOf = (text) => wordKey(text.replace(/\p{Cf}/gu, '')).split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean);
+
+/**
+ * The entries of the word list `approvalWords`, in lower case: the shipped ones, changed by the language
+ * packs of the rule set. Without a language those of every language of the set `controls` and of the packs.
+ * @param {string|null} language
+ * @param {{ packs: Record<string, object[]> }|null} resolved - `resolvedSetOf` the profile
+ * @returns {Set<string>}
+ */
+export function approvalWordsFor(language, resolved) {
+  const packs = resolved?.packs ?? {};
+  const languages = language !== null ? [language] : new Set([...REGISTER.sets.get('controls').set.languages, ...Object.keys(packs)]);
+  const words = new Set();
+  for (const tag of languages) {
+    // Not `shippedLists`: a model without `language` reads no naming data.
+    const { lists } = overlayLists({}, [...shippedPacks(tag), ...(Object.hasOwn(packs, tag) ? packs[tag] : [])], { lenient: true });
+    for (const entry of Object.hasOwn(lists, 'approvalWords') ? lists.approvalWords : []) words.add(wordsOf(entry).join(' '));
+  }
+  words.delete('');
+  return words;
+}
+
+/** Does `name` have an entry of `entries` in it, word for word? `lengths`: how many words the entries have. */
+function hasEntry(name, entries, lengths) {
+  const words = wordsOf(name.slice(0, CONTROL_LIMITS.nameSearched));
+  return words.some((_, i) => lengths.some((n) => entries.has(words.slice(i, i + n).join(' '))));
+}
+
+/** The activities without `control` whose name has an approval word in it. */
+function approvalsByName(all, entries) {
+  const lengths = [...new Set([...entries].map((e) => e.split(' ').length))];
+  return all.filter(({ node }) => isActivity(node.type) && (node.control === undefined || node.control === null)
+    && typeof node.name === 'string' && hasEntry(node.name, entries, lengths));
+}
+
 // ─── K01 ───
 
 /** `list` as text, the first `max` written out and the rest counted. */
@@ -234,15 +278,14 @@ const named = (list, max, glue) => list.slice(0, max).join(glue) + (list.length 
 /**
  * K01 over a whole model.
  * @param {object} lc - Logic-Core, or the intermediate form of a 2.x model
- * @param {{ controls?: object|null, hint: (h: object) => void }} ctx - `controls`: `controlContextOf` or
- *   `wholeModelContext`, by default that of a 1.x model; `hint` takes H32 and H33
+ * @param {{ controls?: object|null, approvalWords?: Set<string>, hint: (h: object) => void }} ctx - `controls`:
+ *   `controlContextOf` or `wholeModelContext`, by default that of a 1.x model; `approvalWords`: approvalWordsFor,
+ *   by which unmarked approvals are recognised (H34); `hint` takes H32 to H34
  * @returns {{ pass: true } | { pass: false, messages: string[] }}
  */
-export function checkK01(lc, { controls = null, hint }) {
+export function checkK01(lc, { controls = null, approvalWords = new Set(), hint }) {
   const context = controls ?? controlContextOf(lc);
-  const { index, approvals } = approvalsOf(lc, context);
-  if (!approvals.length) return { pass: true };
-
+  const { index, drawn, approvals } = approvalsOf(lc, context);
   const hints = hintCollector();
   // Apart, so that approvals without `secures` do not use up what those with it need.
   const [searching, listed] = [{ left: CONTROL_LIMITS.visits }, { left: CONTROL_LIMITS.visits }];
@@ -269,20 +312,25 @@ export function checkK01(lc, { controls = null, hint }) {
       messages.push(`Approval step ${quote(id)} is performed by the role ${role}, which also performs the step(s) it secures: ${performed}.`);
     }
   }
+  for (const step of approvalsByName(drawn.all, approvalWords)) {
+    const { id, name } = step.node;
+    hints.add('H34', step, () => `Step ${quote(id)} (${quote(name)}) looks like an approval by its name; mark it with control { "type": "approval" } so K01 checks it.`, [id]);
+  }
   for (const h of hints.all()) hint(h);
   const beyond = found - messages.length;
   if (beyond) messages.push(`${beyond} more approval steps are performed by a role that also performs a step they secure.`);
   return messages.length ? { pass: false, messages } : { pass: true };
 }
 
-/** The approvals of `lc`, as steps of the model that judges them: `lc` itself, or the whole it is cut out of. */
+/** The approvals of `lc` as steps of the model that judges them (`index`): `lc` itself (`drawn`), or the whole it is cut out of. */
 function approvalsOf(lc, context) {
-  const index = context.index ?? indexSteps(lc, context);
-  if (context.index === undefined) return { index, approvals: index.approvals };
-  const drawn = new Set(indexSteps(lc, context).approvals.map((s) => s.node.id));
-  return { index, approvals: index.approvals.filter((s) => drawn.has(s.node.id)) };
+  const drawn = indexSteps(lc, context);
+  const { index = drawn } = context;
+  if (index === drawn) return { index, drawn, approvals: drawn.approvals };
+  const ids = new Set(drawn.approvals.map((s) => s.node.id));
+  return { index, drawn, approvals: index.approvals.filter((s) => ids.has(s.node.id)) };
 }
 
 export const CONTROLS_CHECKS = [
-  { id: 'K01', scope: 'global', check: (_proc, lc, _profile, ctx) => checkK01(lc, ctx) },
+  { id: 'K01', scope: 'global', check: (_proc, lc, profile, ctx) => checkK01(lc, { ...ctx, approvalWords: approvalWordsFor(ctx.language, resolvedSetOf(profile)) }) },
 ];
