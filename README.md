@@ -347,6 +347,20 @@ off). See
 [`references/fachliches-regelwerk.md`](references/fachliches-regelwerk.md) for full rule
 documentation.
 
+**Rule sets** go further than a profile: a set also sets rule parameters, builds on other sets
+(`extends`) and is identified in the result (`validation.rulesFingerprint`, `bg:rules` in the XML).
+It replaces the profile of a call and can never weaken the soundness layer.
+
+| Interface | `rules` |
+|---|---|
+| CLI (BPMN and DMN) | `--rules=<name\|path/to/set.json>`, `--rules-dir=<dir>` for further folders |
+| Library | `runPipeline(lc, { rules, rulesDirs })`: a name, a path or an inline object |
+| HTTP | an inline object only, extending shipped sets only |
+| MCP | a set *name*; the server is started with `--rules-dir=<dir>`, `--default-rules=<name>` or `BPMN_RULESETS` |
+
+See [`references/api-reference.md`](references/api-reference.md), "Rule sets", and
+[`references/fachliches-regelwerk.md`](references/fachliches-regelwerk.md), "Regelsets".
+
 ### Naming languages
 
 Set the optional top-level `language` of a model (`"de"`, `"en"`, `"en-GB"`; both input formats)
@@ -400,7 +414,7 @@ is `scripts/shared/view.js`.
 ```
 
 The format: `view` (the name), `version` (`"1.0"`), and the optional `description`, `ruleProfile`
-(a rule-profile *name*), `layout` (`bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair`, `alignParticipantPorts`,
+(the *name* of a rule profile or a rule set), `layout` (`bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair`, `alignParticipantPorts`,
 `visualRefinement`, `poolOrder`, `elkWrapping`, `cycleBreaking`, `layerSpacing`, `reserveAttachedSpace`), `lanes` (format 2.x models), `derivations` (`joinGateways`, `mixedGateways`) and `hide` (`automatic`, `types`, `steps`; format 2.x models, see `references/logic-core-schema.md`, "Hiding steps"). Unknown keys are
 rejected at every level.
 
@@ -718,10 +732,10 @@ The BPMN Generator can be used as an MCP (Model Context Protocol) server, exposi
 
 | Tool | Description | Optional parameters (besides the required input) |
 |------|-------------|------|
-| `generate_bpmn` | Logic-Core JSON → BPMN 2.0 XML + SVG | `catalog` (an object, format 2.0), `mode`, `ruleProfile` (a name), `view` (a name or an inline object), `poolOrder`, `drillDown`, `include` (also `'tables'`, with `matrixBy`), `visualRefinement`, `bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair` |
-| `validate_bpmn` | Validate Logic-Core without generating output | `catalog` (an object, format 2.0), `mode`, `ruleProfile`, `view` (a name or an inline object) |
+| `generate_bpmn` | Logic-Core JSON → BPMN 2.0 XML + SVG | `catalog` (an object, format 2.0), `mode`, `ruleProfile` (a name) or `rules` (a rule set name), `view` (a name or an inline object), `poolOrder`, `drillDown`, `include` (also `'tables'`, with `matrixBy`), `visualRefinement`, `bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair` |
+| `validate_bpmn` | Validate Logic-Core without generating output | `catalog` (an object, format 2.0), `mode`, `ruleProfile` or `rules`, `view` (a name or an inline object) |
 | `import_bpmn` | BPMN 2.0 XML → Logic-Core JSON | — |
-| `orchestrate_bpmn` | Multi-agent review + generate + compliance | `catalog` (an object, format 2.0), `mode`, `ruleProfile`, `view` (a name or an inline object), `visualRefinement`, `bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair` |
+| `orchestrate_bpmn` | Multi-agent review + generate + compliance | `catalog` (an object, format 2.0), `mode`, `ruleProfile` or `rules`, `view` (a name or an inline object), `visualRefinement`, `bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair` |
 
 Every Logic-Core argument passes the same JSON Schema gate as the HTTP API. Parameter details:
 [references/api-reference.md](references/api-reference.md).
@@ -784,7 +798,7 @@ curl -X POST http://localhost:3000/api/v1/generate \
 ```
 
 Optional fields on `/api/v1/generate`: `mode` (`document`/`optimize`), `poolOrder`
-(`auto`/`declared`), `ruleProfile` (inline object), `visualRefinement`, `bendRule`,
+(`auto`/`declared`), `ruleProfile` or `rules` (inline objects), `visualRefinement`, `bendRule`,
 `nodeLabelsAvoidFlows`, `foreignShapeRepair`, `callbackUrl` (async delivery with retry),
 `clientId` (audit), `correlationId` (tracking, `^[A-Za-z0-9_-]{1,64}$`). The other endpoints take a
 subset; [references/api-reference.md](references/api-reference.md) lists them per endpoint.

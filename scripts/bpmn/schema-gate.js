@@ -208,6 +208,17 @@ export const TABLES_OPTION_SCHEMA = Object.freeze({
   properties: Object.freeze({ by: Object.freeze({ enum: Object.freeze(['role', 'unit']) }) }),
 });
 
+/**
+ * JSON Schema of the option `rules`: a name (CLI, MCP, library) or an inline object (HTTP, library), which
+ * references/ruleset-schema.json checks; mirrored as `$defs/RuleSetOption` in references/api-schema.json.
+ */
+export const RULESET_OPTION_SCHEMA = Object.freeze({
+  oneOf: Object.freeze([
+    Object.freeze({ type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,63}$' }),
+    Object.freeze({ type: 'object' }),
+  ]),
+});
+
 const validateTablesOption = ajv.compile(TABLES_OPTION_SCHEMA);
 
 /**

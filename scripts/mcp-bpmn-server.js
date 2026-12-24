@@ -34,7 +34,7 @@ import { loadNamedView, assertView, ViewRejectedError, resolveViewOptions } from
 import { rulesDirPath } from './shared/resource-paths.js';
 import { isMainModule } from './shared/entry-point.js';
 import { PACKAGE_VERSION } from './shared/version.js';
-import { validateModelSchema, v2RequestErrors, catalogOptionFor, validateLayoutOptions, boundSchemaErrors, layoutOptionsOf, LAYOUT_SWITCH_OPTION_SCHEMA, assertViewFitsModel, tablesRequestErrors, TABLES_OPTION_SCHEMA } from './bpmn/schema-gate.js';
+import { validateModelSchema, v2RequestErrors, catalogOptionFor, validateLayoutOptions, boundSchemaErrors, layoutOptionsOf, LAYOUT_SWITCH_OPTION_SCHEMA, assertViewFitsModel, tablesRequestErrors, TABLES_OPTION_SCHEMA, RULESET_OPTION_SCHEMA } from './bpmn/schema-gate.js';
 import { tablesResponse } from './bpmn/tables.js';
 import { VISUAL_REFINEMENT_OPTION_SCHEMA } from './bpmn/visual-refinement.js';
 import { bpmnToLogicCore, importNotices } from './bpmn/import.js';
@@ -50,8 +50,7 @@ const PROFILE_PARAM = {
 };
 
 const RULES_PARAM = {
-  type: 'string',
-  pattern: '^[a-z0-9][a-z0-9-]{0,63}$',
+  ...RULESET_OPTION_SCHEMA.oneOf[0], // the name; an object is for HTTP and the library
   description: 'A rule set NAME (shipped, or in a folder the server was started with). Replaces the default set. Not together with ruleProfile.',
 };
 

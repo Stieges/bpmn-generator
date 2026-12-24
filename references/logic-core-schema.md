@@ -819,7 +819,7 @@ diagram can be read back:
   least one read has it); every `write` is a `<bpmn:dataOutputAssociation id="s__d__write">` to the
   reference; an access not recorded is a plain undirected `<bpmn:association id="s__d__link">` at process
   level. Each of them has its BPMNEdge, and a reference has a BPMNShape in a row below its step;
-- on `bpmn:definitions`: `bg:modelVersion="2.0"` (`"2.1"` for a model declared as 2.1), `bg:view="<name>"`, `bg:catalog="sha256:<64 hex>"`
+- on `bpmn:definitions` (beside `bg:rules="sha256:<64 hex>"`, in any format, when a rule set judged the model): `bg:modelVersion="2.0"` (`"2.1"` for a model declared as 2.1), `bg:view="<name>"`, `bg:catalog="sha256:<64 hex>"`
   and `exporter="bpmn-generator"`; there is no `exporterVersion`.
 
 **`language` (2.0).** A 2.0 model may carry the same top-level `language` as a 1.x model (the same

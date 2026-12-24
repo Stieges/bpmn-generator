@@ -1092,6 +1092,19 @@ describe('layout switches over HTTP', () => {
     expect(description).toBeTruthy();
     expect(def).toEqual(JSON.parse(JSON.stringify(TABLES_OPTION_SCHEMA)));
   });
+  test('references/api-schema.json $defs/RuleSetOption equals RULESET_OPTION_SCHEMA', async () => {
+    const api = JSON.parse(readFileSync(new URL('../references/api-schema.json', import.meta.url), 'utf8'));
+    const { RULESET_OPTION_SCHEMA } = await import('./bpmn/schema-gate.js');
+    const { description, ...def } = api.$defs.RuleSetOption;
+    expect(description).toBeTruthy();
+    expect(def).toEqual(JSON.parse(JSON.stringify(RULESET_OPTION_SCHEMA)));
+  });
+  test('a finding of a customer rule matches the response contract', () => {
+    const api = JSON.parse(readFileSync(new URL('../references/api-schema.json', import.meta.url), 'utf8'));
+    const code = new RegExp(api.$defs.Validation.properties.findings.items.properties.code.pattern);
+    for (const known of ['KX-W03', 'M01', 'SC01', 'WF_LIMIT']) expect(known).toMatch(code);
+    for (const other of ['K-W03', 'kx-w03', 'KX-', 'KX-W03 ']) expect(other).not.toMatch(code);
+  });
   for (const path of ['/api/v1/generate', '/api/v1/orchestrate']) {
     test.each([['bendRule'], ['nodeLabelsAvoidFlows']])(`%s: false on ${path} equals runPipeline with it and differs from no option`, async (key) => {
       const res = await post(path, { logicCore: lc, [key]: false });

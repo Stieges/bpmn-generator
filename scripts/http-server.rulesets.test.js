@@ -1,6 +1,7 @@
 /** Rule sets over HTTP: an inline object only, judged on the channel `http` on every endpoint. */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import Ajv2020 from 'ajv/dist/2020.js';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { server, clientRuleSet, _resetRateLimit } from './http-server.js';
 import { resolveRuleSet, resolvedSetOf } from './bpmn/pipeline.js';
@@ -102,6 +103,16 @@ describe.each(ENDPOINTS)('POST %s', (path) => {
     const { data } = await post(path, { logicCore: model, view: { view: 'v', version: '1.0' }, rules: set });
     expect(data.validation.rulesFingerprint).toBe(fingerprint);
   });
+});
+
+test('answers with a set match $defs/Validation of references/api-schema.json', async () => {
+  const api = JSON.parse(readFileSync(new URL('../references/api-schema.json', import.meta.url), 'utf8'));
+  const valid = new Ajv2020({ strict: false }).compile({ $ref: '#/$defs/Validation', $defs: api.$defs });
+  for (const path of ENDPOINTS) {
+    const { validation } = (await post(path, { logicCore: model, rules: { ...set, generatorVersion: '3.0' } })).data;
+    expect(validation.rulesFingerprint).toMatch(/^sha256:/);
+    expect([path, valid(validation), valid.errors]).toEqual([path, true, null]);
+  }
 });
 
 test('/validate with a set and mode optimize keeps the advisories', async () => {
