@@ -19,9 +19,11 @@ import { loadNamedView } from '../shared/view.js';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const PIPELINE = join(ROOT, 'scripts', 'bpmn', 'pipeline.js');
-// sha256 of the committed tests/bench/default-output-hashes.json: data changes nothing there. Re-pin
-// it only together with an intended regeneration of that file.
+// sha256 of tests/bench/default-output-hashes.json without the entries of the fixtures in ADDED_SINCE:
+// data changes nothing there. Re-pin it only together with an intended regeneration of that file; a new
+// fixture goes into ADDED_SINCE instead, which shows that the entries before it are the same.
 const SNAPSHOT_SHA = '92596b793d2e0423bcfec8d940106a0fc2ab3fdda247b4ea91e39afcd0b487eb';
+const ADDED_SINCE = ['bibliothek-ausleihe-ausweis.json'];
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const fixture = (name) => JSON.parse(readFileSync(join(ROOT, 'tests', 'fixtures-v2', name), 'utf8'));
 
@@ -505,9 +507,11 @@ describe('generate --strict exits 0', () => {
 });
 
 describe('a model without data keeps its output', () => {
-  test('the default-output hash snapshot is the committed one (124 entries)', () => {
+  test('the default-output hash snapshot is the committed one (124 entries, and 4 per fixture added since)', () => {
     const text = readFileSync(join(ROOT, 'tests', 'bench', 'default-output-hashes.json'), 'utf8');
-    expect(Object.keys(JSON.parse(text))).toHaveLength(124);
-    expect(createHash('sha256').update(text).digest('hex')).toBe(SNAPSHOT_SHA);
+    const entries = Object.entries(JSON.parse(text));
+    const before = entries.filter(([key]) => !ADDED_SINCE.includes(key.split(' × ')[0]));
+    expect([entries.length, before.length]).toEqual([124 + 4 * ADDED_SINCE.length, 124]);
+    expect(createHash('sha256').update(`${JSON.stringify(Object.fromEntries(before), null, 2)}\n`).digest('hex')).toBe(SNAPSHOT_SHA);
   });
 });
