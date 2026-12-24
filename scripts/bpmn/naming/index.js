@@ -35,6 +35,9 @@ export function languageTag(lc) {
   return typeof tag === 'string' && LANGUAGE_TAG.test(tag) ? tag : null;
 }
 
+/** A tag as a hint quotes it: the hints come per event, and the input schemas set no limit for a tag. */
+const shownTag = (tag) => (tag.length <= 35 ? tag : `${tag.slice(0, 35)}…`);
+
 /** The primary subtag of the model's language (`"en-GB"` → `"en"`), else `null`. Never throws. */
 export function modelLanguage(lc) {
   const tag = languageTag(lc);
@@ -267,7 +270,7 @@ function unlistedVerbHint(lc, language, strategy) {
 export function namingHints(lc, { inferred = [], changed = [] } = {}, { language: checked = null, packs = [] } = {}) {
   const language = checked ?? modelLanguage(lc);
   if (language === null) return [];
-  const tag = languageTag(lc) ?? language;
+  const tag = shownTag(languageTag(lc) ?? language);
   const strategy = namingFor(language, { packs });
   const lead = (e) => `${e.pool === null ? '' : `[${e.pool}] `}Event "${e.name}" (${e.id})`;
   // The way out names `"none"` only where a plain event is valid (S15 reports it elsewhere).
