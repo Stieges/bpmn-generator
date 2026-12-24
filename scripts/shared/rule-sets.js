@@ -7,7 +7,7 @@
  * rule register always lie at the bottom.
  *
  * A set is untrusted input, wherever it comes from: size and depth are bounded before the schema
- * reads it, a rule file has to lie inside the folder of its set, a set found by name inside the
+ * reads it, a rule file or language pack has to lie inside the folder of its set, a set found by name inside the
  * folder it was searched in, and only the shipped sets bring checks in code.
  *
  * `channel` says who hands the set over, and with it what the set may do:
@@ -31,6 +31,7 @@ import {
   NO_RULES_DIR, PROFILE_LIMITS, SEVERITY_RANK, attachResolvedSet, capMessages, isPlainObject, loadRuleProfile, profileFileCandidates,
   quoteForMessage, resolvedSetOf,
 } from './rule-profile.js';
+import { overlayLists, readLangpack, shippedLists } from './langpacks.js';
 import { RULESET_LIMITS, RuleSetRejectedError, assertBounds, assertSchema, plain, readJson, refuse } from './ruleset-input.js';
 
 export { RULESET_LIMITS, RuleSetRejectedError };
@@ -165,9 +166,39 @@ function readEntries(set, dir, channel) {
   });
 }
 
+/**
+ * The language packs of a set by language: the files `lang/<language>.json` of its folder, of an
+ * inline set the packs in `lang`. A language of the set without a pack is left out.
+ */
+function readPacks(set, dir, channel) {
+  const who = `rule set "${set.set}"`;
+  if (dir && set.lang) refuse(`${who} has a folder; its language packs are the files lang/<language>.json there, not lang in set.json`);
+  const unlisted = Object.keys(set.lang ?? {}).find((language) => !set.languages.includes(language));
+  if (unlisted !== undefined) refuse(`${who} brings a language pack for ${quoteForMessage(unlisted)}, which its languages do not list`);
+  const packs = {};
+  for (const language of set.languages) {
+    const label = `${set.set}/lang/${language}.json`;
+    const name = `language pack "${label}"`;
+    let given = set.lang?.[language];
+    if (dir) {
+      given = realOrNull(join(dir, 'lang', `${language}.json`), name);
+      if (given && !isInside(realpathSync(dir), given)) refuse(`${name} lies outside the set folder`);
+    }
+    if (!given) continue;
+    const pack = readLangpack(given, { label });
+    if (pack.language !== language) refuse(`${name} is for "${pack.language}", not "${language}"`);
+    // A pack sent over HTTP comes with the very set it belongs to: there is nothing to compare.
+    if (channel !== 'http' && set.minimumLangpackVersion && isLater(set.minimumLangpackVersion, pack.version)) {
+      refuse(`${name} has version ${pack.version}, below minimumLangpackVersion ${set.minimumLangpackVersion}`);
+    }
+    packs[language] = pack;
+  }
+  return packs;
+}
+
 function checkedSet(set, who, dir, channel) {
   assertSchema(set, validSet, who, 'rule set');
-  return { set, dir, entries: readEntries(set, dir, channel), shipped: false };
+  return { set, dir, entries: readEntries(set, dir, channel), packs: readPacks(set, dir, channel), shipped: false };
 }
 
 function readSetFile(path, who, channel) {
@@ -231,14 +262,14 @@ function givenSet(given, { rulesDirs, showPaths }, channel) {
  * @param {{ rulesDirs?: string[], channel?: 'library'|'mcp'|'http', showPaths?: boolean, register?: object }} [options] -
  *   `rulesDirs`: folders searched for names; `showPaths`: may a refusal name them, by default only
  *   for `library`; `register`: the shipped rules, for tests
- * @returns {Array<{ set: object, dir: string|null, entries: object[], shipped: boolean, given: boolean }>}
- *   `given` marks the set handed over
+ * @returns {Array<{ set: object, dir: string|null, entries: object[], packs: Record<string, object>, shipped: boolean, given: boolean }>}
+ *   `packs`: the language pack of the set by language; `given` marks the set handed over
  * @throws {RuleSetRejectedError}
  */
 export function loadSetChain(given, { rulesDirs = [], channel = 'library', showPaths = channel === 'library', register = REGISTER } = {}) {
   if (!CHANNELS.includes(channel)) throw new TypeError(`unknown rule set channel ${quoteForMessage(channel)}`);
   const { shippedName = null, loaded: top = null, siblingDir = null } = givenSet(given, { rulesDirs, showPaths }, channel);
-  const chain = [...register.sets].map(([name, s]) => ({ ...s, shipped: true, given: name === shippedName }));
+  const chain = [...register.sets].map(([name, s]) => ({ ...s, packs: {}, shipped: true, given: name === shippedName }));
   if (!top) return chain;
 
   const places = { rulesDirs, siblingDir, showPaths };
@@ -458,9 +489,16 @@ export function assertSetNotWeakened(merged, register = REGISTER) {
 /** A Map as an object, each value through `f`. fromEntries defines keys, so `__proto__` is one like any other. */
 const asObject = (map, f) => Object.fromEntries([...map].map(([key, value]) => [key, f(value)]));
 
+/** The language packs of a chain by language, lowest set first. */
+function packsOf(chain) {
+  const packs = {};
+  for (const [language, pack] of chain.flatMap((c) => Object.entries(c.packs))) (packs[language] ??= []).push(pack);
+  return packs;
+}
+
 /**
- * `sha256:<hex>` over what a chain decides: its sets with their versions, every rule, every setting
- * and the languages. Where a set was found, the order of its keys and who set what do not count.
+ * `sha256:<hex>` over what a chain decides: its sets with their versions, every rule, every setting,
+ * the languages and the language packs. Where a set was found, the order of its keys and who set what do not count.
  */
 export function rulesFingerprint(chain, merged) {
   const hashed = {
@@ -471,6 +509,7 @@ export function rulesFingerprint(chain, merged) {
     params: asObject(merged.params, (values) => asObject(values, (v) => v.value)),
     layers: asObject(merged.layers, (l) => l.enabled),
     languages: merged.top.languages,
+    packs: packsOf(chain),
   };
   return `sha256:${createHash('sha256').update(canonicalJson(hashed), 'utf8').digest('hex')}`;
 }
@@ -526,7 +565,8 @@ function changeListHint({ generatorVersion }, register) {
  *   function returned comes back as it is
  * @param {{ rulesDirs?: string[], channel?: 'library'|'mcp'|'http', showPaths?: boolean, register?: object }} [options] - as loadSetChain
  * @returns {{ layers: object, overrides: object }} resolvedSetOf gives `{ setName, fingerprint, hints,
- *   params: Map<ruleId, Map<name, { value, set }>>, dataRules, packs, languages, generatorVersion, provenance }`
+ *   params: Map<ruleId, Map<name, { value, set }>>, dataRules, packs, languages, generatorVersion, provenance }`;
+ *   `packs`: language → the language packs of the chain, lowest set first
  * @throws {RuleSetRejectedError}
  */
 export function resolveRuleSet(given, { register = REGISTER, ...options } = {}) {
@@ -535,6 +575,9 @@ export function resolveRuleSet(given, { register = REGISTER, ...options } = {}) 
   const merged = mergeChain(chain);
   assertSetNotWeakened(merged, register);
   if (options.channel === 'http') assertHttpParams(merged);
+
+  const packs = packsOf(chain);
+  for (const [language, own] of Object.entries(packs)) overlayLists(shippedLists(language), own); // refuses a pack that removes a missing word
 
   const overrides = asObject(merged.severity, ({ value }) => ({ severity: value }));
   for (const [id, { state }] of merged.switches) if (state === 'off') overrides[id] = { severity: 'OFF' };
@@ -545,7 +588,7 @@ export function resolveRuleSet(given, { register = REGISTER, ...options } = {}) 
     hints: [...merged.hints, ...changeListHint(merged.top, register)],
     params: merged.params,
     dataRules: [],
-    packs: {},
+    packs,
     languages: merged.top.languages,
     generatorVersion: merged.top.generatorVersion ?? null,
     provenance: provenanceOf(merged),
