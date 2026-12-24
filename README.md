@@ -10,8 +10,9 @@ BPMN 2.0 diagram generator — converts natural language process descriptions or
 4.1.0 adds rule sets (switch rules, set severities and parameters, add your own data rules), the rule set
 `controls` with a segregation-of-duties check (K01) and a control overview in the process document, and
 three views: `lint-sauber`, `schleifen-vorwaerts` and `seitenregel`. The fixtures shipped with 4.0.0
-generate the same `.bpmn` and `.svg`; other models can change where the drawing was repaired. From
-4.0.0, read the entries marked "Behaviour change of existing output" in the 4.1.0 section of
+generate the same `.bpmn` and `.svg`; other models can change where the drawing was repaired, a mixed
+gateway now writes conditions and a default, and a model with a deadlock through a boundary event is
+refused (S05). From 4.0.0, read the entries marked "Behaviour change of existing output" in the 4.1.0 section of
 [CHANGELOG.md](CHANGELOG.md).
 
 ### What's new in 4.0
