@@ -19,7 +19,7 @@
 import { loadRuleProfile, isRuleEnabled, getEffectiveSeverity, auditProfile, assertRuleProfile, carryProvenance, resolvedSetOf, ProfileRejectedError } from '../shared/rule-profile.js';
 import { buildRuleCatalog, profileContext } from '../shared/rule-catalog.js';
 import { registerRule } from '../shared/rule-register.js';
-import { optimizationParams, paramsFor } from '../shared/rule-sets.js';
+import { optimizationParams, paramsFor, profileOrRuleSet } from '../shared/rule-sets.js';
 import {
   isEvent, isGateway, isBoundaryEvent, isArtifact, isContainerNode, CONTAINER_TYPES, TASK_TYPES,
   isActivity, isInteractionNode, isSequenceFlowExempt, isLinkThrowEvent, isLinkCatchEvent, linkPairs,
@@ -1573,10 +1573,11 @@ function profileForMode(baseProfile, mode = 'document') {
  * The profile a run judges by: a path is read through the safe loader, an object is used as it is
  * (it passes assertRuleProfile in profileForMode), and the mode is applied. The one derivation for
  * runPipeline and the orchestrator's reviewer and compliance agents, so all three judge a model by
- * the same rules.
+ * the same rules. With `rules` it is the rule set instead (profileOrRuleSet in rule-sets.js; both
+ * together are an error); `channel` says who hands the set over, `register` is for tests.
  */
-function resolveRuleProfile(given = null, mode = 'document') {
-  return profileForMode(typeof given === 'string' ? loadRuleProfile(given) : given, mode);
+function resolveRuleProfile(given = null, mode = 'document', options = {}) {
+  return profileForMode(profileOrRuleSet(given, options), mode);
 }
 
 /** A registered rule the catalog leaves out (`export: false`), in the form of a catalog entry. */
@@ -1590,7 +1591,8 @@ function uncataloguedRule(id) {
  * @param {object} lc - Logic-Core JSON
  * @param {object|null} profile - Rule profile (or null for defaults)
  * @param {object[]} [catalog=RULES] - the rule catalog to walk; tests pass one built from a modified ontology
- * @param {{ withFindings?: boolean, workflowNet?: { maxStates?: number } }} [options] - `withFindings`: also
+ * @param {{ withFindings?: boolean, workflowNet?: { maxStates?: number }, hints?: object[] }} [options] - `hints`: a
+ *   list the rules add to, through `ctx.hint({ code, message, elements })`. `withFindings`: also
  *   return `findings`, every message as `{ code, severity, message }` in emission order (`code` the rule
  *   id, `WF_OR` and `WF_LIMIT` included), `message` the very string in its list. Format 2.x runs ask for
  *   it; without it the result has no `findings` key. `workflowNet.maxStates`: the state limit of the
@@ -1601,7 +1603,7 @@ function uncataloguedRule(id) {
  * @returns {{ errors: string[], warnings: string[], infos: string[], advisories: object[], metrics: object,
  *   findings?: Array<{code: string, severity: 'ERROR'|'WARNING'|'INFO', message: string}> }}
  */
-function runRules(lc, profile = null, catalog = RULES, { withFindings = false, workflowNet = {} } = {}) {
+function runRules(lc, profile = null, catalog = RULES, { withFindings = false, workflowNet = {}, hints = null } = {}) {
   const wfOptions = validateWorkflowNetOptions(workflowNet);
   reportProfile(profile);
   const errors = [], warnings = [], infos = [], advisories = [];
@@ -1614,7 +1616,7 @@ function runRules(lc, profile = null, catalog = RULES, { withFindings = false, w
     const severity = getEffectiveSeverity(rule, profile);
     if (severity === 'OFF') continue;
 
-    const ctx = { params: paramsFor(rule.id, profile) };
+    const ctx = { params: paramsFor(rule.id, profile), hint: (h) => { hints?.push(h); } };
     if (rule.scope === 'global') {
       // Run once for the whole model
       const result = rule.check(null, lc, profile, ctx);
