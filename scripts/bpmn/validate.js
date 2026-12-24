@@ -6,6 +6,7 @@
 
 import { runRules, loadRuleProfile, resolveRuleProfile } from './rules.js';
 import { resolveFields, responsibilityNotes } from './model-v2.js';
+import { controlContextOf } from './controls.js';
 import { modelFormat } from './schema-gate.js';
 import { codeOf } from '../shared/message-codes.js';
 import { resolvedSetOf } from '../shared/rule-profile.js';
@@ -23,7 +24,7 @@ import { validateWorkflowNetOptions } from './workflow-net.js';
  * @returns {{ errors: string[], warnings: string[], infos: string[], advisories: object[], metrics: object,
  *   findings?: Array<{code: string, severity: string, message: string}> }}
  */
-function validateLogicCore(lc, profileOrPath = null, { withFindings = false, workflowNet, hints, messageLanguage } = {}) {
+function validateLogicCore(lc, profileOrPath = null, { withFindings = false, workflowNet, hints, messageLanguage, controls } = {}) {
   let profile = null;
   if (typeof profileOrPath === 'string') {
     profile = loadRuleProfile(profileOrPath);
@@ -31,7 +32,7 @@ function validateLogicCore(lc, profileOrPath = null, { withFindings = false, wor
     profile = profileOrPath;
   }
 
-  const result = runRules(lc, profile, undefined, { withFindings, workflowNet, hints, messageLanguage });
+  const result = runRules(lc, profile, undefined, { withFindings, workflowNet, hints, messageLanguage, controls });
   // Pass advisories/infos/metrics through (additive; existing callers that only
   // read errors/warnings are unaffected). Advisories are populated only when the
   // opt-in optimization layer is enabled (via profileForMode / "optimize" mode).
@@ -96,7 +97,7 @@ function judge(model, profile, { catalog, ...run }) {
   // C09 (information): reported whenever the model resolved, rule errors or not; first in `infos`
   // and first among the findings, so the INFO findings list `infos` in order.
   const notes = responsibilityNotes(fields.lc, fields.resolved);
-  const result = validateLogicCore(fields.lc, profile, { withFindings: true, ...run });
+  const result = validateLogicCore(fields.lc, profile, { withFindings: true, controls: controlContextOf(model, fields.resolved), ...run });
   if (notes.length === 0) return result;
   return {
     ...result,

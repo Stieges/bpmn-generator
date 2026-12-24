@@ -1,11 +1,286 @@
 /**
- * The layer `controls`: rules on controls that a model marks (`control` of a step). The checks of the
+ * The layer `controls`: rules on controls a model marks (`control` of a step). The checks of the
  * shipped rule set references/rulesets/controls/, registered by rules.js.
+ *
+ * K01 (segregation of duties): whoever approves has not performed what the approval secures. It
+ * compares roles as the model names them: in format 1.x the lane of a step, in 2.x the actor that
+ * performs it. A step in a subprocess that names no performer takes that of the subprocess.
+ *
+ * Names, risks and control texts come from outside: every text in a message is bounded and masked,
+ * and hints, findings, named steps and the work itself are limited, with what is beyond counted.
  */
+import { flattenLanes } from './topology.js';
+import { isActivity, isBoundaryEvent, isLinkCatchEvent, isLinkThrowEvent, linkEventName } from './types.js';
+import { isAutomaticStep } from './automatic-steps.js';
+import { boundText, quoteForMessage } from '../shared/safe-text.js';
+import { hintCollector } from '../shared/rule-sets.js';
 
-/** K01: whoever approves has not performed what the approval secures. */
-export function checkK01() {
-  return { pass: true };
+/** `visits`: steps and flows followed in one run over all approvals; without it the work is quadratic. */
+export const CONTROL_LIMITS = Object.freeze({ visits: 2_000_000, findings: 200, steps: 10, reasons: 3, elements: 200, name: 100, text: 500 });
+
+const listOf = (value) => (Array.isArray(value) ? value : []);
+const processesOf = (lc) => (Array.isArray(lc.pools) ? lc.pools : [lc]);
+const isNode = (node) => node !== null && typeof node === 'object';
+
+// ─── What the model says about its steps ───
+
+/**
+ * What K01 has to know of a format 2.x model beside its intermediate form, which has lost it.
+ * @param {object} model - the model as written
+ * @param {object|null} [resolved] - `resolved` of resolveFields; null for a 1.x model
+ * @returns {{ performsType: string|null, dataAccess: Map<string, Array<{data: string, access?: string}>>,
+ *   actorName: (id: string) => string, isData: (id: string) => boolean }}
+ */
+export function controlContextOf(model, resolved = null) {
+  const dataAccess = new Map();
+  const walk = (nodes) => {
+    for (const node of listOf(nodes)) {
+      if (!isNode(node)) continue;
+      if (Array.isArray(node.dataAccess)) dataAccess.set(node.id, node.dataAccess);
+      walk(node.nodes);
+    }
+  };
+  if (resolved !== null) for (const proc of processesOf(model)) walk(proc.nodes);
+  return {
+    performsType: resolved?.performsType ?? null,
+    dataAccess,
+    actorName: (id) => resolved?.byId.get(id)?.name ?? id,
+    isData: (id) => resolved?.dataById.has(id) === true,
+  };
+}
+
+/**
+ * The context of a 1.x model that is going to be cut into several (drill-down), read before the cuts:
+ * K01 then judges the approvals of each part by the steps and lanes of the whole. Null without a `control`.
+ */
+export function wholeModelContext(lc) {
+  const context = controlContextOf(lc);
+  const index = indexSteps(lc, context);
+  return index.approvals.length ? { ...context, index } : null;
+}
+
+/** The performer of each step of a process by its lane: `node.lane` first, else the `nodeIds` of the lanes (as resolveLaneId). */
+function laneRoles(proc) {
+  const lanes = flattenLanes(listOf(proc.lanes));
+  const names = new Map(); // lane id → name
+  const listed = new Map(); // node id → lane id
+  for (const lane of lanes) {
+    if (!names.has(lane.id)) names.set(lane.id, lane.name || lane.id);
+    for (const id of listOf(lane.nodeIds)) if (!listed.has(id)) listed.set(id, lane.id);
+  }
+  return (node) => {
+    const lane = node.lane || listed.get(node.id);
+    return lane === undefined || lane === null ? null : names.get(lane) ?? lane;
+  };
+}
+
+/**
+ * Every node at every depth as a step `{ node, order, parent, container, role }`, `role` its performer
+ * (a lane name or an actor id) or null, found once so that nothing below searches a list.
+ */
+function indexSteps(lc, { performsType }) {
+  const byId = new Map(); // in the whole document; the first one with an id counts
+  const byProcess = new Map();
+  const all = [];
+  const approvals = [];
+  for (const proc of processesOf(lc)) {
+    const laneRole = laneRoles(proc);
+    const own = new Map();
+    byProcess.set(proc, own);
+    const walk = (scope, parent) => {
+      const container = { nodes: scope.nodes, edges: scope.edges, steps: new Map(), into: null };
+      for (const node of listOf(scope.nodes)) {
+        if (!isNode(node)) continue;
+        const performer = performsType === null ? laneRole(node) : listOf(node._assignments).find((a) => a.type === performsType)?.actor;
+        const step = { node, order: all.length, parent, container, own, inner: null, role: performer ?? parent?.role ?? null };
+        all.push(step);
+        for (const map of [container.steps, own, byId]) if (!map.has(node.id)) map.set(node.id, step);
+        if (isApproval(node)) approvals.push(step);
+        if (Array.isArray(node.nodes)) step.inner = walk(node, step);
+      }
+      return container;
+    };
+    walk(proc, null);
+  }
+  return { byId, all, approvals, writers: null };
+}
+
+/** An activity marked as an approval; `control` on anything else is out of place, which S15 reports. */
+const isApproval = (node) => isActivity(node.type) && isNode(node.control) && node.control.type === 'approval';
+
+// ─── What an approval secures ───
+
+/** Data item → the steps that write it. */
+function writersOf(index, { dataAccess }) {
+  if (index.writers === null) {
+    index.writers = new Map();
+    for (const step of index.all) {
+      for (const { data, access } of dataAccess.get(step.node.id) ?? []) {
+        if (access !== 'write') continue;
+        if (!index.writers.has(data)) index.writers.set(data, []);
+        index.writers.get(data).push(step);
+      }
+    }
+  }
+  return index.writers;
+}
+
+/** Node id → the ids one step before it: over a flow, from a boundary event to its host, from a link catch to its throws. */
+function predecessorsIn(container) {
+  if (container.into === null) {
+    const into = new Map();
+    const add = (id, before) => { if (!into.has(id)) into.set(id, []); into.get(id).push(before); };
+    for (const edge of listOf(container.edges)) if (isNode(edge)) add(edge.target, edge.source);
+    const links = new Map(); // link name → a key of its own between throws and catches, so many of one name stay linear
+    for (const { node } of container.steps.values()) {
+      if (isBoundaryEvent(node) && node.attachedTo) add(node.id, node.attachedTo);
+      if (!isLinkThrowEvent(node) && !isLinkCatchEvent(node)) continue;
+      const name = linkEventName(node);
+      if (!name) continue;
+      if (!links.has(name)) links.set(name, {});
+      if (isLinkThrowEvent(node)) add(links.get(name), node.id);
+      else add(node.id, links.get(name));
+    }
+    container.into = into;
+  }
+  return container.into;
+}
+
+/** The steps from which a path leads to `approval` in its container, loops included; one search, counted in `budget`. */
+function stepsBefore(approval, budget) {
+  const into = predecessorsIn(approval.container);
+  const seen = new Set([approval.node.id]);
+  const stack = [approval.node.id];
+  const found = [];
+  while (stack.length) {
+    for (const id of into.get(stack.pop()) ?? []) {
+      budget.left -= 1;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      stack.push(id);
+      const step = approval.container.steps.get(id);
+      if (step && isActivity(step.node.type)) found.push(step);
+    }
+  }
+  return found;
+}
+
+const isAutomatic = ({ node }, { performsType }) => isAutomaticStep(node.type, listOf(node._assignments), performsType);
+
+/** The steps a step stands for: a subprocess with activities in it for those that are not automatic, else itself. */
+function performedSteps(step, context, budget, out = []) {
+  if (--budget.left < 0) return out;
+  const inner = step.inner === null ? [] : [...step.inner.steps.values()].filter((s) => isActivity(s.node.type));
+  if (!inner.length) out.push(step);
+  for (const child of inner) if (child.inner !== null || !isAutomatic(child, context)) performedSteps(child, context, budget, out);
+  return out;
+}
+
+/**
+ * The steps an approval secures, never itself: those in `secures`; the writers of the data item named
+ * there; else the writers of what it reads; else every step that is not automatic and from which a
+ * path leads to it.
+ * @returns {{ steps: object[], reasons: string[] }} `reasons`: why some or all of them are not known
+ */
+function securedSteps(approval, index, context, budget) {
+  const { secures } = approval.node.control;
+  const reasons = [];
+  const quote = (id) => quoteForMessage(id, CONTROL_LIMITS.name);
+  const unknown = (id) => `secures names ${quote(id)}, which is no step or data object of this model`;
+  const others = (steps) => steps.filter((s) => s !== approval);
+  const spent = () => ({ steps: [], reasons: [secures === undefined ? 'the model has too many paths to follow; name the steps in secures' : 'the approvals of the model secure too many steps to compare'] });
+  if (budget.left < 0) return spent();
+  let targets;
+  if (Array.isArray(secures)) {
+    targets = [];
+    for (const id of secures) {
+      budget.left -= 1;
+      const step = approval.own.get(id) ?? index.byId.get(id);
+      if (step) targets.push(step);
+      else reasons.push(unknown(id));
+    }
+    targets = others(targets);
+    if (!targets.length && !reasons.length) reasons.push('no other step is secured');
+  } else if (secures !== undefined) {
+    targets = others(writersOf(index, context).get(secures) ?? []);
+    if (!targets.length) reasons.push(context.isData(secures) ? `no other step writes the data object ${quote(secures)}` : unknown(secures));
+  } else {
+    const reads = (context.dataAccess.get(approval.node.id) ?? []).filter((a) => a.access === 'read');
+    targets = others(reads.flatMap(({ data }) => writersOf(index, context).get(data) ?? []));
+    if (!targets.length) {
+      targets = stepsBefore(approval, budget).filter((s) => !isAutomatic(s, context));
+      if (!targets.length) reasons.push('no step that is not automatic leads to it; name the steps in secures');
+    }
+  }
+  budget.left -= targets.length;
+  const steps = new Set(targets.flatMap((step) => performedSteps(step, context, budget)));
+  steps.delete(approval);
+  for (const step of steps) if (isInside(step, approval)) steps.delete(step);
+  if (budget.left < 0) return spent();
+  return { steps: [...steps].sort((a, b) => a.order - b.order), reasons };
+}
+
+/** Does `step` lie in the subprocess `outer`? What an approval itself consists of is not secured by it. */
+function isInside(step, outer) {
+  for (let up = step.parent; up !== null; up = up.parent) if (up === outer) return true;
+  return false;
+}
+
+// ─── K01 ───
+
+/** `list` as text, the first `max` written out and the rest counted. */
+const named = (list, max, glue) => list.slice(0, max).join(glue) + (list.length > max ? ` and ${list.length - max} more` : '');
+
+/**
+ * K01 over a whole model.
+ * @param {object} lc - Logic-Core, or the intermediate form of a 2.x model
+ * @param {{ controls?: object|null, hint: (h: object) => void }} ctx - `controls`: `controlContextOf` or
+ *   `wholeModelContext`, by default that of a 1.x model; `hint` takes H32 and H33
+ * @returns {{ pass: true } | { pass: false, messages: string[] }}
+ */
+export function checkK01(lc, { controls = null, hint }) {
+  const context = controls ?? controlContextOf(lc);
+  const { index, approvals } = approvalsOf(lc, context);
+  if (!approvals.length) return { pass: true };
+
+  const hints = hintCollector();
+  // Apart, so that approvals without `secures` do not use up what those with it need.
+  const [searching, listed] = [{ left: CONTROL_LIMITS.visits }, { left: CONTROL_LIMITS.visits }];
+  const messages = [];
+  let found = 0;
+  const quote = (text) => quoteForMessage(text, CONTROL_LIMITS.name);
+  for (const approval of approvals) {
+    const { id, control } = approval.node;
+    const { steps, reasons } = securedSteps(approval, index, context, control.secures === undefined ? searching : listed);
+    if (approval.role === null) reasons.splice(0, reasons.length, `step ${quote(id)} has no performer`);
+    else for (const step of steps) if (step.role === null) reasons.push(`step ${quote(step.node.id)} has no performer`);
+    if (reasons.length) {
+      hints.add('H32', approval, () => `Approval step ${quote(id)} (K01): cannot decide — ${named(reasons, CONTROL_LIMITS.reasons, '; ')}.`, [id]);
+    }
+    const same = approval.role === null ? [] : steps.filter((s) => s.role === approval.role);
+    if (!same.length) continue;
+    const role = quote(context.actorName(approval.role));
+    if (control.sameRoleAllowed === true) {
+      const instead = typeof control.compensatingControl === 'string' ? `; compensating control: ${boundText(control.compensatingControl, CONTROL_LIMITS.text)}` : '';
+      hints.add('H33', approval, () => `Approval step ${quote(id)} (K01): a second person of the role ${role} approves (sameRoleAllowed)${instead}.`,
+        [id, ...same.slice(0, CONTROL_LIMITS.elements).map((s) => s.node.id)]);
+    } else if (++found <= CONTROL_LIMITS.findings) {
+      const performed = named(same.map((s) => quote(s.node.id)), CONTROL_LIMITS.steps, ', ');
+      messages.push(`Approval step ${quote(id)} is performed by the role ${role}, which also performs the step(s) it secures: ${performed}.`);
+    }
+  }
+  for (const h of hints.all()) hint(h);
+  const beyond = found - messages.length;
+  if (beyond) messages.push(`${beyond} more approval steps are performed by a role that also performs a step they secure.`);
+  return messages.length ? { pass: false, messages } : { pass: true };
+}
+
+/** The approvals of `lc`, as steps of the model that judges them: `lc` itself, or the whole it is cut out of. */
+function approvalsOf(lc, context) {
+  const index = context.index ?? indexSteps(lc, context);
+  if (context.index === undefined) return { index, approvals: index.approvals };
+  const drawn = new Set(indexSteps(lc, context).approvals.map((s) => s.node.id));
+  return { index, approvals: index.approvals.filter((s) => drawn.has(s.node.id)) };
 }
 
 export const CONTROLS_CHECKS = [

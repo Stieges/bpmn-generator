@@ -180,6 +180,7 @@ nothing in the drawing.
 | `sameRoleAllowed`     | No       | `true`: a second person of the role that did the work approves |
 | `compensatingControl` | No       | What replaces the missing separation, at most 500 characters; only together with `sameRoleAllowed: true` |
 
+Rule K01 judges every marked step, see [Rule K01](fachliches-regelwerk.md#rule-k01-segregation-of-duties-between-performing-and-approving).
 A `control` on an event, a gateway or an artifact is dropped from the XML and reported by rule S15.
 
 ### Node Type Values
@@ -877,8 +878,8 @@ as `[N01] …`, MCP as a second text block holding the JSON `{"notices":[…]}`,
 
 **Message codes.** The messages of the 2.0-specific path (catalogue, format, lane formation, import notice) carry a code
 from `scripts/shared/message-codes.js`: a string leads with `[<code>] ` (C01–C07, C09, C10–C17, F01–F04, F06; the redesign and
-scenarios CLIs print `✗ [F03] …`), an object has a `code` field (gate errors, hints H01–H31,
-`validation.findings`, notices), a thrown `CatalogRejectedError` has `messageCode`. Rule messages (S, M, P, WF) keep their text and get their id only in `validation.findings`. C12
+scenarios CLIs print `✗ [F03] …`), an object has a `code` field (gate errors, hints H01–H33,
+`validation.findings`, notices), a thrown `CatalogRejectedError` has `messageCode`. Rule messages (S, M, P, WF, K) keep their text and get their id only in `validation.findings`. C12
 covers the catalogue's bounds and schema; a model-carried `actors` list shares the catalogue's Actor
 schema, so its schema failures surface as F01 at the format gate and only its bounds reach C12. The
 table and the list of messages that stay uncoded are in

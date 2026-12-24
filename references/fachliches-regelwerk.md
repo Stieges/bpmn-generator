@@ -19,6 +19,7 @@
 - [Rule M11: decisionRef Placement](#rule-m11-decisionref-placement)
 - [Rule M12: no empty lane](#rule-m12-no-empty-lane)
 - [Rule M13: every step in a declared lane](#rule-m13-every-step-in-a-declared-lane)
+- [Rule K01: segregation of duties between performing and approving](#rule-k01-segregation-of-duties-between-performing-and-approving)
 - [Rule S14: MessageFlow endpoints are InteractionNodes, and a container is not one](#rule-s14-messageflow-endpoints-are-interactionnodes-and-a-container-is-not-one)
 - [Rule S15: a per-node or per-edge field must sit where OMG defines it](#rule-s15-a-per-node-or-per-edge-field-must-sit-where-omg-defines-it)
 - [Rule S16: a definition reference must name a definition of the right type](#rule-s16-a-definition-reference-must-name-a-definition-of-the-right-type)
@@ -970,6 +971,49 @@ children of a subprocess are not laned, so none of them is checked.
 | schlecht | `lane: "lane_sb"` on nodes of a process with no `lanes` array | the assignment is dropped |
 
 **Referenz:** OMG BPMN 2.0.2 §10.8 (Lanes); generator convention.
+
+---
+
+## Rule K01: segregation of duties between performing and approving
+
+**Rule set and layer:** `controls` | **Default Severity:** WARNING | **Scope:** global
+
+Whoever approves has not performed what the approval secures. K01 looks at every activity marked with
+`control: { "type": "approval" }` (input format 1.4 or 2.2, see
+[`logic-core-schema.md`](logic-core-schema.md#marking-an-approval)) and at nothing else.
+
+**What an approval secures:**
+
+1. the steps in `secures`; a subprocess stands for the steps in it;
+2. with a data item in `secures` (2.2), every other step that writes it;
+3. without `secures`, the other steps that write what the approval step reads (2.x, `dataAccess`);
+4. else every step that is not automatic and from which a path leads to the approval, in the same
+   process or subprocess. Rework in a loop counts: an approver who corrects the work and approves it
+   again is a finding.
+
+The approval step itself never counts.
+
+**Who performs a step:** in 1.x its lane, by name; in 2.x the performer in its `assignments`. A step
+in a subprocess without a performer of its own takes that of the subprocess. In 1.x the field `role`
+does not count.
+
+| Case | Result |
+|------|--------|
+| the role of the approval performs none of the steps | nothing |
+| it performs at least one | finding, one per approval step (WARNING, so `--strict` fails) |
+| the same with `sameRoleAllowed: true` | hint H33, with the `compensatingControl` |
+| a step or the approval has no performer, `secures` names nothing in the model, or nothing is secured | hint H32 |
+
+**What K01 does not check.** It compares the roles of a model, not what happened: not persons (two
+roles can be one person, and with `sameRoleAllowed` nobody checks that there is a second one), not
+deputies, not accounts and permissions in the systems, not the staffing of a role, and not whether the
+approval is sufficient in substance. Only run time or an event log shows who acted.
+
+**Switching it off:** `off: ["controls"]` or `off: ["K01"]` in a rule set, `layers.controls.enabled: false`
+in a profile. The hints go with it.
+
+**Sources:** Riesner, Pernul (ACIS 2010); MaRisk, circular 06/2024 (BA); GAO-14-704G (Green Book), also
+for the compensating control; NIST CSRC, Role Based Access Control FAQ.
 
 ---
 
