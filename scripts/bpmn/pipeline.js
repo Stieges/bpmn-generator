@@ -32,7 +32,7 @@ import { validateLogicCore } from './validate.js';
 import { validateModelSchema, LAYOUT_SWITCHES, modelFormat, assertViewFitsModel, formatV2RefusalMessage, FORMAT_V2_VERSIONS } from './schema-gate.js';
 import { loadCliCatalog, CatalogRejectedError } from '../shared/catalog.js';
 import { resolveFields, formLanes, responsibilityNotes } from './model-v2.js';
-import { resolveRuleProfile } from './rules.js';
+import { checkLanguage, resolveRuleProfile } from './rules.js';
 import { resolvedSetOf } from '../shared/rule-profile.js';
 import { resolveRuleSet, profileOrRuleSet, ruleSetOptions, ruleSetFromFlags, fingerprintPart, RuleSetRejectedError } from '../shared/rule-sets.js';
 import { inferGatewayDirections, sortNodesTopologically, orderLanesByFlow, preprocessLogicCore, identifyHappyPathNodes, normalizeEdgeIds } from './topology.js';
@@ -306,7 +306,7 @@ function workflowNetStopLines(validation) {
  *     model before the reduction, without the H10 and H11 of a step that is not drawn; then H15–H18
  *     (after the layout), then H25 per element the SVG draws with a feature the XML does not carry
  *     (lossy-feature-hint.js: isAdHoc, the event markers multiple and parallelMultiple), `elements: [id]`;
- *     last, only with a rule set, the hints of the set (H26–H29), then those of the rule run
+ *     last, only with a rule set, the hints of the set (H26–H29), then those of the rule run (H30, H31)
  *     `findings` (format 2.x runs only, absent on 1.x): Array<{code, severity, message}>, each
  *     `message` the very string in `errors`, `warnings` or `infos` — errors first, then warnings, then
  *     on a success result the C09 information (responsibilityNotes, the scheme's count rules, also
@@ -426,10 +426,14 @@ async function runPipeline(logicCore, callerOpts = {}) {
   const derivation = applyDerivations(lc, opts.derivations);
   lc = derivation.lc;
   // The naming hints of a reduced run judge the form before the reduction, so H12–H14 are the same
-  // under every view; an H10 or H11 of a step that is not drawn is dropped.
+  // under every view; an H10 or H11 of a step that is not drawn is dropped. Under a rule set they
+  // judge in its check language, with its language packs, as the rules did.
+  const ruleSet = resolvedSetOf(profile);
+  const checked = ruleSet ? checkLanguage(reduction === null ? lc : preReduction, ruleSet) : null;
+  const namingSet = ruleSet ? { language: checked, packs: ruleSet.packs[checked] } : undefined;
   const naming = reduction === null
-    ? namingHints(lc, marked)
-    : namingHints(preReduction, marked).filter((h) => !((h.code === 'H10' || h.code === 'H11') && reduction.notDrawn.has(h.elements[0])));
+    ? namingHints(lc, marked, namingSet)
+    : namingHints(preReduction, marked, namingSet).filter((h) => !((h.code === 'H10' || h.code === 'H11') && reduction.notDrawn.has(h.elements[0])));
   const hints = [...laneHints, ...derivationHints(derivation.derived, lc), ...naming];
   // The steps hidden per pool, for the XML writer, and the message flows moved to a pool with the
   // drawn neighbours of their hidden step, for routeMessageFlows; set only when a step is hidden.
@@ -520,8 +524,8 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // H25, after H18: an element the SVG draws with a feature the XML above does not carry
   // (ad-hoc, the markers multiple and parallelMultiple; lossy-feature-hint.js; any format).
   hints.push(...lossyFeatureHints(authored, { subPlanes: coordMap.subPlanes !== undefined }));
-  // Last, what the rule set has to say: H26 to H29 from its resolution, then the hints of the rules.
-  hints.push(...(resolvedSetOf(profile)?.hints ?? []), ...ruleHints);
+  // Last, what the rule set has to say: H26 to H29 from its resolution, then the hints of the rules (H30, H31).
+  hints.push(...(ruleSet?.hints ?? []), ...ruleHints);
   // The edge labels handed back carry the author's text too; their `lines` stay the drawn ones.
   if (changed) {
     restoreEdgeLabelText(coordMap.edgeLabels, lc, originals);

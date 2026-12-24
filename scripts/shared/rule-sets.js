@@ -318,12 +318,12 @@ function assertParam(set, rule, name, value) {
 }
 
 /**
- * Collects the hints on the ids a chain names, each once. A set may bring hundreds of rules with
+ * Collects hints that a set can give rise to by the hundred, each once per code and key. A set may bring hundreds of rules with
  * former ids, so per code only the first `PROFILE_LIMITS.messages` are written out and the rest are
  * counted as they come; `all` gives the hints in the order they arose, then one line per code that
  * counts the rest.
  */
-function hintCollector() {
+export function hintCollector() {
   const hints = [];
   const seen = new Map(); // code → the keys met so far
   return {

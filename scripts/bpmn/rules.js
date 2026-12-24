@@ -19,7 +19,7 @@
 import { loadRuleProfile, isRuleEnabled, getEffectiveSeverity, auditProfile, assertRuleProfile, carryProvenance, resolvedSetOf, ProfileRejectedError } from '../shared/rule-profile.js';
 import { buildRuleCatalog, profileContext } from '../shared/rule-catalog.js';
 import { registerRule } from '../shared/rule-register.js';
-import { optimizationParams, paramsFor, profileOrRuleSet } from '../shared/rule-sets.js';
+import { hintCollector, optimizationParams, paramsFor, profileOrRuleSet } from '../shared/rule-sets.js';
 import {
   isEvent, isGateway, isBoundaryEvent, isArtifact, isContainerNode, CONTAINER_TYPES, TASK_TYPES,
   isActivity, isInteractionNode, isSequenceFlowExempt, isLinkThrowEvent, isLinkCatchEvent, linkPairs,
@@ -30,7 +30,7 @@ import { resolveFlowSemantics, resolveLaneId, emptyLeafLanes } from './topology.
 import { checkWorkflowNetSoundness, validateWorkflowNetOptions } from './workflow-net.js';
 import { runOptimizationAnalysis } from './optimize.js';
 import { markerOf } from './icons.js';
-import { modelLanguage, namingFor, namingMessage } from './naming/index.js';
+import { NAMING_LANGUAGES, modelLanguage, namingFor, namingMessage } from './naming/index.js';
 import { MARKER_NONE, allowsMarkerNone } from './naming/markers.js';
 
 /** How a finding names an edge: its id, or `source→target` for an edge that has none yet. */
@@ -1123,14 +1123,23 @@ function legacyM01(proc) {
   return msgs.length === 0 ? { pass: true } : { pass: false, messages: msgs };
 }
 
+/**
+ * The language and the naming strategy a naming rule judges by: those of the run (runRules), which a
+ * rule set can change; for a check called on its own those of the model.
+ */
+function namingOf(lc, ctx) {
+  if (ctx) return ctx;
+  const language = modelLanguage(lc);
+  return { language, naming: language === null ? null : namingFor(language) };
+}
+
 const STYLE_CHECKS = [
   {
     id: 'M01',
     scope: 'process',
-    check: (proc, lc) => {
-      const language = modelLanguage(lc);
+    check: (proc, lc, _profile, ctx) => {
+      const { language, naming } = namingOf(lc, ctx);
       if (language === null) return legacyM01(proc);
-      const naming = namingFor(language);
       if (!naming) return { pass: true };
       const msgs = [];
       const walk = (nodes) => {
@@ -1149,9 +1158,8 @@ const STYLE_CHECKS = [
   {
     id: 'M02',
     scope: 'process',
-    check: (proc, lc) => {
-      const language = modelLanguage(lc);
-      const naming = language === null ? null : namingFor(language);
+    check: (proc, lc, _profile, ctx) => {
+      const { naming } = namingOf(lc, ctx);
       const msgs = [];
       const edges = proc.edges || [];
       for (const n of (proc.nodes || [])) {
@@ -1223,10 +1231,8 @@ const STYLE_CHECKS = [
   {
     id: 'M05',
     scope: 'global',
-    check: (_proc, lc) => {
-      const language = modelLanguage(lc);
-      if (language === null) return { pass: true };
-      const naming = namingFor(language);
+    check: (_proc, lc, _profile, ctx) => {
+      const { naming } = namingOf(lc, ctx);
       if (!naming || !Array.isArray(lc.messageFlows)) return { pass: true };
       const msgs = [];
       for (const mf of lc.messageFlows) {
@@ -1239,10 +1245,8 @@ const STYLE_CHECKS = [
   {
     id: 'M06',
     scope: 'process',
-    check: (proc, lc) => {
-      const language = modelLanguage(lc);
-      if (language === null) return { pass: true };
-      const naming = namingFor(language);
+    check: (proc, lc, _profile, ctx) => {
+      const { naming } = namingOf(lc, ctx);
       if (!naming) return { pass: true };
       const msgs = [];
       const walk = (nodes) => {
@@ -1580,6 +1584,26 @@ function resolveRuleProfile(given = null, mode = 'document', options = {}) {
   return profileForMode(profileOrRuleSet(given, options), mode);
 }
 
+/** Rules that say nothing without word lists for the language; M01 and M02 have a check of their own then. */
+const LANGUAGE_BOUND = new Set(['M05', 'M06']);
+
+/**
+ * The language a run checks names in: that of the model (its primary tag, `de` for `de-AT`), else the
+ * only language of the rule set, else `null`.
+ * @param {object} lc
+ * @param {object|null} resolved - what `resolvedSetOf` gives for the profile of the run
+ */
+export function checkLanguage(lc, resolved) {
+  return modelLanguage(lc) ?? (resolved?.languages.length === 1 ? resolved.languages[0] : null);
+}
+
+/** Why a language-bound rule cannot run under a rule set, as `[hint code, reason]`, or null when it can. */
+function unspoken(language, { setName, languages, packs }) {
+  if (language === null) return ['H30', `The model declares no language, and rule set "${setName}" has several (${languages.join(', ')})`];
+  if (Object.hasOwn(NAMING_LANGUAGES, language) || Object.hasOwn(packs, language)) return null;
+  return ['H31', `Rule set "${setName}" has no language pack for "${language}"`];
+}
+
 /** A registered rule the catalog leaves out (`export: false`), in the form of a catalog entry. */
 function uncataloguedRule(id) {
   const { layer, severity } = registerRule(id);
@@ -1592,7 +1616,8 @@ function uncataloguedRule(id) {
  * @param {object|null} profile - Rule profile (or null for defaults)
  * @param {object[]} [catalog=RULES] - the rule catalog to walk; tests pass one built from a modified ontology
  * @param {{ withFindings?: boolean, workflowNet?: { maxStates?: number }, hints?: object[] }} [options] - `hints`: a
- *   list the rules add to, through `ctx.hint({ code, message, elements })`. `withFindings`: also
+ *   list the rules add to, through `ctx.hint({ code, message, elements })`; under a rule set also one H30
+ *   or H31 per language-bound rule that cannot run. `withFindings`: also
  *   return `findings`, every message as `{ code, severity, message }` in emission order (`code` the rule
  *   id, `WF_OR` and `WF_LIMIT` included), `message` the very string in its list. Format 2.x runs ask for
  *   it; without it the result has no `findings` key. `workflowNet.maxStates`: the state limit of the
@@ -1610,13 +1635,24 @@ function runRules(lc, profile = null, catalog = RULES, { withFindings = false, w
   const findings = withFindings ? [] : null;
   const metrics = {};
   const processes = lc.pools ? lc.pools : [lc];
+  const resolved = resolvedSetOf(profile);
+  const language = checkLanguage(lc, resolved);
+  const mute = resolved && unspoken(language, resolved);
+  const packs = resolved?.packs[language];
+  const strategy = () => (packs ? namingFor(language, { packs }) : namingFor(language));
+  const unchecked = hintCollector();
+  const notChecked = (id, [code, reason]) => unchecked.add(code, id, () => `${reason}: rule ${id} is not checked.`);
 
   for (const rule of catalog) {
     if (!isRuleEnabled(rule, profile)) continue;
     const severity = getEffectiveSeverity(rule, profile);
     if (severity === 'OFF') continue;
+    if (mute && LANGUAGE_BOUND.has(rule.id)) { notChecked(rule.id, mute); continue; }
 
-    const ctx = { params: paramsFor(rule.id, profile), hint: (h) => { hints?.push(h); } };
+    const ctx = {
+      params: paramsFor(rule.id, profile), language, hint: (h) => { hints?.push(h); },
+      get naming() { return language === null ? null : strategy(); }, // no word list is read for a rule that needs none
+    };
     if (rule.scope === 'global') {
       // Run once for the whole model
       const result = rule.check(null, lc, profile, ctx);
@@ -1668,6 +1704,7 @@ function runRules(lc, profile = null, catalog = RULES, { withFindings = false, w
     metrics.optimization = optResult.metrics;
   }
 
+  hints?.push(...unchecked.all());
   return findings ? { errors, warnings, infos, advisories, metrics, findings } : { errors, warnings, infos, advisories, metrics };
 }
 

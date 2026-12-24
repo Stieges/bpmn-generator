@@ -67,8 +67,9 @@ describe('runPipeline', () => {
 
   test('the hints of the set follow those of the run', async () => {
     const rules = resolveRuleSet(kx({ off: ['M03'] }), { register: changedRegister() });
-    const plain = (await runPipeline(model(), {})).validation.hints;
-    const { hints } = (await runPipeline(model(), { rules })).validation;
+    const english = () => ({ ...model(), language: 'en' }); // without one, the set would check in its own language
+    const plain = (await runPipeline(english(), {})).validation.hints;
+    const { hints } = (await runPipeline(english(), { rules })).validation;
     expect(hints.slice(0, plain.length)).toEqual(plain);
     expect(hints.slice(plain.length).map((h) => h.code)).toEqual(['H26']);
   });

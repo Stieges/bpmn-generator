@@ -7,11 +7,12 @@
 
 import { readFileSync } from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
-import { namingSchemaPath, namingEnPath, namingDePath } from '../../shared/resource-paths.js';
+import { namingSchemaPath } from '../../shared/resource-paths.js';
 import { readBoundedJsonText, ProfileRejectedError } from '../../shared/rule-profile.js';
+import { NAMING_LANGUAGES, overlayLists, wordListsOf } from '../../shared/langpacks.js';
 import { foldWord } from './tokens.js';
 
-export { namingSchemaPath };
+export { namingSchemaPath, NAMING_LANGUAGES };
 
 /** The one text a client may see of a naming data failure: the message names a server path. */
 export const NAMING_DATA_PUBLIC_MESSAGE = 'naming data unavailable';
@@ -77,6 +78,7 @@ function buildLexicon(data) {
   const lexicon = {
     language: data.language,
     wordOrder: data.wordOrder,
+    shippedOrder: data.shippedOrder ?? data.wordOrder,
     verbs: foldedSet(data.verbs),
     nounVerbHomographs: foldedSet(data.nounVerbHomographs),
     stateWords: foldedSet(data.stateWords),
@@ -120,10 +122,7 @@ export function readLexiconFile(path) {
   return buildLexicon(readData(path));
 }
 
-/** Language → path function of its naming data file: the one registry line per language. */
-export const NAMING_LANGUAGES = Object.freeze({ de: namingDePath, en: namingEnPath });
-
-const loaded = new Map();
+const loaded = new Map(); // language and overlay path → { data, lexicon }
 
 const phraseKey = (w) => w.split(' ').map(foldWord).join(' ');
 const wordKey = (list, w) => (list === 'verbPhrases' ? phraseKey(w) : foldWord(w));
@@ -181,20 +180,49 @@ function applyOverlay(data, languageOverlay) {
   return out;
 }
 
+/** The task example of the naming data in the other word order: "Antrag prüfen" ↔ "Prüfen Antrag". */
+function turnedExample(task, nounsCapitalized) {
+  const words = task.split(' ').reverse();
+  if (!nounsCapitalized) words.push(words.pop().toLowerCase());
+  return words.join(' ').replace(/^./u, (first) => first.toUpperCase());
+}
+
 /**
- * The lexicon of a registered language, read once per language and overlay path. With `overlayPath`
- * (the `BPMN_NAMING` file) its words are added to and removed from the flat word lists first.
- * Throws `NamingDataError` for an unregistered language or any unusable data or overlay.
+ * The data with language packs laid over them. An entry without a character the lists compare
+ * (`foldWord`) says nothing and would match everything as a prefix: it is dropped.
  */
-export function loadLexicon(language, { overlayPath = null } = {}) {
+function withPacks(data, packs) {
+  const { lists, wordOrder } = overlayLists(wordListsOf(data), packs, { lenient: true });
+  const says = (list) => (entry) => list === 'questionMarks' || entry.split(' ').every((w) => foldWord(w) !== '');
+  const out = { ...data };
+  for (const [list, words] of Object.entries(lists)) out[list] = words.filter(says(list));
+  if (wordOrder === null || wordOrder === data.wordOrder) return out;
+  const examples = { ...data.examples, task: turnedExample(data.examples.task, data.nounsCapitalized) };
+  return { ...out, wordOrder, shippedOrder: data.wordOrder, examples };
+}
+
+function loadData(language, overlayPath) {
   if (!Object.hasOwn(NAMING_LANGUAGES, language)) {
     throw new NamingDataError(`no naming data for language "${language}"`);
   }
   const key = `${language}\0${overlayPath ?? ''}`;
   if (!loaded.has(key)) {
-    const data = readData(NAMING_LANGUAGES[language]());
+    const shipped = readData(NAMING_LANGUAGES[language]());
     const overlay = overlayPath === null ? null : readOverlay(overlayPath);
-    loaded.set(key, buildLexicon(applyOverlay(data, overlay?.languages[language])));
+    const data = applyOverlay(shipped, overlay?.languages[language]);
+    loaded.set(key, { data, lexicon: buildLexicon(data) });
   }
   return loaded.get(key);
+}
+
+/**
+ * The lexicon of a registered language, read once per language and overlay path. With `overlayPath`
+ * (the `BPMN_NAMING` file) its words are added to and removed from the flat word lists first, then
+ * come `packs`, the language packs of a rule set; a lexicon with packs is built anew on every call.
+ * `shippedOrder` is the word order before the packs.
+ * Throws `NamingDataError` for an unregistered language or any unusable data or overlay.
+ */
+export function loadLexicon(language, { overlayPath = null, packs = [] } = {}) {
+  const { data, lexicon } = loadData(language, overlayPath);
+  return packs.length === 0 ? lexicon : buildLexicon(withPacks(data, packs));
 }
