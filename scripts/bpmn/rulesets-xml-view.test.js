@@ -78,9 +78,10 @@ describe('a view\'s ruleProfile', () => {
   });
 
   test('a name in rules/ and among the sets, and one found nowhere, reject the view', () => {
-    expect(() => resolveViewOptions(view('strict'), { rulesDirs: [dir] })).toThrow(/view "v": rule set "strict" is found in two places/);
+    expect(() => resolveViewOptions(view('strict'), { rulesDirs: [dir] })).toThrow(/view "v": rule profile or rule set "strict" is found in two places/);
     expect(() => resolveViewOptions(view('nope'), {})).toThrow(ViewRejectedError);
-    expect(() => resolveViewOptions(view('nope'), {})).toThrow(/view "v": rule set "nope" not found/);
+    expect(() => resolveViewOptions(view('nope'), {})).toThrow(/^view "v": rule profile or rule set "nope" not found \(searched: [^()]*\)$/);
+    expect(() => resolveViewOptions(view('nope'), { rulesChannel: 'mcp' })).toThrow(/^view "v": rule profile or rule set "nope" not found$/);
   });
 
   test('the pipeline judges by the set of the view, and refuses a set that weakens soundness', async () => {

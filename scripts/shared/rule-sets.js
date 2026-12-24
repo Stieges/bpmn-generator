@@ -28,7 +28,7 @@ import { canonicalJson } from './catalog.js';
 import { boundText } from './safe-text.js';
 import { CFG } from './utils.js';
 import {
-  PROFILE_LIMITS, ProfileRejectedError, SEVERITY_RANK, attachResolvedSet, capMessages, describeSchemaError, exceedsBounds, isPlainObject, jsonErrorLocation,
+  NO_RULES_DIR, PROFILE_LIMITS, ProfileRejectedError, SEVERITY_RANK, attachResolvedSet, capMessages, describeSchemaError, exceedsBounds, isPlainObject, jsonErrorLocation,
   loadRuleProfile, profileFileCandidates, quoteForMessage, readBoundedJsonText, resolvedSetOf,
 } from './rule-profile.js';
 
@@ -129,16 +129,18 @@ const isReserved = (name) => SHIPPED_SETS.includes(name) || name === 'controls' 
  * `loadNamedRuleProfile` finds it (`strict`, `custom/<name>`, a leading `rules/`).
  * @param {string} name
  * @param {{ rulesDirs?: string[], siblingDir?: string|null, viewProfileDir?: string|null, showPaths?: boolean }} [places] -
- *   the folders searched after the shipped sets; `viewProfileDir` only for the name a view gives;
+ *   the folders searched after the shipped sets; `viewProfileDir` only for the name a view gives,
+ *   `null` where there is no rules/ (rulesDirPath outside a checkout);
  *   `showPaths: false` keeps the folders out of every refusal
  * @returns {{ kind: 'set', dir: string } | { kind: 'profile', path: string }}
  * @throws {RuleSetRejectedError} found nowhere, in two places, or a reserved name outside the shipped sets
  */
-export function findSet(name, { rulesDirs = [], siblingDir = null, viewProfileDir = null, showPaths = true } = {}) {
+export function findSet(name, { rulesDirs = [], siblingDir = null, viewProfileDir, showPaths = true } = {}) {
   const shown = quoteForMessage(name);
   const who = `rule set ${shown}`;
   const folders = [rulesetsDirPath(), ...(siblingDir ? [siblingDir] : []), ...rulesDirs];
   const hits = [];
+  const either = viewProfileDir === undefined ? who : `rule profile or ${who}`;
   if (typeof name === 'string' && SET_NAME.test(name)) {
     for (const folder of folders) {
       const file = fileIn(folder, join(name, 'set.json'), who, showPaths);
@@ -157,8 +159,11 @@ export function findSet(name, { rulesDirs = [], siblingDir = null, viewProfileDi
       break;
     }
   }
-  if (!hits.length) refuse(`${who} not found${showPaths ? ` (searched: ${folders.join(', ')})` : ''}`);
-  if (hits.length > 1) refuse(`${who} is found in two places${showPaths ? `: ${hits[0].place} and ${hits[1].place}` : ''}`);
+  if (!hits.length) {
+    const note = viewProfileDir === null ? `; ${NO_RULES_DIR}` : '';
+    refuse(`${either} not found${showPaths ? ` (searched: ${folders.join(', ')})` : ''}${note}`);
+  }
+  if (hits.length > 1) refuse(`${either} is found in two places${showPaths ? `: ${hits[0].place} and ${hits[1].place}` : ''}`);
   return hits[0].found;
 }
 
