@@ -85,10 +85,25 @@ export function profileProvenance(profile) {
   return (profile && typeof profile === 'object' && profile[PROVENANCE]) || null;
 }
 
-/** Copy the provenance onto a derived profile (profileForMode clones through JSON, which drops it). */
+const RESOLVED_SET = Symbol('resolved rule set');
+
+/** Mark `profile` as the outcome of a rule set (resolveRuleSet in rule-sets.js); returns it. */
+export function attachResolvedSet(profile, resolved) {
+  return Object.defineProperty(profile, RESOLVED_SET, { value: resolved, enumerable: false });
+}
+
+/** What `resolveRuleSet` found out beyond layers and overrides; null for a profile that is no rule set. */
+export function resolvedSetOf(profile) {
+  return (profile && typeof profile === 'object' && profile[RESOLVED_SET]) || null;
+}
+
+/** Copy the provenance and the rule set onto a derived profile (profileForMode clones through JSON, which drops both). */
 export function carryProvenance(from, to) {
+  if (!to || typeof to !== 'object') return to;
   const p = profileProvenance(from);
-  if (p && to && typeof to === 'object') Object.defineProperty(to, PROVENANCE, { value: p, enumerable: false });
+  if (p) Object.defineProperty(to, PROVENANCE, { value: p, enumerable: false });
+  const resolved = resolvedSetOf(from);
+  if (resolved) attachResolvedSet(to, resolved);
   return to;
 }
 
@@ -157,10 +172,11 @@ export function exceedsBounds(root, limits = PROFILE_LIMITS) {
 /**
  * Refuse anything that is not a profile: not a plain object, nested deeper or larger than
  * `PROFILE_LIMITS` allows (checked first, by a walk whose cost the limits bound), or not matching
- * references/rule-profile-schema.json. `null`/`undefined` mean "no profile" and pass.
+ * references/rule-profile-schema.json. `null`/`undefined` mean "no profile" and pass; so does a
+ * resolved rule set, which passed its own checks and names rules the profile schema does not allow.
  */
 export function assertRuleProfile(profile, label) {
-  if (profile === null || profile === undefined) return;
+  if (profile === null || profile === undefined || resolvedSetOf(profile)) return;
   if (!isPlainObject(profile)) {
     const kind = Array.isArray(profile) ? 'an array' : typeof profile === 'object' ? 'a non-plain object' : `a ${typeof profile}`;
     throw new ProfileRejectedError(`a rule profile must be a JSON object, not ${kind}`);
@@ -351,7 +367,8 @@ export function loadNamedRuleProfile(name, rulesDir) {
 export function auditProfile(profile, context) {
   const warnings = [];
   const errors = [];
-  if (!profile) return { warnings, errors };
+  // A rule set was judged when it was resolved, and it may name rules of every notation.
+  if (!profile || resolvedSetOf(profile)) return { warnings, errors };
   const name = profileLabel(profile);
   if (profileProvenance(profile)?.missing) {
     warnings.push(`rule profile ${name} not found — every ${context.ruleSet} rule runs at its default severity`);

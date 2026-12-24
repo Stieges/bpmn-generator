@@ -1,5 +1,6 @@
 /**
- * Rule sets — finding them, loading the chain a set builds on, and merging it.
+ * Rule sets — finding them, loading the chain a set builds on, merging it, and turning the outcome
+ * into a profile both rule engines run by.
  *
  * A set (references/ruleset-schema.json) switches rules, sets their severity and parameters, and
  * may bring rules of its own. It builds on other sets through `extends`; the shipped sets of the
@@ -14,14 +15,16 @@
  *  - `mcp`: a name only, because the argument comes from a language model;
  *  - `http`: an object only, extending shipped sets only, without `namePattern`; no file is read.
  */
+import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { ruleSchemaPath, rulesetSchemaPath, rulesetsDirPath } from './resource-paths.js';
 import { REGISTER, SHIPPED_SETS, registerRule } from './rule-register.js';
+import { canonicalJson } from './catalog.js';
 import {
-  PROFILE_LIMITS, ProfileRejectedError, SEVERITY_RANK, capMessages, describeSchemaError, exceedsBounds, isPlainObject, jsonErrorLocation,
-  profileFileCandidates, quoteForMessage, readBoundedJsonText,
+  PROFILE_LIMITS, ProfileRejectedError, SEVERITY_RANK, attachResolvedSet, capMessages, describeSchemaError, exceedsBounds, isPlainObject, jsonErrorLocation,
+  profileFileCandidates, quoteForMessage, readBoundedJsonText, resolvedSetOf,
 } from './rule-profile.js';
 
 /** Hard limits on rule set input. */
@@ -438,4 +441,69 @@ export function assertSetNotWeakened(merged, register = REGISTER) {
   for (const [set, reasons] of bySet) {
     refuse(`rule set "${set}" is not accepted: ${capMessages(reasons).join('; ')}; the soundness layer cannot be weakened`);
   }
+}
+
+// ─── Resolving ───
+
+/** A Map as an object, each value through `f`. fromEntries defines keys, so `__proto__` is one like any other. */
+const asObject = (map, f) => Object.fromEntries([...map].map(([key, value]) => [key, f(value)]));
+
+/**
+ * `sha256:<hex>` over what a chain decides: its sets with their versions, every rule, every setting
+ * and the languages. Where a set was found, the order of its keys and who set what do not count.
+ */
+export function rulesFingerprint(chain, merged) {
+  const hashed = {
+    chain: chain.map((c) => ({ set: c.set.set, version: c.set.version })),
+    rules: [...merged.rules.values()].sort((a, b) => (a.id < b.id ? -1 : 1)),
+    switches: asObject(merged.switches, (s) => s.state),
+    severity: asObject(merged.severity, (s) => s.value),
+    params: asObject(merged.params, (values) => asObject(values, (v) => v.value)),
+    layers: asObject(merged.layers, (l) => l.enabled),
+    languages: merged.top.languages,
+  };
+  return `sha256:${createHash('sha256').update(canonicalJson(hashed), 'utf8').digest('hex')}`;
+}
+
+/** By rule id, the set behind its switch, its severity and each of its parameters. */
+function provenanceOf({ switches, severity, params }) {
+  const provenance = new Map();
+  const note = (id, fact) => provenance.set(id, { ...provenance.get(id), ...fact });
+  for (const [id, { set }] of switches) note(id, { switch: set });
+  for (const [id, { set }] of severity) note(id, { severity: set });
+  for (const [id, values] of params) note(id, { params: asObject(values, (v) => v.set) });
+  return provenance;
+}
+
+/**
+ * Resolve a rule set into a profile, `{ layers, overrides }`, that the rule engines, the mode
+ * functions and the agents take like any other. What a profile cannot say travels with it, out of
+ * band, and is read with `resolvedSetOf` (rule-profile.js).
+ * @param {string|object} given - a name, a path or an object, as `channel` allows; a profile this
+ *   function returned comes back as it is
+ * @param {{ rulesDirs?: string[], channel?: 'library'|'mcp'|'http', register?: object }} [options] - as loadSetChain
+ * @returns {{ layers: object, overrides: object }} resolvedSetOf gives `{ setName, fingerprint, hints,
+ *   params: Map<ruleId, Map<name, { value, set }>>, dataRules, packs, languages, generatorVersion, provenance }`
+ * @throws {RuleSetRejectedError}
+ */
+export function resolveRuleSet(given, { rulesDirs = [], channel = 'library', register = REGISTER } = {}) {
+  if (resolvedSetOf(given)) return given;
+  const chain = loadSetChain(given, { rulesDirs, channel, register });
+  const merged = mergeChain(chain);
+  assertSetNotWeakened(merged, register);
+
+  const overrides = asObject(merged.severity, ({ value }) => ({ severity: value }));
+  for (const [id, { state }] of merged.switches) if (state === 'off') overrides[id] = { severity: 'OFF' };
+  const profile = { layers: asObject(merged.layers, ({ enabled }) => ({ enabled })), overrides };
+  return attachResolvedSet(profile, {
+    setName: merged.top.set,
+    fingerprint: rulesFingerprint(chain, merged),
+    hints: merged.hints,
+    params: merged.params,
+    dataRules: [],
+    packs: {},
+    languages: merged.top.languages,
+    generatorVersion: merged.top.generatorVersion ?? null,
+    provenance: provenanceOf(merged),
+  });
 }
