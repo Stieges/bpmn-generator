@@ -547,6 +547,18 @@ describe('mergeTasks', () => {
     expect(() => applyMergeTasks(marked, params)).toThrow(/control/);
   });
 
+  test('ein weggebuendelter Schritt, den eine Freigabe in secures nennt, bleibt dort stehen; K01 meldet das als H32', () => {
+    const secured = { ...lcMerge,
+      nodes: [...lcMerge.nodes, { id: 'f', type: 'userTask', name: 'Daten prüfen', lane: 'L', control: { type: 'approval', secures: ['m2'] } }],
+      edges: [...lcMerge.edges.filter(e => e.source !== 'm2'), { id: 'n1', source: 'm2', target: 'f' }, { ...lcMerge.edges.find(e => e.source === 'm2'), source: 'f' }] };
+    const r = applyMergeTasks(secured, { nodeIds: ['m1', 'm2'], name: 'Daten erfassen und sichern' });
+    expect(r.warnings).toEqual([]);
+    expect(r.lc.nodes.find(n => n.id === 'f').control.secures).toEqual(['m2']);
+    const hints = [];
+    runRules(r.lc, null, undefined, { hints });
+    expect(hints.filter(h => h.code === 'H32').map(h => h.message)).toEqual([expect.stringContaining('secures names "m2", which is no step')]);
+  });
+
   test('preview verweigert bei weniger als zwei Schritten', () => {
     const r = previewMergeTasks(lcMerge, { nodeIds: ['m1'], name: 'X tun' });
     expect(r.feasible).toBe('none');
