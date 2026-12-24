@@ -116,23 +116,26 @@
     "minimumLangpackVersion": {
       "type": "string",
       "maxLength": 20,
-      "pattern": "^\\d+\\.\\d+(\\.\\d+)?$"
+      "pattern": "^\\d+\\.\\d+(\\.\\d+)?$",
+      "description": "The lowest version the language packs in the folder of the set may have. Not compared for packs sent over HTTP, which come with the set."
     },
     "languages": {
       "type": "array",
       "minItems": 1,
+      "maxItems": 20,
+      "uniqueItems": true,
       "items": {
         "type": "string",
-        "minLength": 1
+        "pattern": "^[a-z]{2,3}$"
       },
-      "description": "The languages of the texts of this set."
+      "description": "The languages of this set, as primary language tags without a region: a model in de-AT is checked in de. For each of them the set can bring a language pack. A set with one language checks a model without `language` in it."
     },
     "lang": {
       "type": "object",
       "additionalProperties": {
         "type": "object"
       },
-      "description": "Language packs by language; only in a set given inline. Accepted but not used yet: the content is neither checked nor part of the fingerprint."
+      "description": "Language packs (langpack-schema.json) by language, each a language of the set; only in a set given inline. In the folder of a set they are the files lang/<language>.json."
     }
   },
   "$defs": {
