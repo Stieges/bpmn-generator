@@ -4251,6 +4251,24 @@ describe('CLI layout-switch flags', () => {
     expect(res.xml).not.toBe((await cliOn(name, [])).xml);
   }, 60_000);
 
+  // The call wins over the project: budget 0 in a view switches a configured budget off, also for a
+  // flow that closes a loop (fernleihe-schleife).
+  test.each(['example-urlaubsantrag.json', 'fernleihe-schleife.json'])('a view with sideBendBudget 0 switches a BPMN_CONFIG budget off on %s', async (name) => {
+    const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switch-cfg-'));
+    const BPMN_CONFIG = path.join(dir, 'config.json');
+    const viewFile = path.join(dir, 'aus.view.json');
+    fs.writeFileSync(BPMN_CONFIG, JSON.stringify({ layout: { bendRuleLimits: { sideBendBudget: 1 } } }));
+    fs.writeFileSync(viewFile, JSON.stringify({ view: 'aus', version: '1.0', layout: { sideBendBudget: 0 } }));
+    const off = await cliOn(name, [`--view=${viewFile}`], { BPMN_CONFIG });
+    const configured = await cliOn(name, [], { BPMN_CONFIG });
+    fs.rmSync(dir, { recursive: true, force: true });
+    const plain = await cliOn(name, []);
+    expect([off.status, configured.status, plain.status]).toEqual([0, 0, 0]);
+    expect(off.xml).toBe(plain.xml);
+    expect(configured.xml).not.toBe(plain.xml);
+  }, 60_000);
+
   // The fixture has two overlapping boundary events (DI12) inside its collapsed subprocess only. Should
   // the layout ever part them, it needs another finding inside the sub-plane, not a weaker test.
   test('--strict counts a finding inside a sub-plane; without the switch the same model passes', async () => {

@@ -214,9 +214,11 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
   // One memo for both runs of the rule (this one and the rerun after snapGatewayTips): the rerun
   // searches again only the flows the snap moved and those near them (bend-rule.js, applyBendRule).
   const bendMemo = {};
-  // The budget counts from the bends before the first run, for both runs.
-  const bendRuleOpts = { edges: allEdges, skipIds: skipSimplify, memo: bendMemo, ...(sideBendBudget > 0 && {
-    limits: { sideBendBudget }, backEdgeIds,
+  // The budget counts from the bends before the first run, for both runs. The rule always gets the
+  // budget of this call, 0 included: left out, it would read the configured one again and an explicit
+  // 0 would not switch a project-wide budget off.
+  const bendRuleOpts = { edges: allEdges, skipIds: skipSimplify, memo: bendMemo, limits: { sideBendBudget }, ...(sideBendBudget > 0 && {
+    backEdgeIds,
     baseBends: new Map(allEdges.map((e) => [e.id, bendCount(coordMap.edgeCoords[e.id] ?? [])])),
   }) };
   if (opts.bendRule ?? (CFG.layout?.bendRule === true)) {

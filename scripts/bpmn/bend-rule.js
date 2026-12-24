@@ -112,7 +112,7 @@ const MAX_SIDE_BEND_BUDGET = 4;
 export function sideBendBudgetOf(value) {
   const budget = value === undefined ? bendRuleLimits().sideBendBudget : value;
   if (!Number.isInteger(budget) || budget < 0 || budget > MAX_SIDE_BEND_BUDGET) {
-    throw new RangeError(`sideBendBudget must be an integer from 0 to ${MAX_SIDE_BEND_BUDGET} (got ${JSON.stringify(budget)})`);
+    throw new RangeError(`sideBendBudget must be an integer from 0 to ${MAX_SIDE_BEND_BUDGET} (got ${typeof budget === 'number' ? budget : JSON.stringify(budget)})`);
   }
   return budget;
 }
