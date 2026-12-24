@@ -1,0 +1,63 @@
+{
+  "$schemaVersion": "1.0",
+  "id": "p",
+  "name": "Medium ausleihen",
+  "documentation": "Zugeklappte Container in jeder Lage: „Regal prüfen“ steht in einem geöffneten Unterprozess, „Gebühr kassieren“ in einem zugeklappten. Mit layout.collapsedSubPlanes bekommt jeder ein eigenes Unterdiagramm.",
+  "nodes": [
+    { "id": "s", "type": "startEvent", "name": "Ausleihwunsch erfasst" },
+    {
+      "id": "X", "type": "subProcess", "name": "Medium suchen", "isExpanded": true,
+      "nodes": [
+        { "id": "xs", "type": "startEvent", "name": "Suche begonnen" },
+        {
+          "id": "reg", "type": "subProcess", "name": "Regal prüfen",
+          "nodes": [
+            { "id": "r_s", "type": "startEvent", "name": "Standort bekannt" },
+            { "id": "r_t", "type": "userTask", "name": "Medium entnehmen" },
+            { "id": "r_e", "type": "endEvent", "name": "Regal geprüft" }
+          ],
+          "edges": [
+            { "id": "re1", "source": "r_s", "target": "r_t" },
+            { "id": "re2", "source": "r_t", "target": "r_e" }
+          ]
+        },
+        { "id": "xe", "type": "endEvent", "name": "Medium gefunden" }
+      ],
+      "edges": [
+        { "id": "xe1", "source": "xs", "target": "reg" },
+        { "id": "xe2", "source": "reg", "target": "xe" }
+      ]
+    },
+    {
+      "id": "chk", "type": "subProcess", "name": "Ausweis prüfen",
+      "nodes": [
+        { "id": "c_s", "type": "startEvent", "name": "Ausweis vorgelegt" },
+        {
+          "id": "inner", "type": "subProcess", "name": "Gebühr kassieren",
+          "nodes": [
+            { "id": "i_s", "type": "startEvent", "name": "Gebühr fällig" },
+            { "id": "i_t", "type": "userTask", "name": "Gebühr buchen" },
+            { "id": "i_e", "type": "endEvent", "name": "Gebühr bezahlt" }
+          ],
+          "edges": [
+            { "id": "ie1", "source": "i_s", "target": "i_t" },
+            { "id": "ie2", "source": "i_t", "target": "i_e" }
+          ]
+        },
+        { "id": "c_e", "type": "endEvent", "name": "Ausweis geprüft" }
+      ],
+      "edges": [
+        { "id": "ce1", "source": "c_s", "target": "inner" },
+        { "id": "ce2", "source": "inner", "target": "c_e" }
+      ]
+    },
+    { "id": "t", "type": "userTask", "name": "Medium verbuchen" },
+    { "id": "e", "type": "endEvent", "name": "Medium ausgeliehen" }
+  ],
+  "edges": [
+    { "id": "f1", "source": "s", "target": "X" },
+    { "id": "f2", "source": "X", "target": "chk" },
+    { "id": "f3", "source": "chk", "target": "t" },
+    { "id": "f4", "source": "t", "target": "e" }
+  ]
+}
