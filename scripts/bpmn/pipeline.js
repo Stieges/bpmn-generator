@@ -51,6 +51,7 @@ import { buildTables, formatTablesMarkdown } from './tables.js';
 import { loadView, loadNamedView, isViewName, ViewRejectedError, resolveViewOptions } from '../shared/view.js';
 import { applyDerivations, DERIVED_MIXED_JOIN } from './derivations.js';
 import { layoutStage } from './layout-stage.js';
+import { layoutSubPlanes, subPlaneDiagnostics } from './sub-planes.js';
 import { reduceView } from './view-reduce.js';
 import { languageTag, modelLanguage, resolveEventMarkers, namingHints } from './naming/index.js';
 import { applyLabelBreaks, withOriginalText } from './label-breaks.js';
@@ -477,6 +478,9 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // XML and H17 read `authored` below, the names as written. Any other language changes nothing.
   const originals = applyLabelBreaks(lc, modelLanguage(lc));
   const { coordMap, layoutInfos } = await layoutStage(lc, opts, refine);
+  // A diagram of its own for the content of every collapsed container (sub-planes.js): one more
+  // BPMNDiagram each in the XML. The main diagram and the SVG do not change.
+  if (opts.collapsedSubPlanes ?? (CFG.layout?.collapsedSubPlanes === true)) coordMap.subPlanes = await layoutSubPlanes(lc, opts);
 
   // The model with the author's names, for every output that is text rather than drawing. Taken
   // AFTER layout, which sorts `proc.nodes` in place: a clone taken before would keep the input
@@ -500,6 +504,11 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // neither (its responses stay as they were), so its --strict still counts every DI05.
   const unavoidable = v2 ? classifyUnavoidableDi05(coordMap, lc, diagnostics.issues) : null;
   if (unavoidable) hints.push(unavoidableCrossingHint(unavoidable));
+  // The same checks for every sub-plane, after the DI05 classification, which knows the main diagram only.
+  if (coordMap.subPlanes) {
+    diagnostics.issues.push(...subPlaneDiagnostics(coordMap.subPlanes, CFG.layout?.alongOutlineMinPx));
+    diagnostics.ok = !diagnostics.issues.some((i) => i.severity === 'ERROR');
+  }
   // H16, after H15: one per label the SVG cut inside a word, taken from the layout that drew it (any format).
   hints.push(...cutLabels.map((c) => labelCutHint(c, modelLanguage(lc))));
   // H17, after H16: one per message catcher without an incoming message flow (more than one participant).
@@ -513,7 +522,10 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // Last, what the rule set has to say: H26 to H29 from its resolution, then the hints of the rules.
   hints.push(...(resolvedSetOf(profile)?.hints ?? []), ...ruleHints);
   // The edge labels handed back carry the author's text too; their `lines` stay the drawn ones.
-  if (changed) restoreEdgeLabelText(coordMap.edgeLabels, lc, originals);
+  if (changed) {
+    restoreEdgeLabelText(coordMap.edgeLabels, lc, originals);
+    for (const sp of coordMap.subPlanes ?? []) restoreEdgeLabelText(sp.coordMap.edgeLabels, lc, originals);
+  }
 
   return {
     bpmnXml, svg, coordMap, diagnostics, netDiagnostics,

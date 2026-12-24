@@ -9,6 +9,7 @@
 import { inferGatewayDirections, collectDocumentIds } from './topology.js';
 import { mintId } from './derivations.js';
 import { layoutStage } from './layout-stage.js';
+import { checkDiagramIntegrity } from './di-check.js';
 
 /**
  * Every node with children that is drawn collapsed, in document order (a container before its own
@@ -67,4 +68,13 @@ export async function layoutSubPlanes(lc, opts) {
     });
   }
   return planes;
+}
+
+/**
+ * The diagram checks (DI01–DI12) of every sub-plane. A finding names its plane at the head of the
+ * message and as the last element, because `DiagnosticIssue` has no field for it.
+ */
+export function subPlaneDiagnostics(subPlanes, alongOutlineMinPx) {
+  return subPlanes.flatMap(({ planeId, lc, coordMap }) => checkDiagramIntegrity(coordMap, lc, { alongOutlineMinPx }).issues
+    .map((issue) => ({ ...issue, message: `[${planeId}] ${issue.message}`, elements: [...issue.elements, planeId] })));
 }

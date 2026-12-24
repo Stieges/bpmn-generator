@@ -1,7 +1,8 @@
 import { describe, test, expect } from '@jest/globals';
 import { readFileSync } from 'node:fs';
-import { collapsedContainers, layoutSubPlanes } from './sub-planes.js';
+import { collapsedContainers, layoutSubPlanes, subPlaneDiagnostics } from './sub-planes.js';
 import { checkDiagramIntegrity } from './di-check.js';
+import { runPipeline } from './pipeline.js';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../../tests/fixtures/${name}`, import.meta.url), 'utf8'));
 const collapsed = () => fixture('subprocess-collapsed-children.json');
@@ -68,5 +69,72 @@ describe('layoutSubPlanes: one laid out plane per collapsed container with child
     const planes = await layoutSubPlanes(lc, {});
     expect(JSON.stringify(lc)).toBe(before);
     expect(JSON.stringify(planes[0].lc)).not.toContain('"lane"');
+  });
+});
+
+const ON = { collapsedSubPlanes: true };
+/** The file without the diagrams of the sub-planes. */
+const mainOnly = (xml) => xml.replace(/\s*<bpmndi:BPMNDiagram id="BPMNDiagram_(?!1")[\s\S]*?<\/bpmndi:BPMNDiagram>/g, '');
+const diagramIds = (xml) => [...xml.matchAll(/<bpmndi:BPMNDiagram id="([^"]+)"/g)].map((m) => m[1]);
+/** Ids of every node and flow inside a container, at any depth. */
+const idsInside = (c) => [...(c.nodes ?? []).flatMap((n) => [n.id, ...idsInside(n)]), ...(c.edges ?? []).map((e) => e.id)];
+
+describe('sub-planes in the written file', () => {
+  test.each([
+    ['subprocess-collapsed-children.json', ['BPMNDiagram_1', 'BPMNDiagram_A', 'BPMNDiagram_B']],
+    ['sichten/bibliothek-ausleihe-tief.json', ['BPMNDiagram_1', 'BPMNDiagram_reg', 'BPMNDiagram_chk', 'BPMNDiagram_inner']],
+  ])('%s: the main diagram first and unchanged, then one per container', async (name, ids) => {
+    const off = await runPipeline(fixture(name));
+    const on = await runPipeline(fixture(name), ON);
+    expect(diagramIds(off.bpmnXml)).toEqual(['BPMNDiagram_1']);
+    expect(diagramIds(on.bpmnXml)).toEqual(ids);
+    expect(mainOnly(on.bpmnXml)).toBe(off.bpmnXml);
+    expect(on.svg).toBe(off.svg);
+    expect(on.validation).toEqual(off.validation);
+    expect(on.diagnostics).toEqual(off.diagnostics);
+    expect(off.coordMap).not.toHaveProperty('subPlanes');
+  });
+
+  test('a plane names its container; label text and colours are written as in the main diagram', async () => {
+    const lc = collapsed();
+    const A = lc.pools[0].nodes[1];
+    A.nodes[1].color = { fill: '#e3f2fd' };
+    A.edges[0].label = 'complete';
+    const { bpmnXml } = await runPipeline(lc, ON);
+    const plane = bpmnXml.match(/<bpmndi:BPMNPlane id="BPMNPlane_A" bpmnElement="A">[\s\S]*?<\/bpmndi:BPMNPlane>/)[0];
+    expect(plane).toMatch(/bpmnElement="a_task"[^>]*bioc:fill="#e3f2fd"/);
+    expect(plane).toMatch(/bpmnElement="af1">(?:(?!<\/bpmndi:BPMNEdge>)[\s\S])*<bpmndi:BPMNLabel>/);
+  });
+
+  // The writer's invariant instead of a diagram check of its own.
+  test.each(['subprocess-collapsed-children.json', 'sichten/bibliothek-ausleihe-tief.json'])(
+    '%s: every element inside a collapsed container has DI in exactly one diagram', async (name) => {
+      const { bpmnXml } = await runPipeline(fixture(name), ON);
+      const ids = [...new Set(collapsedContainers(fixture(name)).flatMap(idsInside))];
+      expect(ids.length).toBeGreaterThan(0);
+      const count = (id) => (bpmnXml.match(new RegExp(`<bpmndi:BPMN(?:Shape|Edge) [^>]*bpmnElement="${id}"`, 'g')) ?? []).length;
+      expect(Object.fromEntries(ids.map((id) => [id, count(id)]))).toEqual(Object.fromEntries(ids.map((id) => [id, 1])));
+    });
+
+  test('a finding inside a sub-plane names the plane in message and elements', () => {
+    const issues = subPlaneDiagnostics([{
+      planeId: 'BPMNPlane_X',
+      lc: { id: 'X', nodes: [{ id: 'a', type: 'task' }, { id: 'b', type: 'task' }], edges: [] },
+      coordMap: { coords: { a: { x: 0, y: 0, w: 100, h: 80 }, b: { x: 10, y: 10, w: 100, h: 80 } }, edgeCoords: {}, edgeLabels: {}, nodeLabels: {} },
+    }], 5);
+    expect(issues.map((i) => [i.code, i.severity])).toEqual([['DI12', 'WARNING']]);
+    expect(issues[0].message).toMatch(/^\[BPMNPlane_X\] /);
+    expect(issues[0].elements).toEqual(['a', 'b', 'BPMNPlane_X']);
+  });
+
+  test('edge labels handed back carry the author\'s text, as in the main diagram', async () => {
+    const lc = collapsed();
+    lc.language = 'de';
+    const label = 'Vollständigkeitsprüfungsergebnis';
+    lc.pools[0].nodes[1].edges[0].label = label;
+    const { coordMap } = await runPipeline(lc, ON);
+    const drawn = coordMap.subPlanes[0].coordMap.edgeLabels.af1;
+    expect(drawn.lines.length).toBeGreaterThan(1); // broken at a hyphenation point
+    expect(drawn.text).toBe(label);
   });
 });

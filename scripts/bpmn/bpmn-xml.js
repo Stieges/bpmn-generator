@@ -960,30 +960,7 @@ function buildDI(lc, coordMap, processes, collaboration, allFlowNodeMaps, collap
 
   // Edge DI
   for (const proc of (lc.pools || [lc])) {
-    for (const edge of (proc.edges || [])) {
-      const eid = edge.id;
-      const pts = edgeCoords[eid] || [];
-      const waypoints = buildWaypoints(pts, coords, edge.source, edge.target);
-      // DI requires at least two waypoints. Reachable when an endpoint has no
-      // geometry at all — e.g. a boundary event whose attachedTo points nowhere.
-      if (waypoints.length < 2) continue;
-      const edgeEl = create('bpmndi:BPMNEdge', {
-        id: `${eid}_di`,
-        bpmnElement: allFlowNodeMaps.get(eid) || eid,
-        waypoint: waypoints,
-      });
-
-      // Edge label — coordMap's, never recomputed here (geometry contract, CLAUDE.md "Do NOT");
-      // labelBounds widens it about its centre to the width bpmn-js has to break its lines at.
-      const label = edge.label ? edgeLabels[eid] : null;
-      if (label) {
-        const b = labelBounds(edgeLabelBox(label), label.lines);
-        edgeEl.label = create('bpmndi:BPMNLabel', {
-          bounds: create('dc:Bounds', { x: rn(b.x), y: rn(b.y), width: rn(b.w), height: rn(b.h) }),
-        });
-      }
-      planeElements.push(edgeEl);
-    }
+    buildSequenceFlowDI(proc.edges, coordMap, allFlowNodeMaps, planeElements);
   }
 
   // Message flow DI — direction-aware ports
@@ -1031,6 +1008,52 @@ function buildDI(lc, coordMap, processes, collaboration, allFlowNodeMaps, collap
   }
 
   return create('bpmndi:BPMNDiagram', { id: 'BPMNDiagram_1', plane });
+}
+
+/**
+ * One `<bpmndi:BPMNEdge>` per sequence flow of a process, or of the container a sub-plane shows. The
+ * flows of an expanded subprocess come with its shapes (buildNodeShapeDI).
+ */
+function buildSequenceFlowDI(edges, coordMap, allFlowNodeMaps, planeElements) {
+  const { coords, edgeCoords, edgeLabels = {} } = coordMap;
+  for (const edge of (edges || [])) {
+    const eid = edge.id;
+    const pts = edgeCoords[eid] || [];
+    const waypoints = buildWaypoints(pts, coords, edge.source, edge.target);
+    // DI requires at least two waypoints. Reachable when an endpoint has no
+    // geometry at all — e.g. a boundary event whose attachedTo points nowhere.
+    if (waypoints.length < 2) continue;
+    const edgeEl = create('bpmndi:BPMNEdge', {
+      id: `${eid}_di`,
+      bpmnElement: allFlowNodeMaps.get(eid) || eid,
+      waypoint: waypoints,
+    });
+
+    // Edge label — coordMap's, never recomputed here (geometry contract, CLAUDE.md "Do NOT");
+    // labelBounds widens it about its centre to the width bpmn-js has to break its lines at.
+    const label = edge.label ? edgeLabels[eid] : null;
+    if (label) {
+      const b = labelBounds(edgeLabelBox(label), label.lines);
+      edgeEl.label = create('bpmndi:BPMNLabel', {
+        bounds: create('dc:Bounds', { x: rn(b.x), y: rn(b.y), width: rn(b.w), height: rn(b.h) }),
+      });
+    }
+    planeElements.push(edgeEl);
+  }
+}
+
+/**
+ * One `<bpmndi:BPMNDiagram>` per sub-plane (sub-planes.js): its plane names the collapsed container
+ * and holds the shapes and flows of its content, as buildDI writes them for the main diagram.
+ */
+function buildSubPlaneDiagrams(subPlanes, allFlowNodeMaps) {
+  return subPlanes.map(({ containerId, diagramId, planeId, lc, coordMap }) => {
+    const planeElement = [];
+    buildNodeShapeDI(lc.nodes, coordMap.coords, coordMap.edgeCoords, allFlowNodeMaps, planeElement, coordMap.edgeLabels, coordMap.nodeLabels);
+    buildSequenceFlowDI(lc.edges, coordMap, allFlowNodeMaps, planeElement);
+    const plane = create('bpmndi:BPMNPlane', { id: planeId, bpmnElement: allFlowNodeMaps.get(containerId), planeElement });
+    return create('bpmndi:BPMNDiagram', { id: diagramId, plane });
+  });
 }
 
 /**
@@ -1359,8 +1382,8 @@ async function generateBpmnXml(lc, coordMap) {
   // Processes
   for (const pe of processElements) rootElements.push(pe);
 
-  // Diagram
-  definitions.get('diagrams').push(diagram);
+  // Diagrams: the main one first, then the sub-planes (only with layout.collapsedSubPlanes)
+  definitions.get('diagrams').push(diagram, ...buildSubPlaneDiagrams(coordMap.subPlanes ?? [], allFlowNodeMaps));
 
   // 8. Serialize
   const { xml } = await moddle.toXML(definitions, { format: true, preamble: true });
