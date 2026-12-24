@@ -1003,7 +1003,7 @@ does not count.
 | the role of the approval performs none of the steps | nothing |
 | it performs at least one | finding, one per approval step (WARNING, so `--strict` fails) |
 | the same with `sameRoleAllowed: true` | hint H33, with the `compensatingControl` |
-| a step or the approval has no performer, `secures` names something that is no activity (or nothing) in the model, or nothing is secured | hint H32 |
+| a step or the approval has no performer, `secures` names something that is no activity (or nothing) in the model, or nothing is secured, for example because a secured subprocess has only automatic steps | hint H32 |
 
 **A step without the marking.** On generate, an activity that has a word of the list `approvalWords` in
 its name gets hint H34, which asks for the marking. It is a guess by the name and never more than a
