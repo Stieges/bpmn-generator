@@ -122,14 +122,16 @@ describe('the argument rules', () => {
 
   test.each(JUDGING)('%s takes messageLanguage, a language tag', async (name) => {
     const { messageLanguage } = TOOLS.find((t) => t.name === name).inputSchema.properties;
-    expect(messageLanguage).toMatchObject({ type: 'string', pattern: '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$' });
+    expect(messageLanguage).toMatchObject({ type: 'string', maxLength: 35, pattern: '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$' });
     const said = async (language) => {
       const answer = body(await call(name, { logicCore: model, rules: 'texte', messageLanguage: language }));
       return (name === 'validate_bpmn' ? answer : answer.validation).warnings.filter((w) => /zu lang|too long/.test(w))[0];
     };
     expect([await said('en'), await said(undefined), await said(null)]).toEqual([expect.stringMatching(/too long$/), expect.stringMatching(/zu lang$/), expect.stringMatching(/zu lang$/)]);
-    const refused = body(await call(name, { logicCore: model, messageLanguage: 'English' }));
-    expect([refused.status, refused.errors.map((e) => e.path)]).toEqual(['schema_error', ['/messageLanguage']]);
+    for (const bad of ['English', `de${'-abcdefgh'.repeat(4)}`]) {
+      const refused = body(await call(name, { logicCore: model, messageLanguage: bad }));
+      expect([refused.status, refused.errors.map((e) => e.path)]).toEqual(['schema_error', ['/messageLanguage']]);
+    }
   });
 
   test('orchestrate_bpmn: reviewer and compliance judge by the set as well', async () => {

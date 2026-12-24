@@ -1,5 +1,5 @@
 /** The data rules of a rule set in runRules: findings, language, markers, and how much they may say. */
-import { afterEach, describe, expect, test } from '@jest/globals';
+import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runRules } from './rules.js';
@@ -147,7 +147,7 @@ describe('messageLanguage', () => {
     const { validation, compliance } = await orchestrate(connected, options);
     expect([validation.warnings.includes(ENGLISH), compliance.warnings.includes(ENGLISH)]).toEqual([true, true]);
   });
-  test.each(['', 'EN', 'englisch', 7, {}])('a value that is no language tag is a TypeError: %j', async (messageLanguage) => {
+  test.each(['', 'EN', 'englisch', `de${'-abcdefgh'.repeat(4)}`, 7, {}])('a value that is no language tag is a TypeError: %j', async (messageLanguage) => {
     const text = 'messageLanguage must be a language tag such as "de" or "en-GB"';
     expect(() => runRules(lc, null, undefined, { messageLanguage })).toThrow(new TypeError(text));
     expect(() => validateModel(lc, null, { messageLanguage })).toThrow(text);
@@ -155,3 +155,13 @@ describe('messageLanguage', () => {
     await expect(orchestrate(lc, { messageLanguage })).rejects.toThrow(text);
   });
 });
+  test('the tag is taken apart once per run, however many messages there are', () => {
+    const messageLanguage = 'fr-CA-quebec';
+    const model = { id: 'p', nodes: Array.from({ length: 150 }, (_, i) => ({ id: `t${i}`, type: 'task' })), edges: [] };
+    const split = jest.spyOn(String.prototype, 'split');
+    try {
+      const found = own(run(model, inline([required, { ...required, id: 'BIB-W02' }]), { messageLanguage }));
+      expect(found).toHaveLength(300);
+      expect(split.mock.contexts.filter((text) => String(text) === messageLanguage)).toHaveLength(1);
+    } finally { split.mockRestore(); }
+  });

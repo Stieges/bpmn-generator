@@ -5,6 +5,7 @@ import { inputSchemaPath, inputSchemaV2Path, catalogSchemaPath } from '../shared
 import { boundText } from '../shared/safe-text.js';
 import { ViewRejectedError } from '../shared/view.js';
 import { quoteForMessage } from '../shared/rule-profile.js';
+import { MESSAGE_LANGUAGE_SCHEMA } from '../shared/data-rules.js';
 import { catalogErrors } from '../shared/catalog.js';
 import { coded } from '../shared/message-codes.js';
 import { VISUAL_REFINEMENT_OPTION_SCHEMA } from './visual-refinement.js';
@@ -223,7 +224,7 @@ export const RULESET_OPTION_SCHEMA = Object.freeze({
  * JSON Schema of the option `messageLanguage` (every way): the language tag the messages of the rules a rule set
  * brings are wanted in; mirrored as `$defs/MessageLanguageOption` in references/api-schema.json.
  */
-export const MESSAGE_LANGUAGE_OPTION_SCHEMA = Object.freeze({ type: 'string', pattern: '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$' });
+export const MESSAGE_LANGUAGE_OPTION_SCHEMA = MESSAGE_LANGUAGE_SCHEMA;
 
 const validateTablesOption = ajv.compile(TABLES_OPTION_SCHEMA);
 const validateMessageLanguage = ajv.compile(MESSAGE_LANGUAGE_OPTION_SCHEMA);

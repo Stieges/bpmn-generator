@@ -81,6 +81,8 @@ describe('--message-language', () => {
     expect(cli(file, [input, 'sprache', '--message-language=en-GB']).status).toBe(0);
     const bad = cli(file, [input, 'sprache-bad', '--message-language=English']);
     expect([bad.status, bad.stderr]).toEqual([1, '✗ --message-language takes a language tag such as de or en-GB, not "English"\n']);
+    const long = cli(file, [input, 'sprache-bad', `--message-language=de${'-abcdefgh'.repeat(4)}`]);
+    expect([long.status, long.stderr]).toEqual([1, expect.stringMatching(/^✗ --message-language takes a language tag such as de or en-GB, not "de-abcdefgh/)]);
     expect(cli(file, [input, '--message-language', 'en']).stderr).toContain('unknown flag --message-language; did you mean --message-language=?');
   });
 });

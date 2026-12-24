@@ -40,6 +40,7 @@
     "MessageLanguageOption": {
       "description": "Option `messageLanguage` on POST /api/v1/generate, /validate and /orchestrate, the MCP tools generate_bpmn, validate_bpmn and orchestrate_bpmn and the library; `--message-language=` of the CLI. The messages of the rules a rule set brings come in this language where they have it. Omitted: the check language of the run, then English, then German. Must equal MESSAGE_LANGUAGE_OPTION_SCHEMA in scripts/bpmn/schema-gate.js (fenced by a test).",
       "type": "string",
+      "maxLength": 35,
       "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
     },
     "ViewOption": {

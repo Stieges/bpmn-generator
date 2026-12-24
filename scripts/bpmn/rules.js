@@ -20,7 +20,7 @@ import { loadRuleProfile, isRuleEnabled, getEffectiveSeverity, auditProfile, ass
 import { buildRuleCatalog, profileContext } from '../shared/rule-catalog.js';
 import { registerRule } from '../shared/rule-register.js';
 import { hintCollector, optimizationParams, paramsFor, profileOrRuleSet } from '../shared/rule-sets.js';
-import { assertMessageLanguage, compileDataRule, renderMessage } from '../shared/data-rules.js';
+import { assertMessageLanguage, compileDataRule, messageLanguages, renderMessage } from '../shared/data-rules.js';
 import { boundText } from '../shared/safe-text.js';
 import {
   isEvent, isGateway, isBoundaryEvent, isArtifact, isContainerNode, CONTAINER_TYPES, TASK_TYPES,
@@ -1633,7 +1633,7 @@ function dataRuleElements(lc) {
  * @param {object} lc
  * @param {object} profile - the resolved set
  * @param {{ language: string|null, mute: [string, string]|null, languages: string[] }} speech - the check
- *   language, why language-bound rules cannot run, and the languages of the messages by preference
+ *   language, why language-bound rules cannot run, and the languages of the messages (messageLanguages)
  * @param {{ report: (messages: string[], severity: string, id: string) => void, notChecked: (id: string, why: [string, string]) => void }} out
  */
 function runDataRules(lc, profile, { language, mute, languages }, { report, notChecked }) {
@@ -1763,7 +1763,7 @@ function runRules(lc, profile = null, catalog = RULES, { withFindings = false, w
 
   // The rules a rule set brings
   if (resolved?.dataRules.length) {
-    runDataRules(lc, profile, { language, mute, languages: [messageLanguage, language].filter((l) => l !== null) }, {
+    runDataRules(lc, profile, { language, mute, languages: messageLanguages([messageLanguage, language].filter((l) => l !== null)) }, {
       report: (messages, severity, id) => classifyResult({ messages }, severity, errors, warnings, infos, '', findings, id), notChecked,
     });
   }
