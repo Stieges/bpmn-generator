@@ -15,6 +15,8 @@
  *  - `mcp`: a name only, because the argument comes from a language model;
  *  - `http`: an object only, extending shipped sets only, without `namePattern` and without the
  *    parameter `maxStates` of WF03; no file is read.
+ * Only `library` hears in a refusal where on the disk something was searched or found; `showPaths`
+ * says otherwise, for the default set an operator names at the start of a server.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
@@ -111,11 +113,11 @@ function isInside(folder, path) {
 }
 
 /** `<folder>/<file>` when it is there; a link that leaves the folder is refused. */
-function fileIn(folder, file, who) {
+function fileIn(folder, file, who, showPaths) {
   const root = realOrNull(folder, who);
   const real = root && realOrNull(join(folder, file), who);
   if (!real) return null;
-  if (!isInside(root, real)) refuse(`${who} points outside ${folder}`);
+  if (!isInside(root, real)) refuse(`${who} points outside ${showPaths ? folder : 'its folder'}`);
   return { path: join(folder, file), real };
 }
 
@@ -126,41 +128,43 @@ const isReserved = (name) => SHIPPED_SETS.includes(name) || name === 'controls' 
  * Where a name leads: to the folder of a set, or, with `viewProfileDir`, to a rule profile as
  * `loadNamedRuleProfile` finds it (`strict`, `custom/<name>`, a leading `rules/`).
  * @param {string} name
- * @param {{ rulesDirs?: string[], siblingDir?: string|null, viewProfileDir?: string|null }} [places] -
- *   the folders searched after the shipped sets; `viewProfileDir` only for the name a view gives
+ * @param {{ rulesDirs?: string[], siblingDir?: string|null, viewProfileDir?: string|null, showPaths?: boolean }} [places] -
+ *   the folders searched after the shipped sets; `viewProfileDir` only for the name a view gives;
+ *   `showPaths: false` keeps the folders out of every refusal
  * @returns {{ kind: 'set', dir: string } | { kind: 'profile', path: string }}
  * @throws {RuleSetRejectedError} found nowhere, in two places, or a reserved name outside the shipped sets
  */
-export function findSet(name, { rulesDirs = [], siblingDir = null, viewProfileDir = null } = {}) {
+export function findSet(name, { rulesDirs = [], siblingDir = null, viewProfileDir = null, showPaths = true } = {}) {
   const shown = quoteForMessage(name);
   const who = `rule set ${shown}`;
   const folders = [rulesetsDirPath(), ...(siblingDir ? [siblingDir] : []), ...rulesDirs];
   const hits = [];
   if (typeof name === 'string' && SET_NAME.test(name)) {
     for (const folder of folders) {
-      const file = fileIn(folder, join(name, 'set.json'), who);
+      const file = fileIn(folder, join(name, 'set.json'), who, showPaths);
       if (!file || hits.some((h) => h.real === file.real)) continue; // one folder can be named twice
       const dir = dirname(file.path);
-      if (isReserved(name) && !(SHIPPED_SETS.includes(name) && folder === folders[0])) refuseReserved(name, dir);
+      if (isReserved(name) && !(SHIPPED_SETS.includes(name) && folder === folders[0])) refuseReserved(name, showPaths ? dir : 'no other folder');
       hits.push({ real: file.real, place: dir, found: { kind: 'set', dir } });
     }
   }
   if (viewProfileDir) {
     folders.push(viewProfileDir);
     for (const file of profileFileCandidates(name)) {
-      const hit = fileIn(viewProfileDir, file, `rule profile ${shown}`);
+      const hit = fileIn(viewProfileDir, file, `rule profile ${shown}`, showPaths);
       if (!hit) continue;
       hits.push({ real: hit.real, place: hit.path, found: { kind: 'profile', path: hit.path } });
       break;
     }
   }
-  if (!hits.length) refuse(`${who} not found (searched: ${folders.join(', ')})`);
-  if (hits.length > 1) refuse(`${who} is found in two places: ${hits[0].place} and ${hits[1].place}`);
+  if (!hits.length) refuse(`${who} not found${showPaths ? ` (searched: ${folders.join(', ')})` : ''}`);
+  if (hits.length > 1) refuse(`${who} is found in two places${showPaths ? `: ${hits[0].place} and ${hits[1].place}` : ''}`);
   return hits[0].found;
 }
 
+/** `place`: what cannot have the name; "no …" for a place that is not named. */
 function refuseReserved(name, place) {
-  refuse(`rule set name "${name}" is reserved for a shipped set; ${place} cannot shadow it`);
+  refuse(`rule set name "${name}" is reserved for a shipped set; ${place} ${place.startsWith('no ') ? 'can' : 'cannot'} shadow it`);
 }
 
 // ─── Loading one set ───
@@ -225,7 +229,7 @@ function setByName(name, places, channel) {
 }
 
 /** The set handed over, or `null` with its name when it is a shipped one. */
-function givenSet(given, rulesDirs, channel) {
+function givenSet(given, { rulesDirs, showPaths }, channel) {
   if (typeof given === 'string') {
     if (channel === 'http') refuse(`over HTTP, a rule set is an inline object; ${quoteForMessage(given)} is a name`);
     if (channel === 'library' && (given.includes('/') || given.includes(sep) || given.endsWith('.json'))) {
@@ -241,10 +245,10 @@ function givenSet(given, rulesDirs, channel) {
     }
     if (channel === 'mcp' && !SET_NAME.test(given)) refuse('the MCP argument rules is a rule set name, not a path');
     if (SHIPPED_SETS.includes(given)) {
-      findSet(given, { rulesDirs });
+      findSet(given, { rulesDirs, showPaths });
       return { shippedName: given };
     }
-    return { loaded: setByName(given, { rulesDirs }, channel) };
+    return { loaded: setByName(given, { rulesDirs, showPaths }, channel) };
   }
   if (channel === 'mcp') refuse('the MCP argument rules is a rule set name, not a path');
   if (!isPlainObject(given)) {
@@ -270,19 +274,20 @@ function givenSet(given, rulesDirs, channel) {
  * Load a set and everything it builds on, lowest first: the shipped sets, then `extends` from left
  * to right (each set after its own `extends`, each once), last the set handed over.
  * @param {string|object} given - what `channel` allows (see the head of this file)
- * @param {{ rulesDirs?: string[], channel?: 'library'|'mcp'|'http', register?: object }} [options] -
- *   `rulesDirs`: folders searched for names; `register`: the shipped rules, for tests
+ * @param {{ rulesDirs?: string[], channel?: 'library'|'mcp'|'http', showPaths?: boolean, register?: object }} [options] -
+ *   `rulesDirs`: folders searched for names; `showPaths`: may a refusal name them, by default only
+ *   for `library`; `register`: the shipped rules, for tests
  * @returns {Array<{ set: object, dir: string|null, entries: object[], shipped: boolean, given: boolean }>}
  *   `given` marks the set handed over
  * @throws {RuleSetRejectedError}
  */
-export function loadSetChain(given, { rulesDirs = [], channel = 'library', register = REGISTER } = {}) {
+export function loadSetChain(given, { rulesDirs = [], channel = 'library', showPaths = channel === 'library', register = REGISTER } = {}) {
   if (!CHANNELS.includes(channel)) throw new TypeError(`unknown rule set channel ${quoteForMessage(channel)}`);
-  const { shippedName = null, loaded: top = null, siblingDir = null } = givenSet(given, rulesDirs, channel);
+  const { shippedName = null, loaded: top = null, siblingDir = null } = givenSet(given, { rulesDirs, showPaths }, channel);
   const chain = [...register.sets].map(([name, s]) => ({ ...s, shipped: true, given: name === shippedName }));
   if (!top) return chain;
 
-  const places = { rulesDirs, siblingDir };
+  const places = { rulesDirs, siblingDir, showPaths };
   const done = new Set();
   const visit = (loaded, path) => {
     for (const name of loaded.set.extends ?? []) {
@@ -565,17 +570,17 @@ function changeListHint({ generatorVersion }, register) {
  * band, and is read with `resolvedSetOf` (rule-profile.js).
  * @param {string|object} given - a name, a path or an object, as `channel` allows; a profile this
  *   function returned comes back as it is
- * @param {{ rulesDirs?: string[], channel?: 'library'|'mcp'|'http', register?: object }} [options] - as loadSetChain
+ * @param {{ rulesDirs?: string[], channel?: 'library'|'mcp'|'http', showPaths?: boolean, register?: object }} [options] - as loadSetChain
  * @returns {{ layers: object, overrides: object }} resolvedSetOf gives `{ setName, fingerprint, hints,
  *   params: Map<ruleId, Map<name, { value, set }>>, dataRules, packs, languages, generatorVersion, provenance }`
  * @throws {RuleSetRejectedError}
  */
-export function resolveRuleSet(given, { rulesDirs = [], channel = 'library', register = REGISTER } = {}) {
+export function resolveRuleSet(given, { register = REGISTER, ...options } = {}) {
   if (resolvedSetOf(given)) return given;
-  const chain = loadSetChain(given, { rulesDirs, channel, register });
+  const chain = loadSetChain(given, { register, ...options });
   const merged = mergeChain(chain);
   assertSetNotWeakened(merged, register);
-  if (channel === 'http') assertHttpParams(merged);
+  if (options.channel === 'http') assertHttpParams(merged);
 
   const overrides = asObject(merged.severity, ({ value }) => ({ severity: value }));
   for (const [id, { state }] of merged.switches) if (state === 'off') overrides[id] = { severity: 'OFF' };

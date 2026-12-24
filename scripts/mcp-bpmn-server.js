@@ -28,7 +28,7 @@ import { runPipeline, generateDiagramSet } from './bpmn/pipeline.js';
 import { validateModel } from './bpmn/validate.js';
 import { profileForMode } from './bpmn/rules.js';
 import { loadNamedRuleProfile, ProfileRejectedError } from './shared/rule-profile.js';
-import { RuleSetRejectedError, profileOrRuleSet, resolveRuleSet } from './shared/rule-sets.js';
+import { RuleSetRejectedError, profileOrRuleSet, resolveRuleSet, ruleSetOptions } from './shared/rule-sets.js';
 import { unknownFlag, unknownFlagMessage } from './shared/cli-flags.js';
 import { loadNamedView, assertView, ViewRejectedError, resolveViewOptions } from './shared/view.js';
 import { rulesDirPath } from './shared/resource-paths.js';
@@ -251,7 +251,7 @@ let ruleSets = { rulesDirs: [], defaultRules: null };
 
 /** Take over the settings; a default set that is refused throws here, at the start, and changes nothing. */
 export function configureRuleSets({ rulesDirs, defaultRules }) {
-  if (defaultRules !== null) resolveRuleSet(defaultRules, { rulesDirs, channel: 'mcp' });
+  if (defaultRules !== null) resolveRuleSet(defaultRules, { rulesDirs, channel: 'mcp', showPaths: true }); // read by the operator, on stderr
   ruleSets = { rulesDirs, defaultRules };
 }
 
@@ -263,13 +263,13 @@ export function configureRuleSets({ rulesDirs, defaultRules }) {
 function judgementOf(args, view) {
   let ruleProfile = ruleProfileOf(args);
   let rules = args.rules ?? null;
+  const options = { rulesDirs: ruleSets.rulesDirs, rulesChannel: 'mcp' };
   if (rules === null && ruleProfile === null && view) {
-    ({ ruleProfile = null, rules = null } = resolveViewOptions(view, { rulesDirs: ruleSets.rulesDirs }));
+    ({ ruleProfile = null, rules = null } = resolveViewOptions(view, options));
   }
   if (rules === null && ruleProfile === null) rules = ruleSets.defaultRules;
   if (rules === null) return { ruleProfile };
-  const options = { rulesDirs: ruleSets.rulesDirs, channel: 'mcp' };
-  return { rules: profileOrRuleSet(ruleProfile, { rules, ...options }), rulesDirs: options.rulesDirs, rulesChannel: options.channel };
+  return { ...options, rules: profileOrRuleSet(ruleProfile, ruleSetOptions({ ...options, rules })) };
 }
 
 /**

@@ -163,7 +163,8 @@ export function loadNamedView(name) {
  * option still wins, config.json's `true` otherwise.
  * A view's `ruleProfile` names a rule profile inside rules/ (loadNamedRuleProfile) or a rule set,
  * shipped or in one of `opts.rulesDirs`, which becomes the option `rules`; an explicit `rules` or
- * `ruleProfile` wins over either. A name found nowhere, or in both places, rejects the view. The view's `derivations` and `lanes` (a string or the object form `{ by: 'role'|'unit', level?, nested?, automatic?, automaticName? }` or `{ by: 'system', mergeLane }`), its `hide`
+ * `ruleProfile` wins over either. A name found nowhere, or in both places, rejects the view; the
+ * message names the folders only when `opts.rulesChannel` is `library` (the default). The view's `derivations` and `lanes` (a string or the object form `{ by: 'role'|'unit', level?, nested?, automatic?, automaticName? }` or `{ by: 'system', mergeLane }`), its `hide`
  * (`{ automatic?, types?, steps? }`, the steps to leave out of a format 2.x model) and its name
  * (`viewName`) are passed on as given; without a view all four are `undefined`.
  *
@@ -176,7 +177,9 @@ export function resolveViewOptions(view, opts = {}) {
   if (view) {
     if (resolved.ruleProfile === undefined && resolved.rules == null && view.ruleProfile !== undefined) {
       try {
-        const { kind } = findSet(view.ruleProfile, { rulesDirs: resolved.rulesDirs, viewProfileDir: rulesDirPath() });
+        const { kind } = findSet(view.ruleProfile, {
+          rulesDirs: resolved.rulesDirs, viewProfileDir: rulesDirPath(), showPaths: (resolved.rulesChannel ?? 'library') === 'library',
+        });
         if (kind === 'set') resolved.rules = view.ruleProfile;
         else resolved.ruleProfile = loadNamedRuleProfile(view.ruleProfile, rulesDirPath());
       } catch (err) {

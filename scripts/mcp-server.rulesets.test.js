@@ -1,6 +1,6 @@
 /** Rule sets over MCP: the argument `rules`, the folders and the default set of the start arguments. */
 import { spawnSync } from 'node:child_process';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
@@ -53,7 +53,7 @@ describe('start arguments', () => {
     const start = (args, env = {}) => spawnSync(process.execPath, [fileURLToPath(new URL('./mcp-bpmn-server.js', import.meta.url)), ...args],
       { encoding: 'utf8', input: '', env: { ...process.env, ...env } });
     const broken = start(['--default-rules=nope']);
-    expect([broken.status, broken.stderr, broken.stdout]).toEqual([1, expect.stringMatching(/^✗ rule set "nope" not found/), '']);
+    expect([broken.status, broken.stderr, broken.stdout]).toEqual([1, expect.stringMatching(/^✗ rule set "nope" not found \(searched: \//), '']); // the operator sees the folders
     expect(start(['--default-rules=wk'], { BPMN_RULESETS: dir }).status).toBe(0);
     // A misspelt flag would otherwise drop the default set without a word.
     expect(start([`--default-rule=wk`]).stderr).toContain('unknown flag --default-rule=wk; did you mean --default-rules=?');
@@ -82,6 +82,34 @@ describe('the argument rules', () => {
     // The folders are those the server was started with, never those of a call.
     configureRuleSets({ rulesDirs: [], defaultRules: null });
     await refused({ rules: 'kunde-x', rulesDirs: [dir] }, 'rule set "kunde-x" not found');
+  });
+
+  test.each(JUDGING)('%s: no refusal names a path of the server, also through a view', async (name) => {
+    const twin = writeSetTree({ 'kunde-x/set.json': kx({}), 'controls/set.json': kx({ set: 'controls' }), 'strict/set.json': kx({ set: 'strict' }),
+      'heir/set.json': kx({ set: 'heir', extends: ['nope'] }), 'shadow/set.json': kx({ set: 'shadow', extends: ['controls'] }) });
+    const outside = writeSetTree({ 'out/set.json': kx({ set: 'out' }) });
+    symlinkSync(join(outside, 'out'), join(twin, 'out'));
+    configureRuleSets({ rulesDirs: [dir, twin], defaultRules: null });
+    const refusal = async (args) => {
+      const err = await call(name, { logicCore: model, ...args }).then(() => null, (e) => e);
+      expect(err?.message).toMatch(/^(view "[^"]+": )?rule (set|profile)/);
+      expect(err.message).not.toMatch(/\/|\\\\|searched/);
+      return err.message;
+    };
+    expect(await refusal({ rules: 'nope' })).toBe('rule set "nope" not found');
+    expect(await refusal({ rules: 'heir' })).toBe('rule set "nope" not found');
+    expect(await refusal({ rules: 'kunde-x' })).toBe('rule set "kunde-x" is found in two places');
+    expect(await refusal({ rules: 'out' })).toBe('rule set "out" points outside its folder');
+    for (const rules of ['controls', 'shadow']) expect(await refusal({ rules })).toBe('rule set name "controls" is reserved for a shipped set; no other folder can shadow it');
+
+    const view = `rulesets-paths-${process.pid}`;
+    const file = join(viewsDirPath(), `${view}-view.json`);
+    try {
+      for (const [ruleProfile, text] of [['nope', 'not found'], ['strict', 'is found in two places'], ['out', 'points outside its folder'], ['controls', 'no other folder can shadow it']]) {
+        writeFileSync(file, JSON.stringify({ view, version: '1.0', ruleProfile }));
+        expect(await refusal({ view })).toContain(text);
+      }
+    } finally { rmSync(file, { force: true }); }
   });
 
   test('orchestrate_bpmn: reviewer and compliance judge by the set as well', async () => {

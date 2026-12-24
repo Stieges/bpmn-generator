@@ -167,7 +167,7 @@ and `ruleProfile` in one call are an error on every way.
   `BPMN_RULESETS` lists further folders, separated like `PATH`; only the MCP server reads it. The
   default set judges every call that names neither `rules` nor `ruleProfile`, itself or through its
   view: call before view before default set. A default set that is refused stops the start (exit 1).
-  An unknown `--` argument is reported on stderr and ignored.
+  An unknown `--` argument is reported on stderr and ignored. A refused tool call never names a folder of the server.
 - **A view** may name a set where it may name a profile (`ruleProfile`); a name found both in `rules/`
   and among the sets rejects the view. An explicit `rules` or `ruleProfile` wins over the view.
 - A library caller that passes on a set from a client sets `rulesChannel` (`validateModel`:
