@@ -177,6 +177,19 @@ function addToLane(proc, nodeIds, laneId) {
 /** Die als Freigabe markierten Schritte (`control`): sie bleiben ein eigener Schritt nach dem, was sie freigeben. */
 const markedAsApproval = (nodes) => nodes.filter(n => n.control !== undefined && n.control !== null);
 
+/** Die Freigaben des ganzen Modells (alle Pools, auch in Unterprozessen), deren `secures` einen der Schritte `ids` nennt. */
+function approvalsNaming(lc, ids) {
+  const found = [];
+  const stack = (lc.pools || [lc]).map(p => p.nodes);
+  while (stack.length) {
+    for (const n of (stack.pop() || [])) {
+      if (Array.isArray(n.control?.secures) && n.control.secures.some(id => ids.includes(id))) found.push(n);
+      if (n.nodes) stack.push(n.nodes);
+    }
+  }
+  return found;
+}
+
 export function previewParallelize(lc, { nodeIds = [], policy = {} } = {}) {
   const proc = procOf(lc);
   if (nodeIds.length < 2) return refusal('Mindestens zwei Schritte nötig.');
@@ -348,6 +361,12 @@ export function previewMergeTasks(lc, { nodeIds = [], name = '', policy = {} } =
   if (orphaned.length) {
     return refusal(`Assoziation(en) (${orphaned.map(a => a.id).join(', ')}) verweisen auf Schritte, ` +
                    `die entfernt würden — Bündeln würde das Modell strukturell ungültig machen.`);
+  }
+  // `secures` wird nicht umgeschrieben: ob die Freigabe auch für den gebündelten Schritt gilt, ist ein Urteil.
+  const approvals = approvalsNaming(lc, drop);
+  if (approvals.length) {
+    return refusal(`Freigabe nennt in secures einen Schritt, der entfernt würde (${approvals.map(n => n.id).join(', ')}) — ` +
+                   `nach dem Bündeln könnte Regel K01 die Trennung nicht mehr prüfen.`);
   }
   return { feasible: 'full', scope: [...nodeIds], reason: '' };
 }
