@@ -66,7 +66,7 @@ export const MESSAGE_CODES = Object.freeze({
   H28: entry('hint', 'a rule set names a removed rule; the setting has no effect'),
   H29: entry('hint', 'rules new since the generator version a rule set was last checked against'),
   H30: entry('hint', 'the model declares no language and the rule set has several: a language-bound rule is not checked'),
-  H31: entry('hint', 'no language pack, or no word list, for the check language: a language-bound rule is not checked'),
+  H31: entry('hint', 'no language pack, or no word list, for the check language: a rule that needs word lists is not checked'),
   H32: entry('hint', 'K01 cannot decide an approval step'),
   H33: entry('hint', 'an approval step declares that a second person of the same role approves'),
   H34: entry('hint', 'a step looks like an approval by its name but carries no control marking'),

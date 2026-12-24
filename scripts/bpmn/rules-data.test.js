@@ -83,6 +83,21 @@ describe('the language', () => {
   test('H31 for a language whose word lists lack the list', () => {
     expect(hintsOf({ ...lc, language: 'en-GB' }, words())).toEqual([0, ['H31 Rule set "bibliothek" has no word list "bibliothekVerben" for "en": rule BIB-W01 is not checked.']]);
   });
+  // A pattern needs no word list, so a language without a pack is no obstacle: the pattern of that
+  // language, else the general one. With no language to go by (H30) it does not run, as before.
+  test('a pattern rule with byLanguage runs for a language without a pack; a word rule beside it does not', () => {
+    const pattern = { id: 'BIB-W02', check: { namePattern: { pattern: '^Buch ', byLanguage: { de: '^Medium ausleihen$', it: '^Medium ' } } },
+      messages: { default: { de: '{id} passt nicht' } },
+      tests: [{ element: { type: 'task', name: 'Medium vorgemerkt' }, language: 'de', expect: 'hit' }, { element: { type: 'task', name: 'Medium ausleihen' }, language: 'de', expect: 'ok' }] };
+    const both = (over) => inline([W01, pattern], { lang: { de: files['bibliothek/lang/de.json'] }, ...over });
+    const of = (model, profile) => { const hints = []; const r = run(model, profile, { hints }); return [own(r).map((f) => f.code), hints.map((h) => `${h.code} ${h.message}`).filter((m) => m.includes('BIB-'))]; };
+    const noPack = (language) => `H31 Rule set "bibliothek" has no language pack for "${language}": rule BIB-W01 is not checked.`;
+    expect(of({ ...lc, language: 'de' }, both())).toEqual([['BIB-W01', 'BIB-W02'], []]);
+    expect(of({ ...lc, language: 'fr' }, both())).toEqual([['BIB-W02', 'BIB-W02'], [noPack('fr')]]);
+    expect(of({ ...lc, language: 'it-CH' }, both())).toEqual([[], [noPack('it')]]);
+    expect(of(lc, both({ languages: ['de', 'en'] }))[1]).toEqual(['BIB-W01', 'BIB-W02'].map((id) =>
+      `H30 The model declares no language, and rule set "bibliothek" has several (de, en): rule ${id} is not checked.`));
+  });
   test('a rule that depends on no language runs in every one', () => {
     expect(hintsOf({ pools: [{ id: 'P', nodes: [{ id: 't', type: 'task' }] }], language: 'fr' }, inline([required]))).toEqual([1, []]);
   });

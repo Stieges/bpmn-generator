@@ -1649,7 +1649,9 @@ function runDataRules(lc, profile, { language, mute, languages }, { report, notC
     if (!isRuleEnabled(entry, profile)) continue;
     const severity = getEffectiveSeverity({ id: entry.id, defaultSeverity: entry.severity }, profile);
     const rule = compileDataRule(entry);
-    if (rule.languageBound && mute) { notChecked(rule.id, mute); continue; }
+    // A word list is data of the language, so a rule with one waits for it. A pattern with `byLanguage`
+    // needs only to know the language: without a pack (H31) it runs on the pattern of that language, else on the general one.
+    if (rule.languageBound && mute && (rule.list !== null || mute[0] !== 'H31')) { notChecked(rule.id, mute); continue; }
     if (rule.list !== null) {
       lists ??= wordListsFor(language, { packs: packs[language] });
       if (!Object.hasOwn(lists, rule.list)) {
