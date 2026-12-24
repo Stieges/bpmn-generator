@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { runPipeline } from './bpmn/pipeline.js';
 import { server } from './http-server.js';
 import { TOOLS, handleToolCall } from './mcp-bpmn-server.js';
-import { h34 } from '../tests/support/approval-hint.mjs';
+import { APPROVAL_BY_NAME, approvalByName } from '../tests/support/approval-hint.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = resolve(__dirname, '../tests/fixtures/simple-approval.json');
@@ -27,8 +27,11 @@ const WARNING = 'Task "Revise document" folgt nicht der Objekt+Verb-Konvention (
 const PREFIXED_WARNING = `[Main Pool] ${WARNING}`;
 
 // The exact serialisations (key order included) of the `validation` objects.
-const FULL_VALIDATION = `{"errors":[],"warnings":${JSON.stringify([PREFIXED_WARNING])},"infos":[],"advisories":[],"metrics":{},"xmlWarnings":[],"hints":${JSON.stringify([h34('task2', 'Approve document')])}}`;
+const FULL_VALIDATION = `{"errors":[],"warnings":${JSON.stringify([PREFIXED_WARNING])},"infos":[],"advisories":[],"metrics":{},"xmlWarnings":[],"hints":[]}`;
 const SHORT_VALIDATION = `{"errors":[],"warnings":${JSON.stringify([PREFIXED_WARNING])},"infos":[],"advisories":[],"metrics":{}}`;
+
+/** The exact serialisation of the hints of a model with an H34 (scripts/bpmn/controls.js). */
+const H34_HINTS = JSON.stringify([APPROVAL_BY_NAME]);
 
 const VIEW_ERROR = 'view "rollen" forms lanes from assignments; this model (format 1.x) carries its own lanes — translate it with node bpmn/migrate.js';
 
@@ -36,6 +39,10 @@ describe('format 1.x characterisation: library and CLI', () => {
   test('runPipeline: the exact validation object', async () => {
     const result = await runPipeline(simpleApproval());
     expect(JSON.stringify(result.validation)).toBe(FULL_VALIDATION);
+  });
+
+  test('runPipeline: the exact hints of a step called an approval', async () => {
+    expect(JSON.stringify((await runPipeline(approvalByName())).validation.hints)).toBe(H34_HINTS);
   });
 
   test('runPipeline with a catalog option throws the exact TypeError', async () => {
@@ -96,6 +103,12 @@ describe('format 1.x characterisation: HTTP', () => {
     expect(JSON.stringify(body.validation)).toBe(FULL_VALIDATION);
   });
 
+  test.each(['/generate', '/orchestrate'])('%s: the exact hints of a step called an approval', async (path) => {
+    const { status, body } = await post(`/api/v1${path}`, { logicCore: approvalByName() });
+    expect(status).toBe(200);
+    expect(JSON.stringify(body.validation.hints)).toBe(H34_HINTS);
+  });
+
   test('schema_error of an unknown node field: the exact body', async () => {
     const bad = simpleApproval();
     bad.pools[0].nodes[0].bogus = 1;
@@ -142,6 +155,11 @@ describe('format 1.x characterisation: MCP', () => {
     const j = JSON.parse(r.content[0].text);
     expect(Object.keys(j)).toEqual(['bpmnXml', 'svg', 'validation', 'diagnostics', 'compliance', 'history', 'iterations']);
     expect(JSON.stringify(j.validation)).toBe(FULL_VALIDATION);
+  });
+
+  test.each(['generate_bpmn', 'orchestrate_bpmn'])('%s: the exact hints of a step called an approval', async (name) => {
+    const r = await call(name, { logicCore: approvalByName() });
+    expect(JSON.stringify(JSON.parse(r.content[0].text).validation.hints)).toBe(H34_HINTS);
   });
 
   test('schema_error text of an unknown node field', async () => {

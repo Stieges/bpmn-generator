@@ -9,6 +9,7 @@ import { orchestrate } from '../orchestrator.js';
 import { runScenarioPipeline } from '../scenarios/pipeline.js';
 import { RuleSetRejectedError } from '../shared/rule-sets.js';
 import { writeSetTree, kx, changedRegister } from '../../tests/support/ruleset-tree.mjs';
+import { APPROVAL_BY_NAME, approvalByName } from '../../tests/support/approval-hint.mjs';
 
 const read = (path) => JSON.parse(readFileSync(new URL(`../../tests/fixtures/${path}`, import.meta.url), 'utf8'));
 const model = () => read('simple-approval.json');
@@ -70,11 +71,14 @@ describe('runPipeline', () => {
     const english = () => ({ ...model(), language: 'en' }); // without one, the set would check in its own language
     const plain = (await runPipeline(english(), {})).validation.hints;
     const { hints } = (await runPipeline(english(), { rules })).validation;
-    const approval = plain.pop(); // H34, of the rules: after the hints of the set
-    expect(approval.code).toBe('H34');
     expect(hints.slice(0, plain.length)).toEqual(plain);
-    expect(hints.slice(plain.length).map((h) => h.code)).toEqual(['H26', 'H34']);
-    expect(hints.at(-1)).toEqual(approval);
+    expect(hints.slice(plain.length).map((h) => h.code)).toEqual(['H26']);
+  });
+
+  test('the H34 of the rules comes after the hints of the set', async () => {
+    const rules = resolveRuleSet(kx({ off: ['M03'] }), { register: changedRegister() });
+    const { hints } = (await runPipeline(approvalByName(), { rules })).validation;
+    expect(hints).toEqual([expect.objectContaining({ code: 'H26' }), APPROVAL_BY_NAME]);
   });
 
   test('rulesChannel decides what may be handed over', async () => {

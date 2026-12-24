@@ -16,7 +16,7 @@ import { ProfileRejectedError } from './shared/rule-profile.js';
 import { CFG } from './shared/utils.js';
 import { getAuditPath } from './audit.js';
 import { MODEL_V2_IMPORT_NOTICE } from './bpmn/import.js';
-import { h34 } from '../tests/support/approval-hint.mjs';
+import { APPROVAL_BY_NAME, approvalByName } from '../tests/support/approval-hint.mjs';
 
 let baseUrl;
 
@@ -1311,7 +1311,7 @@ describe('views over HTTP — inline objects only, gated, bounded', () => {
     const data = await res.json();
     expect(res.status).toBe(200);
     expect(data.bpmnXml).toContain('gw_join_task1');
-    expect(data.validation.hints).toEqual([expect.objectContaining({ code: 'H01' }), h34('task2', 'Approve document')]);
+    expect(data.validation.hints).toEqual([expect.objectContaining({ code: 'H01' })]);
   });
 
   // RF1
@@ -1368,10 +1368,16 @@ describe('views over HTTP — inline objects only, gated, bounded', () => {
     expect(data.bpmnXml).toContain('gw_join_task1');
   });
 
-  test('no view and view null: the plain model, no hint but H34', async () => {
+  test.each(['/api/v1/generate', '/api/v1/orchestrate'])('%s: the H34 of a step called an approval follows the hint of the view', async (path) => {
+    const hints = async (extra) => (await (await post(path, { logicCore: approvalByName({ joined: true }), ...extra })).json()).validation.hints;
+    expect(await hints({ view: joins })).toEqual([expect.objectContaining({ code: 'H01' }), APPROVAL_BY_NAME]);
+    expect(await hints({ view: null })).toEqual([APPROVAL_BY_NAME]);
+  });
+
+  test('no view and view null: the plain model, no hints', async () => {
     for (const extra of [{}, { view: null }]) {
       const data = await (await post('/api/v1/generate', { logicCore: lc, ...extra })).json();
-      expect(data.validation.hints).toEqual([h34('task2', 'Approve document')]);
+      expect(data.validation.hints).toEqual([]);
       expect(data.bpmnXml).not.toContain('gw_join_');
     }
   });
