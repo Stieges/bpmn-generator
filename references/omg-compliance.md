@@ -4,16 +4,14 @@
 
 - [What the generated XML guarantees](#what-the-generated-xml-guarantees)
 - [Specification Sources](#specification-sources)
-- [Chapter 7 — Infrastructure](#chapter-7--infrastructure)
 - [Chapter 8 — Common Elements](#chapter-8--common-elements)
 - [Chapter 9 — Collaboration](#chapter-9--collaboration)
 - [Chapter 10 — Process](#chapter-10--process)
 - [Chapter 12 — DI (Diagram Interchange)](#chapter-12--di-diagram-interchange)
-- [Chapter 13 — Extended Elements](#chapter-13--extended-elements)
-- [Event Definitions (OMG Table 10.87)](#event-definitions-omg-table-1087)
-- [Gateway Types (OMG §10.5)](#gateway-types-omg-105)
-- [Activity Types (OMG §10.2)](#activity-types-omg-102)
-- [Bottom Markers (OMG §10.2.2)](#bottom-markers-omg-1022)
+- [Event Definitions (OMG Table 10.93)](#event-definitions-omg-table-1093)
+- [Gateway Types (OMG §10.6)](#gateway-types-omg-106)
+- [Activity Types (OMG §10.3)](#activity-types-omg-103)
+- [Bottom Markers (OMG §10.3)](#bottom-markers-omg-103)
 - [OMG 2.0.2 Compliance Sprint (March 2026)](#omg-202-compliance-sprint-march-2026)
 - [Still Open](#still-open)
 - [bpmn-moddle Integration (March 2026)](#bpmn-moddle-integration-march-2026)
@@ -31,20 +29,20 @@ each point.
 
 | Feature | OMG reference |
 |---------|---------------|
-| Single `<laneSet>` per process | §10.5 |
-| `gatewayDirection` Diverging/Converging/Mixed, `default` attribute on XOR gateways | §10.5.1 |
-| `conditionExpression` as a child element, not an attribute | §10.3.1 |
-| `<incoming>`/`<outgoing>` references on every flow node | §10.2.1 |
-| Top-level `<message>`/`<signal>`/`<error>`/`<escalation>` definitions, referenced via `messageRef`/`errorRef`/… | §8.4, §9, §10.4 |
-| Event definitions as child elements (`messageEventDefinition`, `timerEventDefinition`, …) | §10.4 |
-| Loop / multi-instance characteristics as child elements | §10.2.2 |
-| Boundary events with `attachedToRef` and `cancelActivity` | §10.4.4 |
-| `<documentation>` on process and nodes | §8.3.1 |
-| Artifacts (TextAnnotation, Group, Association) in `<artifacts>`, never in `<flowElements>` | §10.7 |
-| TextAnnotation content as a `<text>` child, never a `name` attribute | §10.7.3 |
-| Group label via `categoryValueRef` → `Category`/`CategoryValue`, never a `name` attribute | §10.7.2 |
+| Single `<laneSet>` per process | §10.8 |
+| `gatewayDirection` Diverging/Converging/Mixed, `default` attribute on XOR gateways | §10.6.1, §10.6.2 |
+| `conditionExpression` as a child element, not an attribute | §8.4.13 |
+| `<incoming>`/`<outgoing>` references on every flow node | §8.4.13 |
+| Top-level `<message>`/`<signal>`/`<error>`/`<escalation>` definitions, referenced via `messageRef`/`errorRef`/… | §8.4, §9, §10.5.5 |
+| Event definitions as child elements (`messageEventDefinition`, `timerEventDefinition`, …) | §10.5.5 |
+| Loop / multi-instance characteristics as child elements | §10.3.8 |
+| Boundary events with `attachedToRef` and `cancelActivity` | §10.5.4 |
+| `<documentation>` on process and nodes | §8.3.2 |
+| Artifacts (TextAnnotation, Group, Association) in `<artifacts>`, never in `<flowElements>` | §8.4.1 |
+| TextAnnotation content as a `<text>` child, never a `name` attribute | §8.4.1 |
+| Group label via `categoryValueRef` → `Category`/`CategoryValue`, never a `name` attribute | §8.4.1 |
 | Collapsed pool: `<participant>` without `processRef` | §9.3 |
-| DI: `isHorizontal="true"` on pool/lane shapes, label bounds as `<dc:Bounds>`, edge endpoints clipped to the shape outline | §12.1 |
+| DI: `isHorizontal="true"` on pool/lane shapes, label bounds as `<dc:Bounds>`, edge endpoints clipped to the shape outline | §12.2.3 |
 | Every file re-parsed through bpmn-moddle before it is written (`--strict` makes any warning fatal) | — |
 
 **Why the artifact rules matter if you ever hand-write XML:** an Artifact (TextAnnotation, Group,
@@ -121,19 +119,14 @@ the same standard-ahead-of-its-readers split as BPMN. Version index: <https://ww
 
 ---
 
-## Chapter 7 — Infrastructure
-
-| OMG Section | Requirement | Status | File:Function |
-|-------------|------------|--------|---------------|
-| §7.1 | definitions xmlns + targetNamespace | Implemented | bpmn-xml.js:L20 (generateBpmnXml) |
-| §7.2 | Association (sourceRef, targetRef, directed) | Implemented | bpmn-xml.js:L244 |
-
 ## Chapter 8 — Common Elements
 
 | OMG Section | Requirement | Status | File:Function |
 |-------------|------------|--------|---------------|
-| §8.3.1 | Documentation on FlowElements | Implemented | bpmn-xml.js:generateBpmnXml |
-| §8.4 | Top-Level Definitions (Message, Signal, Error, Escalation) | Implemented | bpmn-xml.js:collectTopLevelDefinitions |
+| §8.2.1 | definitions xmlns + targetNamespace | Implemented | bpmn-xml.js:L20 (generateBpmnXml) |
+| §8.3.2 | Documentation on FlowElements | Implemented | bpmn-xml.js:generateBpmnXml |
+| §8.4.1 | Association (sourceRef, targetRef, directed) | Implemented | bpmn-xml.js:L244 |
+| §8.4, §10.5.5 | Top-Level Definitions (Message, Signal, Error, Escalation) | Implemented | bpmn-xml.js:collectTopLevelDefinitions |
 
 ## Chapter 9 — Collaboration
 
@@ -150,28 +143,30 @@ the same standard-ahead-of-its-readers split as BPMN. Version index: <https://ww
 
 | OMG Section | Requirement | Status | File:Function |
 |-------------|------------|--------|---------------|
-| §10.2.1 | Process, SubProcess, laneSet as child of process | Implemented | bpmn-xml.js:generateBpmnXml |
-| §10.2.2 | Loop / Multi-Instance Characteristics | Implemented | bpmn-xml.js:generateBpmnXml |
-| §10.3.1 | Sequence Flow with conditionExpression (child element); the SVG's conditional marker only where it is written and the source is an Activity | Implemented | topology.js:resolveFlowSemantics, bpmn-xml.js:generateBpmnXml, svg.js |
-| §10.3.1 | incoming/outgoing references on FlowNodes | Implemented | bpmn-xml.js:generateBpmnXml |
-| Start Event (§10.4.2) | Start Event (at least 1 per process) | Implemented | rules.js:S01 |
-| End Event (§10.4.2) | End Event (at least 1 per process) | Implemented | rules.js:S02 |
+| §10.1, §10.3.5, §10.8 | Process, SubProcess, laneSet as child of process | Implemented | bpmn-xml.js:generateBpmnXml |
+| §10.3.8 | Loop / Multi-Instance Characteristics | Implemented | bpmn-xml.js:generateBpmnXml |
+| §8.4.13 | Sequence Flow with conditionExpression (child element); the SVG's conditional marker only where it is written and the source is an Activity | Implemented | topology.js:resolveFlowSemantics, bpmn-xml.js:generateBpmnXml, svg.js |
+| §8.4.13 | incoming/outgoing references on FlowNodes | Implemented | bpmn-xml.js:generateBpmnXml |
+| Start Event (§10.5.2) | Start Event (at least 1 per process) | Implemented | rules.js:S01 |
+| End Event (§10.5.3) | End Event (at least 1 per process) | Implemented | rules.js:S02 |
 | Intermediate Catch Event | Intermediate event, catch side | Implemented | bpmn-xml.js:buildFlowNode |
 | Intermediate Throw Event | Intermediate event, throw side | Implemented | bpmn-xml.js:buildFlowNode |
-| Boundary Event (§10.4.4) | Boundary Event (attachedToRef, cancelActivity) — at every nesting level | Implemented | bpmn-xml.js:buildFlowNode, rules.js:S08, rules.js:S13 |
-| Start Event (§10.4.2, Table 10.84) | `StartEvent#isInterrupting` — only `false` is written (default true), at every nesting level; read back by both importers | Implemented | bpmn-xml.js:buildFlowNode, import.js, moddle-import.js |
-| §10.2.1 | SubProcess `flowElements` are content, `isExpanded` is presentation (DI only) | Implemented | bpmn-xml.js:buildFlowNode |
-| §10.5 | LaneSet (one laneSet per Process) | Implemented | bpmn-xml.js:generateBpmnXml |
-| §10.5.1 | gatewayDirection attribute (Diverging/Converging/Mixed) | Implemented | topology.js:inferGatewayDirections |
-| §10.5.1 | Default Flow on XOR/Inclusive Gateway — XML `default` and SVG slash from one decision | Implemented | topology.js:resolveFlowSemantics, bpmn-xml.js:generateBpmnXml, svg.js |
-| §10.5.1 | conditionExpression on non-default outgoing flows | Implemented | bpmn-xml.js:generateBpmnXml |
-| Data Object Reference (§10.6) | Data Objects | Implemented | bpmn-xml.js:generateBpmnXml, svg.js:renderDataArtifact |
-| Data Store Reference (§10.6) | Data Stores | Implemented | bpmn-xml.js:generateBpmnXml, svg.js:renderDataArtifact |
-| Data Association (§10.6) | DataInputAssociation / DataOutputAssociation on activities and events, at any depth: read on import as directed associations (reference → element, element → reference). Format 2.1 output writes the data access of an activity natively: a DataInputAssociation from the reference to the activity's placeholder property per read, a DataOutputAssociation per write, one shared DataObject per process and item (also for nested references), a root DataStore per store, and an access not recorded as a plain undirected association. 1.x output still writes plain directed associations | Partial | import.js:readDataAssociations, moddle-import.js:readDataAssociations, bpmn-xml.js:linkDerivedData |
-| §10.7 | Artifacts in `<artifacts>`, not `<flowElements>` (tProcess sequence) | Implemented | bpmn-xml.js:buildProcess |
-| §10.7.1 | Association (sourceRef, targetRef, associationDirection) | Implemented | bpmn-xml.js:generateBpmnXml |
-| Group (§10.7.2) | Group label via categoryValueRef → Category/CategoryValue | Implemented | bpmn-xml.js:buildCategoryForGroup |
-| Text Annotation (§10.7.3) | TextAnnotation content in a `<text>` child, not `name` | Implemented | bpmn-xml.js:buildNodeAttrs |
+| Boundary Event (§10.5.4) | Boundary Event (attachedToRef, cancelActivity) — at every nesting level | Implemented | bpmn-xml.js:buildFlowNode, rules.js:S08, rules.js:S13 |
+| Start Event (§10.5.2, Table 10.87) | `StartEvent#isInterrupting` — only `false` is written (default true), at every nesting level; read back by both importers | Implemented | bpmn-xml.js:buildFlowNode, import.js, moddle-import.js |
+| §10.3.5 | SubProcess `flowElements` are content, `isExpanded` is presentation (DI only) | Implemented | bpmn-xml.js:buildFlowNode |
+| §10.8 | LaneSet (one laneSet per Process) | Implemented | bpmn-xml.js:generateBpmnXml |
+| §10.6.1 | gatewayDirection attribute (Diverging/Converging/Mixed) | Implemented | topology.js:inferGatewayDirections |
+| §8.4.13, §10.6.2, §10.6.3 | Default Flow on XOR/Inclusive Gateway — XML `default` and SVG slash from one decision | Implemented | topology.js:resolveFlowSemantics, bpmn-xml.js:generateBpmnXml, svg.js |
+| §8.4.13 | conditionExpression on non-default outgoing flows | Implemented | bpmn-xml.js:generateBpmnXml |
+| Data Object Reference (§10.4.1) | Data Objects | Implemented | bpmn-xml.js:generateBpmnXml, svg.js:renderDataArtifact |
+| Data Store Reference (§10.4.1) | Data Stores | Implemented | bpmn-xml.js:generateBpmnXml, svg.js:renderDataArtifact |
+| Data Association (§10.4.1) | DataInputAssociation / DataOutputAssociation on activities and events, at any depth: read on import as directed associations (reference → element, element → reference). Format 2.1 output writes the data access of an activity natively: a DataInputAssociation from the reference to the activity's placeholder property per read, a DataOutputAssociation per write, one shared DataObject per process and item (also for nested references), a root DataStore per store, and an access not recorded as a plain undirected association. 1.x output still writes plain directed associations | Partial | import.js:readDataAssociations, moddle-import.js:readDataAssociations, bpmn-xml.js:linkDerivedData |
+| §8.4.1 | Artifacts in `<artifacts>`, not `<flowElements>` (tProcess sequence) | Implemented | bpmn-xml.js:buildProcess |
+| §8.4.1 | Association (sourceRef, targetRef, associationDirection) | Implemented | bpmn-xml.js:generateBpmnXml |
+| Group (§8.4.1) | Group label via categoryValueRef → Category/CategoryValue | Implemented | bpmn-xml.js:buildCategoryForGroup |
+| Text Annotation (§8.4.1) | TextAnnotation content in a `<text>` child, not `name` | Implemented | bpmn-xml.js:buildNodeAttrs |
+| §10.3.5 | Event Sub-Process (isEventSubProcess) | Implemented | svg.js:renderActivity |
+| §10.3.5 | Transaction SubProcess (double border, Cancel) | Implemented | types.js:L31, svg.js:L405 |
 
 > Artifacts extend `tArtifact` → `tBaseElement`, which declares only `id`; `name` is introduced by
 > `tFlowElement`. It is therefore illegal on TextAnnotation, Group and Association, and each keeps
@@ -183,19 +178,12 @@ the same standard-ahead-of-its-readers split as BPMN. Version index: <https://ww
 
 | OMG Section | Requirement | Status | File:Function |
 |-------------|------------|--------|---------------|
-| §12.1 | BPMNShape (isHorizontal, isExpanded, isMarkerVisible) | Implemented | bpmn-xml.js:generateBpmnXml |
-| §12.1 | BPMNLabel Bounds for Events/Gateways | Implemented | bpmn-xml.js:generateBpmnXml |
+| §12.2.3.3 | BPMNShape (isHorizontal, isExpanded, isMarkerVisible) | Implemented | bpmn-xml.js:generateBpmnXml |
+| §12.2.3.7 | BPMNLabel Bounds for Events/Gateways | Implemented | bpmn-xml.js:generateBpmnXml |
 | §12.2 | BPMNEdge with di:waypoint | Implemented | bpmn-xml.js:generateBpmnXml |
 | §12.2 | Edge Label Bounds | Implemented | bpmn-xml.js:generateBpmnXml |
 
-## Chapter 13 — Extended Elements
-
-| OMG Section | Requirement | Status | File:Function |
-|-------------|------------|--------|---------------|
-| §13.1 | Event Sub-Process (isEventSubProcess) | Implemented | svg.js:renderActivity |
-| §13.2.2 | Transaction SubProcess (double border, Cancel) | Implemented | types.js:L31, svg.js:L405 |
-
-## Event Definitions (OMG Table 10.87)
+## Event Definitions (OMG Table 10.93)
 
 | Event Type | Start | Intermediate Catch | Intermediate Throw | End | Boundary | File |
 |------------|-------|-------------------|-------------------|-----|----------|------|
@@ -210,7 +198,7 @@ the same standard-ahead-of-its-readers split as BPMN. Version index: <https://ww
 | Cancel | — | — | — | Implemented | Implemented | icons.js, bpmn-xml.js |
 | Terminate | — | — | — | Implemented | — | icons.js, bpmn-xml.js |
 
-## Gateway Types (OMG §10.5)
+## Gateway Types (OMG §10.6)
 
 | Gateway Type | Rendering | Direction | Validation | File |
 |--------------|-----------|-----------|------------|------|
@@ -220,7 +208,7 @@ the same standard-ahead-of-its-readers split as BPMN. Version index: <https://ww
 | Event-Based Gateway (exclusive: double ring unless `instantiate`; parallel: outlined plus) | Implemented | Implemented | — | svg.js, topology.js |
 | Complex Gateway | Implemented | Implemented | — | svg.js, topology.js |
 
-## Activity Types (OMG §10.2)
+## Activity Types (OMG §10.3)
 
 | Activity Type | XML Tag | Icon | Marker | File |
 |---------------|---------|------|--------|------|
@@ -237,7 +225,7 @@ the same standard-ahead-of-its-readers split as BPMN. Version index: <https://ww
 | Call Activity | Implemented | Bold border | Implemented | svg.js |
 | Transaction | Implemented | Double border, [+] Marker when collapsed | Implemented | types.js:L31, svg.js:L405 |
 
-## Bottom Markers (OMG §10.2.2)
+## Bottom Markers (OMG §10.3)
 
 | Marker | Status | File |
 |--------|--------|------|
