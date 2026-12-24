@@ -49,7 +49,7 @@ import { validateLogicCoreSchema } from './schema-gate.js';
 // Statically imported (not `await import` inside a test) so `describe` bodies can enumerate the
 // table and generate one case per entry — a dynamic import cannot be awaited during collection.
 import { OMG_NODE_FIELD_SCOPE as OMG_FIELD_SPECS, ARTIFACT_TYPES as ARTIFACT_TYPE_SET, SUPPORTED_NODE_TYPES } from './types.js';
-import { h34 } from '../../tests/support/approval-hint.mjs';
+import { APPROVAL_BY_NAME } from '../../tests/support/approval-hint.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const fixturesDir = resolve(__dirname, '../../tests/fixtures');
@@ -4582,6 +4582,12 @@ describe('CLI format 2.0 and --catalog', () => {
     expect(res.stdout).toMatch(/Process doc/);
   }, 30_000);
 
+  test('the CLI prints the H34 of a step called an approval, and --strict passes', async () => {
+    const res = await run([resolve('../tests/fixtures/controls/raumbuchung-genehmigen.json'), '<out>', '--strict']);
+    expect(res.status).toBe(0);
+    expect(res.stdout.split('\n').filter((l) => l.startsWith('ℹ'))).toEqual([`ℹ [H34] ${APPROVAL_BY_NAME.message}`]);
+  }, 30_000);
+
   test('a 1.x fixture\'s CLI output is unchanged', async () => {
     const { fs } = await mod();
     const res = await run([resolve('../tests/fixtures/simple-approval.json'), '<out>']);
@@ -4589,7 +4595,6 @@ describe('CLI format 2.0 and --catalog', () => {
     expect(res.xml).toBe(fs.readFileSync(resolve('../tests/fixtures/simple-approval.expected.bpmn'), 'utf8'));
     const out = res.stdout.match(/BPMN 2\.0 XML → (.*)\.bpmn\n/)[1];
     expect(res.stdout.split(out).join('<out>')).toBe([
-      `ℹ [H34] ${h34('task2', 'Approve document').message}`,
       '✓ Logic-Core validated (structural soundness OK)',
       '✓ BPMN 2.0 XML → <out>.bpmn',
       '✓ SVG preview → <out>.svg',

@@ -350,10 +350,10 @@ function hasEntry(name, entries, lengths) {
   return words.some((_, i) => lengths.some((n) => entries.has(words.slice(i, i + n).join(' '))));
 }
 
-/** The activities without `control` whose name has an approval word in it. */
-function approvalsByName(all, entries) {
+/** The activities without `control` whose name has an approval word in it; an automatic step approves nothing. */
+function approvalsByName(all, entries, context) {
   const lengths = [...new Set([...entries].map((e) => e.split(' ').length))];
-  return all.filter(({ node }) => isActivity(node.type) && (node.control === undefined || node.control === null)
+  return all.filter(({ node }) => isActivity(node.type) && !isAutomatic({ node }, context) && (node.control === undefined || node.control === null)
     && typeof node.name === 'string' && hasEntry(node.name, entries, lengths));
 }
 
@@ -396,7 +396,7 @@ export function checkK01(lc, { controls = null, approvalWords = new Set(), hint 
       messages.push(`Approval step ${quote(id)} is performed by the role ${role}, which also performs the step(s) it secures: ${performed}.`);
     }
   }
-  for (const step of approvalsByName(drawn.all, approvalWords)) {
+  for (const step of approvalsByName(drawn.all, approvalWords, context)) {
     const { id, name } = step.node;
     hints.add('H34', step, () => `Step ${quote(id)} (${quote(name)}) looks like an approval by its name; mark it with control { "type": "approval" } so K01 checks it.`, [id]);
   }

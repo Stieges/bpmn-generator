@@ -10,13 +10,13 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { h34 } from '../tests/support/approval-hint.mjs';
+import { APPROVAL_BY_NAME, approvalByName } from '../tests/support/approval-hint.mjs';
 
 const SERVER = fileURLToPath(new URL('./http-server.js', import.meta.url));
 const simpleApproval = () => JSON.parse(readFileSync(new URL('../tests/fixtures/simple-approval.json', import.meta.url), 'utf8'));
 // The pinned serialisation of simple-approval's validation (scripts/format1-responses.test.js).
 const PREFIXED_WARNING = '[Main Pool] Task "Revise document" folgt nicht der Objekt+Verb-Konvention (z.B. "Antrag prüfen"). Heuristik — exakte Wortartprüfung: M05/M06.';
-const FULL_VALIDATION = `{"errors":[],"warnings":${JSON.stringify([PREFIXED_WARNING])},"infos":[],"advisories":[],"metrics":{},"xmlWarnings":[],"hints":${JSON.stringify([h34('task2', 'Approve document')])}}`;
+const FULL_VALIDATION = `{"errors":[],"warnings":${JSON.stringify([PREFIXED_WARNING])},"infos":[],"advisories":[],"metrics":{},"xmlWarnings":[],"hints":[]}`;
 const SHORT_VALIDATION = `{"errors":[],"warnings":${JSON.stringify([PREFIXED_WARNING])},"infos":[],"advisories":[],"metrics":{}}`;
 
 // The server reads BPMN_API_KEY when it is loaded, and an LLM provider from OPENAI_API_KEY per request.
@@ -115,6 +115,14 @@ describe('BPMN_NAMING: a broken word-list overlay', () => {
 
   // Unique per run: the audit log outlives the test run.
   const uniqueId = (name) => `naming-${name}-${Date.now()}-${process.pid}`;
+
+  test('/api/v1/generate: a model without language still gets H34, whose words are no naming data', async () => {
+    await withBrokenOverlay(async ({ post }) => {
+      const { language, ...lc } = approvalByName();
+      const { status, text } = await post('/api/v1/generate', { logicCore: lc });
+      expect([status, JSON.parse(text).validation?.hints]).toEqual([200, [APPROVAL_BY_NAME]]);
+    });
+  }, 60_000);
 
   for (const [path, pinned] of [['/api/v1/generate', FULL_VALIDATION], ['/api/v1/validate', SHORT_VALIDATION]]) {
     test(`${path}: 500 "naming data unavailable" without the path; a model without language still succeeds`, async () => {

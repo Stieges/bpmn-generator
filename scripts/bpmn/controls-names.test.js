@@ -36,6 +36,24 @@ describe('generate', () => {
     expect(await h34({}, lc)).toEqual([]);
   });
 
+  test('an automatic step is no approval, a step of a person is', () => {
+    const named = (types) => {
+      const lc = { language: 'de', id: 'P', name: 'P', lanes: [{ id: 'L', name: 'Ausleihe' }], nodes: types.map((type) => ({ id: type, type, name: 'Freigabe senden', lane: 'L' })), edges: [] };
+      const hints = [];
+      runRules(lc, null, undefined, { hints });
+      return only(hints).map((h) => h.elements[0]);
+    };
+    expect(named(['serviceTask', 'scriptTask', 'businessRuleTask', 'sendTask', 'receiveTask'])).toEqual([]);
+    expect(named(['task', 'userTask', 'manualTask', 'callActivity'])).toEqual(['task', 'userTask', 'manualTask', 'callActivity']);
+  });
+
+  test('in format 2.x an automatic step with a performer is a step of a person', async () => {
+    const step = (id, more) => ({ id, type: 'sendTask', name: 'Freigabe senden', ...more });
+    const lc = { $schemaVersion: '2.2', catalog: 'c.json', language: 'de', id: 'P', name: 'P', edges: [{ source: 's', target: 'x' }, { source: 'x', target: 'y' }, { source: 'y', target: 'e' }],
+      nodes: [{ id: 's', type: 'startEvent', name: 'Buch bestellt' }, step('x'), step('y', { assignments: [{ type: 'D', actor: 'desk' }] }), { id: 'e', type: 'endEvent', name: 'Buch freigegeben' }] };
+    expect((await h34({ catalog: { actors: [{ id: 'desk', name: 'Ausleihe', kind: 'role' }] } }, lc)).map((h) => h.elements)).toEqual([['y']]);
+  });
+
   test('XML and SVG do not depend on it', async () => {
     const off = { ruleProfile: { layers: { controls: { enabled: false } } } };
     const [a, b] = [await runPipeline(model()), await runPipeline(model(), off)];

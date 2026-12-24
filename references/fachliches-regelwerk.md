@@ -1018,7 +1018,11 @@ counts as the performer of an automatic step, so naming such a step in `secures`
 
 **A step without the marking.** On generate, an activity that has a word of the list `approvalWords` in
 its name gets hint H34, which asks for the marking. It is a guess by the name and never more than a
-hint. The shipped list is short on purpose (`references/rulesets/controls/lang/`): freigeben, genehmigen,
+hint. An automatic step gets no H34, "Freigabe senden" for example: in 1.x that is every `serviceTask`,
+`scriptTask`, `businessRuleTask`, `sendTask` and `receiveTask`, in 2.x one of these without a performer in
+its `assignments`. So choose the task type that says a person acts (`userTask`, `manualTask`).
+
+The shipped list is short on purpose (`references/rulesets/controls/lang/`): freigeben, genehmigen,
 Freigabe, Genehmigung; approve, approval, authorize, authorise, authorization, authorisation. Whole words
 count, so "Freigabeliste" does not. A rule set changes the list with a language pack, for example
 `"add": { "approvalWords": ["zeichnen"] }`. In a model without `language` the German and the English words count.
@@ -1038,7 +1042,7 @@ where K01 gives hint H32. The table does not depend on whether K01 is switched o
 500 approval steps and 50 names in a cell, with the rest counted. A role stands there by the name of its
 innermost lane. When two different roles in one row (who performs, who approves) have the same name, those
 stand with their path, "Ausleihe / Führungskraft", and when the paths are the same too, with the name of
-the pool before it; of a path deeper than ten lanes the ten innermost are shown. A finding or hint names
+the pool before it; of a path deeper than ten lanes the ten innermost are shown, after `…`. A finding or hint names
 only the role of the approval, so it always uses the plain name.
 
 ### Setting the marking in VS Code

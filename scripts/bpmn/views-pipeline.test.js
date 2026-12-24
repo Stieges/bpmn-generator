@@ -13,7 +13,7 @@ import { runPipeline } from './pipeline.js';
 import { ViewRejectedError, resolveViewOptions } from '../shared/view.js';
 import { loadNamedRuleProfile } from '../shared/rule-profile.js';
 import { rulesDirPath } from '../shared/resource-paths.js';
-import { h34 } from '../../tests/support/approval-hint.mjs';
+import { APPROVAL_BY_NAME, approvalByName } from '../../tests/support/approval-hint.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixture = (file) => readFileSync(resolve(root, 'tests/fixtures', file), 'utf8');
@@ -28,7 +28,6 @@ describe('runPipeline — view', () => {
     expect(result.svg).toContain('gw_join_task1');
     expect(result.validation.hints).toEqual([
       { code: 'H01', message: expect.stringContaining('gw_join_task1'), elements: ['gw_join_task1', 'task1', 'flow_gw_join_task1_task1'] },
-      h34('task2', 'Approve document'),
     ]);
   });
 
@@ -36,11 +35,17 @@ describe('runPipeline — view', () => {
     ['no view', {}],
     ['the default view', { view: viewPath('default') }],
     ['view: null (not given, as over MCP and HTTP)', { view: null }],
-  ])('%s: XML and SVG equal the committed golden files, no hint but H34', async (_, opts) => {
+  ])('%s: XML and SVG equal the committed golden files, no hints', async (_, opts) => {
     const result = await runPipeline(simpleApproval(), opts);
     expect(result.bpmnXml).toBe(fixture('simple-approval.expected.bpmn'));
     expect(result.svg).toBe(fixture('simple-approval.expected.svg'));
-    expect(result.validation.hints).toEqual([h34('task2', 'Approve document')]);
+    expect(result.validation.hints).toEqual([]);
+  });
+
+  test('the H34 of a step called an approval follows the H01 of the view, and comes without one', async () => {
+    const hints = async (opts) => (await runPipeline(approvalByName({ joined: true }), opts)).validation.hints;
+    expect(await hints({ view: viewPath('explicit-joins') })).toEqual([expect.objectContaining({ code: 'H01' }), APPROVAL_BY_NAME]);
+    for (const opts of [{}, { view: viewPath('default') }, { view: null }]) expect(await hints(opts)).toEqual([APPROVAL_BY_NAME]);
   });
 
   test('the caller\'s model and view are not changed', async () => {

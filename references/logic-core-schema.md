@@ -182,7 +182,7 @@ nothing in the drawing.
 
 Approval steps with a `risk` are listed in the control overview of the process document (`--doc`).
 Rule K01 judges every marked step, see [Rule K01](fachliches-regelwerk.md#rule-k01-segregation-of-duties-between-performing-and-approving).
-A step called an approval without the marking ("Rechnung freigeben", "Approve order") gets hint H34 on generate.
+A step called an approval without the marking ("Rechnung freigeben", "Approve order") gets hint H34 on generate, unless it is automatic.
 A `control` on an event, a gateway or an artifact is dropped from the XML and reported by rule S15.
 
 ### Node Type Values
