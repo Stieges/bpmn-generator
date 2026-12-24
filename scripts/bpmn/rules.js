@@ -20,7 +20,7 @@ import { loadRuleProfile, isRuleEnabled, getEffectiveSeverity, auditProfile, ass
 import { buildRuleCatalog, profileContext } from '../shared/rule-catalog.js';
 import { registerRule } from '../shared/rule-register.js';
 import { hintCollector, optimizationParams, paramsFor, profileOrRuleSet } from '../shared/rule-sets.js';
-import { assertMessageLanguage, compileDataRule, messageLanguages, renderMessage } from '../shared/data-rules.js';
+import { assertMessageLanguage, compileDataRule, cutText, messageLanguages, renderMessage } from '../shared/data-rules.js';
 import { boundText } from '../shared/safe-text.js';
 import {
   isEvent, isGateway, isBoundaryEvent, isArtifact, isContainerNode, CONTAINER_TYPES, TASK_TYPES,
@@ -1609,10 +1609,10 @@ function unspoken(language, { setName, languages, packs }) {
 /**
  * How much the data rules of one run may write out. They come from anywhere, and there can be
  * hundreds of them on a model with thousands of elements. Every rule with a hit writes out its first
- * finding; what is left of the budget goes to the errors, then the warnings, then the infos. What is
- * beyond is counted, per rule in one finding of its severity, so no verdict gets lost.
+ * finding, cut to `late` characters once the budget is spent; what is left of it goes to further
+ * findings. Both go to the errors first, then the warnings, then the infos. What is beyond is counted, per rule in one finding of its severity, so no verdict gets lost.
  */
-const DATA_FINDINGS = { perRule: 200, chars: 128 * 1024, overhead: 40, pool: 200 }; // overhead: what each one costs in an answer besides its text
+const DATA_FINDINGS = { perRule: 200, chars: 128 * 1024, overhead: 40, pool: 200, late: 200 }; // overhead: what each one costs in an answer besides its text
 
 const BUDGET_ORDER = ['ERROR', 'WARNING', 'INFO'];
 
@@ -1672,13 +1672,15 @@ function runDataRules(lc, profile, { language, mute, languages }, { report, notC
   let budget = DATA_FINDINGS.chars;
   const writeNext = ({ entry, param, hits, messages }) => {
     const { prefix, hit } = hits[messages.length];
-    const message = prefix + renderMessage(entry, hit.key, { ...hit.args, param }, languages);
+    const text = prefix + renderMessage(entry, hit.key, { ...hit.args, param }, languages);
+    const message = budget > 0 ? text : cutText(text, DATA_FINDINGS.late);
     budget -= message.length + DATA_FINDINGS.overhead;
     messages.push(message);
   };
   const found = runs.filter((run) => run.count > 0);
-  for (const run of found) writeNext(run);
-  for (const run of [...found].sort((x, y) => BUDGET_ORDER.indexOf(x.severity) - BUDGET_ORDER.indexOf(y.severity))) {
+  const bySeverity = [...found].sort((x, y) => BUDGET_ORDER.indexOf(x.severity) - BUDGET_ORDER.indexOf(y.severity));
+  for (const run of bySeverity) writeNext(run);
+  for (const run of bySeverity) {
     while (budget > 0 && run.messages.length < run.hits.length) writeNext(run);
   }
   for (const { rule, severity, count, messages } of found) {

@@ -130,6 +130,17 @@ describe('how much the rules of a set may say', () => {
     expect(new Set(listed.map((f) => f.code)).size).toBe(50);
     expect(own(run(many(1), inline(rules)))).toHaveLength(50); // nothing to count, no line for it
   });
+  test('with the budget spent, the first finding of a rule is cut; the rules with ERROR come before that', () => {
+    const nameLength = { nameLength: { max: 1 } };
+    const tests = [{ element: { type: 'task', name: 'ab' }, expect: 'hit' }, { element: { type: 'task', name: 'a' }, expect: 'ok' }];
+    const rules = Array.from({ length: 400 }, (_, i) => ({ ...required, id: `BIB-${i}`, severity: i === 399 ? 'ERROR' : 'WARNING', check: nameLength, tests, messages: { default: { de: '{name}'.repeat(5) } } }));
+    const model = { id: 'p', nodes: [{ id: 't', type: 'task', name: 'y'.repeat(300) }], edges: [] };
+    const found = own(run(model, inline(rules)));
+    expect(found.map((f) => f.code)).toEqual(rules.map((r) => r.id));
+    expect(found[399].message.length).toBeGreaterThan(900);
+    expect(found[398].message).toBe(`${'y'.repeat(200)}…`);
+    expect(found.reduce((n, f) => n + f.message.length, 0)).toBeLessThan(128 * 1024 + 400 * 201);
+  });
   test('the budget serves ERROR, then WARNING, then INFO; the findings stay in the order of the set', () => {
     const rules = ['INFO', 'INFO', 'INFO', 'INFO', 'WARNING', 'WARNING', 'ERROR', 'ERROR'].map((severity, i) => ({ ...required, id: `BIB-${i}`, severity, messages: { default: { de: 'x'.repeat(500) } } }));
     const found = own(run(flat(300), inline(rules)));
