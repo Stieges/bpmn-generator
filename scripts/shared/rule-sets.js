@@ -1,0 +1,300 @@
+/**
+ * Rule sets — finding them and loading the chain a set builds on.
+ *
+ * A set (references/ruleset-schema.json) switches rules, sets their severity and parameters, and
+ * may bring rules of its own. It builds on other sets through `extends`; the shipped sets of the
+ * rule register always lie at the bottom.
+ *
+ * A set is untrusted input, wherever it comes from: size and depth are bounded before the schema
+ * reads it, a rule file has to lie inside the folder of its set, a set found by name inside the
+ * folder it was searched in, and only the shipped sets bring checks in code.
+ *
+ * `channel` says who hands the set over, and with it what the set may do:
+ *  - `library` (also the CLI): a name, a path to a set.json, or an object;
+ *  - `mcp`: a name only, because the argument comes from a language model;
+ *  - `http`: an object only, extending shipped sets only, without `namePattern`; no file is read.
+ */
+import { readFileSync, realpathSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import Ajv2020 from 'ajv/dist/2020.js';
+import { ruleSchemaPath, rulesetSchemaPath, rulesetsDirPath } from './resource-paths.js';
+import { REGISTER, SHIPPED_SETS } from './rule-register.js';
+import {
+  PROFILE_LIMITS, ProfileRejectedError, describeSchemaError, exceedsBounds, isPlainObject, jsonErrorLocation,
+  profileFileCandidates, quoteForMessage, readBoundedJsonText,
+} from './rule-profile.js';
+
+/** Hard limits on rule set input. */
+export const RULESET_LIMITS = Object.freeze({
+  fileBytes: 262144,     // a set.json or a rule file, checked before it is read
+  inlineBytes: 262144,   // a set given as an object
+  extendsDepth: 8,
+  rulesPerSet: 500,
+  langpackBytes: 131072,
+  listEntries: 5000,     // entries of one language pack, over all its lists
+  depth: 8,              // object/array nesting
+});
+
+export const SET_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+const CHANNELS = ['library', 'mcp', 'http'];
+
+/** A rule set that is refused. A ProfileRejectedError, so that the HTTP API answers it with 400 `profile_error`. */
+export class RuleSetRejectedError extends ProfileRejectedError {
+  constructor(message) {
+    super(message);
+    this.name = 'RuleSetRejectedError';
+  }
+}
+
+const refuse = (message) => { throw new RuleSetRejectedError(message); };
+
+const ajv = new Ajv2020({ allErrors: true, strict: true });
+const validSet = ajv.compile(JSON.parse(readFileSync(rulesetSchemaPath(), 'utf8')));
+const validRule = ajv.compile(JSON.parse(readFileSync(ruleSchemaPath(), 'utf8')));
+
+function assertSchema(value, validate, who, kind) {
+  if (validate(value)) return;
+  const listed = validate.errors.slice(0, PROFILE_LIMITS.schemaErrors).map(describeSchemaError);
+  if (validate.errors.length > listed.length) listed.push(`… and ${validate.errors.length - listed.length} more`);
+  refuse(`${who} does not match the ${kind} schema: ${listed.join('; ')}`);
+}
+
+function assertBounds(value, who) {
+  const bound = exceedsBounds(value, RULESET_LIMITS);
+  if (bound) refuse(`${who} is ${bound}`);
+}
+
+function readJson(path, who) {
+  let text;
+  try {
+    text = readBoundedJsonText(path, { label: who, maxBytes: RULESET_LIMITS.fileBytes }).replace(/^\uFEFF/, '');
+  } catch (err) {
+    if (err instanceof ProfileRejectedError) refuse(err.message);
+    throw err;
+  }
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch (err) {
+    refuse(`${who} is not valid JSON at ${jsonErrorLocation(text, err)}`);
+  }
+  assertBounds(value, who);
+  return value;
+}
+
+// ─── Finding a set ───
+
+/** The real path of `path`, or null when nothing is there. */
+function realOrNull(path, who) {
+  try {
+    return realpathSync(path);
+  } catch (err) {
+    if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return null;
+    return refuse(`${who} cannot be read (${err.code ?? 'error'})`);
+  }
+}
+
+/** Does the real path `path` lie below the real path `folder`? */
+function isInside(folder, path) {
+  const way = relative(folder, path);
+  return way !== '' && way !== '..' && !way.startsWith(`..${sep}`) && !isAbsolute(way);
+}
+
+/** `<folder>/<file>` when it is there; a link that leaves the folder is refused. */
+function fileIn(folder, file, who) {
+  const root = realOrNull(folder, who);
+  const real = root && realOrNull(join(folder, file), who);
+  if (!real) return null;
+  if (!isInside(root, real)) refuse(`${who} points outside ${folder}`);
+  return { path: join(folder, file), real };
+}
+
+// `controls` is reserved before the set of that name ships, so that nobody has to rename one later.
+const isReserved = (name) => SHIPPED_SETS.includes(name) || name === 'controls' || name.startsWith('generator-');
+
+/**
+ * Where a name leads: to the folder of a set, or, with `viewProfileDir`, to a rule profile as
+ * `loadNamedRuleProfile` finds it (`strict`, `custom/<name>`, a leading `rules/`).
+ * @param {string} name
+ * @param {{ rulesDirs?: string[], siblingDir?: string|null, viewProfileDir?: string|null }} [places] -
+ *   the folders searched after the shipped sets; `viewProfileDir` only for the name a view gives
+ * @returns {{ kind: 'set', dir: string } | { kind: 'profile', path: string }}
+ * @throws {RuleSetRejectedError} found nowhere, in two places, or a reserved name outside the shipped sets
+ */
+export function findSet(name, { rulesDirs = [], siblingDir = null, viewProfileDir = null } = {}) {
+  const shown = quoteForMessage(name);
+  const who = `rule set ${shown}`;
+  const folders = [rulesetsDirPath(), ...(siblingDir ? [siblingDir] : []), ...rulesDirs];
+  const hits = [];
+  if (typeof name === 'string' && SET_NAME.test(name)) {
+    for (const folder of folders) {
+      const file = fileIn(folder, join(name, 'set.json'), who);
+      if (!file || hits.some((h) => h.real === file.real)) continue; // one folder can be named twice
+      const dir = dirname(file.path);
+      if (isReserved(name) && !(SHIPPED_SETS.includes(name) && folder === folders[0])) refuseReserved(name, dir);
+      hits.push({ real: file.real, place: dir, found: { kind: 'set', dir } });
+    }
+  }
+  if (viewProfileDir) {
+    folders.push(viewProfileDir);
+    for (const file of profileFileCandidates(name)) {
+      const hit = fileIn(viewProfileDir, file, `rule profile ${shown}`);
+      if (!hit) continue;
+      hits.push({ real: hit.real, place: hit.path, found: { kind: 'profile', path: hit.path } });
+      break;
+    }
+  }
+  if (!hits.length) refuse(`${who} not found (searched: ${folders.join(', ')})`);
+  if (hits.length > 1) refuse(`${who} is found in two places: ${hits[0].place} and ${hits[1].place}`);
+  return hits[0].found;
+}
+
+function refuseReserved(name, place) {
+  refuse(`rule set name "${name}" is reserved for a shipped set; ${place} cannot shadow it`);
+}
+
+// ─── Loading one set ───
+
+function assertPattern(check, who) {
+  const { pattern, flags, byLanguage = {} } = check.namePattern;
+  try {
+    for (const p of [pattern, ...Object.values(byLanguage)]) new RegExp(p, flags);
+  } catch {
+    refuse(`${who} has a namePattern that is not a valid regular expression`);
+  }
+}
+
+/** The rules a set brings, each checked and carrying the name of its set as `set`. */
+function readEntries(set, dir, channel) {
+  const who = `rule set "${set.set}"`;
+  const rules = set.rules ?? [];
+  if (!rules.length) return [];
+  if (!set.idPrefix) refuse(`${who} has rules but no idPrefix`);
+  if (rules.length > RULESET_LIMITS.rulesPerSet) refuse(`${who} has more than ${RULESET_LIMITS.rulesPerSet} rules`);
+  return rules.map((given, i) => {
+    let rule = given;
+    let place = `rule ${i + 1} of ${who}`;
+    if (typeof given === 'string') {
+      if (!dir) refuse(`${who} is given inline and has no folder; "${given}" must be the rule itself`);
+      place = `rule file "${given}" of ${who}`;
+      const real = realOrNull(join(dir, given), place);
+      if (!real) refuse(`${place} not found`);
+      if (!isInside(realpathSync(dir), real)) refuse(`${place} lies outside the set folder`);
+      rule = readJson(real, place);
+    }
+    // Before the schema: an entry copied from a shipped set should hear this reason first.
+    if (isPlainObject(rule?.check) && Object.hasOwn(rule.check, 'impl')) {
+      refuse(`${who}: only the generator brings code checks (rule ${quoteForMessage(rule.id).slice(1, -1)} has check.impl)`);
+    }
+    assertSchema(rule, validRule, place, 'rule');
+    if (!rule.id.startsWith(`${set.idPrefix}-`)) refuse(`${who}: rule "${rule.id}" must start with its idPrefix "${set.idPrefix}-"`);
+    if (rule.check.namePattern) {
+      // A pattern can take exponential time on a name; a remote client brings neither.
+      if (channel === 'http') refuse(`over HTTP, a rule cannot use namePattern (rule ${rule.id})`);
+      assertPattern(rule.check, `${who}: rule ${rule.id}`);
+    }
+    return { ...rule, set: set.set };
+  });
+}
+
+function checkedSet(set, who, dir, channel) {
+  assertSchema(set, validSet, who, 'rule set');
+  return { set, dir, entries: readEntries(set, dir, channel), shipped: false };
+}
+
+function readSetFile(path, who, channel) {
+  return checkedSet(readJson(path, who), who, dirname(path), channel);
+}
+
+function setByName(name, places, channel) {
+  const { dir } = findSet(name, places);
+  const who = `rule set "${name}"`;
+  const loaded = readSetFile(join(dir, 'set.json'), who, channel);
+  if (loaded.set.set !== name) refuse(`the folder of ${who} holds the set "${loaded.set.set}"`);
+  return loaded;
+}
+
+/** The set handed over, or `null` with its name when it is a shipped one. */
+function givenSet(given, rulesDirs, channel) {
+  if (typeof given === 'string') {
+    if (channel === 'http') refuse(`over HTTP, a rule set is an inline object; ${quoteForMessage(given)} is a name`);
+    if (channel === 'library' && (given.includes('/') || given.includes(sep) || given.endsWith('.json'))) {
+      const path = resolve(given);
+      const who = `rule set ${quoteForMessage(path, 4096)}`; // a local caller's own path, shown whole
+      const real = realOrNull(path, who);
+      if (!real) refuse(`${who} not found`);
+      const name = basename(dirname(real));
+      if (SHIPPED_SETS.includes(name) && real === realpathSync(join(rulesetsDirPath(), name, 'set.json'))) return { shippedName: name };
+      const loaded = readSetFile(path, who, channel);
+      if (isReserved(loaded.set.set)) refuseReserved(loaded.set.set, path);
+      return { loaded, siblingDir: dirname(loaded.dir) };
+    }
+    if (channel === 'mcp' && !SET_NAME.test(given)) refuse('the MCP argument rules is a rule set name, not a path');
+    if (SHIPPED_SETS.includes(given)) {
+      findSet(given, { rulesDirs });
+      return { shippedName: given };
+    }
+    return { loaded: setByName(given, { rulesDirs }, channel) };
+  }
+  if (channel === 'mcp') refuse('the MCP argument rules is a rule set name, not a path');
+  if (!isPlainObject(given)) {
+    const kind = given === null || given === undefined ? String(given) : Array.isArray(given) ? 'an array' : `a value of type ${typeof given}`;
+    refuse(`a rule set must be a name${channel === 'library' ? ', a path' : ''} or a JSON object, not ${kind}`);
+  }
+  const who = `rule set ${typeof given.set === 'string' ? quoteForMessage(given.set) : '(inline)'}`;
+  assertBounds(given, who);
+  let copy;
+  try {
+    copy = structuredClone(given); // the caller may change its object after the check
+  } catch {
+    refuse(`${who} holds a value that is no JSON`);
+  }
+  const loaded = checkedSet(copy, who, null, channel);
+  if (isReserved(loaded.set.set)) refuseReserved(loaded.set.set, 'an inline set');
+  return { loaded };
+}
+
+// ─── The chain ───
+
+/**
+ * Load a set and everything it builds on, lowest first: the shipped sets, then `extends` from left
+ * to right (each set after its own `extends`, each once), last the set handed over.
+ * @param {string|object} given - what `channel` allows (see the head of this file)
+ * @param {{ rulesDirs?: string[], channel?: 'library'|'mcp'|'http', register?: object }} [options] -
+ *   `rulesDirs`: folders searched for names; `register`: the shipped rules, for tests
+ * @returns {Array<{ set: object, dir: string|null, entries: object[], shipped: boolean, given: boolean }>}
+ *   `given` marks the set handed over
+ * @throws {RuleSetRejectedError}
+ */
+export function loadSetChain(given, { rulesDirs = [], channel = 'library', register = REGISTER } = {}) {
+  if (!CHANNELS.includes(channel)) throw new TypeError(`unknown rule set channel ${quoteForMessage(channel)}`);
+  const { shippedName = null, loaded: top = null, siblingDir = null } = givenSet(given, rulesDirs, channel);
+  const chain = [...register.sets].map(([name, s]) => ({ ...s, shipped: true, given: name === shippedName }));
+  if (!top) return chain;
+
+  const places = { rulesDirs, siblingDir };
+  const done = new Set();
+  const visit = (loaded, path) => {
+    for (const name of loaded.set.extends ?? []) {
+      if (path.includes(name)) refuse(`extends cycle: ${[...path.slice(path.indexOf(name)), name].join(' → ')}`);
+      if (channel === 'http') {
+        if (!SHIPPED_SETS.includes(name)) refuse(`over HTTP, extends may name shipped rule sets only ("${name}")`);
+        continue;
+      }
+      if (SHIPPED_SETS.includes(name)) {
+        findSet(name, places); // refuses a folder that shadows it
+        continue;
+      }
+      if (path.length > RULESET_LIMITS.extendsDepth) refuse(`extends of rule set "${path[0]}" is deeper than ${RULESET_LIMITS.extendsDepth}`);
+      if (done.has(name)) continue;
+      const next = setByName(name, places, channel);
+      visit(next, [...path, name]);
+      done.add(name);
+      chain.push({ ...next, given: false });
+    }
+  };
+  visit(top, [top.set.set]);
+  chain.push({ ...top, given: true });
+  return chain;
+}

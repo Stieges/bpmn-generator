@@ -288,6 +288,14 @@ export function loadRuleProfile(profilePath) {
 
 const PROFILE_NAME = /^(custom\/)?[a-z0-9][a-z0-9-]{0,63}(\.json)?$/;
 
+/** The files a profile name may stand for in the rules directory, best match first; none for a name that is not valid. */
+export function profileFileCandidates(name) {
+  const bare = typeof name === 'string' ? name.replace(/^rules\//, '') : '';
+  if (!PROFILE_NAME.test(bare)) return [];
+  const base = bare.replace(/\.json$/, '');
+  return [`${base}.json`, ...(base.endsWith('-profile') ? [] : [`${base}-profile.json`])];
+}
+
 /**
  * Read a profile by NAME from `rulesDir` (resource-paths.js `rulesDirPath()`; null outside a
  * repository checkout, which refuses every name) — for the MCP server. Accepted:
@@ -298,15 +306,13 @@ const PROFILE_NAME = /^(custom\/)?[a-z0-9][a-z0-9-]{0,63}(\.json)?$/;
  */
 export function loadNamedRuleProfile(name, rulesDir) {
   const shown = quoteForMessage(name);
-  const bare = typeof name === 'string' ? name.replace(/^rules\//, '') : '';
-  if (!PROFILE_NAME.test(bare)) {
+  const candidates = profileFileCandidates(name);
+  if (!candidates.length) {
     throw new ProfileRejectedError(`rule profile name ${shown} is not valid — use a name such as "strict" or "custom/my-team"`);
   }
   if (!rulesDir) {
     throw new ProfileRejectedError('named rule profiles need a repository checkout; pass none or use the CLI with a file');
   }
-  const base = bare.replace(/\.json$/, '');
-  const candidates = [`${base}.json`, ...(base.endsWith('-profile') ? [] : [`${base}-profile.json`])];
   let root;
   try {
     root = realpathSync(rulesDir);
