@@ -227,6 +227,12 @@ describe('who performs a step in 1.x', () => {
     expect(run(above)).toEqual({ k01: [], hints: [] }); // a lane and its parent
   });
 
+  test('a role named as its own lane is that lane, also when a lane before it has the name', () => {
+    const department = (id, name, child) => ({ id, name, children: [{ id: child, name: 'Leitung' }] });
+    const lc = { ...chain([user('a', 'A1'), user('f', 'B1', { role: 'Leitung', ...approval() })]), lanes: [department('A', 'Ausleihe', 'A1'), department('B', 'Erwerbung', 'B1')] };
+    expect(run(lc)).toEqual({ k01: [], hints: [] });
+  });
+
   test('a step in a subprocess takes the lane of the subprocess', () => {
     const sub = { id: 'sub', type: 'subProcess', name: 'Sub', isExpanded: true, lane: 'L1', nodes: [user('a'), user('f', null, approval())], edges: flow('a', 'f') };
     expect(texts(run(chain([sub])).k01)).toEqual([performs('f', 'Einkauf', 'a')]);

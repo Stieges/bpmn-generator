@@ -120,6 +120,27 @@ describe('the words', () => {
 });
 
 describe('bounds', () => {
+  test('entries of several words: the longer one after a shared beginning, and no entry across a missing word', () => {
+    const lang = pack('de', { replace: { approvalWords: ['zur Zahlung anweisen', 'zur Zahlung anweisen und buchen', 'final'] } });
+    const names = ['Rechnung zur Zahlung anweisen', 'Rechnung zur Zahlung', 'zur Zahlung zur Zahlung anweisen', 'Zahlung anweisen', 'Bericht final', 'zur Zahlung final anweisen'];
+    expect(recognised(names, 'de', { lang })).toEqual([names[0], names[2], names[4], names[5]]);
+  });
+
+  test('the search does not build a text per word and entry length', () => {
+    // 38 entries of 2 to 39 words and a name of 150 words: the old search joined 150 x 38 word lists.
+    const entries = Array.from({ length: 38 }, (_, n) => Array.from({ length: n + 1 }, () => 'a').join(' ') + ' z');
+    const lang = pack('de', { replace: { approvalWords: entries } });
+    const set = resolveRuleSet(kx({ lang }));
+    const lc = { language: 'de', id: 'P', name: 'P', nodes: [{ id: 'x', type: 'userTask', name: Array.from({ length: 150 }, () => 'a').join(' ') }], edges: [] };
+    const join = jest.spyOn(Array.prototype, 'join');
+    try {
+      const hints = [];
+      runRules(lc, set, undefined, { hints });
+      expect(only(hints)).toEqual([]);
+      expect(join.mock.calls.length).toBeLessThan(1500);
+    } finally { join.mockRestore(); }
+  });
+
   test('at most 20, then one that counts the rest; names cut and masked', () => {
     const lc = model();
     lc.nodes = Array.from({ length: 250 }, (_, i) => ({ id: `t${i}`, type: 'userTask', name: `Freigabe\n\u202e${'x'.repeat(4000)}` }));

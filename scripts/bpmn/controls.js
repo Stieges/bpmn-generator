@@ -344,17 +344,45 @@ export function approvalWordsFor(language, resolved) {
   return words;
 }
 
-/** Does `name` have an entry of `entries` in it, word for word? `lengths`: how many words the entries have. */
-function hasEntry(name, entries, lengths) {
+/** The entries as a tree by their words; the key `END` marks a node at which an entry ends. */
+const END = Symbol('end');
+function entryTree(entries) {
+  const root = new Map();
+  for (const entry of entries) {
+    let node = root;
+    for (const word of entry.split(' ')) {
+      if (!node.has(word)) node.set(word, new Map());
+      node = node.get(word);
+    }
+    node.set(END, true);
+  }
+  return root;
+}
+
+/**
+ * Does `name` have an entry of the tree in it, word for word? From every word the tree is followed as far
+ * as the name goes along, so the work is the words of the name times the words of the longest entry and
+ * does not grow with the number of entries.
+ */
+function hasEntry(name, tree) {
   const words = wordsOf(name.slice(0, CONTROL_LIMITS.nameSearched));
-  return words.some((_, i) => lengths.some((n) => entries.has(words.slice(i, i + n).join(' '))));
+  for (let i = 0; i < words.length; i++) {
+    let node = tree;
+    for (let j = i; j < words.length; j++) {
+      node = node.get(words[j]);
+      if (node === undefined) break;
+      if (node.has(END)) return true;
+    }
+  }
+  return false;
 }
 
 /** The activities without `control` whose name has an approval word in it; an automatic step approves nothing. */
 function approvalsByName(all, entries, context) {
-  const lengths = [...new Set([...entries].map((e) => e.split(' ').length))];
+  if (!entries.size) return [];
+  const tree = entryTree(entries);
   return all.filter(({ node }) => isActivity(node.type) && !isAutomatic({ node }, context) && (node.control === undefined || node.control === null)
-    && typeof node.name === 'string' && hasEntry(node.name, entries, lengths));
+    && typeof node.name === 'string' && hasEntry(node.name, tree));
 }
 
 // ─── K01 ───
