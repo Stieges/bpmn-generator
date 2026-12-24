@@ -1,0 +1,11 @@
+{
+  "view": "systems",
+  "version": "1.0",
+  "lanes": {
+    "by": "system",
+    "mergeLane": "predecessors"
+  },
+  "layout": {
+    "reserveAttachedSpace": true
+  }
+}
