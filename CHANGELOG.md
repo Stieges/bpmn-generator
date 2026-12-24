@@ -14,7 +14,9 @@ shipped rule set `controls` with rule K01 (whoever approves has not performed wh
 control overview in the process document, three more views (`lint-sauber`, `schleifen-vorwaerts`, `seitenregel`;
 twelve ship), and further view keys for wide diagrams. The `.bpmn` and `.svg` of the fixtures shipped with 4.0.0
 do not change. Other models can: the entries marked "Behaviour change of existing output" under Changed and Fixed
-say for which. Most of them repair the drawing of wide branches, notes and data objects.
+say for which. Most of them repair the drawing of wide branches, notes and data objects. Two reach further: S05 now
+stops the generation of a model with a deadlock through a boundary event, which 4.0.0 let pass, and the outgoing
+flows of a mixed gateway carry conditions and a default in the XML.
 
 ### Added
 
