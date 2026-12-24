@@ -20,6 +20,8 @@ import { loadRuleProfile, isRuleEnabled, getEffectiveSeverity, auditProfile, ass
 import { buildRuleCatalog, profileContext } from '../shared/rule-catalog.js';
 import { registerRule } from '../shared/rule-register.js';
 import { hintCollector, optimizationParams, paramsFor, profileOrRuleSet } from '../shared/rule-sets.js';
+import { compileDataRule, renderMessage } from '../shared/data-rules.js';
+import { boundText } from '../shared/safe-text.js';
 import {
   isEvent, isGateway, isBoundaryEvent, isArtifact, isContainerNode, CONTAINER_TYPES, TASK_TYPES,
   isActivity, isInteractionNode, isSequenceFlowExempt, isLinkThrowEvent, isLinkCatchEvent, linkPairs,
@@ -30,7 +32,7 @@ import { resolveFlowSemantics, resolveLaneId, emptyLeafLanes } from './topology.
 import { checkWorkflowNetSoundness, validateWorkflowNetOptions } from './workflow-net.js';
 import { runOptimizationAnalysis } from './optimize.js';
 import { markerOf } from './icons.js';
-import { NAMING_LANGUAGES, modelLanguage, namingFor, namingMessage } from './naming/index.js';
+import { NAMING_LANGUAGES, modelLanguage, namingFor, namingMessage, wordListsFor } from './naming/index.js';
 import { MARKER_NONE, allowsMarkerNone } from './naming/markers.js';
 
 /** How a finding names an edge: its id, or `source→target` for an edge that has none yet. */
@@ -1604,6 +1606,71 @@ function unspoken(language, { setName, languages, packs }) {
   return ['H31', `Rule set "${setName}" has no language pack for "${language}"`];
 }
 
+/**
+ * How much the data rules of one run may write out. They come from anywhere, and there can be
+ * hundreds of them on a model with thousands of elements; what is beyond is counted, per rule in one
+ * finding of its severity, so no verdict gets lost.
+ */
+const DATA_FINDINGS = { perRule: 200, chars: 128 * 1024, overhead: 40, pool: 200 }; // overhead: what each one costs in an answer besides its text
+
+/** What the data rules look at: every node at every level, with the marker its event has in the XML, and the prefix of its pool. */
+function dataRuleElements(lc) {
+  const language = modelLanguage(lc);
+  const elements = [];
+  const walk = (nodes, prefix) => {
+    for (const node of (nodes || [])) {
+      const { id, type, name, marker } = node;
+      elements.push({ prefix, element: { id, type, name, marker, _marker: isEvent(type) ? markerOf(node, language) : null } });
+      walk(node.nodes, prefix);
+    }
+  };
+  for (const proc of lc.pools ?? [lc]) walk(proc.nodes, lc.pools ? `[${boundText(proc.name || proc.id, DATA_FINDINGS.pool)}] ` : '');
+  return elements;
+}
+
+/**
+ * Run the data rules of a rule set (data-rules.js).
+ * @param {object} lc
+ * @param {object} profile - the resolved set
+ * @param {{ language: string|null, mute: [string, string]|null, languages: string[] }} speech - the check
+ *   language, why language-bound rules cannot run, and the languages of the messages by preference
+ * @param {{ report: (messages: string[], severity: string, id: string) => void, notChecked: (id: string, why: [string, string]) => void }} out
+ */
+function runDataRules(lc, profile, { language, mute, languages }, { report, notChecked }) {
+  const { setName, dataRules, packs, params } = resolvedSetOf(profile);
+  let elements = null;
+  let lists = null;
+  let budget = DATA_FINDINGS.chars;
+  for (const entry of dataRules) {
+    if (!isRuleEnabled(entry, profile)) continue;
+    const severity = getEffectiveSeverity({ id: entry.id, defaultSeverity: entry.severity }, profile);
+    const rule = compileDataRule(entry);
+    if (rule.languageBound && mute) { notChecked(rule.id, mute); continue; }
+    if (rule.list !== null) {
+      lists ??= wordListsFor(language, { packs: packs[language] });
+      if (!Object.hasOwn(lists, rule.list)) {
+        notChecked(rule.id, ['H31', `Rule set "${setName}" has no word list "${rule.list}" for "${language}"`]);
+        continue;
+      }
+    }
+    const param = Object.fromEntries(Object.entries(entry.params ?? {}).map(([name, p]) => [name, params.get(rule.id)?.get(name)?.value ?? p.default]));
+    elements ??= dataRuleElements(lc);
+    const messages = [];
+    let beyond = 0;
+    for (const { prefix, element } of elements) {
+      if (rule.appliesTo && !rule.appliesTo.includes(element.type)) continue;
+      const hit = rule.evaluate(element, { language, lists, params: param });
+      if (hit === null) continue;
+      if (messages.length === DATA_FINDINGS.perRule || budget <= 0) { beyond++; continue; }
+      const message = prefix + renderMessage(entry, hit.key, { ...hit.args, param }, languages);
+      budget -= message.length + DATA_FINDINGS.overhead;
+      messages.push(message);
+    }
+    if (beyond) messages.push(`Rule ${rule.id}: ${beyond}${messages.length ? ' more' : ''} finding${beyond === 1 ? ' is' : 's are'} not listed.`);
+    if (messages.length) report(messages, severity, rule.id);
+  }
+}
+
 /** A registered rule the catalog leaves out (`export: false`), in the form of a catalog entry. */
 function uncataloguedRule(id) {
   const { layer, severity } = registerRule(id);
@@ -1690,6 +1757,13 @@ function runRules(lc, profile = null, catalog = RULES, { withFindings = false, w
       findings?.push({ code: issue.rule, severity, message: issue.message });
     }
     metrics.workflowNet = wfResult.stats;
+  }
+
+  // The rules a rule set brings
+  if (resolved?.dataRules.length) {
+    runDataRules(lc, profile, { language, mute, languages: language === null ? [] : [language] }, {
+      report: (messages, severity, id) => classifyResult({ messages }, severity, errors, warnings, infos, '', findings, id), notChecked,
+    });
   }
 
   // Optimization Advisory rules (opt-in via profile / "optimize" mode)

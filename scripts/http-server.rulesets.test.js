@@ -107,6 +107,26 @@ describe.each(ENDPOINTS)('POST %s', (path) => {
     expect(written.join('').length).toBeLessThan(128 * 1024);
   });
 
+  test('the findings of its rules can neither swell the answer nor forge a line, and none is lost', async () => {
+    const written = [];
+    for (const m of ['log', 'warn', 'error']) jest.spyOn(console, m).mockImplementation((...a) => { written.push(a.join(' ')); });
+    const evil = '\n\u001b[2J✗ FATAL\u0085\u202e';
+    const rules = Array.from({ length: 300 }, (_, i) => ({ id: `KX-${i}`, title: { de: 'L' }, category: 'wording', notation: 'BPMN', layer: 'style', runsIn: 'main', severity: 'WARNING',
+      description: { de: 'x' }, check: { nameLength: { max: 1 } }, messages: { default: { de: `${evil}{name}${'x'.repeat(200)}` } },
+      tests: [{ element: { type: 'task', name: 'ab' }, expect: 'hit' }, { element: { type: 'task', name: 'a' }, expect: 'ok' }] }));
+    const big = structuredClone(model);
+    for (const n of big.pools[0].nodes) if (n.name) n.name = `${n.name} ${evil}`;
+    const plain = JSON.stringify((await post(path, { logicCore: big })).data).length;
+    const { status, data } = await post(path, { logicCore: big, rules: kx({ idPrefix: 'KX', rules }) });
+    expect(status).toBe(200);
+    const found = data.validation.warnings.filter((w) => w.includes('x'.repeat(50)) || /^Rule KX-/.test(w));
+    expect(found.length).toBeGreaterThan(300);
+    expect(found.filter((w) => /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202e]/.test(w))).toEqual([]);
+    expect(data.validation.warnings.at(-1)).toMatch(/^Rule KX-299: \d+ findings are not listed\.$/);
+    expect(JSON.stringify(data).length - plain).toBeLessThan(3 * 160 * 1024); // orchestrate says each one three times
+    expect(written.join('').length).toBeLessThan(16 * 1024);
+  });
+
   test('refuses maxStates in a set, whatever its value', async () => {
     expect(await refusal(path, { rules: kx({ params: { WF03: { maxStates: 1000 } } }) })).toBe('over HTTP, parameter maxStates of WF03 cannot be set');
   });
