@@ -64,6 +64,11 @@ what, in what order), an **IT/integration** view (which systems exchange what), 
   lanes, or a performer other than the lane's role): it is written as the step's performer, and
   migrate makes it the performer of a step in a process with lanes; in a process without lanes it
   drops the role (MG05).
+- **`control`** marks an approval step: `{ "type": "approval" }` on the activity where someone releases
+  the work of others, with `secures` (the ids of the approved steps) when the text names them and `risk`
+  when it names the risk. Rule K01 then warns when the approver also did the work. Do not set
+  `sameRoleAllowed` on your own to silence it: ask whether a second person of the role approves and what
+  compensates. Hint H34 names steps that look like an approval and have no marking.
 
 The full guide (construct-by-construct table with the rule that warns on a wrong choice) is in
 `references/modeling-guide.md`.

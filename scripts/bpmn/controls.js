@@ -58,9 +58,9 @@ export function controlContextOf(model, resolved = null) {
 /**
  * The context of a 1.x model that is going to be cut into several (drill-down), read before the cuts:
  * K01 then judges the approvals of each part by the steps and lanes of the whole. Null without a `control`.
+ * Of a 2.x model: its intermediate form with its `controlContextOf`, for a reader of the model as written.
  */
-export function wholeModelContext(lc) {
-  const context = controlContextOf(lc);
+export function wholeModelContext(lc, context = controlContextOf(lc)) {
   const index = indexSteps(lc, context);
   return index.approvals.length ? { ...context, index } : null;
 }
@@ -232,6 +232,25 @@ function isInside(step, outer) {
   return false;
 }
 
+/** Each approval with `securedSteps`, one after the other, within the work one run may do. */
+function* withSecuredSteps(approvals, index, context) {
+  // Apart, so that approvals without `secures` do not use up what those with it need.
+  const [searching, listed] = [{ left: CONTROL_LIMITS.visits }, { left: CONTROL_LIMITS.visits }];
+  for (const approval of approvals) {
+    yield { approval, ...securedSteps(approval, index, context, approval.node.control.secures === undefined ? searching : listed) };
+  }
+}
+
+/**
+ * The approvals of a model that `wanted` picks, in document order, each with the steps it secures as K01
+ * determines them; `role` of a step is its performer, which `context.actorName` names.
+ */
+export function controlledApprovals(lc, controls, wanted) {
+  const context = controls ?? controlContextOf(lc);
+  const { index, approvals } = approvalsOf(lc, context);
+  return { context, approvals: withSecuredSteps(approvals.filter(wanted), index, context) };
+}
+
 // ─── Approvals by name ───
 
 /** The words of a text in lower case, joined by blanks; hyphens and slashes divide, a soft hyphen does not. */
@@ -287,14 +306,11 @@ export function checkK01(lc, { controls = null, approvalWords = new Set(), hint 
   const context = controls ?? controlContextOf(lc);
   const { index, drawn, approvals } = approvalsOf(lc, context);
   const hints = hintCollector();
-  // Apart, so that approvals without `secures` do not use up what those with it need.
-  const [searching, listed] = [{ left: CONTROL_LIMITS.visits }, { left: CONTROL_LIMITS.visits }];
   const messages = [];
   let found = 0;
   const quote = (text) => quoteForMessage(text, CONTROL_LIMITS.name);
-  for (const approval of approvals) {
+  for (const { approval, steps, reasons } of withSecuredSteps(approvals, index, context)) {
     const { id, control } = approval.node;
-    const { steps, reasons } = securedSteps(approval, index, context, control.secures === undefined ? searching : listed);
     if (approval.role === null) reasons.splice(0, reasons.length, `step ${quote(id)} has no performer`);
     else for (const step of steps) if (step.role === null) reasons.push(`step ${quote(step.node.id)} has no performer`);
     if (reasons.length) {
