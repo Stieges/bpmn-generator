@@ -1,16 +1,16 @@
 # BPMN Generator Skill — Roadmap & Changelog
 
-Version 4.0.0 | Last updated: December 2026
+Version 4.1.0 | Last updated: December 2026
 Created by: Daniel Stiegler + Claude
 
-## 1 Current State (v4.0.0)
+## 1 Current State (v4.1.0)
 
 The BPMN Generator Skill converts natural language into OMG-compliant BPMN 2.0.2 XML (ISO/IEC 19510:2013) and SVG preview via a 4-phase pipeline: Intent Extraction (LLM → JSON Logic-Core) → Validation (42 BPMN rules, 5 layers) → ElkJS Auto-Layout (Sugiyama) → BPMN XML + SVG Serialization.
 
 ### 1.0 What 4.0 delivers
 
 4.0 is the first release since 3.6.0. The item-level list, including every breaking change and its
-rollback switch, is the top entry of [CHANGELOG.md](CHANGELOG.md); this is the overview.
+rollback switch, is the 4.0.0 entry of [CHANGELOG.md](CHANGELOG.md) (4.1.0 has its own above it); this is the overview.
 
 | Area | Delivered in 4.0 |
 |------|------------------|
@@ -29,7 +29,7 @@ rollback switch, is the top entry of [CHANGELOG.md](CHANGELOG.md); this is the o
 
 Still open after 4.0: the DMN tool surface over HTTP and MCP (DMN integration plan, Stage 7), the
 layout issues listed in CLAUDE.md's Known Limitations (#71–#78), profile switches for SC01–SC06,
-and the limits listed under "Known limitations" in the top entry of CHANGELOG.md (among them the
+and the limits listed under "Known limitations" in the 4.0.0 entry of CHANGELOG.md (among them the
 diagram interchange of a collapsed subprocess's children and the serialisation of ad-hoc
 subprocesses and multiple events).
 

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-24
+
+New since 4.0.0: rule sets (switch rules, set severities and parameters, add data rules and language packs), the
+shipped rule set `controls` with rule K01 (whoever approves has not performed what the approval secures) and the
+control overview in the process document, three more views (`lint-sauber`, `schleifen-vorwaerts`, `seitenregel`;
+twelve ship), and further view keys for wide diagrams. The `.bpmn` and `.svg` of the fixtures shipped with 4.0.0
+do not change. Other models can: the entries marked "Behaviour change of existing output" under Changed and Fixed
+say for which. Most of them repair the drawing of wide branches, notes and data objects.
+
 ### Added
 
 - **View option `lanes: { "by": "system", "mergeLane": "predecessors" }`** (format 2.x, system lanes only): a merge gateway goes into the lane its predecessors agree on instead of its successor's. A step counts with its recorded system, a boundary event with its host's, a gateway or another event does not count; when the predecessors disagree the successor decides as before. Another gateway or event beside such a merge or beside a boundary event can change its lane too; a step never does. `"successor"` is the default and equals the string `"system"`; `mergeLane` is refused with `by: "role"` or `"unit"`, and `{ "by": "system" }` without it stays refused. Without the option no output changes. No shipped view sets it; pass a view file or an inline view (CLI, library, HTTP, MCP).

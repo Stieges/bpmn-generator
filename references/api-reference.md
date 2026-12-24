@@ -887,7 +887,7 @@ Not coded, on purpose (each stays a plain string or field):
 
 Liveness probe. Pre-auth, not rate-limited.
 
-**Response 200:** `{ "status": "ok", "uptime": 42, "version": "4.0.0" }` (`uptime` in seconds; `version` is the `version` of `scripts/package.json`, read at startup — `4.0.0` is only an example).
+**Response 200:** `{ "status": "ok", "uptime": 42, "version": "4.1.0" }` (`uptime` in seconds; `version` is the `version` of `scripts/package.json`, read at startup — `4.1.0` is only an example).
 
 **Example:**
 ```bash
