@@ -605,7 +605,7 @@ function findExpandedSubProcesses(nodes, parentPath = []) {
 
 /** The ids of the nodes and flows of `container` (a process or a subprocess), at any depth. */
 function idsBelow(container, ids = new Set()) {
-  for (const edge of container.edges || []) ids.add(edge.id);
+  for (const edge of container.edges || []) if (edge.id) ids.add(edge.id);
   for (const node of container.nodes || []) {
     ids.add(node.id);
     idsBelow(node, ids);
@@ -660,6 +660,7 @@ function collapseSubProcesses(logicCore) {
   }
   // An id the parent still has (a model with the same id inside and outside) names that element.
   for (const proc of processes) for (const id of idsBelow(proc)) boxOf.delete(id);
+  for (const flow of Array.isArray(lc.messageFlows) ? lc.messageFlows : []) boxOf.delete(flow.id);
   if (boxOf.size && Array.isArray(lc.associations)) lc.associations = liftAssociations(lc, boxOf);
   return lc;
 }

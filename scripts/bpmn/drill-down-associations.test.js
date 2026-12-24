@@ -116,6 +116,37 @@ describe('collapseSubProcesses: an association into a subprocess that loses its 
     expect(collapseSubProcesses(lc).associations).toEqual([{ id: 'as1', source: 'note', target: 't' }]);
   });
 
+  test('in a model of several pools each pool is treated, and an id a later pool still has stays', () => {
+    const second = {
+      id: 'Q', name: 'Magazin', lanes: [{ id: 'M', name: 'Lager' }],
+      nodes: [
+        { id: 'qs', type: 'startEvent', name: 'Buch bestellt', lane: 'M' },
+        { id: 'qsub', type: 'subProcess', name: 'Buch holen', lane: 'M', isExpanded: true,
+          nodes: [{ id: 'qa', type: 'startEvent', name: 'Holen begonnen' }, { id: 'qt', type: 'userTask', name: 'Regal suchen' }, { id: 'qz', type: 'endEvent', name: 'Buch geholt' }],
+          edges: [{ id: 'q1', source: 'qa', target: 'qt' }, { id: 'shared', source: 'qt', target: 'qz' }] },
+        { id: 'qe', type: 'endEvent', name: 'Buch bereit', lane: 'M' },
+        { id: 'qnote', type: 'textAnnotation', name: 'Nur vormittags', lane: 'M' },
+      ],
+      edges: [{ id: 'g1', source: 'qs', target: 'qsub' }, { id: 'shared', source: 'qsub', target: 'qe' }],
+    };
+    const lc = library({ associations: [
+      { id: 'as1', source: 'qnote', target: 'qt' }, { id: 'as2', source: 'qnote', target: 'shared' }, { id: 'as3', source: 'note', target: 'qt' },
+    ] });
+    lc.pools.push(second);
+    const parent = collapseSubProcesses(lc);
+    expect(parent.pools[1].nodes.find((n) => n.id === 'qsub')).not.toHaveProperty('nodes');
+    expect(parent.associations).toEqual([
+      { id: 'as1', source: 'qnote', target: 'qsub' }, { id: 'as2', source: 'qnote', target: 'shared' }, { id: 'as3', source: 'note', target: 'qsub' },
+    ]);
+  });
+
+  test('the id of a message flow the parent still has is not taken for a flow of that id inside', () => {
+    const lc = library({ associations: [{ id: 'as1', source: 'note', target: 'i1' }] });
+    lc.collapsedPools = [{ id: 'R', name: 'Leser' }];
+    lc.messageFlows = [{ id: 'i1', source: 'R', target: 's', name: 'Wunsch' }];
+    expect(collapseSubProcesses(lc).associations).toEqual([{ id: 'as1', source: 'note', target: 'i1' }]);
+  });
+
   test('a model without associations gets none', () => {
     expect(collapseSubProcesses(library())).not.toHaveProperty('associations');
   });
