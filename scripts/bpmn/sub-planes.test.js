@@ -2,12 +2,16 @@ import { describe, test, expect } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { collapsedContainers, layoutSubPlanes, subPlaneDiagnostics } from './sub-planes.js';
 import { checkDiagramIntegrity } from './di-check.js';
-import { runPipeline } from './pipeline.js';
+import { runPipeline, generateDiagramSet } from './pipeline.js';
+import { bpmnToLogicCore, bpmnToLogicCoreLegacy } from './import.js';
+import { loadCatalog } from '../shared/catalog.js';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../../tests/fixtures/${name}`, import.meta.url), 'utf8'));
 const collapsed = () => fixture('subprocess-collapsed-children.json');
 /** A collapsed container inside an expanded subprocess (`reg`) and one inside a collapsed one (`inner`). */
 const nested = () => fixture('sichten/bibliothek-ausleihe-tief.json');
+/** An expanded subprocess, with colours, inside a collapsed one. */
+const ausweis = () => fixture('bibliothek-ausleihe-ausweis.json');
 
 describe('layoutSubPlanes: one laid out plane per collapsed container with children', () => {
   test('finds the collapsed containers of subprocess-collapsed-children', () => {
@@ -115,7 +119,7 @@ describe('sub-planes in the written file', () => {
   });
 
   // The writer's invariant instead of a diagram check of its own.
-  test.each(['subprocess-collapsed-children.json', 'sichten/bibliothek-ausleihe-tief.json'])(
+  test.each(['subprocess-collapsed-children.json', 'sichten/bibliothek-ausleihe-tief.json', 'bibliothek-ausleihe-ausweis.json'])(
     '%s: every element inside a collapsed container has DI in exactly one diagram', async (name) => {
       const { bpmnXml } = await runPipeline(fixture(name), ON);
       const ids = [...new Set(collapsedContainers(fixture(name)).flatMap(idsInside))];
@@ -144,5 +148,75 @@ describe('sub-planes in the written file', () => {
     const drawn = coordMap.subPlanes[0].coordMap.edgeLabels.af1;
     expect(drawn.lines.length).toBeGreaterThan(1); // broken at a hyphenation point
     expect(drawn.text).toBe(label);
+  });
+});
+
+describe('the way back and the other surfaces', () => {
+  /** What the diagrams carry beside the semantics: `isExpanded` and the colours, at every depth. */
+  const pick = (c) => (c.nodes ?? []).map((n) => ({
+    id: n.id, type: n.type, name: n.name, isExpanded: n.isExpanded === true, color: n.color ?? null,
+    nodes: pick(n), edges: (n.edges ?? []).map(({ id, source, target }) => [id, source, target]),
+  }));
+  const READERS = [['bpmnToLogicCore', bpmnToLogicCore], ['bpmnToLogicCoreLegacy', async (xml) => bpmnToLogicCoreLegacy(xml)]];
+
+  test.each(READERS)('%s gives the model back, isExpanded and colours inside collapsed containers included', async (_name, read) => {
+    for (const model of [ausweis, nested]) {
+      expect(pick(await read((await runPipeline(model(), ON)).bpmnXml))).toEqual(pick(model()));
+    }
+  });
+
+  test('both importers give the same Logic-Core', async () => {
+    for (const model of [ausweis, nested, collapsed]) {
+      const { bpmnXml } = await runPipeline(model(), ON);
+      expect(await bpmnToLogicCore(bpmnXml)).toEqual(bpmnToLogicCoreLegacy(bpmnXml));
+    }
+  });
+
+  test('generating from the re-imported model gives the same file', async () => {
+    for (const model of [ausweis, nested]) {
+      const { bpmnXml } = await runPipeline(model(), ON);
+      expect((await runPipeline(await bpmnToLogicCore(bpmnXml), ON)).bpmnXml).toBe(bpmnXml);
+    }
+  });
+
+  test('without the switch isExpanded and the colours in a collapsed container are lost (known limitation)', async () => {
+    const chk = (await bpmnToLogicCore((await runPipeline(ausweis())).bpmnXml)).nodes.find((n) => n.id === 'chk');
+    const inner = chk.nodes.find((n) => n.id === 'inner');
+    expect(inner.isExpanded).toBeUndefined();
+    expect(inner.color).toBeUndefined();
+  });
+
+  test('format 2.0 under the view rollen: the content of the collapsed subprocess gets its plane, without findings', async () => {
+    const root = new URL('../../tests/fixtures-v2/', import.meta.url);
+    const lc = JSON.parse(readFileSync(new URL('sichten/bestellung-rechnung-zugeklappt.json', root), 'utf8'));
+    const r = await runPipeline(lc, { catalog: loadCatalog(new URL('bestellung-catalog.json', root).pathname), view: { view: 'rollen', version: '1.0', lanes: 'role' }, ...ON });
+    expect(diagramIds(r.bpmnXml)).toEqual(['BPMNDiagram_1', 'BPMNDiagram_abrechnen']);
+    expect(Object.keys(r.coordMap.subPlanes[0].coordMap.coords).sort()).toEqual(['r_end', 'r_pruefen', 'r_start', 'r_zahlen']);
+    expect(r.validation.warnings).toEqual([]);
+    expect(r.diagnostics.issues).toEqual([]);
+  });
+
+  test('drill-down: the parent has a sub-plane for the container collapsed in the model, not for one it collapses itself', async () => {
+    const lc = nested();
+    const set = await generateDiagramSet(lc, ON);
+    expect(diagramIds(set.parent.bpmnXml)).toEqual(['BPMNDiagram_1', 'BPMNDiagram_chk', 'BPMNDiagram_inner']);
+    expect(diagramIds(set.subProcesses.X.bpmnXml)).toEqual(['BPMNDiagram_1', 'BPMNDiagram_reg']);
+  });
+
+  // Measured limits: such an element stays in the XML and has no shape or line in any diagram, or only a shape.
+  test('ends inside a collapsed container: no diagram draws the message flow or the association', async () => {
+    const lc = collapsed();
+    const A = lc.pools[0].nodes[1];
+    A.nodes.push({ id: 'a_note', type: 'textAnnotation', name: 'By noon' });
+    A.nodes[1].type = 'receiveTask';
+    lc.collapsedPools = [{ id: 'Office', name: 'Office' }];
+    lc.messageFlows = [{ id: 'm1', source: 'Office', target: 'a_task', name: 'Request' }];
+    lc.associations = [{ id: 'as1', source: 'a_note', target: 'a_task' }];
+    const { bpmnXml } = await runPipeline(lc, ON);
+    for (const id of ['m1', 'as1']) {
+      expect(bpmnXml).toContain(`id="${id}"`);
+      expect(bpmnXml).not.toContain(`bpmnElement="${id}"`);
+    }
+    expect(bpmnXml.match(/bpmnElement="a_note"/g)).toHaveLength(1);
   });
 });

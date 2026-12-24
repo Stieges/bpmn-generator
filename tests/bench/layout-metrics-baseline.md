@@ -50,6 +50,16 @@ Our post-processing introduces no crossings beyond ELK's own result.
 
 Our post-processing introduces no crossings beyond ELK's own result.
 
+## bibliothek-ausleihe-ausweis.json
+
+| Variant | Crossings | Bends | Edges <=1 bend | Diag | Area (w×h) | Aspect | Chain alignment | Excluded (not alignable) | Edge-through-node | Along outline | Lane gap max | MF through node | Labels own/L-L/L-N |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ELK raw (pre-postprocess) | 0 | 0 | 3/3 | 0 | 512×80 (10240/node) | 6.40 | 3/3 (100%) | — | 0 | — | — | — | — |
+| unrefined | 0 | 0 | 3/3 | 0 | 512×80 (10240/node) | 6.40 | 3/3 (100%) | — | 0 | 0 | 0 | 0 | 0/0/0 |
+| everything on (refine + wrap) | 0 | 0 | 3/3 | 0 | 512×80 (10240/node) | 6.40 | 3/3 (100%) | — | 0 | 0 | 0 | 0 | 0/0/0 |
+
+Our post-processing introduces no crossings beyond ELK's own result.
+
 ## bibliothek-ausleihe-gemischt.json
 
 | Variant | Crossings | Bends | Edges <=1 bend | Diag | Area (w×h) | Aspect | Chain alignment | Excluded (not alignable) | Edge-through-node | Along outline | Lane gap max | MF through node | Labels own/L-L/L-N |

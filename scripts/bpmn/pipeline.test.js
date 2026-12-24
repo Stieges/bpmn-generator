@@ -3789,7 +3789,7 @@ describe('Round-Trip XML Validation', () => {
 // ═══════════════════════════════════════════════════════════════
 
 describe('SVG Golden-File Regression', () => {
-  const goldenFixtures = ['simple-approval', 'multi-pool-collaboration', 'expanded-subprocess', 'fernleihe-schleife', 'bibliothek-ausleihe-gemischt', 'raumbuchung-gemischt-parallel', 'rueckgabe-drei-wege'];
+  const goldenFixtures = ['simple-approval', 'multi-pool-collaboration', 'expanded-subprocess', 'fernleihe-schleife', 'bibliothek-ausleihe-gemischt', 'raumbuchung-gemischt-parallel', 'rueckgabe-drei-wege', 'bibliothek-ausleihe-ausweis'];
 
   for (const name of goldenFixtures) {
     test(`${name}: SVG matches golden file`, async () => {

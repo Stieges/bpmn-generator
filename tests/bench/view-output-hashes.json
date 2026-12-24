@@ -10,6 +10,10 @@
         "xml": "c86e48f2eee66fd5c9c28964cfdc1b927f10c3057957f833a96413986d202413",
         "svg": "113c80ce16d2514c6273fe2ddc37ce92d38d84abd7b1ce71aa1fdb95e9971423"
       },
+      "bibliothek-ausleihe-ausweis.json": {
+        "xml": "7d7d81c80359663ef0802c151801ad5cde353de3e1bd7dce7ee8a8796a7195ce",
+        "svg": "7c2939406c9cd872aab842124552a91e014192a197af394414bb99739356deb9"
+      },
       "bibliothek-ausleihe-gemischt.json": {
         "xml": "b1cec8238de0ae5ea0de1d0ac5ce6e5bd70bdedb47ea26261f42fe2a6d3c3db2",
         "svg": "be4aded4dbcdb3b7b59554db88e29b115c3362eb4da050036de4cd8472fba029"
@@ -136,6 +140,10 @@
       "artifacts-laneless-pool.json": {
         "xml": "c86e48f2eee66fd5c9c28964cfdc1b927f10c3057957f833a96413986d202413",
         "svg": "113c80ce16d2514c6273fe2ddc37ce92d38d84abd7b1ce71aa1fdb95e9971423"
+      },
+      "bibliothek-ausleihe-ausweis.json": {
+        "xml": "7d7d81c80359663ef0802c151801ad5cde353de3e1bd7dce7ee8a8796a7195ce",
+        "svg": "7c2939406c9cd872aab842124552a91e014192a197af394414bb99739356deb9"
       },
       "bibliothek-ausleihe-gemischt.json": {
         "xml": "b1cec8238de0ae5ea0de1d0ac5ce6e5bd70bdedb47ea26261f42fe2a6d3c3db2",

@@ -18,6 +18,126 @@
       "reason": "the fixture is an element inventory: this gateway has one incoming and one outgoing flow"
     },
     {
+      "fixture": "bibliothek-ausleihe-ausweis",
+      "rule": "no-bpmndi",
+      "id": "c_e",
+      "settings": [
+        "default",
+        "explicit-joins",
+        "mixed-gateways"
+      ],
+      "class": "generator",
+      "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
+    },
+    {
+      "fixture": "bibliothek-ausleihe-ausweis",
+      "rule": "no-bpmndi",
+      "id": "c_s",
+      "settings": [
+        "default",
+        "explicit-joins",
+        "mixed-gateways"
+      ],
+      "class": "generator",
+      "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
+    },
+    {
+      "fixture": "bibliothek-ausleihe-ausweis",
+      "rule": "no-bpmndi",
+      "id": "ce1",
+      "settings": [
+        "default",
+        "explicit-joins",
+        "mixed-gateways"
+      ],
+      "class": "generator",
+      "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
+    },
+    {
+      "fixture": "bibliothek-ausleihe-ausweis",
+      "rule": "no-bpmndi",
+      "id": "ce2",
+      "settings": [
+        "default",
+        "explicit-joins",
+        "mixed-gateways"
+      ],
+      "class": "generator",
+      "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
+    },
+    {
+      "fixture": "bibliothek-ausleihe-ausweis",
+      "rule": "no-bpmndi",
+      "id": "i_e",
+      "settings": [
+        "default",
+        "explicit-joins",
+        "mixed-gateways"
+      ],
+      "class": "generator",
+      "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
+    },
+    {
+      "fixture": "bibliothek-ausleihe-ausweis",
+      "rule": "no-bpmndi",
+      "id": "i_s",
+      "settings": [
+        "default",
+        "explicit-joins",
+        "mixed-gateways"
+      ],
+      "class": "generator",
+      "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
+    },
+    {
+      "fixture": "bibliothek-ausleihe-ausweis",
+      "rule": "no-bpmndi",
+      "id": "i_t",
+      "settings": [
+        "default",
+        "explicit-joins",
+        "mixed-gateways"
+      ],
+      "class": "generator",
+      "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
+    },
+    {
+      "fixture": "bibliothek-ausleihe-ausweis",
+      "rule": "no-bpmndi",
+      "id": "ie1",
+      "settings": [
+        "default",
+        "explicit-joins",
+        "mixed-gateways"
+      ],
+      "class": "generator",
+      "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
+    },
+    {
+      "fixture": "bibliothek-ausleihe-ausweis",
+      "rule": "no-bpmndi",
+      "id": "ie2",
+      "settings": [
+        "default",
+        "explicit-joins",
+        "mixed-gateways"
+      ],
+      "class": "generator",
+      "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
+    },
+    {
+      "fixture": "bibliothek-ausleihe-ausweis",
+      "rule": "no-bpmndi",
+      "id": "inner",
+      "settings": [
+        "default",
+        "explicit-joins",
+        "mixed-gateways"
+      ],
+      "class": "generator",
+      "reason": "children of a collapsed subprocess have no DI without layout.collapsedSubPlanes (known limitation)"
+    },
+    {
       "fixture": "bibliothek-ausleihe-gemischt",
       "rule": "fake-join",
       "id": "t6",

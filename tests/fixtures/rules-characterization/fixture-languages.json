@@ -1,6 +1,7 @@
 {
   "all-element-classes.json": "en",
   "artifacts-laneless-pool.json": "de",
+  "bibliothek-ausleihe-ausweis.json": "de",
   "bibliothek-ausleihe-gemischt.json": "de",
   "boundary-event-shapes.json": "en",
   "bpmn-generator-pipeline.json": "de",
