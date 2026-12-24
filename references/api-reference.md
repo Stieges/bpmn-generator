@@ -292,7 +292,7 @@ The routing prefers the fewest bends and looks at the sides of a step only betwe
 With a budget that order is turned round for forward flows: such a flow may take up to that many bends more than
 it had before the bend rule to leave a step or event to the right and enter one from the left, and it does not give
 up a side for a route with fewer bends. Gateways may still be entered and left at any corner, and a flow that
-closes a loop keeps its route. The usual limits hold, so a flow stays as it is when the route with the better sides
+closes a loop gets no extra bends (its route can still differ when a flow next to it changes). The usual limits hold, so a flow stays as it is when the route with the better sides
 would be more than a tenth longer, cross more flows or run through a label. Flows in expanded subprocesses and in the diagrams of collapsed
 ones are treated the same. Nothing happens with `bendRule: false`. A value outside the range, a fraction or a string is refused with `view_error`, and the
 message names `/layout/sideBendBudget`. Over the example models, 2 and 4 gave the same diagrams as 1,
