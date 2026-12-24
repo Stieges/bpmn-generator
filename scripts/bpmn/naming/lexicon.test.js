@@ -20,9 +20,9 @@ const common = {
   examples: { task: 'a', event: 'b', message: 'c', subprocess: 'd' },
   sources: [{ name: 'test' }],
 };
-const verbFirst = { language: 'en', wordOrder: 'verb-first', ...common, verbPrefixes: ['re', 'pre'], stateWords: ['ready'] };
+const verbFirst = { language: 'en', wordOrder: 'verb-first', version: '1.0', ...common, verbPrefixes: ['re', 'pre'], stateWords: ['ready'] };
 const verbLast = {
-  language: 'de', wordOrder: 'verb-last', ...common,
+  language: 'de', wordOrder: 'verb-last', version: '1.0', ...common,
   infinitiveSuffixes: [{ suffix: 'en', minLength: 5 }], geInfinitives: ['gehen'], separablePrefixes: ['ab', 'zurück'],
   inseparablePrefixes: ['ver', 'be'], adjectiveStoplist: [], participleHomographs: [], stateMarkers: ['ist'],
   verbPhrases: ['auf nehmen'], conjunctions: ['und'],

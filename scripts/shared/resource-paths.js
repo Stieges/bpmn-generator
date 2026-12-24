@@ -76,6 +76,8 @@ const SOURCE_RULE_SCHEMA   = join(__dirname, '..', '..', 'references', 'rule-sch
 const PACKAGED_RULE_SCHEMA = join(__dirname, '..', 'references', 'rule-schema.json');
 const SOURCE_RULESET_SCHEMA   = join(__dirname, '..', '..', 'references', 'ruleset-schema.json');
 const PACKAGED_RULESET_SCHEMA = join(__dirname, '..', 'references', 'ruleset-schema.json');
+const SOURCE_LANGPACK_SCHEMA   = join(__dirname, '..', '..', 'references', 'langpack-schema.json');
+const PACKAGED_LANGPACK_SCHEMA = join(__dirname, '..', 'references', 'langpack-schema.json');
 // The rule sets are a folder. The docs gate compares these paths with the file list of the package,
 // which never names a folder, so one file of the folder stands for it.
 const SOURCE_RULESETS_ANCHOR   = join(__dirname, '..', '..', 'references', 'rulesets', 'generator-bpmn', 'set.json');
@@ -221,6 +223,11 @@ export function ruleSchemaPath() {
 /** Absolute path to references/ruleset-schema.json. */
 export function rulesetSchemaPath() {
   return resolveWithFallback(SOURCE_RULESET_SCHEMA, PACKAGED_RULESET_SCHEMA, 'ruleset-schema.json');
+}
+
+/** Absolute path to references/langpack-schema.json. */
+export function langpackSchemaPath() {
+  return resolveWithFallback(SOURCE_LANGPACK_SCHEMA, PACKAGED_LANGPACK_SCHEMA, 'langpack-schema.json');
 }
 
 /** Absolute path to the folder references/rulesets/. */

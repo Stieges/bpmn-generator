@@ -170,10 +170,10 @@ describe('build-skill — the naming data and modules ship', () => {
 });
 
 describe('build-skill — the rule register ships', () => {
-  test('collectIncludes lists both schemas, the layers and the rule files of every set', () => {
+  test('collectIncludes lists the three schemas, the layers and the rule files of every set', () => {
     const files = collectIncludes(path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
     expect(files).toEqual(expect.arrayContaining([
-      'references/rule-schema.json', 'references/ruleset-schema.json', 'references/rulesets/layers.json',
+      'references/rule-schema.json', 'references/ruleset-schema.json', 'references/langpack-schema.json', 'references/rulesets/layers.json',
       'references/rulesets/generator-bpmn/set.json', 'references/rulesets/generator-bpmn/rules/P01.json',
       'references/rulesets/generator-dmn/rules/B06.json', 'references/rulesets/generator-cross/rules/SC03.json',
       'scripts/shared/rule-register.js',
