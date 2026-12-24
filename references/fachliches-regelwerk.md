@@ -994,9 +994,20 @@ Whoever approves has not performed what the approval secures. K01 looks at every
 
 The approval step itself never counts.
 
-**Who performs a step:** in 1.x its lane, by name; in 2.x the performer in its `assignments`. A step
-in a subprocess without a performer of its own takes that of the subprocess. In 1.x the field `role`
-does not count.
+**Who performs a step:** in 2.x the performer in its `assignments`. In 1.x its `role` when it has one,
+else its lane, as `migrate` derives the performer:
+
+- *A lane* is a role by its pool and the full path of lane names. The "Führungskraft" of the pool
+  "Ausleihe" and that of the pool "Erwerbung" are two roles, and so are "Ausleihe / Führungskraft" and
+  "Erwerbung / Führungskraft" in one pool. Two lanes of one pool with the same path are one role. With
+  nested lanes the innermost lane performs the step.
+- *A `role`* is one role in the whole document. When a lane of the same process has that name, it is that
+  lane (the step's own lane first, else the first one of that name). A `role` counts on the activities
+  `migrate` gives a performer: at the top level of a process with lanes, not inside a subprocess and
+  not in a process without lanes.
+
+A step in a subprocess without a performer of its own takes that of the subprocess. In 1.x a lane also
+counts as the performer of an automatic step, so naming such a step in `secures` can give a finding.
 
 | Case | Result |
 |------|--------|
@@ -1024,7 +1035,11 @@ in a profile. The hints go with it, H34 included.
 the section `## Kontrollübersicht`: per approval step its name, the risk, the steps it secures (found as
 above), who performs them, who approves, and the compensating control or `–`. `nicht bestimmbar` stands
 where K01 gives hint H32. The table does not depend on whether K01 is switched on, and it shows at most
-500 approval steps and 50 names in a cell, with the rest counted.
+500 approval steps and 50 names in a cell, with the rest counted. A role stands there by the name of its
+innermost lane. When two different roles in one row (who performs, who approves) have the same name, those
+stand with their path, "Ausleihe / Führungskraft", and when the paths are the same too, with the name of
+the pool before it; of a path deeper than ten lanes the ten innermost are shown. A finding or hint names
+only the role of the approval, so it always uses the plain name.
 
 ### Setting the marking in VS Code
 

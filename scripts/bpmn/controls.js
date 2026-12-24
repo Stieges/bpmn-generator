@@ -3,8 +3,8 @@
  * shipped rule set references/rulesets/controls/, registered by rules.js.
  *
  * K01 (segregation of duties): whoever approves has not performed what the approval secures. It
- * compares roles as the model names them: in format 1.x the lane of a step, in 2.x the actor that
- * performs it. A step in a subprocess that names no performer takes that of the subprocess.
+ * compares roles as the model names them: in format 1.x the `role` of a step, else its lane (the pool and
+ * the path of lanes), in 2.x the actor that performs it. A step in a subprocess that names no performer takes that of the subprocess.
  *
  * A step that carries no marking but has a word of the list `approvalWords` in its name gives hint H34,
  * never a finding.
@@ -12,7 +12,6 @@
  * Names, risks and control texts come from outside: every text in a message is bounded and masked,
  * and hints, findings, named steps and the work itself are limited, with what is beyond counted.
  */
-import { flattenLanes } from './topology.js';
 import { isActivity, isBoundaryEvent, isLinkCatchEvent, isLinkThrowEvent, linkEventName } from './types.js';
 import { isAutomaticStep } from './automatic-steps.js';
 import { boundText, quoteForMessage } from '../shared/safe-text.js';
@@ -22,7 +21,7 @@ import { REGISTER } from '../shared/rule-register.js';
 import { resolvedSetOf } from '../shared/rule-profile.js';
 
 /** `visits`: steps and flows followed in one run over all approvals; without it the work is quadratic. */
-export const CONTROL_LIMITS = Object.freeze({ visits: 2_000_000, findings: 200, steps: 10, reasons: 3, elements: 200, name: 100, text: 500, nameSearched: 1000 });
+export const CONTROL_LIMITS = Object.freeze({ visits: 2_000_000, findings: 200, steps: 10, reasons: 3, elements: 200, name: 100, path: 10, text: 500, nameSearched: 1000 });
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const processesOf = (lc) => (Array.isArray(lc.pools) ? lc.pools : [lc]);
@@ -65,39 +64,98 @@ export function wholeModelContext(lc, context = controlContextOf(lc)) {
   return index.approvals.length ? { ...context, index } : null;
 }
 
-/** The performer of each step of a process by its lane: `node.lane` first, else the `nodeIds` of the lanes (as resolveLaneId). */
-function laneRoles(proc) {
-  const lanes = flattenLanes(listOf(proc.lanes));
-  const names = new Map(); // lane id → name
-  const listed = new Map(); // node id → lane id
-  for (const lane of lanes) {
-    if (!names.has(lane.id)) names.set(lane.id, lane.name || lane.id);
-    for (const id of listOf(lane.nodeIds)) if (!listed.has(id)) listed.set(id, lane.id);
-  }
-  return (node) => {
-    const lane = node.lane || listed.get(node.id);
-    return lane === undefined || lane === null ? null : names.get(lane) ?? lane;
-  };
+/** A role, compared as an object: one per performer. `parent` leads from a lane over the lanes around it to its `pool`. */
+function newRole(name, parent = null) {
+  const role = { name, parent, pool: null, below: new Map() };
+  role.pool = parent === null ? role : parent.pool;
+  return role;
+}
+
+/** The role `name` below `parent`: the same pool and the same path of lane names give the same role. */
+function roleBelow(parent, name) {
+  if (!parent.below.has(name)) parent.below.set(name, newRole(name, parent));
+  return parent.below.get(name);
 }
 
 /**
- * Every node at every depth as a step `{ node, order, last, container, role }`, `role` its performer
- * (a lane name or an actor id) or null, `last` the `order` of the last step in it, found once so that nothing below searches a list.
+ * The performer of a node of a 1.x process, as `migrate` derives it: the `role` of a top-level activity
+ * in a process with lanes, which is the lane of that name in the process (its own lane first), else a
+ * role of the whole document (`named`); without `role` its lane, by `node.lane`, else by the `nodeIds`
+ * of the lanes (as resolveLaneId).
  */
-function indexSteps(lc, { performsType }) {
+function performersOf(proc, named) {
+  const pool = newRole(proc.name || proc.id);
+  const byId = new Map();
+  const byName = new Map(); // the first lane of a name
+  const listed = new Map(); // node id → lane id
+  const walk = (lanes, parent) => {
+    for (const lane of listOf(lanes)) {
+      const role = roleBelow(parent, lane.name || lane.id);
+      if (!byId.has(lane.id)) byId.set(lane.id, role);
+      if (!byName.has(role.name)) byName.set(role.name, role);
+      for (const id of listOf(lane.nodeIds)) if (!listed.has(id)) listed.set(id, lane.id);
+      walk(lane.children, role);
+    }
+  };
+  walk(proc.lanes, pool);
+  return (node, isTopLevel) => {
+    const id = node.lane || listed.get(node.id);
+    const lane = byId.get(id);
+    if (isTopLevel && byId.size && typeof node.role === 'string' && isActivity(node.type)) {
+      return lane?.name === node.role ? lane : byName.get(node.role) ?? roleBelow(named, node.role);
+    }
+    return lane ?? (id === undefined || id === null ? null : roleBelow(pool, id));
+  };
+}
+
+/** The lanes from the outside in, of a deep one the innermost, and with `withPool` the pool before them. */
+function pathOf(role, withPool) {
+  const names = [];
+  let at = role;
+  for (; at.parent !== null && names.length < CONTROL_LIMITS.path; at = at.parent) names.unshift(at.name);
+  if (at.parent !== null) names.unshift('…');
+  return [...(withPool && role.pool.name ? [role.pool.name] : []), ...names].join(' / ');
+}
+
+/**
+ * What to call each of `roles` where they stand side by side: its name; those that share it by their
+ * path of lanes, and those that share that as well with their pool. Two actors of one name (format 2.x)
+ * keep it.
+ * @param {Iterable<object>} roles
+ * @returns {Map<object, string>}
+ */
+export function roleLabels(roles) {
+  const labels = new Map([...roles].map((role) => [role, role.name]));
+  for (const withPool of [false, true]) {
+    const count = new Map();
+    for (const label of labels.values()) count.set(label, (count.get(label) ?? 0) + 1);
+    for (const [role, label] of labels) if (count.get(label) > 1 && role.parent !== null) labels.set(role, pathOf(role, withPool));
+  }
+  return labels;
+}
+
+/**
+ * Every node at every depth as a step `{ node, order, last, container, role }`, `role` its performer or
+ * null, `last` the `order` of the last step in it, found once so that nothing below searches a list.
+ */
+function indexSteps(lc, { performsType, actorName }) {
   const byId = new Map(); // in the whole document; the first one with an id counts
   const byProcess = new Map();
   const all = [];
   const approvals = [];
+  const named = newRole(null); // above the roles that `role` names (1.x)
+  const actors = new Map(); // actor id → its role (2.x)
+  const actorRole = (id) => { if (!actors.has(id)) actors.set(id, newRole(actorName(id))); return actors.get(id); };
   for (const proc of processesOf(lc)) {
-    const laneRole = laneRoles(proc);
+    const performerOf = performersOf(proc, named);
     const own = new Map();
     byProcess.set(proc, own);
     const walk = (scope, parent) => {
       const container = { nodes: scope.nodes, edges: scope.edges, steps: new Map(), into: null, performed: null };
       for (const node of listOf(scope.nodes)) {
         if (!isNode(node)) continue;
-        const performer = performsType === null ? laneRole(node) : listOf(node._assignments).find((a) => a.type === performsType)?.actor;
+        const actor = performsType === null ? undefined : listOf(node._assignments).find((a) => a.type === performsType)?.actor;
+        const performer = performsType === null ? performerOf(node, parent === null) : actor === undefined ? null : actorRole(actor);
         const step = { node, order: all.length, last: all.length, container, own, inner: null, role: performer ?? parent?.role ?? null };
         all.push(step);
         for (const map of [container.steps, own, byId]) if (!map.has(node.id)) map.set(node.id, step);
@@ -253,12 +311,12 @@ function* withSecuredSteps(approvals, index, context) {
 
 /**
  * The approvals of a model that `wanted` picks, in document order, each with the steps it secures as K01
- * determines them; `role` of a step is its performer, which `context.actorName` names.
+ * determines them; `role` of a step is its performer, which `roleLabels` names.
  */
 export function controlledApprovals(lc, controls, wanted) {
   const context = controls ?? controlContextOf(lc);
   const { index, approvals } = approvalsOf(lc, context);
-  return { context, approvals: withSecuredSteps(approvals.filter(wanted), index, context) };
+  return { approvals: withSecuredSteps(approvals.filter(wanted), index, context) };
 }
 
 // ─── Approvals by name ───
@@ -328,7 +386,7 @@ export function checkK01(lc, { controls = null, approvalWords = new Set(), hint 
     }
     const same = approval.role === null ? [] : steps.filter((s) => s.role === approval.role);
     if (!same.length) continue;
-    const role = quote(context.actorName(approval.role));
+    const role = quote(approval.role.name);
     if (control.sameRoleAllowed === true) {
       const instead = typeof control.compensatingControl === 'string' ? `; compensating control: ${boundText(control.compensatingControl, CONTROL_LIMITS.text)}` : '';
       hints.add('H33', approval, () => `Approval step ${quote(id)} (K01): a second person of the role ${role} approves (sameRoleAllowed)${instead}.`,

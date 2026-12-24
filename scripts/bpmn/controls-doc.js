@@ -5,7 +5,7 @@
  * Every text comes from the model: each is cut, put on one line and escaped as a table cell, and rows
  * and listed names are limited, with what is beyond counted.
  */
-import { controlledApprovals } from './controls.js';
+import { controlledApprovals, roleLabels } from './controls.js';
 import { cell as tableCell } from './tables.js';
 import { boundText } from '../shared/safe-text.js';
 
@@ -35,19 +35,21 @@ const hasRisk = ({ node }) => typeof node.control.risk === 'string' && node.cont
  * @param {object|null} controls - `controlContextOf` or `wholeModelContext`; null: lanes name the performers
  */
 export function controlOverviewLines(lc, controls = null) {
-  const { context, approvals } = controlledApprovals(lc, controls, hasRisk);
+  const { approvals } = controlledApprovals(lc, controls, hasRisk);
   const rows = [];
   let total = 0;
   for (const { approval, steps, reasons } of approvals) {
     if (++total > OVERVIEW_LIMITS.rows) continue;
     const { name, id, control } = approval.node;
-    const performers = new Set(steps.filter((s) => s.role !== null).map((s) => context.actorName(s.role)));
+    const roles = new Set(steps.map((s) => s.role).filter((role) => role !== null));
+    const labels = roleLabels(approval.role === null ? roles : [...roles, approval.role]);
+    const performers = new Set([...roles].map((role) => labels.get(role)));
     rows.push([
       cell(name || id, OVERVIEW_LIMITS.name),
       cell(control.risk, OVERVIEW_LIMITS.text),
       listCell(steps.map((s) => s.node.name || s.node.id), !reasons.length),
       listCell([...performers], !reasons.length && steps.every((s) => s.role !== null)),
-      approval.role === null ? UNKNOWN : cell(context.actorName(approval.role), OVERVIEW_LIMITS.name),
+      approval.role === null ? UNKNOWN : cell(labels.get(approval.role), OVERVIEW_LIMITS.name),
       control.compensatingControl ? cell(control.compensatingControl, OVERVIEW_LIMITS.text) : NONE,
     ]);
   }

@@ -153,7 +153,7 @@ directly on a model with `language` write the legacy markers.
 | `isAdHoc`         | No       | `true` for ad-hoc sub-processes (~ marker). Drawn in the SVG only: the `.bpmn` writes a plain `bpmn:subProcess`, so BPMN editors and a re-import lose it (hint H25) |
 | `isCompensation`  | No       | `true` for compensation tasks (◁◁ marker)                |
 | `color`           | No       | BPMN-in-Color: `{ "fill": "#ffe0b2", "stroke": "#e65100" }`. Hex colours only, `#rgb` or `#rrggbb`; named and `rgb()` values are refused by the schema gate — convert them to hex |
-| `role`            | No       | Who performs an Activity (task, subProcess, transaction, callActivity), e.g. `"Case worker"`. Written as a `bpmn:humanPerformer` (userTask, manualTask) or `bpmn:performer` pointing at one shared `bpmn:resource` per role name. One role per activity; names compare exactly (`"SAP"` ≠ `"sap"`) |
+| `role`            | No       | Who performs an Activity (task, subProcess, transaction, callActivity), e.g. `"Case worker"`. Written as a `bpmn:humanPerformer` (userTask, manualTask) or `bpmn:performer` pointing at one shared `bpmn:resource` per role name. One role per activity; names compare exactly (`"SAP"` ≠ `"sap"`). Rule K01 takes it before the lane |
 | `system`          | No       | Which IT system a task involves (any task type), e.g. `"SAP"`. Written into `extensionElements` under the generator's own namespace (`bg:system`) |
 | `control`         | No       | Marks an Activity as an approval (since 1.4), see [Marking an approval](#marking-an-approval) |
 

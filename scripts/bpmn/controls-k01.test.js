@@ -6,6 +6,7 @@ import { runRules } from './rules.js';
 import { generateDiagramSet, runPipeline } from './pipeline.js';
 import { validateModel } from './validate.js';
 import { migrateModel } from './migrate.js';
+import { resolveFields } from './model-v2.js';
 
 const read = (path) => JSON.parse(readFileSync(new URL(`../../tests/${path}`, import.meta.url), 'utf8'));
 const base = () => read('fixtures/controls/bestellung-freigabe.json');
@@ -64,12 +65,12 @@ describe('with secures', () => {
     expect(texts(run(chain([user('a', 'L2'), user('f', 'L1', approval({ secures: ['f'] }))])).hints)).toEqual([undecided('f', 'no other step is secured')]);
   });
 
-  test('a step of another pool is found; equal lane names are one role', () => {
-    const pools = (name) => ({ pools: [
-      { ...chain([user('a', 'L1')]), id: 'P1' },
-      { id: 'P2', name: 'P2', lanes: [{ id: 'L3', name }], nodes: [user('f', 'L3', approval({ secures: ['a'] }))], edges: [] },
+  test('a step of another pool is found, and judged by its performer', () => {
+    const pools = (role) => ({ pools: [
+      { ...chain([user('a', 'L1', { role: 'Kasse' })]), id: 'P1' },
+      { id: 'P2', name: 'P2', lanes: [{ id: 'L3', name: 'Revision' }], nodes: [user('f', 'L3', { role, ...approval({ secures: ['a'] }) })], edges: [] },
     ] });
-    expect(texts(run(pools('Einkauf')).k01)).toEqual([performs('f', 'Einkauf', 'a')]);
+    expect(texts(run(pools('Kasse')).k01)).toEqual([performs('f', 'Kasse', 'a')]);
     expect(run(pools('Revision'))).toEqual({ k01: [], hints: [] });
   });
 
@@ -208,10 +209,61 @@ describe('who performs a step in 1.x', () => {
     expect(texts(run(lc).k01)).toEqual([performs('f', 'Einkauf', 'a')]);
   });
 
+  test('lanes of the same name in two pools are two roles, in one pool one', () => {
+    const pool = (id, name, nodes) => ({ id, name, lanes: [{ id: `${id}_L`, name: 'Leitung' }], nodes: nodes.map((n) => ({ ...n, lane: `${id}_L` })), edges: [] });
+    const f = user('f', null, approval({ secures: ['a'] }));
+    expect(run({ pools: [pool('P1', 'Ausleihe', [user('a')]), pool('P2', 'Erwerbung', [f])] })).toEqual({ k01: [], hints: [] });
+    expect(texts(run({ pools: [pool('P1', 'Ausleihe', [user('a'), f]), pool('P2', 'Erwerbung', [user('b')])] }).k01)).toEqual([performs('f', 'Leitung', 'a')]);
+    const twice = { ...chain([user('a', 'L1'), user('f', 'L2', approval())]), lanes: [{ id: 'L1', name: 'Leitung' }, { id: 'L2', name: 'Leitung' }] };
+    expect(texts(run(twice).k01)).toEqual([performs('f', 'Leitung', 'a')]);
+  });
+
+  test('nested lanes of the same name are one role only with the same path', () => {
+    const department = (id, name, child) => ({ id, name, children: [{ id: child, name: 'Leitung' }] });
+    const lc = (second) => ({ ...chain([user('a', 'A1'), user('f', 'B1', approval())]), lanes: [department('A', 'Ausleihe', 'A1'), department('B', second, 'B1')] });
+    expect(run(lc('Erwerbung'))).toEqual({ k01: [], hints: [] });
+    expect(texts(run(lc('Ausleihe')).k01)).toEqual([performs('f', 'Leitung', 'a')]);
+    const above = { ...chain([user('a', 'A'), user('f', 'A1', approval())]), lanes: [department('A', 'Leitung', 'A1')] };
+    expect(run(above)).toEqual({ k01: [], hints: [] }); // a lane and its parent
+  });
+
   test('a step in a subprocess takes the lane of the subprocess', () => {
     const sub = { id: 'sub', type: 'subProcess', name: 'Sub', isExpanded: true, lane: 'L1', nodes: [user('a'), user('f', null, approval())], edges: flow('a', 'f') };
     expect(texts(run(chain([sub])).k01)).toEqual([performs('f', 'Einkauf', 'a')]);
   });
+});
+
+describe('role in 1.x: the same outcome before and after the translation to 2.2', () => {
+  const judge = (lc, controlsOf = null) => { const hints = []; const { messages = [] } = controls.checkK01(lc, { controls: controlsOf, hint: (h) => hints.push(h.message) }); return { messages, hints }; };
+  const both = (lc) => {
+    const { model, catalog, report } = migrateModel({ $schemaVersion: '1.4', ...lc });
+    expect(report.status).toBe('translated');
+    const { lc: form, resolved, errors } = resolveFields(model, { catalog });
+    expect(errors).toEqual([]);
+    const after = judge(form, controls.controlContextOf(model, resolved));
+    expect(judge(lc)).toEqual(after);
+    return after;
+  };
+  const f = (lane, role, secures = ['a']) => user('f', lane, { ...(role && { role }), ...approval({ secures }) });
+  const finding = (role, step = 'a') => ({ messages: [performs('f', role, step)], hints: [] });
+  const nothing = { messages: [], hints: [] };
+  const sub = (more, child) => ({ id: 'sub', type: 'subProcess', name: 'Sub', isExpanded: true, nodes: [user('x', null, child)], edges: [], ...more });
+  const pool = (id, lane, nodes) => ({ id, name: id, lanes: [{ id: `${id}_L`, name: lane }], nodes: nodes.map((n) => ({ ...n, lane: `${id}_L` })), edges: [] });
+
+  test.each([
+    ['one role in two lanes', chain([user('a', 'L1', { role: 'Kasse' }), f('L2', 'Kasse')]), finding('Kasse')],
+    ['two roles in one lane', chain([user('a', 'L1', { role: 'Kasse' }), f('L1', 'Revision')]), nothing],
+    ['a role in the lane of the other step', chain([user('a', 'L1'), f('L1', 'Revision')]), nothing],
+    ['a role named as another lane is that lane', chain([user('a', 'L2'), f('L1', 'Leitung')]), finding('Leitung')],
+    ['a role named as its own lane is that lane', chain([user('a', 'L1'), f('L1', 'Einkauf')]), finding('Einkauf')],
+    ['a role and no lane', chain([user('a', 'L1', { role: 'Kasse' }), f(null, 'Kasse')]), finding('Kasse')],
+    ['one role in two pools', { pools: [pool('P1', 'Ausleihe', [user('a', null, { role: 'Kasse' })]), pool('P2', 'Erwerbung', [f(null, 'Kasse')])] }, finding('Kasse')],
+    ['a role named as a lane of another pool is not that lane', { pools: [pool('P1', 'Leitung', [user('a')]), pool('P2', 'Erwerbung', [f(null, 'Leitung')])] }, nothing],
+    ['lanes of the same name in two pools', { pools: [pool('P1', 'Leitung', [user('a')]), pool('P2', 'Leitung', [f()])] }, nothing],
+    ['the role of a subprocess holds for its steps', chain([sub({ lane: 'L1', role: 'Kasse' }), f('L2', 'Kasse', ['sub'])]), finding('Kasse', 'x')],
+    ['a role inside a subprocess does not count', chain([sub({ lane: 'L1' }, { role: 'Kasse' }), f('L1', null, ['sub'])]), finding('Einkauf', 'x')],
+    ['nor in a process without lanes', { id: 'P', name: 'P', nodes: [user('a', null, { role: 'Kasse' }), f(null, 'Kasse')], edges: [] }, { messages: [], hints: [undecided('f', 'step "f" has no performer')] }],
+  ])('%s', (_label, lc, expected) => { expect(both(lc)).toEqual(expected); });
 });
 
 describe('format 2.2', () => {
