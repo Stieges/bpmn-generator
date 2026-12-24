@@ -35,13 +35,17 @@ system comes back as the system's name (`system`), its data access as one data o
 per step and data item, linked by an association, as in a 1.x model. An approval that secures a data
 item (`control.secures`, format 2.2) comes back with the steps that write it; an item no other step
 writes stays as its id, which the 1.x schema refuses by its path. The same holds beyond 100 000 step ids
-or 2 000 000 characters in them per import. An actor that works in two pools comes back as a lane in each,
-which are two roles to rule K01 in a 1.x model: a finding across pools does not come back. The CLI says so on stderr:
+or 2 000 000 characters in them per import. The CLI says on stderr what the diagram came from:
 
 ```
 [N01] Diagram generated from a format 2.0 model. Changes belong in the model. Importing yields a format 1.x model; assignments and catalogue references are lost.
 ```
 
+- **What rule K01 says about the 2.x model counts**, not what it says about the import, where a lane is the
+  performer. An actor in two pools comes back as a lane in each: a finding across pools is lost. View
+  `systeme`: roles that share a system lane give a false finding, and the finding on one role in two
+  systems is lost. Views `einheiten` and `organigramm`: the roles of one unit give a false finding. An
+  approval without `secures` whose steps follow from `dataAccess`: all steps before it count instead.
 - **After `[N01]`, do not continue with the imported JSON.** Take the 2.x model and its catalogue,
   apply the change there (compare with the import to see what the user changed in the modeler), and
   generate again with the same view. Re-generating from the import would replace the 2.x model by a
