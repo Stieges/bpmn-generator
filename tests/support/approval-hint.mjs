@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 /** Hint H34, as generate gives it for a step that is called an approval and carries no `control`. */
 export const h34 = (id, name) => ({
   code: 'H34',
-  message: `Step "${id}" ("${name}") looks like an approval by its name; mark it with control { "type": "approval" } so K01 checks it.`,
+  message: `Step "${id}" ("${name}") looks like an approval by its name; mark it with control { "type": "approval" } so K01 checks it; "secures" in it names the steps it approves.`,
   elements: [id],
 });
 

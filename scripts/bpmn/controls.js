@@ -421,12 +421,12 @@ export function checkK01(lc, { controls = null, approvalWords = new Set(), hint 
         [id, ...same.slice(0, CONTROL_LIMITS.elements).map((s) => s.node.id)]);
     } else if (++found <= CONTROL_LIMITS.findings) {
       const performed = named(same.map((s) => quote(s.node.id)), CONTROL_LIMITS.steps, ', ');
-      messages.push(`Approval step ${quote(id)} is performed by the role ${role}, which also performs the step(s) it secures: ${performed}.`);
+      messages.push(`Approval step ${quote(id)} is performed by the role ${role}, which also performs the step(s) it secures: ${performed}.${control.secures === undefined ? ' If it approves other steps, name them in "secures" of its control.' : ''}`);
     }
   }
   for (const step of approvalsByName(drawn.all, approvalWords, context)) {
     const { id, name } = step.node;
-    hints.add('H34', step, () => `Step ${quote(id)} (${quote(name)}) looks like an approval by its name; mark it with control { "type": "approval" } so K01 checks it.`, [id]);
+    hints.add('H34', step, () => `Step ${quote(id)} (${quote(name)}) looks like an approval by its name; mark it with control { "type": "approval" } so K01 checks it; "secures" in it names the steps it approves.`, [id]);
   }
   for (const h of hints.all()) hint(h);
   const beyond = found - messages.length;
