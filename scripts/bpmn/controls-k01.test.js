@@ -5,6 +5,7 @@ import * as controls from './controls.js';
 import { runRules } from './rules.js';
 import { generateDiagramSet, runPipeline } from './pipeline.js';
 import { validateModel } from './validate.js';
+import { migrateModel } from './migrate.js';
 
 const read = (path) => JSON.parse(readFileSync(new URL(`../../tests/${path}`, import.meta.url), 'utf8'));
 const base = () => read('fixtures/controls/bestellung-freigabe.json');
@@ -105,6 +106,42 @@ describe('what is not compared', () => {
     expect(run(lc)).toEqual({ k01: [], hints: [] });
     Object.assign(at(lc, 'freigeben').control, { type: 'approval', sameRoleAllowed: 'ja' });
     expect(run(lc).k01).toHaveLength(1);
+  });
+});
+
+describe('only activities count as secured steps', () => {
+  const lc = (secures, ...more) => { const m = chain([user('a', 'L2'), user('f', 'L1', approval({ secures }))]); m.nodes.push(...more); return m; };
+  const other = (type, lane, more) => ({ id: 'd', type, name: 'Antrag', ...(lane && { lane }), ...more });
+
+  test.each([
+    ['a data object in a lane', other('dataObjectReference', 'L1')], ['a data object without a lane', other('dataObjectReference')], ['a data store', other('dataStoreReference', 'L1')],
+    ['a start event', other('startEvent', 'L1')], ['a gateway', other('exclusiveGateway', 'L1')], ['a boundary event', other('boundaryEvent', 'L1', { attachedTo: 'a', marker: 'timer' })],
+  ])('%s: H32, never a finding', (_label, node) => {
+    expect(run({ ...lc(['d'], node), associations: [{ source: 'a', target: 'd', directed: true }] })).toEqual({ k01: [], hints: [{ code: 'H32', message: undecided('f', 'secures names "d", which is no activity'), elements: ['f'] }] });
+  });
+
+  test('beside a step, which is still judged', () => {
+    const { k01, hints } = run(lc(['b', 'd'], other('startEvent', 'L1'), user('b', 'L1')));
+    expect([texts(k01), texts(hints)]).toEqual([[performs('f', 'Einkauf', 'b')], [undecided('f', 'secures names "d", which is no activity')]]);
+  });
+
+  test('a data node in the list, after the translation to 2.2: H32 says how to name the data object', async () => {
+    const model = { $schemaVersion: '1.4', ...lc(['d'], other('dataObjectReference', 'L1')), associations: [{ id: 'as', source: 'a', target: 'd', directed: true }] };
+    model.nodes.unshift({ id: 's', type: 'startEvent', name: 'Start', lane: 'L2' });
+    model.nodes.push({ id: 'e', type: 'endEvent', name: 'Ende', lane: 'L1' });
+    model.edges = flow('s', 'a', 'f', 'e').map((edge, i) => ({ id: `flow${i}`, ...edge }));
+    const translated = migrateModel(model);
+    expect(at(translated.model, 'f').control.secures).toEqual(['d']);
+    const judge = async () => {
+      const { validation } = await runPipeline(structuredClone(translated.model), { catalog: translated.catalog });
+      expect(validation.errors).toEqual([]);
+      return judged(validation, validation.hints);
+    };
+    expect(await judge()).toEqual({ k01: [], hints: [{ code: 'H32', message: undecided('f', 'secures lists "d", which is a data object and no step; name it alone, "secures": "d"'), elements: ['f'] }] });
+    at(translated.model, 'f').control.secures = 'd'; // as the hint says
+    expect(await judge()).toEqual({ k01: [], hints: [] });
+    at(translated.model, 'f').assignments = at(translated.model, 'a').assignments;
+    expect(texts((await judge()).k01)).toEqual([performs('f', 'Leitung', 'a')]);
   });
 });
 

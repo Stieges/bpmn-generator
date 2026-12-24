@@ -211,8 +211,9 @@ function securedSteps(approval, index, context, budget) {
     for (const id of new Set(secures)) {
       budget.left -= 1;
       const step = approval.own.get(id) ?? index.byId.get(id);
-      if (step) targets.push(step);
-      else reasons.push(unknown(id));
+      if (step && isActivity(step.node.type)) targets.push(step);
+      else if (step) reasons.push(`secures names ${quote(id)}, which is no activity`);
+      else reasons.push(context.isData(id) ? `secures lists ${quote(id)}, which is a data object and no step; name it alone, "secures": ${quote(id)}` : unknown(id));
     }
     targets = others(targets);
     if (!targets.length && !reasons.length) reasons.push('no other step is secured');
