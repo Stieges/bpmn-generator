@@ -129,4 +129,20 @@ describe('securedDataToSteps', () => {
     const lc = { nodes: Array.from({ length: 5 }, (_, i) => approval(`x${i}`)), associations: Array.from({ length: 30_000 }, (_, i) => writes(`w${i}`)) };
     expect(securedDataToSteps(lc).nodes.map((n) => (Array.isArray(n.control.secures) ? n.control.secures.length : n.control.secures))).toEqual([30_000, 30_000, 30_000, 'd', 'd']);
   });
+
+  test('stops at 2 000 000 characters of ids over all approvals, however few the steps are', () => {
+    const lc = { nodes: Array.from({ length: 5 }, (_, i) => approval(`x${i}`)), associations: Array.from({ length: 100 }, (_, i) => writes(`w${i}_`.padEnd(8_000, 'x'))) };
+    expect(securedDataToSteps(lc).nodes.map((n) => (Array.isArray(n.control.secures) ? n.control.secures.length : n.control.secures))).toEqual([100, 100, 'd', 'd', 'd']);
+  });
+
+  test.each(READERS)('%s: the import of a small file with long ids stays small', async (_name, read) => {
+    const ids = Array.from({ length: 40 }, (_, i) => `w${i}_`.padEnd(1_000, 'x'));
+    const xml = `<?xml version="1.0"?><bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bg="http://bpmn-generator/schema/1.0" id="D"><bpmn:process id="P">${
+      Array.from({ length: 300 }, (_, i) => `<bpmn:task id="a${i}"><bpmn:extensionElements><bg:control type="approval" securesData="d"/></bpmn:extensionElements></bpmn:task>`).join('')}${
+      ids.map((id, i) => `<bpmn:task id="${id}"/><bpmn:dataObjectReference id="${id}__d"/><bpmn:association id="as${i}" associationDirection="One" sourceRef="${id}" targetRef="${id}__d"/>`).join('')}</bpmn:process></bpmn:definitions>`;
+    const lc = await read(xml);
+    expect(nodeOf(lc, 'a0').control.secures).toEqual(ids);
+    expect(nodeOf(lc, 'a299').control.secures).toBe('d');
+    expect(JSON.stringify(lc).length).toBeLessThan(xml.length + 2_500_000); // all 300 lists would be 12 million
+  });
 });

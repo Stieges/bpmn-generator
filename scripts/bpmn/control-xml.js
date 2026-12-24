@@ -38,40 +38,45 @@ export function controlFromAttributes(attrs) {
   };
 }
 
-/** How many step ids one import writes for data items; many approvals of one much-written item multiply. */
+/** How many step ids, and characters in them, one import writes for data items; many approvals of one much-written item multiply. */
 const STEPS_MAX = 100_000;
+const CHARS_MAX = 2_000_000;
 
 /**
  * An import yields a 1.x model, which has no catalogue and no data items: `secures` that names one
  * becomes the list of the other steps that write it, read from the associations to the data references
  * (`<step>__<item>`, see `deriveData` in model-v2.js), so rule K01 judges the import as it judged the
- * model. Without such a step (or beyond `STEPS_MAX`) the id stays, and the 1.x gate refuses it by its
+ * model. Without such a step (or beyond `STEPS_MAX` or `CHARS_MAX`) the id stays, and the 1.x gate refuses it by its
  * path. Changes `lc`.
  */
 export function securedDataToSteps(lc) {
-  let writers = null; // data item → the steps that write it
+  let writers = null; // data item → the steps that write it, and the characters of their ids
   const writersOf = (item) => {
     if (writers === null) {
       writers = new Map();
       for (const { directed, source, target } of lc.associations ?? []) {
         if (!directed || typeof target !== 'string' || !target.startsWith(`${source}__`)) continue;
         const key = target.slice(source.length + 2);
-        if (!writers.has(key)) writers.set(key, []);
-        writers.get(key).push(source);
+        if (!writers.has(key)) writers.set(key, { all: [], chars: 0 });
+        const entry = writers.get(key);
+        entry.all.push(source);
+        entry.chars += source.length;
       }
     }
-    return writers.get(item) ?? [];
+    return writers.get(item) ?? { all: [], chars: 0 };
   };
   let left = STEPS_MAX;
+  let charsLeft = CHARS_MAX;
   const walk = (nodes) => {
     for (const node of nodes ?? []) {
       walk(node.nodes);
       const item = node.control?.secures;
       if (typeof item !== 'string') continue;
-      const all = writersOf(item);
-      if (all.length > left) continue;
+      const { all, chars } = writersOf(item);
+      if (all.length > left || chars > charsLeft) continue;
       const steps = all.filter((id) => id !== node.id);
       left -= steps.length;
+      charsLeft -= chars;
       if (steps.length) node.control.secures = steps;
     }
   };
