@@ -586,6 +586,18 @@ export function profileOrRuleSet(ruleProfile = null, { rules = null, ...options 
  */
 export const ruleSetOptions = (options) => ({ rules: options?.rules ?? null, rulesDirs: options?.rulesDirs, channel: options?.rulesChannel });
 
+/**
+ * The options `rules` (resolved, or null without `--rules=`) and `rulesDirs` from the flags of a CLI:
+ * the last `--rules=` counts, every `--rules-dir=` does.
+ * @throws {RuleSetRejectedError}
+ */
+export function ruleSetFromFlags(flags) {
+  const valuesOf = (flag) => flags.filter((f) => f.startsWith(flag)).map((f) => f.slice(flag.length));
+  const rulesDirs = valuesOf('--rules-dir=');
+  if (rulesDirs.includes('')) refuse('--rules-dir needs a folder');
+  return { rules: profileOrRuleSet(null, { rules: valuesOf('--rules=').at(-1), rulesDirs }), rulesDirs };
+}
+
 /** `{ rulesFingerprint }` when a rule set is behind `profile`, else `{}`: the last key of a verdict. */
 export function fingerprintPart(profile) {
   const set = resolvedSetOf(profile);
