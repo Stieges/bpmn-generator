@@ -1,0 +1,110 @@
+/**
+ * Acceptance of the wide stage (shape Z of the stage matrix: two route-before-work blocks, seven
+ * automatic steps and one fallback pair between neighbours, an abort note under each route's user
+ * task), from committed fixtures in tests/fixtures-v2/stufen/: pooled with two partners (P) and as a
+ * system view with lanes (S). The CLI runs with `--strict` and the views that set the keys new in
+ * 4.1.0; the adapter's calls today are the baseline, which must not get worse than the pinned state of
+ * the matrix (tests/bench/stage-matrix-baseline.json).
+ *
+ * The limit of 20 s per variant is on the wall-clock time of one CLI run, taken as the faster of the
+ * two runs the determinism check needs anyway: a stall on a loaded machine hits one of them, a slower
+ * generator both. A run takes one to three seconds on an idle machine, so the limit is no benchmark.
+ */
+import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runPipeline } from '../bpmn/pipeline.js';
+import { strictFindings } from '../bpmn/strict-verdict.js';
+import { buildStage } from '../../tests/support/stage-builder.mjs';
+import { BASELINE_PATH, shapeOf } from './stage-matrix.mjs';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(__dirname, '..', '..');
+const FIXTURES = join(ROOT, 'tests', 'fixtures-v2', 'stufen');
+const CLI = join(ROOT, 'scripts', 'bpmn', 'pipeline.js');
+const STRICT_PROFILE = join(ROOT, 'rules', 'strict-profile.json');
+const LIMIT_MS = 20000;
+// Per spawned run; far above the limit, so that a slow run fails on the limit with its time.
+const SPAWN_TIMEOUT_MS = 120000;
+
+const path = (name) => join(FIXTURES, `${name}.json`);
+const read = (name) => JSON.parse(readFileSync(path(name), 'utf8'));
+
+const P = 'ausleihe-breite-stufe';
+const S = 'ausleihe-breite-stufe-systeme';
+
+const RUNS = [
+  { name: 'acceptance P', variant: 'P', model: P, view: 'abnahme-gepoolt-view', strict: true },
+  { name: 'acceptance S', variant: 'S', model: S, view: 'abnahme-systeme-view', strict: true },
+  { name: 'baseline P', variant: 'P', model: P, view: null, strict: true },
+  // The adapter's system view: judged against the pinned state below, not by --strict.
+  { name: 'baseline S', variant: 'S', model: S, view: 'grundlinie-systeme-view', strict: false },
+];
+
+describe('wide stage fixtures', () => {
+  test.each([['P', P, 'abnahme-gepoolt-view', null], ['S', S, 'abnahme-systeme-view', 'grundlinie-systeme-view']])(
+    'variant %s is what the stage builder draws for shape Z', (variant, model, acceptance, baseline) => {
+      const stage = buildStage({ ...shapeOf('Z'), variant });
+      expect(read(model)).toEqual(stage.model);
+      expect(read(`${model}-catalog`)).toEqual(stage.catalog);
+      expect(read(acceptance)).toEqual(stage.acceptanceView);
+      expect(baseline ? read(baseline) : null).toEqual(stage.baselineView);
+    },
+  );
+});
+
+describe('wide stage, CLI', () => {
+  let dir;
+  beforeAll(() => { dir = mkdtempSync(join(tmpdir(), 'stage-acceptance-')); });
+  afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  test.each(RUNS.map((r) => [r.name, r]))('%s: exit 0, the same XML twice, under 20 s', (name, run) => {
+    const once = (n) => {
+      const base = join(dir, `${run.variant}-${run.strict}-${run.view ?? 'none'}-${n}`);
+      const args = [CLI, path(run.model), base, ...(run.strict ? ['--strict'] : []), '--catalog', path(`${run.model}-catalog`),
+        ...(run.view ? ['--view', path(run.view)] : [])];
+      const t0 = performance.now();
+      const res = spawnSync(process.execPath, args, { encoding: 'utf8', timeout: SPAWN_TIMEOUT_MS });
+      const ms = performance.now() - t0;
+      expect({ status: res.status, signal: res.signal, stderr: res.status === 0 ? '' : res.stderr }).toEqual({ status: 0, signal: null, stderr: '' });
+      return { ms, xml: readFileSync(`${base}.bpmn`, 'utf8') };
+    };
+    const first = once(1), second = once(2);
+    console.log(`${name}: ${Math.round(first.ms)} ms, ${Math.round(second.ms)} ms`);
+    expect(second.xml).toBe(first.xml);
+    expect(Math.min(first.ms, second.ms)).toBeLessThan(LIMIT_MS);
+  }, 2 * SPAWN_TIMEOUT_MS + 10000);
+});
+
+describe('wide stage, API', () => {
+  const run = (model, view, opts = {}) => runPipeline(read(model), {
+    catalog: read(`${model}-catalog`), ...(view ? { view: read(view) } : {}), ...opts,
+  });
+
+  test.each(RUNS.filter((r) => !r.strict || !r.view).map((r) => [r.name, r]))(
+    '%s is not worse than the pinned state of the matrix', async (name, r) => {
+      const pinned = JSON.parse(readFileSync(BASELINE_PATH, 'utf8'))[`Z × ${r.variant} × baseline`];
+      const result = await run(r.model, r.view);
+      const di = (result.diagnostics?.issues ?? []).map((i) => `${i.code}:${(i.elements ?? []).join('>')}`);
+      const strict = strictFindings(result).length;
+      console.log(`${name}: strict ${strict} (pinned ${pinned.strict}), DI ${di.join(', ') || 'none'}`);
+      expect(result.bpmnXml).toBeTruthy();
+      expect(di.filter((d) => !pinned.di.includes(d))).toEqual([]);
+      expect(strict).toBeLessThanOrEqual(pinned.strict);
+    }, SPAWN_TIMEOUT_MS,
+  );
+
+  test.each(RUNS.map((r) => [r.name, r]))('%s with the strict profile: the workflow net is searched fully, no WF finding', async (name, r) => {
+    const result = await run(r.model, r.view, { ruleProfile: STRICT_PROFILE, workflowNet: { maxStates: 50000 } });
+    const { errors, findings, metrics } = result.validation;
+    expect(errors).toEqual([]);
+    expect(findings.filter((f) => f.code.startsWith('WF'))).toEqual([]);
+    const nets = Object.values(metrics.workflowNet);
+    expect(nets).toHaveLength(1);
+    // A stopped search gives the info WF_LIMIT, which the response does not carry: the metrics say it.
+    expect(nets[0]).toMatchObject({ truncated: false, deadTransitions: 0, deadlockStates: 0, sinkReached: true });
+  }, SPAWN_TIMEOUT_MS);
+});
