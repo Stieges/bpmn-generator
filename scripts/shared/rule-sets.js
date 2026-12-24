@@ -32,7 +32,7 @@ import {
   quoteForMessage, resolvedSetOf,
 } from './rule-profile.js';
 import { overlayLists, readLangpack, shippedLists } from './langpacks.js';
-import { checkDataRuleEntry, selfTestDataRule } from './data-rules.js';
+import { checkDataRuleEntry, isMessageLanguage, selfTestDataRule } from './data-rules.js';
 import { RULESET_LIMITS, RuleSetRejectedError, assertBounds, assertSchema, plain, readJson, refuse } from './ruleset-input.js';
 
 export { RULESET_LIMITS, RuleSetRejectedError };
@@ -644,15 +644,20 @@ export function profileOrRuleSet(ruleProfile = null, { rules = null, ...options 
 export const ruleSetOptions = (options) => ({ rules: options?.rules ?? null, rulesDirs: options?.rulesDirs, channel: options?.rulesChannel });
 
 /**
- * The options `rules` (resolved, or null without `--rules=`) and `rulesDirs` from the flags of a CLI:
- * the last `--rules=` counts, every `--rules-dir=` does.
+ * The options `rules` (resolved, or null without `--rules=`), `rulesDirs` and, when it is given,
+ * `messageLanguage` from the flags of a CLI: the last `--rules=` and `--message-language=` count, every
+ * `--rules-dir=` does.
  * @throws {RuleSetRejectedError}
  */
 export function ruleSetFromFlags(flags) {
   const valuesOf = (flag) => flags.filter((f) => f.startsWith(flag)).map((f) => f.slice(flag.length));
   const rulesDirs = valuesOf('--rules-dir=');
   if (rulesDirs.includes('')) refuse('--rules-dir needs a folder');
-  return { rules: profileOrRuleSet(null, { rules: valuesOf('--rules=').at(-1), rulesDirs }), rulesDirs };
+  const messageLanguage = valuesOf('--message-language=').at(-1);
+  if (messageLanguage !== undefined && !isMessageLanguage(messageLanguage)) {
+    refuse(`--message-language takes a language tag such as de or en-GB, not ${quoteForMessage(messageLanguage)}`);
+  }
+  return { rules: profileOrRuleSet(null, { rules: valuesOf('--rules=').at(-1), rulesDirs }), rulesDirs, ...(messageLanguage && { messageLanguage }) };
 }
 
 /** `{ rulesFingerprint }` when a rule set is behind `profile`, else `{}`: the last key of a verdict. */

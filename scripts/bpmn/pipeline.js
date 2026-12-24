@@ -33,6 +33,7 @@ import { validateModelSchema, LAYOUT_SWITCHES, modelFormat, assertViewFitsModel,
 import { loadCliCatalog, CatalogRejectedError } from '../shared/catalog.js';
 import { resolveFields, formLanes, responsibilityNotes } from './model-v2.js';
 import { checkLanguage, resolveRuleProfile } from './rules.js';
+import { assertMessageLanguage } from '../shared/data-rules.js';
 import { resolvedSetOf } from '../shared/rule-profile.js';
 import { resolveRuleSet, profileOrRuleSet, ruleSetOptions, ruleSetFromFlags, fingerprintPart, RuleSetRejectedError } from '../shared/rule-sets.js';
 import { inferGatewayDirections, sortNodesTopologically, orderLanesByFlow, preprocessLogicCore, identifyHappyPathNodes, normalizeEdgeIds } from './topology.js';
@@ -248,6 +249,9 @@ function workflowNetStopLines(validation) {
  * @param {string[]} [opts.rulesDirs] - folders searched for a rule set name, after the shipped sets
  * @param {'library'|'mcp'|'http'} [opts.rulesChannel='library'] - who hands the set over, and so what it may do
  *   (shared/rule-sets.js). A server that passes on what a client sent names its own channel
+ * @param {string|null} [opts.messageLanguage] - the language (a tag such as `de` or `en-GB`) of the messages of
+ *   the rules a rule set brings, where they have it; else the check language, English, German. The generator's
+ *   own messages stay as they are. Any other value is a TypeError
  * @param {{ maxStates?: number }} [opts.workflowNet] - the workflow-net layer (on only when the profile
  *   enables it, e.g. rules/strict-profile.json): `maxStates` is its state limit per process, an integer
  *   from 1 000 to 2 000 000, default 10 000 (runRules). A stopped search shows as
@@ -323,6 +327,7 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // `view: null` means "not given", as over MCP and HTTP.
   // The workflow-net option first of all (a view cannot set it): a wrong value fails before any work.
   validateWorkflowNetOptions(callerOpts.workflowNet);
+  assertMessageLanguage(callerOpts.messageLanguage);
   const opts = resolveViewOptions(callerOpts.view == null ? null : loadView(callerOpts.view), callerOpts);
 
   // A rule set is resolved before any work, so a refused one costs nothing and every early return
@@ -384,7 +389,7 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // A 2.x run also gives its rule findings as objects (`validation.findings`); rule infos are
   // dropped here as their strings are. runRules emits layer by layer (S, M, P, WF), so a warning
   // can precede a later layer's error: a stable partition lists the errors, then the warnings.
-  const { errors, warnings, advisories = [], metrics, findings: allRuleFindings } = validateLogicCore(lc, profile, { withFindings: v2, workflowNet: opts.workflowNet, hints: ruleHints });
+  const { errors, warnings, advisories = [], metrics, findings: allRuleFindings } = validateLogicCore(lc, profile, { withFindings: v2, workflowNet: opts.workflowNet, hints: ruleHints, messageLanguage: opts.messageLanguage });
   const ruleFindings = v2
     ? [...allRuleFindings.filter((f) => f.severity === 'ERROR'), ...allRuleFindings.filter((f) => f.severity === 'WARNING')]
     : undefined;
@@ -760,7 +765,7 @@ export {
 // CLI ENTRY POINT
 // ═══════════════════════════════════════════════════════════════════════
 
-const USAGE = 'Usage: node pipeline.js <input.json | -> [output-basename] [--strict] [--optimize | --mode=optimize | --mode=soll] [--doc] [--decisions <files>] [--tables[=role|unit]] [--dot | --format=dot] [--import-dot] [--png] [--drill-down] [--refine | --no-refine] [--wrap] [--bend-rule | --no-bend-rule] [--label-avoidance | --no-label-avoidance] [--foreign-shape-repair | --no-foreign-shape-repair] [--sub-planes | --no-sub-planes] [--view <name|path>] [--catalog <path>] [--rules=<name|path/to/set.json>] [--rules-dir=<dir>]... [-h | --help]';
+const USAGE = 'Usage: node pipeline.js <input.json | -> [output-basename] [--strict] [--optimize | --mode=optimize | --mode=soll] [--doc] [--decisions <files>] [--tables[=role|unit]] [--dot | --format=dot] [--import-dot] [--png] [--drill-down] [--refine | --no-refine] [--wrap] [--bend-rule | --no-bend-rule] [--label-avoidance | --no-label-avoidance] [--foreign-shape-repair | --no-foreign-shape-repair] [--sub-planes | --no-sub-planes] [--view <name|path>] [--catalog <path>] [--rules=<name|path/to/set.json>] [--rules-dir=<dir>]... [--message-language=<tag>] [-h | --help]';
 
 // Every flag the CLI reads. A value flag (`--decisions`, `--view`, `--catalog`) is taken out of the
 // command line before the check, in both spellings; it stays in the list for the suggestion.

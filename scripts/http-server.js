@@ -34,7 +34,7 @@ import { createLlmProvider, LlmProviderError } from './agents/llm-provider.js';
 import { deliver } from './delivery.js';
 import { auditLog } from './audit.js';
 import { checkNamingOverlay, NamingDataError, namingDataErrorOf } from './bpmn/naming/index.js';
-import { validateModelSchema, v2RequestErrors, catalogOptionFor, validateLayoutOptions, layoutOptionsOf, boundSchemaErrors, assertViewFitsModel, tablesRequestErrors } from './bpmn/schema-gate.js';
+import { validateModelSchema, v2RequestErrors, catalogOptionFor, validateLayoutOptions, layoutOptionsOf, boundSchemaErrors, assertViewFitsModel, tablesRequestErrors, messageLanguageErrors } from './bpmn/schema-gate.js';
 import { tablesResponse } from './bpmn/tables.js';
 import { checkUrlShape, resolveOutboundUrl, pinnedRequest, _setResolver } from './shared/outbound-url.js';
 import { isMainModule } from './shared/entry-point.js';
@@ -259,13 +259,14 @@ export function clientView(body) {
 
 /**
  * The schema gate of a request that reads format 1.x and 2.0: the model's schema, then (2.0 only) the
- * embedded catalogue and the mode. Returns the errors, or null when the model is fine. A path is never read.
+ * embedded catalogue and the mode, then `messageLanguage`. Returns the errors, or null when the model is fine. A path is never read.
  */
 function modelGateErrors(body) {
   const check = validateModelSchema(body.logicCore, { accept: ['1', '2'] });
   if (!check.valid) return check.errors;
   const v2 = v2RequestErrors(body.logicCore, { catalog: body.catalog, mode: body.mode });
-  return v2.length ? v2 : null;
+  const errors = v2.length ? v2 : messageLanguageErrors(body.messageLanguage);
+  return errors.length ? errors : null;
 }
 
 const AUDIT_ID_MAX = 128;
@@ -484,7 +485,7 @@ const server = createServer(async (req, res) => {
       // With a view, an option the caller did not give (absent or null) stays undefined so the view's
       // value can apply. Without a view every value but 'declared' is 'auto', as before.
       const poolOrder = body.poolOrder === 'declared' ? 'declared' : (view && body.poolOrder == null ? undefined : 'auto');
-      const result = await runPipeline(body.logicCore, { mode, poolOrder, ...clientJudgement(body, view), view: view ?? undefined, ...layoutOptionsOf(body), ...catalogOptionFor(body.logicCore, body.catalog) });
+      const result = await runPipeline(body.logicCore, { mode, poolOrder, ...clientJudgement(body, view), view: view ?? undefined, messageLanguage: body.messageLanguage, ...layoutOptionsOf(body), ...catalogOptionFor(body.logicCore, body.catalog) });
       const durationMs = Date.now() - t0;
       const hasErrors = result.validation.errors.length > 0;
       // A green validation says nothing about the layout — the rule engine never
@@ -539,10 +540,10 @@ const server = createServer(async (req, res) => {
       // but a lanes view on a 1.x model is refused here too (one view error on every surface).
       assertViewFitsModel(body.logicCore, clientView(body));
       const { rules, rulesChannel, ruleProfile } = clientJudgement(body, null);
-      const catalog = catalogOptionFor(body.logicCore, body.catalog);
+      const options = { ...catalogOptionFor(body.logicCore, body.catalog), messageLanguage: body.messageLanguage };
       const validation = rules
-        ? validateModel(body.logicCore, null, { ...catalog, rules, channel: rulesChannel, mode })
-        : validateModel(body.logicCore, profileForMode(ruleProfile, mode), catalog);
+        ? validateModel(body.logicCore, null, { ...options, rules, channel: rulesChannel, mode })
+        : validateModel(body.logicCore, profileForMode(ruleProfile, mode), options);
       const durationMs = Date.now() - t0;
       auditLog({ event: 'completed', correlationId, durationMs, hasErrors: validation.errors.length > 0 });
       return json(res, 200, { correlationId, status: 'success', validation });
@@ -565,16 +566,17 @@ const server = createServer(async (req, res) => {
       auditLog({ event: 'request', correlationId, clientId, endpoint: '/orchestrate' });
 
       // Gated before any outbound work (LLM provider, callback).
-      const layoutCheck = validateLayoutOptions(body);
-      if (!layoutCheck.valid) {
-        auditLog({ event: 'schema_rejected', correlationId, clientId, endpoint: '/orchestrate', errorCount: layoutCheck.errors.length });
-        return json(res, 400, { correlationId, status: 'schema_error', errors: boundSchemaErrors(layoutCheck.errors) });
+      const optionErrors = [...validateLayoutOptions(body).errors, ...messageLanguageErrors(body.messageLanguage)];
+      if (optionErrors.length) {
+        auditLog({ event: 'schema_rejected', correlationId, clientId, endpoint: '/orchestrate', errorCount: optionErrors.length });
+        return json(res, 400, { correlationId, status: 'schema_error', errors: boundSchemaErrors(optionErrors) });
       }
       const view = clientView(body);
       const options = {
         ...layoutOptionsOf(body),
         ...clientJudgement(body, view),
         view: view ?? undefined,
+        messageLanguage: body.messageLanguage,
         mode: (body.mode === 'optimize' || body.mode === 'soll') ? 'optimize' : 'document',
       };
 

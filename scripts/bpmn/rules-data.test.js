@@ -3,7 +3,9 @@ import { afterEach, describe, expect, test } from '@jest/globals';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runRules } from './rules.js';
-import { runPipeline } from './pipeline.js';
+import { generateDiagramSet, runPipeline } from './pipeline.js';
+import { validateModel } from './validate.js';
+import { orchestrate } from '../orchestrator.js';
 import { resolveRuleSet } from '../shared/rule-sets.js';
 import { writeSetTree, kx } from '../../tests/support/ruleset-tree.mjs';
 
@@ -119,5 +121,37 @@ describe('how much the rules of a set may say', () => {
     expect(new Set(found.map((f) => f.code)).size).toBe(50);
     expect(found.reduce((n, f) => n + f.message.length, 0)).toBeLessThan(140 * 1024);
     expect(found.at(-1).message).toBe('Rule BIB-49: 300 findings are not listed.');
+  });
+});
+
+describe('messageLanguage', () => {
+  const en = { ...files, 'bibliothek/rules/BIB-W01.json': { ...W01, messages: { default: { ...W01.messages.default, en: 'Task "{name}" does not end with a library verb.' } } } };
+  const p = resolveRuleSet('bibliothek', { rulesDirs: [writeSetTree(en)] });
+  const ENGLISH = '[Ausleihe] Task "Medium vorgemerkt" does not end with a library verb.';
+  const connected = { pools: [{ id: 'P', name: 'Ausleihe', nodes: [{ id: 's', type: 'startEvent', name: 'Start' }, ...lc.pools[0].nodes, { id: 'e', type: 'endEvent', name: 'Ende' }],
+    edges: [{ source: 's', target: 't1' }, { source: 't1', target: 't2' }, { source: 't2', target: 'e' }] }] };
+
+  test('picks the template language; code rules keep their text', () => {
+    const asked = runRules(lc, p, undefined, { messageLanguage: 'en' }).warnings;
+    expect(asked).toContain(ENGLISH);
+    expect(asked.filter((w) => !w.includes('library verb'))).toEqual(runRules(lc, p).warnings.filter((w) => !w.includes('Bibliotheksverb')));
+    expect(runRules(lc, p, undefined, { messageLanguage: 'en-GB' }).warnings).toContain(ENGLISH);
+    expect(runRules(lc, p, undefined, { messageLanguage: 'fr' }).warnings).toEqual(runRules(lc, p).warnings);
+    expect(runRules(lc, null, undefined, { messageLanguage: 'en' })).toEqual(runRules(lc, null));
+  });
+  test('through the library: runPipeline, drill-down, validateModel and orchestrate', async () => {
+    const options = { rules: p, messageLanguage: 'en' };
+    expect((await runPipeline(connected, options)).validation.warnings).toContain(ENGLISH);
+    expect((await generateDiagramSet(connected, options)).parent.validation.warnings).toContain(ENGLISH);
+    expect(validateModel(connected, null, options).warnings).toContain(ENGLISH);
+    const { validation, compliance } = await orchestrate(connected, options);
+    expect([validation.warnings.includes(ENGLISH), compliance.warnings.includes(ENGLISH)]).toEqual([true, true]);
+  });
+  test.each(['', 'EN', 'englisch', 7, {}])('a value that is no language tag is a TypeError: %j', async (messageLanguage) => {
+    const text = 'messageLanguage must be a language tag such as "de" or "en-GB"';
+    expect(() => runRules(lc, null, undefined, { messageLanguage })).toThrow(new TypeError(text));
+    expect(() => validateModel(lc, null, { messageLanguage })).toThrow(text);
+    await expect(runPipeline(lc, { messageLanguage })).rejects.toThrow(text);
+    await expect(orchestrate(lc, { messageLanguage })).rejects.toThrow(text);
   });
 });

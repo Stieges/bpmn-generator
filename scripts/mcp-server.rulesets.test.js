@@ -17,6 +17,10 @@ const dir = writeSetTree({
   'kunde-x/set.json': kx({}),
   'kunde-y/set.json': kx({ set: 'kunde-y', severity: { M01: 'ERROR' } }),
   'wk/set.json': kx({ set: 'wk' }),
+  'texte/set.json': kx({ set: 'texte', idPrefix: 'KX', rules: ['rules/KX-1.json'] }),
+  'texte/rules/KX-1.json': { id: 'KX-1', title: { de: 'L' }, category: 'wording', notation: 'BPMN', layer: 'style', runsIn: 'main', severity: 'WARNING', description: { de: 'x' },
+    check: { nameLength: { max: 1 } }, messages: { default: { de: '{id} zu lang', en: '{id} too long' } },
+    tests: [{ element: { type: 'task', name: 'ab' }, expect: 'hit' }, { element: { type: 'task', name: 'a' }, expect: 'ok' }] },
   'states/set.json': kx({ set: 'states', params: { WF03: { maxStates: 5000 } } }),
 });
 const fingerprint = (name) => resolvedSetOf(resolveRuleSet(name, { rulesDirs: [dir] })).fingerprint;
@@ -114,6 +118,18 @@ describe('the argument rules', () => {
         expect(await refusal({ view })).toContain(text);
       }
     } finally { rmSync(file, { force: true }); }
+  });
+
+  test.each(JUDGING)('%s takes messageLanguage, a language tag', async (name) => {
+    const { messageLanguage } = TOOLS.find((t) => t.name === name).inputSchema.properties;
+    expect(messageLanguage).toMatchObject({ type: 'string', pattern: '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$' });
+    const said = async (language) => {
+      const answer = body(await call(name, { logicCore: model, rules: 'texte', messageLanguage: language }));
+      return (name === 'validate_bpmn' ? answer : answer.validation).warnings.filter((w) => /zu lang|too long/.test(w))[0];
+    };
+    expect([await said('en'), await said(undefined), await said(null)]).toEqual([expect.stringMatching(/too long$/), expect.stringMatching(/zu lang$/), expect.stringMatching(/zu lang$/)]);
+    const refused = body(await call(name, { logicCore: model, messageLanguage: 'English' }));
+    expect([refused.status, refused.errors.map((e) => e.path)]).toEqual(['schema_error', ['/messageLanguage']]);
   });
 
   test('orchestrate_bpmn: reviewer and compliance judge by the set as well', async () => {

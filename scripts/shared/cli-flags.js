@@ -39,8 +39,8 @@ export function unknownFlag(tokens, { known, prefixes = [] }) {
   return args.find(t => t.startsWith('--') && !known.includes(t) && !prefixes.some(p => t.startsWith(p))) ?? null;
 }
 
-/** The flags that hand over a rule set; their value stands after `=` only. For `prefixes` and for the suggestions. */
-export const RULE_SET_FLAGS = Object.freeze(['--rules=', '--rules-dir=']);
+/** The flags of a rule set and its messages; their value stands after `=` only. For `prefixes` and for the suggestions. */
+export const RULE_SET_FLAGS = Object.freeze(['--rules=', '--rules-dir=', '--message-language=']);
 
 /** Edit distance with adjacent transpositions (optimal string alignment): `--strcit` is one step from `--strict`. */
 function editDistance(a, b) {

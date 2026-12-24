@@ -10,19 +10,20 @@ import { modelFormat } from './schema-gate.js';
 import { codeOf } from '../shared/message-codes.js';
 import { resolvedSetOf } from '../shared/rule-profile.js';
 import { fingerprintPart, warnHints } from '../shared/rule-sets.js';
+import { assertMessageLanguage } from '../shared/data-rules.js';
 import { validateWorkflowNetOptions } from './workflow-net.js';
 
 /**
  * Validate a Logic-Core document.
  * @param {object} lc - Logic-Core JSON
  * @param {string|object|null} profileOrPath - Rule profile object, file path, or null for defaults
- * @param {{ withFindings?: boolean, workflowNet?: { maxStates?: number }, hints?: object[] }} [options] - `withFindings`:
+ * @param {{ withFindings?: boolean, workflowNet?: { maxStates?: number }, hints?: object[], messageLanguage?: string }} [options] - `withFindings`:
  *   pass runRules' `findings` through; `workflowNet`: the state limit of the workflow-net layer, and `hints`:
- *   the list the hints of the run go to, both as runRules
+ *   the list the hints of the run go to, and `messageLanguage`, all as runRules
  * @returns {{ errors: string[], warnings: string[], infos: string[], advisories: object[], metrics: object,
  *   findings?: Array<{code: string, severity: string, message: string}> }}
  */
-function validateLogicCore(lc, profileOrPath = null, { withFindings = false, workflowNet, hints } = {}) {
+function validateLogicCore(lc, profileOrPath = null, { withFindings = false, workflowNet, hints, messageLanguage } = {}) {
   let profile = null;
   if (typeof profileOrPath === 'string') {
     profile = loadRuleProfile(profileOrPath);
@@ -30,7 +31,7 @@ function validateLogicCore(lc, profileOrPath = null, { withFindings = false, wor
     profile = profileOrPath;
   }
 
-  const result = runRules(lc, profile, undefined, { withFindings, workflowNet, hints });
+  const result = runRules(lc, profile, undefined, { withFindings, workflowNet, hints, messageLanguage });
   // Pass advisories/infos/metrics through (additive; existing callers that only
   // read errors/warnings are unaffected). Advisories are populated only when the
   // opt-in optimization layer is enabled (via profileForMode / "optimize" mode).
@@ -54,32 +55,33 @@ function validateLogicCore(lc, profileOrPath = null, { withFindings = false, wor
  * @param {object} model - Logic-Core of format 1.x or 2.0
  * @param {string|object|null} profileOrPath - as validateLogicCore
  * @param {{ catalog?: object, workflowNet?: { maxStates?: number }, rules?: string|object, rulesDirs?: string[],
- *   mode?: string, channel?: 'library'|'mcp'|'http', register?: object }} [options] - `catalog`: the actor
+ *   mode?: string, channel?: 'library'|'mcp'|'http', register?: object, messageLanguage?: string }} [options] - `catalog`: the actor
  *   catalogue object of a 2.0 model, as runPipeline takes it: a non-object, or a catalogue with a 1.x
  *   model, throws a TypeError. `workflowNet`: the state limit of the workflow-net layer, as runRules;
  *   checked before the model is (TypeError, RangeError). `rules`: a rule set instead of a profile (both are an
  *   error), found in `rulesDirs`, allowed what `channel` allows (rule-sets.js) and run in `mode`, which
- *   counts only here (a profile gets its mode from the caller). Its hints go to stderr. When a rule set is
+ *   counts only here (a profile gets its mode from the caller). Its hints go to stderr. `messageLanguage`: as runRules. When a rule set is
  *   behind the verdict, `rulesFingerprint` is the last key of the result
  * @throws {RuleSetRejectedError} before the model is read
  */
-function validateModel(model, profileOrPath = null, { catalog, workflowNet, rules = null, rulesDirs, mode, channel, register } = {}) {
+function validateModel(model, profileOrPath = null, { catalog, workflowNet, rules = null, rulesDirs, mode, channel, register, messageLanguage } = {}) {
   validateWorkflowNetOptions(workflowNet);
+  assertMessageLanguage(messageLanguage);
   const profile = rules === null ? profileOrPath : resolveRuleProfile(profileOrPath, mode, { rules, rulesDirs, channel, register });
   const hints = [];
-  const result = { ...judge(model, profile, { catalog, workflowNet, hints }), ...fingerprintPart(profile) };
+  const result = { ...judge(model, profile, { catalog, workflowNet, hints, messageLanguage }), ...fingerprintPart(profile) };
   if (rules !== null) warnHints([...resolvedSetOf(profile).hints, ...hints]);
   return result;
 }
 
 /** validateModel without what a rule set adds to it. */
-function judge(model, profile, { catalog, workflowNet, hints }) {
+function judge(model, profile, { catalog, ...run }) {
   if (catalog != null && (typeof catalog !== 'object' || Array.isArray(catalog))) {
     throw new TypeError('catalog must be a catalogue object; read a file with loadCatalog');
   }
   if (modelFormat(model) !== '2') {
     if (catalog != null) throw new TypeError('catalog applies to format 2.0 models only');
-    return validateLogicCore(model, profile, { workflowNet, hints });
+    return validateLogicCore(model, profile, run);
   }
   const fields = resolveFields(model, { catalog: catalog ?? undefined });
   if (fields.errors.length) {
@@ -91,7 +93,7 @@ function judge(model, profile, { catalog, workflowNet, hints }) {
   // C09 (information): reported whenever the model resolved, rule errors or not; first in `infos`
   // and first among the findings, so the INFO findings list `infos` in order.
   const notes = responsibilityNotes(fields.lc, fields.resolved);
-  const result = validateLogicCore(fields.lc, profile, { withFindings: true, workflowNet, hints });
+  const result = validateLogicCore(fields.lc, profile, { withFindings: true, ...run });
   if (notes.length === 0) return result;
   return {
     ...result,

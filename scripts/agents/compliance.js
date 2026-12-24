@@ -14,7 +14,7 @@ export async function complianceAgent(state) {
   // MCP server — both resolve or gate it before it gets here) is used as it is.
   // The mode applies here too (resolveRuleProfile), as in the reviewer and the layout pass.
   const profile = resolveRuleProfile(state.options?.ruleProfile ?? null, state.options?.mode, ruleSetOptions(state.options));
-  const result = validateModel(state.logicCore, profile, { catalog: state.options?.catalog });
+  const result = validateModel(state.logicCore, profile, { catalog: state.options?.catalog, messageLanguage: state.options?.messageLanguage });
 
   return {
     compliance: {

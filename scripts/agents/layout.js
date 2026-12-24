@@ -62,6 +62,7 @@ export async function layoutAgent(state) {
     rules: state.options?.rules,
     rulesDirs: state.options?.rulesDirs,
     rulesChannel: state.options?.rulesChannel,
+    messageLanguage: state.options?.messageLanguage,
     visualRefinement: state.options?.visualRefinement,
     bendRule: state.options?.bendRule,
     nodeLabelsAvoidFlows: state.options?.nodeLabelsAvoidFlows,

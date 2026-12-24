@@ -117,7 +117,8 @@ export async function runDmnPipeline(dc, opts = {}) {
 // CLI ENTRY POINT
 // ═══════════════════════════════════════════════════════════════════════
 
-const USAGE = 'Usage: node pipeline.js <input.json | -> [output-basename] [--strict] [--best-practice | --mode=best-practice] [--doc] [--rules=<name|path/to/set.json>] [--rules-dir=<dir>]... [-h | --help]';
+const USAGE = 'Usage: node pipeline.js <input.json | -> [output-basename] [--strict] [--best-practice | --mode=best-practice] [--doc] [--rules=<name|path/to/set.json>] [--rules-dir=<dir>]... [--message-language=<tag>] [-h | --help]';
+// --message-language= is taken so that both CLIs read the same flags; no rule on DMN has templates yet.
 const KNOWN_FLAGS = ['--strict', '--best-practice', '--mode=best-practice', '--doc', '--help'];
 
 async function main() {

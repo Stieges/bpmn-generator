@@ -13,7 +13,7 @@ export async function reviewerAgent(state) {
   // The caller's profile and mode, as compliance and the layout pass apply them: a rule the profile
   // makes an ERROR is one the refinement loop must hear about.
   const profile = resolveRuleProfile(state.options?.ruleProfile ?? null, state.options?.mode, ruleSetOptions(state.options));
-  const { errors, warnings } = validateModel(state.logicCore, profile, { catalog: state.options?.catalog });
+  const { errors, warnings } = validateModel(state.logicCore, profile, { catalog: state.options?.catalog, messageLanguage: state.options?.messageLanguage });
 
   const issues = [
     ...errors.map(msg => ({ severity: 'ERROR', problem: msg })),

@@ -34,7 +34,7 @@ import { loadNamedView, assertView, ViewRejectedError, resolveViewOptions } from
 import { rulesDirPath } from './shared/resource-paths.js';
 import { isMainModule } from './shared/entry-point.js';
 import { PACKAGE_VERSION } from './shared/version.js';
-import { validateModelSchema, v2RequestErrors, catalogOptionFor, validateLayoutOptions, boundSchemaErrors, layoutOptionsOf, LAYOUT_SWITCH_OPTION_SCHEMA, assertViewFitsModel, tablesRequestErrors, TABLES_OPTION_SCHEMA, RULESET_OPTION_SCHEMA } from './bpmn/schema-gate.js';
+import { validateModelSchema, v2RequestErrors, catalogOptionFor, validateLayoutOptions, boundSchemaErrors, layoutOptionsOf, LAYOUT_SWITCH_OPTION_SCHEMA, assertViewFitsModel, tablesRequestErrors, TABLES_OPTION_SCHEMA, RULESET_OPTION_SCHEMA, MESSAGE_LANGUAGE_OPTION_SCHEMA, messageLanguageErrors } from './bpmn/schema-gate.js';
 import { tablesResponse } from './bpmn/tables.js';
 import { VISUAL_REFINEMENT_OPTION_SCHEMA } from './bpmn/visual-refinement.js';
 import { bpmnToLogicCore, importNotices } from './bpmn/import.js';
@@ -52,6 +52,11 @@ const PROFILE_PARAM = {
 const RULES_PARAM = {
   ...RULESET_OPTION_SCHEMA.oneOf[0], // the name; an object is for HTTP and the library
   description: 'A rule set NAME (shipped, or in a folder the server was started with). Replaces the default set. Not together with ruleProfile.',
+};
+
+const MESSAGE_LANGUAGE_PARAM = {
+  ...MESSAGE_LANGUAGE_OPTION_SCHEMA,
+  description: "Language tag, e.g. \"de\" or \"en-GB\": the messages of the rules a rule set brings come in it where they have it. The generator's own messages stay as they are.",
 };
 
 const VISUAL_REFINEMENT_PARAM = {
@@ -111,6 +116,7 @@ const TOOLS = [
         mode: { type: 'string', enum: ['document', 'optimize'], description: "'document' (default, faithful IST) or 'optimize' (Soll — adds redesign advisories)" },
         ruleProfile: PROFILE_PARAM,
         rules: RULES_PARAM,
+        messageLanguage: MESSAGE_LANGUAGE_PARAM,
         view: VIEW_PARAM,
         visualRefinement: VISUAL_REFINEMENT_PARAM,
         bendRule: BEND_RULE_PARAM,
@@ -139,6 +145,7 @@ const TOOLS = [
         mode: { type: 'string', enum: ['document', 'optimize'], description: "'document' (default) or 'optimize' (adds redesign advisories)" },
         ruleProfile: PROFILE_PARAM,
         rules: RULES_PARAM,
+        messageLanguage: MESSAGE_LANGUAGE_PARAM,
         view: VIEW_PARAM
       }
     }
@@ -165,6 +172,7 @@ const TOOLS = [
         catalog: { type: 'object', description: 'Catalogue { actors, systems?, data?, scheme? } of a format 2.x model; embedded, paths are never read' },
         ruleProfile: PROFILE_PARAM,
         rules: RULES_PARAM,
+        messageLanguage: MESSAGE_LANGUAGE_PARAM,
         view: VIEW_PARAM,
         visualRefinement: VISUAL_REFINEMENT_PARAM,
         bendRule: BEND_RULE_PARAM,
@@ -186,12 +194,14 @@ const text = (payload) => ({ content: [{ type: 'text', text: JSON.stringify(payl
  * Without this, a wrong `type` or an unknown field surfaces much later as an
  * opaque ELK error instead of a pointed schema message.
  */
-function schemaGate(logicCore, layoutOptions, { catalog, mode } = {}, tables = undefined) {
+function schemaGate(logicCore, layoutOptions, { catalog, mode, messageLanguage } = {}, tables = undefined) {
   const check = validateModelSchema(logicCore, { accept: ['1', '2'] });
   if (!check.valid) return text({ status: 'schema_error', errors: check.errors });
   // A 2.0 model: the embedded catalogue and the mode are checked here; a 1.x model gets [] (unchanged)
   const v2Errors = v2RequestErrors(logicCore, { catalog, mode });
   if (v2Errors.length) return text({ status: 'schema_error', errors: boundSchemaErrors(v2Errors) });
+  const languageErrors = messageLanguageErrors(messageLanguage);
+  if (languageErrors.length) return text({ status: 'schema_error', errors: boundSchemaErrors(languageErrors) });
   // generate_bpmn only: 'tables' in include. The request is asked for with include and matrixBy, so the entries name those.
   const tablesErrors = tablesRequestErrors(logicCore, tables).map((e) => ({
     ...e, path: e.path === '/tables' ? '/include' : e.path.replace(/^\/tables\/by/, '/matrixBy'),
@@ -318,7 +328,7 @@ async function dispatchToolCall(request) {
 
     const include = new Set(args.include ?? DEFAULT_INCLUDE);
     const { view, judgement } = viewAndJudgementOf(args);
-    const opts = { mode: args.mode, ...judgement, view, poolOrder: args.poolOrder, ...layoutOptionsOf(args), ...catalogOptionFor(args.logicCore, args.catalog) };
+    const opts = { mode: args.mode, ...judgement, view, messageLanguage: args.messageLanguage, poolOrder: args.poolOrder, ...layoutOptionsOf(args), ...catalogOptionFor(args.logicCore, args.catalog) };
 
     if (args.drillDown) {
       const set = await generateDiagramSet(args.logicCore, opts);
@@ -359,10 +369,10 @@ async function dispatchToolCall(request) {
     // infos and metrics used to be dropped here, which silently killed the
     // whole P layer (complexity metrics) for every MCP caller.
     const { ruleProfile = null, rules, rulesDirs, rulesChannel } = viewAndJudgementOf(args).judgement;
-    const catalog = catalogOptionFor(args.logicCore, args.catalog);
+    const options = { ...catalogOptionFor(args.logicCore, args.catalog), messageLanguage: args.messageLanguage };
     const result = rules
-      ? validateModel(args.logicCore, null, { ...catalog, rules, rulesDirs, channel: rulesChannel, mode: args.mode })
-      : validateModel(args.logicCore, profileForMode(ruleProfile, args.mode), catalog);
+      ? validateModel(args.logicCore, null, { ...options, rules, rulesDirs, channel: rulesChannel, mode: args.mode })
+      : validateModel(args.logicCore, profileForMode(ruleProfile, args.mode), options);
     return text(result);
   }
 
@@ -383,6 +393,7 @@ async function dispatchToolCall(request) {
     const result = await orchestrate(args.logicCore, {
       ...judgement,
       view,
+      messageLanguage: args.messageLanguage,
       mode: args.mode,
       ...layoutOptionsOf(args),
       ...catalogOptionFor(args.logicCore, args.catalog),

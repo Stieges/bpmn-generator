@@ -31,6 +31,7 @@ import { validateLogicCoreSchema, validateModelSchema, formatSchemaErrors, asser
 import { ViewRejectedError, loadView, resolveViewOptions } from './shared/view.js';
 import { ProfileRejectedError } from './shared/rule-profile.js';
 import { profileOrRuleSet, ruleSetOptions } from './shared/rule-sets.js';
+import { assertMessageLanguage } from './shared/data-rules.js';
 import { namingDataErrorOf, publicNamingMessage } from './bpmn/naming/index.js';
 import { isMainModule } from './shared/entry-point.js';
 import { withCode } from './shared/message-codes.js';
@@ -113,10 +114,12 @@ function withRuleSetOfView(options) {
  *   and `mode` optimize/soll throws F04 before any agent. A text input still yields a 1.x model.
  *   `rules`, `rulesDirs`, `rulesChannel`: a rule set instead of `ruleProfile`, as runPipeline takes it;
  *   resolved once, before any agent runs, so reviewer, layout and compliance judge by the same set.
+ *   `messageLanguage`: the language of the messages of its own rules, as runPipeline takes it.
  */
 export async function orchestrate(input, options = {}) {
   const maxReviewIterations = options.maxReviewIterations ?? 3;
   const maxLayoutIterations = options.maxLayoutIterations ?? 2;
+  assertMessageLanguage(options.messageLanguage);
   if (options.rules != null) {
     options = { ...options, rules: profileOrRuleSet(options.ruleProfile ?? null, ruleSetOptions(options)) };
   }
