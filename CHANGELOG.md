@@ -85,8 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Drill-down: an association across the split no longer makes the parent file invalid.** With `--drill-down` (MCP `drillDown`, the library's `generateDiagramSet`), an association between a note, group or data object in the parent and a step inside an expanded subprocess was written with `sourceRef="undefined"` or `targetRef="undefined"`, and one between two elements inside the subprocess was in no diagram at all.
-  - In the parent the association now points at the collapsed subprocess; a second one of the same note into the same subprocess is left out.
+- **Drill-down: an association across the split no longer makes the parent file invalid.** With `--drill-down` (MCP `drillDown`, the library's `generateDiagramSet`), an association between a note, group or data object in the parent and a step or flow inside an expanded subprocess was written with `sourceRef="undefined"` or `targetRef="undefined"`, and one between two elements inside the subprocess was in no diagram at all.
+  - In the parent the association now points at the collapsed subprocess; a second one of the same note into the same subprocess, in the same direction, is left out.
   - The diagram of a subprocess has the associations whose two ends lie inside it.
   - An association of a note inside the subprocess to a step outside is in neither diagram, as before; the single diagram shows it.
 
