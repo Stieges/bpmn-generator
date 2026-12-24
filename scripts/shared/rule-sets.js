@@ -258,7 +258,7 @@ function givenSet(given, { rulesDirs, showPaths }, channel) {
   if (channel === 'mcp') refuse('the MCP argument rules is a rule set name, not a path');
   if (!isPlainObject(given)) {
     const kind = given === null || given === undefined ? String(given) : Array.isArray(given) ? 'an array' : `a value of type ${typeof given}`;
-    refuse(`a rule set must be a name${channel === 'library' ? ', a path' : ''} or a JSON object, not ${kind}`);
+    refuse(channel === 'http' ? `over HTTP, a rule set is an inline object, not ${kind}` : `a rule set must be a name, a path or a JSON object, not ${kind}`);
   }
   const who = `rule set ${typeof given.set === 'string' ? quoteForMessage(given.set) : '(inline)'}`;
   assertBounds(given, who);
