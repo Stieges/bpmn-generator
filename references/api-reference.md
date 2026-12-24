@@ -154,7 +154,7 @@ and `ruleProfile` in one call are an error on every way.
   `sha256:…` over what the chain decides. The same set gives the same value on every way. The
   generated XML carries it as `bg:rules` on `definitions`; both importers read past it. Without a set
   there is neither, and every output is the one from before rule sets.
-- **Hints** of a set (`H26`–`H29`, see "Message codes") are the last entries of `validation.hints` on
+- **Hints** of a set (`H26`–`H29`, then `H30` and `H31` from the run of the rules, see "Message codes") are the last entries of `validation.hints` on
   the generate path, at most 20 of a code and then one that counts the rest (`… and N more`). A
   result with errors has no hints. Validate calls and the DMN pipeline print
   them on stderr as `⚠ [H26] …`; over HTTP and MCP that is the stderr of the server, and the caller
@@ -174,9 +174,15 @@ and `ruleProfile` in one call are an error on every way.
   and among the sets rejects the view. An explicit `rules` or `ruleProfile` wins over the view.
 - A library caller that passes on a set from a client sets `rulesChannel` (`validateModel`:
   `channel`) to `"http"` or `"mcp"`, so that the limits of that way apply; the default is `"library"`.
-- **Rules a set brings itself (`rules`) and its language packs (`lang`) are accepted but not run yet:**
-  such a rule gives no finding. The rules are checked against `references/rule-schema.json` and count
-  for the fingerprint; the content of `lang` is neither checked nor counted.
+- **Rules a set brings itself (`rules`)** run after the rules of the generator and give one finding per
+  element, with their id as `code` in `findings`. They are data without code (`references/rule-schema.json`:
+  a check, message templates, self-tests that run when the set is loaded). At most 200 findings of a
+  rule and about 128 KiB of all of them together are written out; one more line per rule, of the same
+  severity, counts the rest. Its **language packs (`lang`)** change the word lists of the naming rules
+  (`references/langpack-schema.json`, at most 128 KiB and 5000 entries each). Both count for the fingerprint.
+- **`namePattern`** has no time limit: an expression with nested repetition (`^(a+)+$`) can take
+  exponential time on a name (catastrophic backtracking) and block the process. It is refused over
+  HTTP; everywhere else the set comes from the operator, who answers for it.
 - `severity` on the optimization rules O01 to O04 is accepted and counts for the fingerprint, but has
   no effect: their findings stay `advisories`. `off` switches them off.
 

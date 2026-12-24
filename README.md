@@ -350,13 +350,16 @@ documentation.
 
 **Rule sets** go further than a profile: a set also sets rule parameters, builds on other sets
 (`extends`) and is identified in the result (`validation.rulesFingerprint`, `bg:rules` in the XML).
-It replaces the profile of a call and can never weaken the soundness layer. **Not run yet:** rules a
-set brings itself (`rules`) and its language packs (`lang`) are accepted but give no finding; the
-content of `lang` is neither checked nor part of the fingerprint.
+It replaces the profile of a call and can never weaken the soundness layer. A set can bring rules of
+its own without code (which symbols may occur, how a name starts, ends or is built, with a message
+template per language and self-tests) and language packs that change the word lists of the naming
+rules. `tests/fixtures/rulesets/bibliothek/` is a complete example. `namePattern`, a regular
+expression, comes from the operator only (not over HTTP): one with nested repetition can take
+exponential time on a name.
 
 | Interface | `rules` |
 |---|---|
-| CLI (BPMN and DMN) | `--rules=<name\|path/to/set.json>`, `--rules-dir=<dir>` for further folders |
+| CLI (BPMN and DMN) | `--rules=<name\|path/to/set.json>`, `--rules-dir=<dir>` for further folders, `--message-language=<tag>` for the messages of its rules |
 | Library | `runPipeline(lc, { rules, rulesDirs })`: a name, a path or an inline object |
 | HTTP | an inline object only, extending shipped sets only |
 | MCP | a set *name*; the server is started with `--rules-dir=<dir>`, `--default-rules=<name>` or `BPMN_RULESETS` |

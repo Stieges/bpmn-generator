@@ -48,8 +48,9 @@ node bpmn/pipeline.js <input.json | -> [output-basename] [flags]
 | `--sub-planes` / `--no-sub-planes` | gives the content of every collapsed subprocess with children a diagram of its own in the `.bpmn`, which bpmn.io and the Camunda Modeler open on drill-down; off by default (`config.json`, `layout.collapsedSubPlanes`). The `.svg` and `.png` show the main diagram only. Findings of the diagram checks inside such a diagram name its plane (`[BPMNPlane_<id>]`) and count under `--strict`. Mutually exclusive. See `api-reference.md`, "Sub-planes" |
 | `--view=<name\|path>` or `--view <name\|path>` | the view for this call: a name is read from `views/`, any other value is a file. A flag given on the command line still wins over the view. See `README.md#views` |
 | `--catalog <path>` or `--catalog=<path>` | the actor catalogue of a format 2.0 model, relative to the working directory. It wins over the model's own `"catalog"` field. Refused with a 1.x model. See [Format 2.0](#format-20) |
-| `--rules=<name\|path/to/set.json>` | the rule set to judge by, instead of the built-in defaults or the profile of the view: a name is searched among the shipped sets and in every `--rules-dir=`. The value stands after `=` only; the last one counts. A refused set prints `✗ <reason>` and exits 1 before the model is read. The XML then carries `bg:rules`. Rules a set brings itself (`rules`) and its language packs (`lang`) are accepted but not run yet; the content of `lang` is neither checked nor part of the fingerprint. See `fachliches-regelwerk.md`, "Regelsets" |
+| `--rules=<name\|path/to/set.json>` | the rule set to judge by, instead of the built-in defaults or the profile of the view: a name is searched among the shipped sets and in every `--rules-dir=`. The value stands after `=` only; the last one counts. A refused set prints `✗ <reason>` and exits 1 before the model is read. The XML then carries `bg:rules`. A rule of the set with `namePattern` is a regular expression without a time limit: do not take one from a stranger. See `fachliches-regelwerk.md`, "Regelsets" |
 | `--rules-dir=<dir>` | a folder with rule sets, one folder per set; may be given more than once |
+| `--message-language=<tag>` | the language (`de`, `en-GB`) of the messages of the rules a set brings, where they have it; the generator's own messages stay as they are. Anything but a language tag exits 1 |
 
 Help and unknown flags: see [Exit codes and outputs](#exit-codes-and-outputs).
 
@@ -193,7 +194,7 @@ its names are not German.
 ## DMN, scenarios, redesign
 
 ```bash
-node dmn/pipeline.js <input.json | -> [output-basename] [--strict] [--best-practice] [--doc] [--rules=<name|path/to/set.json>] [--rules-dir=<dir>]
+node dmn/pipeline.js <input.json | -> [output-basename] [--strict] [--best-practice] [--doc] [--rules=<name|path/to/set.json>] [--rules-dir=<dir>] [--message-language=<tag>]
 node dmn/import.js <input.dmn | -> [output.json] [--strict]
 node scenarios/pipeline.js <input.json | -> [output-basename] [--decisions <a.dmn,b.json>] [--strict]
 node bpmn/redesign-cli.js <input.json> <transform> [options] [--apply] [-o out.json]
@@ -203,6 +204,7 @@ node bpmn/redesign-cli.js <input.json> <transform> [options] [--apply] [-o out.j
 question, inputs, outputs, the decision table), `.tables.svg` and `.tables.html` (every decision
 table, drawn like dmn.io's table view; the HTML uses inline styles only, for a wiki page).
 `--rules=` and `--rules-dir=` work as in the BPMN pipeline, with the same limits; the hints of a set go to stderr.
+`--message-language=` is taken as well, but the rules a set brings run on BPMN only.
 
 Details: `references/dmn.md` (the first three) and `references/redesign-toolbox.md` (the last).
 

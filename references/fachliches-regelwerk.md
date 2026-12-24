@@ -512,16 +512,101 @@ wie das Set (Ausnahme: Übergabe als Pfad, siehe „Suchpfad“).
 | `params` | Werte der Parameter, die eine Regel im Regelregister erklärt |
 | `layers` | Schichten ein- und ausschalten |
 | `extends` | Sets, auf denen dieses aufbaut, von links nach rechts |
+| `idPrefix`, `rules` | eigene Regeln: der Vorsatz ihrer Kennungen und ihre Dateien, siehe „Eigene Regeln“ |
+| `minimumLangpackVersion` | älteste Version, die ein Sprachpaket des Sets haben darf, siehe „Sprachpakete“ |
 | `generatorVersion` | Version des Generators, gegen die das Set zuletzt geprüft wurde; der Hinweis `H29` nennt die Regeln, die seither dazugekommen sind |
 
 Eine unbekannte Kennung, ein unbekannter Parameter und ein Set, das nicht gefunden wird, sind Fehler.
 Eine frühere Kennung wird umgeleitet (`H26`), eine abgekündigte gilt weiter (`H27`), eine entfernte
 hat keine Wirkung (`H28`).
 
-**Eigene Regeln und Sprachpakete wirken noch nicht.** Der Generator nimmt `rules` und `lang` an,
-führt sie aber nicht aus: Eine eigene Regel ergibt keinen Befund. Sie wird gegen
-`references/rule-schema.json` geprüft und zählt zum Fingerabdruck. Der Inhalt von `lang` wird
-weder geprüft noch zählt er zum Fingerabdruck.
+Eigene Regeln und Sprachpakete zählen zum Fingerabdruck. Ein vollständiges Beispiel liegt unter
+`tests/fixtures/rulesets/bibliothek/`:
+
+```bash
+node bpmn/pipeline.js ../tests/fixtures/rulesets/bibliothek/medium-vormerken.json out \
+  --rules-dir=../tests/fixtures/rulesets --rules=bibliothek
+```
+
+### Eigene Regeln
+
+Ein Set bringt Regeln ohne Code mit, sogenannte Datenregeln: `rules/<ID>.json` nach
+`references/rule-schema.json`, in `set.json` unter `rules` aufgeführt. Die Kennung beginnt mit dem
+`idPrefix` des Sets (`BIB-W01`). Eine Datenregel gehört zur Notation `BPMN` und zur Schicht `style`
+oder `pragmatics`. Sie läuft nach den Regeln des Generators und meldet je Element einen Befund;
+`off`, `severity` und `params` wirken auf sie wie auf jede andere, und `--strict` zählt ihre Warnungen mit.
+
+```json
+{
+  "id": "BIB-W01",
+  "title": { "de": "Aufgaben enden mit einem Bibliotheksverb" },
+  "category": "wording", "notation": "BPMN", "layer": "style", "runsIn": "main", "severity": "WARNING",
+  "description": { "de": "Der Name einer Aufgabe endet mit einem Verb der Liste bibliothekVerben." },
+  "appliesTo": ["task", "userTask"],
+  "check": { "nameEndsWith": { "list": "bibliothekVerben" } },
+  "messages": { "default": { "de": "Aufgabe „{name}“ endet nicht mit einem Bibliotheksverb." } },
+  "tests": [
+    { "element": { "type": "task", "name": "Medium vorgemerkt" }, "language": "de", "expect": "hit" },
+    { "element": { "type": "task", "name": "Medium vormerken" }, "language": "de", "expect": "ok" }
+  ]
+}
+```
+
+`appliesTo` nennt die Elementarten, die die Regel ansieht (ohne das Feld alle Knoten, auch in
+Unterprozessen). `check` hat genau eine Prüfung; ein Treffer ist ein Verstoß:
+
+| Prüfung | Treffer |
+|---|---|
+| `elementsAllowed` | das Element steht nicht in der Liste seiner Kategorie (`gatewayTypes`, `eventMarkers`, `taskTypes`); eine Kategorie, die die Regel nicht nennt, ist frei. Start- und Endereignisse ohne Marker sind immer erlaubt |
+| `elementsForbidden` | das Element steht in der Liste seiner Kategorie |
+| `nameStartsWith`, `nameEndsWith` | das erste oder letzte Wort des Namens steht nicht in der Liste: `{ "list": "<Liste>" }` aus den Sprachpaketen oder `{ "words": [...] }` in der Regel. Verglichen werden ganze Wörter ohne Groß- und Kleinschreibung; getrennt wird an Leer- und Satzzeichen, auch am Bindestrich. Wortformen werden aufgezählt |
+| `namePattern` | der Name passt nicht zum regulären Ausdruck `pattern` (`flags`: `i`, `u`; `byLanguage`: ein anderer Ausdruck je Prüfsprache). Nicht über HTTP |
+| `nameLength` | der Name hat weniger als `min` oder mehr als `max` Zeichen |
+| `nameRequired` | das Element hat keinen Namen |
+
+- **Ohne Namen** meldet sich nur `nameRequired`; die anderen Namensprüfungen übergehen ein solches Element.
+- **Marker** zählen, wie sie im XML stehen. `none` steht für ein Ereignis ohne Marker. Wurde der Marker aus
+  dem Namen abgeleitet, kommt die Meldung aus der Vorlage `markerFromName`, die eine Regel mit
+  `eventMarkers` deshalb braucht.
+- **Vorlagen** (`messages`) stehen je Sprache und haben höchstens 500 Zeichen. Platzhalter sind `{name}`, `{id}` und
+  `{param.<Parameter>}`, `{{` und `}}` ergeben Klammern. Ein unbekannter Platzhalter ist ein Fehler.
+  Es gilt die verlangte Sprache (`messageLanguage`, CLI `--message-language=`), dann die
+  Prüfsprache, Englisch, Deutsch. Die Meldungen des Generators selbst ändert die Option nicht.
+- **Tests** (`tests`) sind Pflicht: mindestens ein Treffer (`hit`) und ein Nicht-Treffer (`ok`). Sie laufen bei jedem Laden
+  des Sets, gegen die Wortlisten bis zu diesem Set; schlägt einer fehl, wird das Set abgewiesen.
+- **Menge:** Je Regel werden 200 Befunde ausgeschrieben, von allen Datenregeln zusammen rund 128 KiB. Was
+  darüber liegt, zählt eine Zeile je Regel mit derselben Severity (`Rule BIB-W01: 300 more findings are not listed.`).
+  Eingesetzte Namen werden nach 200 Zeichen gekürzt.
+
+**Vorsicht bei `namePattern`:** Ein regulärer Ausdruck mit verschachtelter Wiederholung wie `^(a+)+$`
+braucht auf manchen Namen exponentiell viel Zeit (katastrophales Backtracking) und hält den ganzen
+Prozess an; eine Zeitgrenze gibt es nicht. Über HTTP ist die Prüfung deshalb gesperrt. In der CLI,
+der Bibliothek und beim MCP-Server stammt das Set vom Betreiber: Er prüft solche Ausdrücke selbst
+und übernimmt keine aus fremder Hand.
+
+### Sprachpakete
+
+Ein Set ändert die Wortlisten einer Sprache mit `lang/<Sprache>.json` nach
+`references/langpack-schema.json` (bei einem Set, das als Objekt übergeben wird: `lang.<Sprache>`):
+
+```json
+{ "language": "de", "version": "1.0", "add": { "bibliothekVerben": ["vormerken", "ausleihen"] } }
+```
+
+`replace` ersetzt eine Liste, `add` ergänzt sie oder legt sie neu an, `remove` nimmt Wörter heraus; ein
+Wort, das die Liste nicht hat, ist dabei ein Fehler. Darunter liegen die Listen des Generators
+(`references/naming/<Sprache>.json`), dann die Pakete der Sets aus `extends`. `BPMN_NAMING` gilt weiter:
+Die Wörter des Betreibers kommen vor den Paketen. `wordOrder` (`verb-last`, `verb-first`) setzt die
+Wortstellung, die M01 bei Aufgaben erwartet. `version` nennt die Version des Sets, für die das Paket geschrieben
+ist; liegt sie unter `minimumLangpackVersion`, wird das Set abgewiesen (nicht über HTTP, wo das Paket mit seinem Set
+kommt). Die Sprachen in `languages` stehen ohne Region: `de` gilt auch für ein Modell mit `de-AT`.
+
+### Prüfsprache
+
+Namen werden in der `language` des Modells geprüft. Fehlt sie und hat das Set genau eine Sprache, gilt
+diese. Hat es mehrere, laufen M05, M06 und die sprachgebundenen Datenregeln (mit einer Liste oder
+`byLanguage`) nicht, und `H30` nennt jede. Fehlen Wortlisten oder Paket für die Sprache, nennt `H31` die Regel, die
+nicht lief. Marker, Silbentrennung und XML richten sich weiter allein nach dem Modell.
 
 ### Vererbung
 

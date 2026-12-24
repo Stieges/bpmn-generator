@@ -1,0 +1,25 @@
+{
+  "id": "medium-vormerken",
+  "name": "Medium vormerken",
+  "lanes": [
+    { "id": "lane_leser", "name": "Leser" },
+    { "id": "lane_ausleihe", "name": "Ausleihe" }
+  ],
+  "nodes": [
+    { "id": "start", "type": "startEvent", "name": "Medium gewünscht", "lane": "lane_leser" },
+    { "id": "t_suchen", "type": "userTask", "name": "Medium suchen", "lane": "lane_leser" },
+    { "id": "gw_verfuegbar", "type": "inclusiveGateway", "name": "Medium verfügbar?", "lane": "lane_ausleihe", "has_join": false },
+    { "id": "t_vormerken", "type": "userTask", "name": "Medium vormerken", "lane": "lane_ausleihe" },
+    { "id": "t_benachrichtigen", "type": "task", "name": "Leser benachrichtigen", "lane": "lane_ausleihe" },
+    { "id": "ende_vorgemerkt", "type": "endEvent", "name": "Medium vorgemerkt", "lane": "lane_ausleihe" },
+    { "id": "ende_verfuegbar", "type": "endEvent", "name": "Medium verfügbar", "lane": "lane_ausleihe" }
+  ],
+  "edges": [
+    { "id": "f1", "source": "start", "target": "t_suchen" },
+    { "id": "f2", "source": "t_suchen", "target": "gw_verfuegbar" },
+    { "id": "f3", "source": "gw_verfuegbar", "target": "t_vormerken", "label": "nein", "condition": "nicht verfügbar" },
+    { "id": "f4", "source": "gw_verfuegbar", "target": "ende_verfuegbar", "label": "ja", "isDefault": true },
+    { "id": "f5", "source": "t_vormerken", "target": "t_benachrichtigen" },
+    { "id": "f6", "source": "t_benachrichtigen", "target": "ende_vorgemerkt" }
+  ]
+}
