@@ -49,6 +49,25 @@ describe('modeler prompts keep the declared language', () => {
   });
 });
 
+describe('text put into a prompt stays text', () => {
+  const HOSTILE = ["$'", '$`', '$&', '$$', '$1', '$<x>', '{{CURRENT_JSON}}', '{{ISSUES}}', '{{CHANGE_DESCRIPTION}}', '{{USER_TEXT}}'];
+  // The template cut at its placeholders, with the values between the pieces: no replacement is involved.
+  const between = (section, values) => extractPromptSection(section).split(/\{\{[A-Z_]+\}\}/).map((piece, i) => piece + (values[i] ?? '')).join('');
+
+  test.each(HOSTILE)('%s in a name, an issue and a feedback', (text) => {
+    const lc = core({ nodes: [{ id: 'a', type: 'task', name: `A ${text} B ${text}` }] });
+    const json = JSON.stringify(lc, null, 2);
+    const refine = buildPrompt({ logicCore: lc, reviewIssues: [{ severity: 'error', problem: `P ${text}` }] });
+    expect(refine.systemPrompt).toBe(between('Refinement / Correction Prompt', [`[error] P ${text}`, json]));
+    const amend = buildPrompt({ logicCore: lc, layoutFeedback: [{ issue: `I ${text}`, suggestion: `S ${text}` }] });
+    expect(amend.systemPrompt).toBe(between('Amendment Prompt', [json, `- I ${text}: S ${text}`]));
+  });
+  test('the extract prompt is the template without its placeholder, whatever the text says', () => {
+    const { systemPrompt, userPrompt } = buildPrompt({ userText: "$' {{ISSUES}}" });
+    expect([systemPrompt, userPrompt]).toEqual([between('Master Extraction Prompt', []), "$' {{ISSUES}}"]);
+  });
+});
+
 describe('modelerAgent returns the declared language', () => {
   const run = (state, reply) => modelerAgent({ ...state, options: { llmProvider: async () => JSON.stringify(reply) } });
 
