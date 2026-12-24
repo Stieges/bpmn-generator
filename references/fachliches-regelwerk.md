@@ -85,8 +85,8 @@ Registereintrag und passt diese Zeile sinngemäß an.
 
 | ID | Regel | Referenz | Status |
 |----|-------|----------|--------|
-| S01 | Jeder Prozess hat mindestens ein Start-Event | OMG §10.5.2, 7PMG G3 (laut OMG ist das Start-Event optional) | implementiert |
-| S02 | Jeder Prozess hat mindestens ein End-Event | OMG §10.5.3, 7PMG G3 (laut OMG ist das End-Event optional) | implementiert |
+| S01 | Jeder Prozess hat mindestens ein Start-Event | OMG §10.5.2, 7PMG G3 (laut OMG ist das Start-Event optional, aber Pflicht, sobald es ein End-Event gibt) | implementiert |
+| S02 | Jeder Prozess hat mindestens ein End-Event | OMG §10.5.3, 7PMG G3 (laut OMG ist das End-Event optional, aber Pflicht, sobald es ein Start-Event gibt) | implementiert |
 | S03 | Kanten referenzieren nur existierende Nodes (source/target) | OMG §8.4.13, §7.6.1 | implementiert |
 | S04 | Jeder Node wird von einer eingehenden Sequenzkante erreicht — keine isolierten und keine unerreichbaren Nodes; ein Link-Catch-Event erreicht ein Link-Throw-Event gleichen Link-Namens auf derselben Ebene, und je Ebene hat höchstens ein Link-Catch-Event einen Link-Namen (Severity WARNING) | van der Aalst (1997), WF-Netz-Zusammenhang (erschoepfend: WF01) — bewusst keine OMG-Stelle, siehe unten | implementiert |
 | S05 | Kein Deadlock: XOR-Split oder Randereignis darf keinen AND-Join auf exklusiven Pfaden speisen | OMG §10.6, Silver Ch.5, 7PMG G4, CMOF: ExclusiveGateway/ParallelGateway superClass="Gateway"; Gateway.gatewayDirection : GatewayDirection {Unspecified, Converging, Diverging, Mixed} | implementiert |
@@ -95,11 +95,11 @@ Registereintrag und passt diese Zeile sinngemäß an.
 | S08 | Boundary-Event-Pfade muessen in End-Event terminieren (Severity WARNING) | OMG §10.5.4, Silver M14, BEF4LLM | implementiert |
 | S09 | Message Flows nur zwischen verschiedenen Pools | OMG §9.4, §7.6.2 | implementiert |
 | S10 | Message Flows: Endpunkte muessen existieren, und wo sie einen Knoten benennen, muss dieser ein InteractionNode sein | OMG §9.4, §7.6.2 Table 7.4, CMOF: MessageFlow.sourceRef/targetRef typed as InteractionNode; TextAnnotation/Group sind superClass="Artifact" (nicht einmal FlowNodes), DataObject-/DataStoreReference sind FlowElements | implementiert |
-| S11 | SubProcess-Kinder: Start-Event + End-Event vorhanden | OMG §10.3.5; Generator-Konvention (laut OMG sind Start- und End-Event optional) | implementiert |
+| S11 | SubProcess-Kinder: Start-Event + End-Event vorhanden | OMG §10.3.5; Generator-Konvention (laut OMG sind Start- und End-Event optional, das eine verlangt aber das andere) | implementiert |
 | S12 | Message Flow source/target darf kein Gateway sein | OMG §7.6.2 Table 7.4, CMOF: MessageFlow.sourceRef/targetRef typed as InteractionNode (Gateway extends FlowNode, not InteractionNode) | implementiert |
 | S13 | Boundary Event muss an einer existierenden Aktivität im selben Container hängen — und der Host muss wirklich eine Aktivität sein | OMG §10.5.4 Table 10.91, CMOF: BoundaryEvent.attachedToRef : Activity [1..1] | implementiert |
 | S14 | Message Flow source/target darf kein Container sein — der Klasse nach (SubProcess/Transaction/AdHocSubProcess/CallActivity) oder der Struktur nach (eigenes `nodes`-Array) (Severity WARNING) | OMG §7.6.2 Table 7.4, CMOF: MessageFlow.sourceRef/targetRef typed as InteractionNode; Activity superClass="FlowNode" only (BPMN20.cmof:1095) | implementiert |
-| S15 | Ein Knoten- oder Kantenfeld muss dort sitzen, wo OMG das Attribut definiert — `isInterrupting` nur am Startereignis eines Event-Subprozesses, `marker: "none"` (ein bewusst leeres Ereignis) nur an End- und Zwischenereignis (auslösend) und an einem Startereignis außerhalb eines Event-Subprozesses, eine Kantenbedingung nur auf einem Nicht-Default-Fluss aus einer Activity oder einem exklusiven, inklusiven oder komplexen Gateway, `isForCompensation` nur auf Activity, `implementation` nur auf den fünf aufrufenden Task-Typen, `triggeredByEvent` nur auf SubProcess und dessen Spezialisierung Transaction, `calledElement` nur auf CallActivity, `scriptFormat` und der Script-Rumpf nur auf ScriptTask, `isCollection` nur auf DataObjectReference, `cancelActivity` nur auf BoundaryEvent, `eventGatewayType` nur auf EventBasedGateway, `instantiate` auf EventBasedGateway **und** ReceiveTask, Loop- und Multi-Instance-Merkmale nur auf einer Activity, `role` (Performer) nur auf einer Activity, `system` (Generator-Erweiterung) nur auf einem Task (Severity WARNING; `decisionRef` gehört ebenfalls nur auf einen businessRuleTask, wird aber von M11 gemeldet — dafür gibt es keine OMG-Stelle, die S15 zitieren könnte) | OMG §8.4.13, §10.3, §10.3.2/§10.3.3, §10.3.5, §10.3.6, §10.5.2, §10.6, §10.6.6; CMOF: Activity.isForCompensation (BPMN20.cmof:1095), Activity.loopCharacteristics (:1095), BoundaryEvent.cancelActivity (:301), EventBasedGateway.eventGatewayType (:1015), `instantiate` per Klasse an EventBasedGateway (:1015)/ReceiveTask (:1214), `implementation` per Klasse an UserTask (:1263)/ServiceTask (:1240)/SendTask (:1229)/ReceiveTask (:1214)/BusinessRuleTask (:1177) | implementiert |
+| S15 | Ein Knoten- oder Kantenfeld muss dort sitzen, wo OMG das Attribut definiert — `isInterrupting` nur am Startereignis eines Event-Subprozesses, `marker: "none"` (ein bewusst leeres Ereignis) nur an End- und Zwischenereignis (auslösend) und an einem Startereignis außerhalb eines Event-Subprozesses, eine Kantenbedingung nur auf einem Nicht-Default-Fluss aus einer Activity oder einem exklusiven, inklusiven oder komplexen Gateway, `isForCompensation` nur auf Activity, `implementation` nur auf den fünf aufrufenden Task-Typen, `triggeredByEvent` nur auf SubProcess und dessen Spezialisierung Transaction, `calledElement` nur auf CallActivity, `scriptFormat` und der Script-Rumpf nur auf ScriptTask, `isCollection` nur auf DataObjectReference, `cancelActivity` nur auf BoundaryEvent, `eventGatewayType` nur auf EventBasedGateway, `instantiate` auf EventBasedGateway **und** ReceiveTask, Loop- und Multi-Instance-Merkmale nur auf einer Activity, `role` (Performer) nur auf einer Activity, `system` (Generator-Erweiterung) nur auf einem Task (Severity WARNING; `decisionRef` gehört ebenfalls nur auf einen businessRuleTask, wird aber von M11 gemeldet — dafür gibt es keine OMG-Stelle, die S15 zitieren könnte) | OMG §8.4.13, §10.3, §10.3.2/§10.3.3, §10.3.4, §10.3.5, §10.3.6, §10.5.2, §10.6, §10.6.6; CMOF: Activity.isForCompensation (BPMN20.cmof:1095), Activity.loopCharacteristics (:1095), BoundaryEvent.cancelActivity (:301), EventBasedGateway.eventGatewayType (:1015), `instantiate` per Klasse an EventBasedGateway (:1015)/ReceiveTask (:1214), `implementation` per Klasse an UserTask (:1263)/ServiceTask (:1240)/SendTask (:1229)/ReceiveTask (:1214)/BusinessRuleTask (:1177) | implementiert |
 | S16 | `messageRef`, `signalRef`, `errorRef` und `escalationRef` nennen eine Definition der passenden Art, an einem Element, das den Verweis tragen kann | OMG §8.4.11, §8.4.3, §8.4.4, §10.5.5, §10.3.3 | implementiert |
 | S17 | Ein Ereignis ohne Verweis bei mehreren Definitionen seiner Art ist mehrdeutig (Severity WARNING) | OMG §8.4.11, §8.4.3, §8.4.4, §10.5.5 | implementiert |
 
@@ -671,8 +671,9 @@ heißt, was sie prüft, woher sie stammt und wie schwer ein Befund wiegt
   "source": [
     {
       "ref": {
-        "omg": "§10.4.2",
-        "pmg": "G3"
+        "omg": "§10.5.2",
+        "pmg": "G3",
+        "note": "generator convention: OMG makes the start event optional, but requires one when there is an end event"
       }
     }
   ]
@@ -1196,7 +1197,7 @@ that nothing legitimate trips it, is a reasonable later step.
 | schlecht | `{ type: "task", isCompensation: "no" }` | same, and the case that rules out coercion: `!!"no"` is `true` |
 | schlecht | `{ type: "userTask", implementation: 42 }` | right class, wrong type — a number, not a string |
 
-**Referenz:** OMG BPMN 2.0.2 §10.3 (Activity), §10.3.2/§10.3.3 (Task attributes), §10.3.5
+**Referenz:** OMG BPMN 2.0.2 §10.3 (Activity), §10.3.2/§10.3.3 (Task attributes), §10.3.4 (User Task `implementation`), §10.3.5
 (SubProcess), §10.3.6 (CallActivity); `BPMN20.cmof` lines as listed in the rule's register entry.
 
 ---

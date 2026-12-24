@@ -20,7 +20,7 @@
     {
       "ref": {
         "omg": "§10.3.5",
-        "note": "generator convention: OMG makes start and end events optional"
+        "note": "generator convention: OMG makes start and end events optional, but one requires the other"
       }
     }
   ]

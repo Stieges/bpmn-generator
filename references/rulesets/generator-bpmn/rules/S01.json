@@ -21,7 +21,7 @@
       "ref": {
         "omg": "§10.5.2",
         "pmg": "G3",
-        "note": "generator convention: OMG makes the start event optional"
+        "note": "generator convention: OMG makes the start event optional, but requires one when there is an end event"
       }
     }
   ]
