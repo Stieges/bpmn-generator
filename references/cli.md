@@ -47,7 +47,7 @@ node bpmn/pipeline.js <input.json | -> [output-basename] [flags]
 | `--bend-rule`, `--label-avoidance`, `--foreign-shape-repair` (and `--no-…`) | toggle individual layout repair passes; the defaults come from `config.json` |
 | `--view=<name\|path>` or `--view <name\|path>` | the view for this call: a name is read from `views/`, any other value is a file. A flag given on the command line still wins over the view. See `README.md#views` |
 | `--catalog <path>` or `--catalog=<path>` | the actor catalogue of a format 2.0 model, relative to the working directory. It wins over the model's own `"catalog"` field. Refused with a 1.x model. See [Format 2.0](#format-20) |
-| `--rules=<name\|path/to/set.json>` | the rule set to judge by, instead of the built-in defaults or the profile of the view: a name is searched among the shipped sets and in every `--rules-dir=`. The value stands after `=` only; the last one counts. A refused set prints `✗ <reason>` and exits 1 before the model is read. The XML then carries `bg:rules`. See `fachliches-regelwerk.md`, "Regelsets" |
+| `--rules=<name\|path/to/set.json>` | the rule set to judge by, instead of the built-in defaults or the profile of the view: a name is searched among the shipped sets and in every `--rules-dir=`. The value stands after `=` only; the last one counts. A refused set prints `✗ <reason>` and exits 1 before the model is read. The XML then carries `bg:rules`. Rules a set brings itself (`rules`) and its language packs (`lang`) are accepted but not run yet; the content of `lang` is neither checked nor part of the fingerprint. See `fachliches-regelwerk.md`, "Regelsets" |
 | `--rules-dir=<dir>` | a folder with rule sets, one folder per set; may be given more than once |
 
 Help and unknown flags: see [Exit codes and outputs](#exit-codes-and-outputs).
@@ -201,7 +201,7 @@ node bpmn/redesign-cli.js <input.json> <transform> [options] [--apply] [-o out.j
 `dmn/pipeline.js` writes the `.dmn` file and the DRD as `.svg`; `--doc` adds `.md` (per decision:
 question, inputs, outputs, the decision table), `.tables.svg` and `.tables.html` (every decision
 table, drawn like dmn.io's table view; the HTML uses inline styles only, for a wiki page).
-`--rules=` and `--rules-dir=` work as in the BPMN pipeline; the hints of a set go to stderr.
+`--rules=` and `--rules-dir=` work as in the BPMN pipeline, with the same limits; the hints of a set go to stderr.
 
 Details: `references/dmn.md` (the first three) and `references/redesign-toolbox.md` (the last).
 

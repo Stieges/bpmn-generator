@@ -487,7 +487,7 @@ Ausgabe, wie sie ist. Wie ein Set übergeben wird (CLI, Bibliothek, MCP, HTTP), 
 ### Die Set-Datei
 
 Ein Set ist ein Ordner mit einer `set.json` nach `references/ruleset-schema.json`; der Ordner heißt
-wie das Set.
+wie das Set (Ausnahme: Übergabe als Pfad, siehe „Suchpfad“).
 
 ```json
 {
@@ -508,7 +508,7 @@ wie das Set.
 |---|---|
 | `set`, `title`, `version`, `languages` | Pflicht: Name, Titel, Version und Sprachen der Texte |
 | `off`, `on` | Regeln aus- und wieder einschalten; der Name eines Sets steht für alle seine Regeln |
-| `severity` | `ERROR`, `WARNING` oder `INFO` je Regel; `ADVISORY` nur in der Schicht Optimization |
+| `severity` | `ERROR`, `WARNING` oder `INFO` je Regel; `ADVISORY` nur in der Schicht Optimization. Bei O01 bis O04 ohne Wirkung: Ihre Befunde bleiben Vorschläge (`advisories`), abschalten lassen sie sich mit `off` |
 | `params` | Werte der Parameter, die eine Regel im Regelregister erklärt |
 | `layers` | Schichten ein- und ausschalten |
 | `extends` | Sets, auf denen dieses aufbaut, von links nach rechts |
@@ -516,8 +516,12 @@ wie das Set.
 
 Eine unbekannte Kennung, ein unbekannter Parameter und ein Set, das nicht gefunden wird, sind Fehler.
 Eine frühere Kennung wird umgeleitet (`H26`), eine abgekündigte gilt weiter (`H27`), eine entfernte
-hat keine Wirkung (`H28`). Eigene Regeln (`rules`) und Sprachpakete (`lang`) eines Sets führt der
-Generator noch nicht aus.
+hat keine Wirkung (`H28`).
+
+**Eigene Regeln und Sprachpakete wirken noch nicht.** Der Generator nimmt `rules` und `lang` an,
+führt sie aber nicht aus: Eine eigene Regel ergibt keinen Befund. Sie wird gegen
+`references/rule-schema.json` geprüft und zählt zum Fingerabdruck. Der Inhalt von `lang` wird
+weder geprüft noch zählt er zum Fingerabdruck.
 
 ### Vererbung
 
@@ -538,8 +542,11 @@ der Kette.
 
 Ein Name wird zuerst unter den ausgelieferten Sets gesucht, dann in den angegebenen Ordnern
 (`--rules-dir=`, `rulesDirs`, beim MCP-Server auch `BPMN_RULESETS`). Wird das Set als Pfad
-übergeben, findet sein `extends` auch die Nachbarordner. Ein Name an zwei Orten ist ein Fehler. Die Namen der ausgelieferten Sets, `controls` und alles, was
-mit `generator-` beginnt, sind reserviert.
+übergeben, findet sein `extends` auch die Nachbarordner. Der Ordner muss heißen wie das Set, wenn es
+über seinen Namen gefunden werden soll (auch aus `extends`); bei der Übergabe als Pfad zählt allein
+`set` in der Datei, der Ordnername ist frei. Ein Name an zwei Orten ist ein Fehler. Die Namen der
+ausgelieferten Sets, `controls` und alles, was mit `generator-` beginnt, sind reserviert, auch bei
+der Übergabe als Pfad oder Objekt.
 
 ---
 
