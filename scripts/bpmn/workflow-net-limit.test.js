@@ -9,7 +9,7 @@
  * runPipeline, an integer from 1 000 to 2 000 000.
  */
 
-import { describe, test, expect, beforeAll, afterAll, beforeEach } from '@jest/globals';
+import { describe, test, expect, beforeAll, afterAll, beforeEach, jest } from '@jest/globals';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -19,11 +19,17 @@ import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import { checkWorkflowNetSoundness, bpmnToPN, checkSoundness } from './workflow-net.js';
-import { runRules } from './rules.js';
-import { validateLogicCore, validateModel } from './validate.js';
-import { runPipeline, workflowNetStopLines } from './pipeline.js';
-import { server, _resetRateLimit } from '../http-server.js';
+// The heap guard of the search looks at the heap of the whole process, and a Jest worker carries what
+// the test files before this one left behind: on CI that stopped a search here. The searches of this
+// file see a fixed reading instead; the guard with the real one is tested in a process of
+// its own ("with the shipped guard").
+const v8 = await import('node:v8');
+jest.unstable_mockModule('node:v8', () => ({ ...v8, getHeapStatistics: () => ({ ...v8.getHeapStatistics(), used_heap_size: 1 }) }));
+const { checkWorkflowNetSoundness, bpmnToPN, checkSoundness } = await import('./workflow-net.js');
+const { runRules } = await import('./rules.js');
+const { validateLogicCore, validateModel } = await import('./validate.js');
+const { runPipeline, workflowNetStopLines } = await import('./pipeline.js');
+const { server, _resetRateLimit } = await import('../http-server.js');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const strictProfile = resolve(root, 'rules/strict-profile.json');
@@ -276,10 +282,25 @@ describe('the heap guard of the search', () => {
     expect(onlyStats(result)).toMatchObject({ truncated: false, stopReason: null, deadTransitions: 2 });
   });
 
+  /** The search of the AND block 10 × 2 in a process of its own, with `ballastMB` of live heap beside it. */
+  const searchAlone = (ballastMB) => {
+    const code = `
+      const { checkWorkflowNetSoundness } = await import(${JSON.stringify(new URL('./workflow-net.js', import.meta.url).href)});
+      const ballast = Array.from({ length: ${ballastMB} }, () => new Array(131072).fill(0.5));
+      const { stats } = checkWorkflowNetSoundness(${JSON.stringify(andBlock(10, 2))}, { maxStates: 200000 });
+      console.log(JSON.stringify({ ...Object.values(stats)[0], ballast: ballast.length }));`;
+    const run = spawnSync(process.execPath, ['--max-old-space-size=1024', '--input-type=module', '-e', code], { encoding: 'utf8' });
+    expect(run.stderr).toBe('');
+    return JSON.parse(run.stdout);
+  };
+
   test('with the shipped guard a complete search of 59 053 markings is not stopped', () => {
-    const result = checkWorkflowNetSoundness(andBlock(10, 2), { maxStates: 200_000 });
-    expect(onlyStats(result)).toMatchObject({ truncated: false, stopReason: null, statesExplored: 59053 });
-  }, 30_000);
+    expect(searchAlone(0)).toMatchObject({ truncated: false, stopReason: null, statesExplored: 59053 });
+  }, 60_000);
+
+  test('the shipped guard counts the heap of the whole process: it stops at the first check beside a full one', () => {
+    expect(searchAlone(850)).toMatchObject({ truncated: true, stopReason: 'memory', statesExplored: 4096 });
+  }, 60_000);
 
   test('the CLI line names the reason', () => {
     const validation = { metrics: { workflowNet: {
