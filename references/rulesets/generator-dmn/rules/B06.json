@@ -30,7 +30,7 @@
   "source": [
     {
       "ref": {
-        "note": "Threshold in config.json → dmn.maxDrgDepth (default 5)"
+        "note": "Parameter maxDrgDepth in the rule register (default 5); BPMN_CONFIG (dmn.maxDrgDepth) and rule sets override it"
       }
     }
   ]

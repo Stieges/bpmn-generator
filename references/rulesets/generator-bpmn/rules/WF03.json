@@ -13,8 +13,20 @@
     "impl": "WF03"
   },
   "description": {
-    "de": "Im Petrinetz des Prozesses gibt es keinen erreichbaren Zustand, in dem der Ablauf vor dem Ende stecken bleibt (Deadlock). Das Ende ist erreichbar, und wenn es erreicht ist, läuft nirgends mehr etwas. Bricht die Suche an ihrer Grenze ab, meldet die Regel nur, was sie bis dahin gefunden hat.",
-    "en": "In the Petri net of the process there is no reachable state in which the flow is stuck before the end (deadlock). The end can be reached, and once it is reached nothing is still running. If the search stops at its limit, the rule reports only what it has found so far."
+    "de": "Im Petrinetz des Prozesses gibt es keinen erreichbaren Zustand, in dem der Ablauf vor dem Ende stecken bleibt (Deadlock). Das Ende ist erreichbar, und wenn es erreicht ist, läuft nirgends mehr etwas. Bricht die Suche an ihrer Grenze (Parameter `maxStates`) ab, meldet die Regel nur, was sie bis dahin gefunden hat.",
+    "en": "In the Petri net of the process there is no reachable state in which the flow is stuck before the end (deadlock). The end can be reached, and once it is reached nothing is still running. If the search stops at its limit (parameter `maxStates`), the rule reports only what it has found so far."
+  },
+  "params": {
+    "maxStates": {
+      "type": "integer",
+      "default": 10000,
+      "min": 1000,
+      "max": 2000000,
+      "description": {
+        "de": "Höchstzahl der Zustände, die die Suche je Prozess prüft (gilt für WF01 bis WF03)",
+        "en": "Maximum number of states the search checks per process (applies to WF01 to WF03)"
+      }
+    }
   },
   "source": [
     {

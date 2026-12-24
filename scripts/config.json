@@ -275,15 +275,7 @@
     "edgeLabelCollisionRepair": true,
     "edgeLabelMaxShift": 25
   },
-  "optimization": {
-    "minParallelChain": 3,
-    "minKnockoutChain": 2,
-    "maxHandoffs": 6,
-    "minExceptionEnds": 2
-  },
   "dmn": {
-    "maxRulesPerTable": 20,
-    "maxDrgDepth": 5,
     "shape": {
       "decision": { "w": 180, "h": 80 },
       "inputData": { "w": 125, "h": 45 },

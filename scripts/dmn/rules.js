@@ -19,6 +19,7 @@
 
 import { loadRuleProfile, isRuleEnabled, getEffectiveSeverity, auditProfile, assertRuleProfile, carryProvenance, ProfileRejectedError } from '../shared/rule-profile.js';
 import { CFG } from '../shared/utils.js';
+import { dmnRuleConfig } from '../shared/rule-sets.js';
 import { buildRuleCatalog, profileContext } from '../shared/rule-catalog.js';
 
 /**
@@ -269,7 +270,7 @@ const DMN_CHECKS = [
   {
     id: 'B02',
     check: (dc, cfg) => {
-      const limit = cfg?.maxRulesPerTable ?? 20;
+      const limit = cfg.maxRulesPerTable;
       const offenders = (dc.nodes ?? [])
         .filter(n => (n.decisionTable?.rules?.length ?? 0) > limit)
         .map(n => `"${n.name || n.id}" (${n.decisionTable.rules.length})`);
@@ -316,7 +317,7 @@ const DMN_CHECKS = [
   {
     id: 'B06',
     check: (dc, cfg) => {
-      const limit = cfg?.maxDrgDepth ?? 5;
+      const limit = cfg.maxDrgDepth;
       const nodes = byId(dc);
       const incoming = new Map([...nodes.keys()].map(id => [id, []]));
       for (const r of requirementsOf(dc)) {
@@ -400,22 +401,26 @@ export function dmnProfileForMode(baseProfile, mode = 'semantic') {
  * @param {object} [opts={}]
  * @param {object|null} [opts.profile] - Rule profile object (a loaded profile; a path or name is rejected)
  * @param {string} [opts.mode='semantic'] - 'semantic' (default) or 'best-practice'
- * @param {object} [opts.config] - Thresholds; defaults come from config.json → dmn
+ * @param {object} [opts.config] - `{ maxRulesPerTable, maxDrgDepth }`, before BPMN_CONFIG and a rule set; a limit left
+ *   out has the value of the set, else its default in the register
  * @returns {{ errors: string[], warnings: string[], infos: string[], mode: string }}
  */
 export function runDmnRules(dc, opts = {}) {
-  const { profile: rawProfile = null, mode = 'semantic', config = CFG.dmn } = opts;
+  const { profile: rawProfile = null, mode = 'semantic', config } = opts;
   const profile = dmnProfileForMode(rawProfile, mode);
   // What the profile says that the DMN rule set cannot honour: warn, or refuse.
   const audit = auditProfile(profile, PROFILE_CONTEXT);
   if (audit.errors.length) throw new ProfileRejectedError(audit.errors.join('; '));
   for (const w of audit.warnings) console.warn(`⚠ ${w}`);
+  // The caller's config replaces BPMN_CONFIG; what it leaves out comes from the set or the register.
+  const limits = dmnRuleConfig(profile, config === undefined ? CFG : {});
+  for (const name of Object.keys(limits)) limits[name] = config?.[name] ?? limits[name];
   const errors = [], warnings = [], infos = [];
   for (const rule of DMN_RULES) {
     if (!isRuleEnabled(rule, profile)) continue;
     const severity = getEffectiveSeverity(rule, profile);
     if (severity === 'OFF') continue;
-    const result = rule.check(dc, config);
+    const result = rule.check(dc, limits);
     if (result.pass) continue;
     const line = `[${rule.id}] ${result.message}`;
     if (severity === 'ERROR') errors.push(line);

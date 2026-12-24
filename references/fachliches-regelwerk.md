@@ -382,7 +382,8 @@ ein Deadlock-Zustand, eine Proper-Completion-Verletzung (WF03) und ein unsichere
 `metrics.workflowNet[<Prozess>].truncated` ist dann `true` und `deadTransitions` `null`. `WF_LIMIT`
 ist kein Freispruch: Tote Transitionen und Deadlocks jenseits der Grenze sieht die Suche nicht; wer
 sie sehen will, hebt die Grenze an. Eine breite parallele Stufe erreicht die Grenze schnell: zehn
-Zweige zu je zwei Schritten haben 59.053 Markierungen. Die Grenze ist eine Option der Bibliothek,
+Zweige zu je zwei Schritten haben 59.053 Markierungen. Die Grenze ist der Parameter `maxStates` von WF03, den ein
+Regelset setzen kann (über HTTP nicht), und eine Option der Bibliothek, die vor dem Set gilt:
 `workflowNet: { maxStates }` an `runRules`, `validateLogicCore`, `validateModel` und `runPipeline`,
 eine Ganzzahl von 1.000 bis 2.000.000. Zeit und Speicher wachsen mit den besuchten Markierungen, bis
 etwa 3 KB je Markierung (177.151 Markierungen: etwa 6 s und 540–590 MB; 1.594.323: etwa 62 s und
@@ -1144,8 +1145,9 @@ A profile is more specific than a mode, so an explicit `enabled` in a profile wi
 mode would set. Profiles: `rules/dmn-default-profile.json`, `rules/dmn-best-practice-profile.json`,
 and your own under [`rules/custom/`](../rules/custom/README.md) — loaded by path, never scanned.
 
-Thresholds live in `scripts/config.json` under `dmn` (`maxRulesPerTable`, `maxDrgDepth`), not in the
-rule code.
+Thresholds are parameters in the rule register (`references/rulesets/generator-dmn/rules/`), not in the
+rule code: `maxRulesPerTable` of B02 and `maxDrgDepth` of B06. `BPMN_CONFIG` (block `dmn`) and rule sets
+override them.
 
 ### Soundness (ERROR)
 
@@ -1173,11 +1175,11 @@ rule code.
 | ID | Rule | Reference |
 |----|------|-----------|
 | B01 | Avoid the `FIRST` hit policy | DMN 1.3 §8.2.11 — the spec's own words, see below |
-| B02 | A decision table should stay small enough to read | `config.json → dmn.maxRulesPerTable` (20) |
+| B02 | A decision table should stay small enough to read | Parameter `maxRulesPerTable` (20) in the register; `BPMN_CONFIG` and rule sets override it |
 | B03 | A decision should state the question it answers | DMN 1.3 §6.3.6, Table 11 |
 | B04 | Input data should declare its type | — |
 | B05 | A knowledge source should say what it is and where it lives | DMN 1.3 §6.3.12, Table 19 |
-| B06 | The requirement chain should not run too deep | `config.json → dmn.maxDrgDepth` (5) |
+| B06 | The requirement chain should not run too deep | Parameter `maxDrgDepth` (5) in the register; `BPMN_CONFIG` and rule sets override it |
 
 ### Why these severities
 

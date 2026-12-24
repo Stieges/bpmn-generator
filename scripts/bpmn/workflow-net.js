@@ -887,8 +887,8 @@ function shownValue(value) {
  * names it rather than on the first strict run.
  *
  * Cost: up to about 3 KB of memory per marking (177 151 markings: about 6 s and 540–590 MB;
- * 1 594 323: about 62 s and 2 GB). The upper bound stays at 2 000 000 for the register parameter
- * that will map onto it; a limit above about 1 000 000 that the search actually reaches can need a
+ * 1 594 323: about 62 s and 2 GB). The range is also that of the parameter
+ * `maxStates` of WF03 in the rule register; a limit above about 1 000 000 that the search actually reaches can need a
  * larger heap (`node --max-old-space-size`), else the heap guard of checkSoundness stops it.
  * @param {unknown} workflowNet
  * @returns {{ maxStates?: number }}

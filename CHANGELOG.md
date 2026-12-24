@@ -49,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Behaviour change of existing output: the outgoing flows of a mixed exclusive or inclusive gateway (several in, several out) now carry their condition and the gateway its default, in the XML and in the SVG (default marker), at the top level and inside subprocesses, as for a gateway with one incoming flow. Before, the label of such a flow was written as its name only, and no default was chosen. Now the label is also the condition (an explicit `condition` still comes first), and when no flow is marked `isDefault` the last one without an authored condition becomes the default; a flow with neither label nor condition that is not the default gets an empty condition, as at any other split. Mark `isDefault` yourself when the last flow is not the right one. No model shipped before has such a gateway, so no existing output hash changes; the new fixture `bibliothek-ausleihe-gemischt` covers it. Idea from Jérôme Fenal (jfenal) in #152, rebuilt on the current code.
 - Behaviour change of existing output: both importers read `isExpanded` and colours from every `BPMNDiagram`, not only the first; an element drawn in two diagrams keeps what the first says. This fixes the loss for files with sub-planes, as bpmn.io writes them for the content of a collapsed sub-process. A file with one diagram imports as before. Without a sub-plane an expanded container inside a collapsed one still comes back without `isExpanded` (known limitation).
 - Rule metadata (titles, descriptions, sources, tradeoffs, parameter defaults) now lives in a rule register under `references/rulesets/`; the ontology's rule and layer nodes are derived from it. No output changes.
+- The rule thresholds of `scripts/config.json` (`optimization.*`, `dmn.maxRulesPerTable`, `dmn.maxDrgDepth`) moved into the rule register; `BPMN_CONFIG` still overrides them. No output changes.
+- The state limit of the workflow-net check is the parameter `maxStates` of WF03 in a rule set; the option `workflowNet.maxStates` still wins. Not settable over HTTP. Without a rule set the limit stays 10 000.
 
 ### Fixed
 
@@ -76,6 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - What it costs: a repaired flow can be longer, cross more flows or run close beside another line, and the hints about labels crossed by a flow (H18) can increase on a repaired diagram (of nine measured stages one went from 12 to 16, six went down, two stayed the same). A few findings stay where a boundary event has no free way out.
 - The obstacle-aware router tests each step of its search grid once instead of once per direction it is reached from. Same routes. With the larger grid above included, the widest measured stages take a third to a half of the time they took before (ten routes in the lane view: 82 s to 36 s).
 - Docs: P01 threshold is 50 elements (7PMG G7), not 30; M02, P02 and P03 sources now match the code.
+- P01–P03 read their threshold with `??` instead of `||`; a threshold of 0 no longer falls back to the default. A rule profile cannot carry a threshold, so no existing output changes.
 
 ### Security
 

@@ -36,7 +36,7 @@ import { isMainModule } from '../shared/entry-point.js';
  * @param {object} [opts={}]
  * @param {string} [opts.mode='semantic'] - 'semantic' (default) or 'best-practice'
  * @param {string|object} [opts.ruleProfile] - base rule profile (path or object)
- * @param {object} [opts.config] - thresholds override, defaults to CFG.dmn inside runDmnRules
+ * @param {object} [opts.config] - thresholds override; runDmnRules has the defaults
  * @param {boolean} [opts.doc=false] - also produce the documentation views: `markdown` (doc.js),
  *   `tablesSvg` (table-svg.js) and `tablesHtml` (table-html.js), all three translating ONE table
  *   layout (table.js layoutDecisionTables)
