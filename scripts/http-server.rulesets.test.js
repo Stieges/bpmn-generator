@@ -122,7 +122,7 @@ describe.each(ENDPOINTS)('POST %s', (path) => {
     const found = data.validation.warnings.filter((w) => w.includes('x'.repeat(50)) || /^Rule KX-/.test(w));
     expect(found.length).toBeGreaterThan(300);
     expect(found.filter((w) => /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202e]/.test(w))).toEqual([]);
-    expect(data.validation.warnings.at(-1)).toMatch(/^Rule KX-299: \d+ findings are not listed\.$/);
+    expect(data.validation.warnings.at(-1)).toMatch(/^Rule KX-299: \d+ more findings are not listed\.$/);
     expect(JSON.stringify(data).length - plain).toBeLessThan(3 * 160 * 1024); // orchestrate says each one three times
     expect(written.join('').length).toBeLessThan(16 * 1024);
   });
@@ -134,7 +134,7 @@ describe.each(ENDPOINTS)('POST %s', (path) => {
     const said = async (messageLanguage) => (await post(path, { logicCore: model, rules: kx({ idPrefix: 'KX', rules: [rule] }), messageLanguage })).data.validation.warnings.filter((w) => /zu lang|too long/.test(w));
     expect((await said('en'))[0]).toMatch(/too long$/);
     expect((await said(null))[0]).toMatch(/zu lang$/);
-    for (const bad of ['EN', '', 7, ['en'], 'x'.repeat(100000)]) {
+    for (const bad of ['EN', '', 7, ['en'], 'x'.repeat(100000), `de${'-abcdefgh'.repeat(4)}`, `fr${'-aa'.repeat(100000)}`]) {
       const { status, data } = await post(path, { logicCore: model, messageLanguage: bad });
       expect([status, data.status, [...new Set(data.errors.map((e) => e.path))]]).toEqual([400, 'schema_error', ['/messageLanguage']]);
       expect(JSON.stringify(data).length).toBeLessThan(1000);

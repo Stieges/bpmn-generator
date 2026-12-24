@@ -104,6 +104,7 @@ describe('the language', () => {
 
 describe('how much the rules of a set may say', () => {
   const many = (n) => ({ pools: [{ id: 'P', name: 'x'.repeat(5000), nodes: Array.from({ length: n }, (_, i) => ({ id: `t${i}`, type: 'task', name: '' })), edges: [] }] });
+  const flat = (n) => ({ id: 'p', nodes: many(n).pools[0].nodes, edges: [] }); // no pool, no prefix
   test('per rule the first 200 findings are written out, the rest counted with the same severity', () => {
     const r = run(many(500), inline([required], { severity: { 'BIB-W01': 'ERROR' } }));
     expect(own(r)).toHaveLength(201);
@@ -120,7 +121,36 @@ describe('how much the rules of a set may say', () => {
     const found = own(run(many(300), inline(rules)));
     expect(new Set(found.map((f) => f.code)).size).toBe(50);
     expect(found.reduce((n, f) => n + f.message.length, 0)).toBeLessThan(140 * 1024);
-    expect(found.at(-1).message).toBe('Rule BIB-49: 300 findings are not listed.');
+    expect(found.at(-1).message).toBe('Rule BIB-49: 299 more findings are not listed.');
+  });
+  test('every rule with a hit writes out at least one finding', () => {
+    const rules = Array.from({ length: 50 }, (_, i) => ({ ...required, messages: { default: { de: 'x'.repeat(500) } }, id: `BIB-${i}` }));
+    const found = own(run(many(300), inline(rules)));
+    const listed = found.filter((f) => f.message.includes('x'.repeat(500)));
+    expect(new Set(listed.map((f) => f.code)).size).toBe(50);
+    expect(own(run(many(1), inline(rules)))).toHaveLength(50); // nothing to count, no line for it
+  });
+  test('the budget serves ERROR, then WARNING, then INFO; the findings stay in the order of the set', () => {
+    const rules = ['INFO', 'INFO', 'INFO', 'INFO', 'WARNING', 'WARNING', 'ERROR', 'ERROR'].map((severity, i) => ({ ...required, id: `BIB-${i}`, severity, messages: { default: { de: 'x'.repeat(500) } } }));
+    const found = own(run(flat(300), inline(rules)));
+    const listed = Object.fromEntries(rules.map(({ id }) => [id, found.filter((f) => f.code === id && !f.message.startsWith('Rule ')).length]));
+    expect(listed).toEqual({ ...Object.fromEntries(rules.map(({ id }) => [id, 1])), 'BIB-6': 200, 'BIB-7': expect.any(Number) });
+    expect(listed['BIB-7']).toBeGreaterThan(20);
+    expect([...new Set(found.map((f) => f.code))]).toEqual(rules.map((r) => r.id));
+  });
+  test('the severity the set gives counts for the budget', () => {
+    const rules = [0, 1, 2].map((i) => ({ ...required, id: `BIB-${i}`, messages: { default: { de: 'x'.repeat(500) } } }));
+    const found = own(run(flat(300), inline(rules, { severity: { 'BIB-0': 'INFO', 'BIB-2': 'ERROR' } })));
+    const listed = rules.map(({ id }) => found.filter((f) => f.code === id && !f.message.startsWith('Rule ')).length);
+    expect(listed[2]).toBeGreaterThan(listed[1]);
+    expect(listed[1]).toBeGreaterThan(listed[0]);
+    expect(listed[0]).toBe(1);
+  });
+  test('what a finding costs besides its text counts: short messages are not free', () => {
+    const rules = Array.from({ length: 50 }, (_, i) => ({ ...required, id: `BIB-${i}`, messages: { default: { de: 'x' } } }));
+    const written = own(run(flat(200), inline(rules))).filter((f) => f.message === 'x').length;
+    expect(written).toBeGreaterThan(3000);
+    expect(written).toBeLessThan(3300); // 128 KiB / (1 + 40)
   });
 });
 
@@ -139,6 +169,16 @@ describe('messageLanguage', () => {
     expect(runRules(lc, p, undefined, { messageLanguage: 'fr' }).warnings).toEqual(runRules(lc, p).warnings);
     expect(runRules(lc, null, undefined, { messageLanguage: 'en' })).toEqual(runRules(lc, null));
   });
+  test('the tag is taken apart once per run, however many messages there are', () => {
+    const messageLanguage = 'fr-CA-quebec';
+    const model = { id: 'p', nodes: Array.from({ length: 150 }, (_, i) => ({ id: `t${i}`, type: 'task' })), edges: [] };
+    const split = jest.spyOn(String.prototype, 'split');
+    try {
+      const found = own(run(model, inline([required, { ...required, id: 'BIB-W02' }]), { messageLanguage }));
+      expect(found).toHaveLength(300);
+      expect(split.mock.contexts.filter((text) => String(text) === messageLanguage)).toHaveLength(1);
+    } finally { split.mockRestore(); }
+  });
   test('through the library: runPipeline, drill-down, validateModel and orchestrate', async () => {
     const options = { rules: p, messageLanguage: 'en' };
     expect((await runPipeline(connected, options)).validation.warnings).toContain(ENGLISH);
@@ -155,13 +195,3 @@ describe('messageLanguage', () => {
     await expect(orchestrate(lc, { messageLanguage })).rejects.toThrow(text);
   });
 });
-  test('the tag is taken apart once per run, however many messages there are', () => {
-    const messageLanguage = 'fr-CA-quebec';
-    const model = { id: 'p', nodes: Array.from({ length: 150 }, (_, i) => ({ id: `t${i}`, type: 'task' })), edges: [] };
-    const split = jest.spyOn(String.prototype, 'split');
-    try {
-      const found = own(run(model, inline([required, { ...required, id: 'BIB-W02' }]), { messageLanguage }));
-      expect(found).toHaveLength(300);
-      expect(split.mock.contexts.filter((text) => String(text) === messageLanguage)).toHaveLength(1);
-    } finally { split.mockRestore(); }
-  });
