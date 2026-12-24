@@ -151,7 +151,7 @@ function expandedPadding(reserve, { left = 0, right = 0 } = {}) {
 function addContainerRoom(graph, room) {
   for (const g of graph.children || []) {
     const extra = room.get(g.id);
-    if (extra) {
+    if (extra && g._isExpanded) { // one with nothing inside is a plain box
       const reserve = g._artifactReserve + (g._reserveBottom ?? 0);
       // Without a step inside, ELK takes the box as it is and ignores the padding. It is wide enough.
       if (g.children.length === 0) {
