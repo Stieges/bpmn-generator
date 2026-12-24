@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { rulesetsDirPath } from './resource-paths.js';
 import { scriptsCopy } from '../../tests/support/scripts-copy.mjs';
 
-const strip = (r) => ({ id: r.id, kind: r.kind, notations: r.notations, ruleSet: r.ruleSet, layer: r.layer, defaultSeverity: r.defaultSeverity, runsIn: r.runsIn });
+const strip = (r) => ({ id: r.id, kind: r.kind, notations: r.notations, ruleSet: r.ruleSet, layer: r.layer, defaultSeverity: r.defaultSeverity, runsIn: r.runsIn, ...(r.set && { set: r.set }) });
 
 test('the register vocabulary carries the ontology facts of every exported rule, in ontology order', () => {
   expect(REGISTER_VOCABULARY.rules.map(strip)).toEqual(VOCABULARY.rules);
@@ -43,7 +43,7 @@ test('a shipped file that is no JSON, a rule in two files and a set under a fore
   expect(layers()).toThrow(/^layers\.json: /);
   expect(layers()).toThrow(RegisterDataError);
 });
-test('REGISTER holds 65 entries', () => expect(REGISTER.rules.size).toBe(65));
+test('REGISTER holds 66 entries', () => expect(REGISTER.rules.size).toBe(66));
 
 const S01 = 'generator-bpmn/rules/S01.json';
 test.each(['semantics', 'controls'])('a rule with a layer its notation does not have (%s) is named with its file', (layer) => {

@@ -22,11 +22,11 @@ function derivedNodes(register) {
   const { layers, rules } = registerVocabulary(register);
   return [
     ...layers.map((l) => ({
-      '@id': layerId(l), '@type': 'bg:Layer', name: l.name, label: l.label, kind: l.kind, notation: notationIds(l.notations),
+      '@id': layerId(l), '@type': 'bg:Layer', name: l.name, label: l.label, kind: l.kind, notation: notationIds(l.notations), ...(l.set && { set: l.set }),
     })),
     ...rules.map((r) => ({
       '@id': `bg:rule-${r.id}`, '@type': 'bg:Rule', name: r.id, kind: r.kind, notation: notationIds(r.notations),
-      layer: layerId({ ...r, name: r.layer }), defaultSeverity: `bg:severity-${r.defaultSeverity}`, runsIn: r.runsIn,
+      layer: layerId({ ...r, name: r.layer }), defaultSeverity: `bg:severity-${r.defaultSeverity}`, runsIn: r.runsIn, ...(r.set && { set: r.set }),
     })),
   ];
 }

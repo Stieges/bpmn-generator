@@ -2,9 +2,10 @@
  * BPMN Fachliches Regelwerk — Modulare Regel-Engine
  *
  * The BPMN rule set's `main` partition: S01–S17, M01–M13, P01–P03, WF01–WF03, O01–O04 (SC01/SC06
- * belong to the same rule set but run in the scenario pipeline, scripts/bpmn/scenario-rules.js).
+ * belong to the same rule set but run in the scenario pipeline, scripts/bpmn/scenario-rules.js), and
+ * K01 of the shipped rule set `controls` (controls.js).
  * Each entry here carries id, scope and check, nothing else. Title, description, source, trade-off,
- * layer and default severity stand in the rule register (references/rulesets/generator-bpmn/);
+ * layer and default severity stand in the rule register (references/rulesets/);
  * buildRuleCatalog (scripts/shared/rule-catalog.js) adds layer and defaultSeverity from there and
  * aborts this module's import when code and register disagree.
  *
@@ -31,6 +32,7 @@ import {
 import { resolveFlowSemantics, resolveLaneId, emptyLeafLanes } from './topology.js';
 import { checkWorkflowNetSoundness, validateWorkflowNetOptions } from './workflow-net.js';
 import { runOptimizationAnalysis } from './optimize.js';
+import { CONTROLS_CHECKS } from './controls.js';
 import { markerOf } from './icons.js';
 import { NAMING_LANGUAGES, modelLanguage, namingFor, namingMessage, wordListsFor } from './naming/index.js';
 import { MARKER_NONE, allowsMarkerNone } from './naming/markers.js';
@@ -1516,7 +1518,7 @@ const OPTIMIZATION_CHECKS = [
 const RULE_REGISTER = {
   module: 'scripts/bpmn/rules.js',
   partition: { ruleSet: 'BPMN', runsIn: 'main' },
-  entries: [...SOUNDNESS_CHECKS, ...STYLE_CHECKS, ...PRAGMATICS_CHECKS, ...WORKFLOW_NET_CHECKS, ...OPTIMIZATION_CHECKS],
+  entries: [...SOUNDNESS_CHECKS, ...STYLE_CHECKS, ...PRAGMATICS_CHECKS, ...WORKFLOW_NET_CHECKS, ...OPTIMIZATION_CHECKS, ...CONTROLS_CHECKS],
 };
 
 /** The checks above, each completed with `layer` and `defaultSeverity` from the rule register. */

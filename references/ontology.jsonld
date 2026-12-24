@@ -1708,6 +1708,17 @@
       ]
     },
     {
+      "@id": "bg:layer-BPMN-controls",
+      "@type": "bg:Layer",
+      "name": "controls",
+      "label": "Controls",
+      "kind": "specific",
+      "notation": [
+        "bg:notation-BPMN"
+      ],
+      "set": "controls"
+    },
+    {
       "@id": "bg:rule-S01",
       "@type": "bg:Rule",
       "name": "S01",
@@ -2390,6 +2401,19 @@
       "layer": "bg:layer-DMN-best_practice",
       "defaultSeverity": "bg:severity-WARNING",
       "runsIn": "main"
+    },
+    {
+      "@id": "bg:rule-K01",
+      "@type": "bg:Rule",
+      "name": "K01",
+      "kind": "specific",
+      "notation": [
+        "bg:notation-BPMN"
+      ],
+      "layer": "bg:layer-BPMN-controls",
+      "defaultSeverity": "bg:severity-WARNING",
+      "runsIn": "main",
+      "set": "controls"
     },
     {
       "@id": "bg:rule-SC01",

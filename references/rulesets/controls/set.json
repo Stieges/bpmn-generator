@@ -1,0 +1,15 @@
+{
+  "set": "controls",
+  "title": {
+    "de": "Kontrollen",
+    "en": "Controls"
+  },
+  "version": "4.1.0",
+  "languages": [
+    "de",
+    "en"
+  ],
+  "rules": [
+    "rules/K01.json"
+  ]
+}

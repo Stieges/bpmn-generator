@@ -1,0 +1,12 @@
+{
+  "language": "de",
+  "version": "4.1.0",
+  "add": {
+    "approvalWords": [
+      "freigeben",
+      "genehmigen",
+      "Freigabe",
+      "Genehmigung"
+    ]
+  }
+}

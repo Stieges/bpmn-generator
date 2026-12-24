@@ -52,5 +52,12 @@
     "label": "Consistency between notations",
     "notation": "cross",
     "kind": "crossNotation"
+  },
+  {
+    "name": "controls",
+    "label": "Controls",
+    "notation": "BPMN",
+    "kind": "specific",
+    "set": "controls"
   }
 ]

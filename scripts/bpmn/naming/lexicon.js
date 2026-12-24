@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { namingSchemaPath } from '../../shared/resource-paths.js';
 import { readBoundedJsonText, ProfileRejectedError } from '../../shared/rule-profile.js';
-import { NAMING_LANGUAGES, overlayLists, wordListsOf } from '../../shared/langpacks.js';
+import { NAMING_LANGUAGES, overlayLists, shippedPacks, wordListsOf } from '../../shared/langpacks.js';
 import { foldWord } from './tokens.js';
 
 export { namingSchemaPath, NAMING_LANGUAGES };
@@ -230,10 +230,11 @@ export function loadLexicon(language, { overlayPath = null, packs = [] } = {}) {
 
 /**
  * The word lists of any language as they are spelled, for the data rules of a rule set: those of the
- * naming data, if there are any, changed by the overlay and then by `packs`.
+ * naming data, if there are any, changed by the overlay, with those of the shipped rule sets, then
+ * changed by `packs`.
  * Throws `NamingDataError` for any unusable data or overlay.
  */
 export function loadWordLists(language, { overlayPath = null, packs = [] } = {}) {
   const base = Object.hasOwn(NAMING_LANGUAGES, language) ? wordListsOf(loadData(language, overlayPath).data) : {};
-  return overlayLists(base, packs, { lenient: true }).lists;
+  return overlayLists(base, [...shippedPacks(language), ...packs], { lenient: true }).lists;
 }

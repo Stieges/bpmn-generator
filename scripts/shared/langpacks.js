@@ -6,10 +6,12 @@
  * untrusted input: bounded before the schema reads it, and named in messages by its label
  * (`<set>/lang/<language>.json`), never by a path.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { langpackSchemaPath, namingDePath, namingEnPath, namingSchemaPath } from './resource-paths.js';
 import { quoteForMessage } from './rule-profile.js';
+import { REGISTER } from './rule-register.js';
 import { RULESET_LIMITS, assertBounds, assertSchema, readJson, refuse } from './ruleset-input.js';
 
 const validPack = new Ajv2020({ allErrors: true, strict: true }).compile(JSON.parse(readFileSync(langpackSchemaPath(), 'utf8')));
@@ -62,11 +64,27 @@ const isWordList = (value) => Array.isArray(value) && value.every((entry) => typ
 /** The flat word lists of naming data (`verbs`, `stateWords`, …), without its switches and structured parts. */
 export const wordListsOf = (data) => Object.fromEntries(Object.entries(data).filter(([, value]) => isWordList(value)));
 
+const shippedPackCache = new Map();
+
+/** The language packs of the shipped rule sets for a language, lowest set first. Read on first use. */
+export function shippedPacks(language) {
+  if (!shippedPackCache.has(language)) {
+    shippedPackCache.set(language, [...REGISTER.sets].filter(([, { set }]) => set.languages.includes(language)).flatMap(([name, { dir }]) => {
+      const file = join(dir, 'lang', `${language}.json`);
+      return existsSync(file) ? [readLangpack(file, { label: `${name}/lang/${language}.json` })] : [];
+    }));
+  }
+  return shippedPackCache.get(language);
+}
+
 const shipped = new Map();
 
-/** The word lists the generator ships for a language, `{}` for one without naming data. Read on first use. */
+/**
+ * The word lists the generator ships for a language: those of the naming data and of the shipped rule
+ * sets. `{}` for a language without any. Read on first use.
+ */
 export function shippedLists(language) {
-  if (!Object.hasOwn(NAMING_LANGUAGES, language)) return {};
+  if (!Object.hasOwn(NAMING_LANGUAGES, language)) return overlayLists({}, shippedPacks(language)).lists;
   if (!shipped.has(language)) {
     let data;
     try {
@@ -74,7 +92,7 @@ export function shippedLists(language) {
     } catch (cause) {
       throw new Error('naming data unavailable', { cause }); // no path: the text can reach a response
     }
-    shipped.set(language, wordListsOf(data));
+    shipped.set(language, overlayLists(wordListsOf(data), shippedPacks(language)).lists);
   }
   return shipped.get(language);
 }

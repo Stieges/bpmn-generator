@@ -72,8 +72,7 @@ function fileIn(folder, file, who, showPaths) {
   return { path: join(folder, file), real };
 }
 
-// `controls` is reserved before the set of that name ships, so that nobody has to rename one later.
-const isReserved = (name) => SHIPPED_SETS.includes(name) || name === 'controls' || name.startsWith('generator-');
+const isReserved = (name) => SHIPPED_SETS.includes(name) || name.startsWith('generator-');
 
 /**
  * Where a name leads: to the folder of a set, or, with `viewProfileDir`, to a rule profile as
@@ -264,7 +263,8 @@ function givenSet(given, { rulesDirs, showPaths }, channel) {
  *   `rulesDirs`: folders searched for names; `showPaths`: may a refusal name them, by default only
  *   for `library`; `register`: the shipped rules, for tests
  * @returns {Array<{ set: object, dir: string|null, entries: object[], packs: Record<string, object>, shipped: boolean, given: boolean }>}
- *   `packs`: the language pack of the set by language; `given` marks the set handed over
+ *   `packs`: the language pack of the set by language, `{}` for a shipped set, whose words are in
+ *   `shippedLists` (langpacks.js); `given` marks the set handed over
  * @throws {RuleSetRejectedError}
  */
 export function loadSetChain(given, { rulesDirs = [], channel = 'library', showPaths = channel === 'library', register = REGISTER } = {}) {

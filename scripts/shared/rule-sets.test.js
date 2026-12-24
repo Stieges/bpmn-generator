@@ -6,7 +6,7 @@ import { ProfileRejectedError } from './rule-profile.js';
 import { rulesetsDirPath } from './resource-paths.js';
 import { writeSetTree, kx } from '../../tests/support/ruleset-tree.mjs';
 
-const BASE = ['generator-bpmn', 'generator-dmn', 'generator-cross'];
+const BASE = ['generator-bpmn', 'generator-dmn', 'generator-cross', 'controls'];
 const names = (chain) => chain.map((c) => c.set.set);
 const W01 = { id: 'KX-W01', title: { de: 'Länge' }, category: 'wording', notation: 'BPMN', layer: 'style', runsIn: 'main',
   severity: 'WARNING', description: { de: 'Höchstens 40 Zeichen.' }, check: { nameLength: { max: 40 } },
@@ -19,7 +19,7 @@ describe('loadSetChain', () => {
   test('base sets first, then extends left to right, the given set last', () => {
     const chain = load({ 'a/set.json': kx({ set: 'a' }), 'b/set.json': kx({ set: 'b', extends: ['a'] }), 'c/set.json': kx({ set: 'c', extends: ['b', 'a'] }) }, 'c');
     expect(names(chain)).toEqual([...BASE, 'a', 'b', 'c']);
-    expect(chain.map((c) => c.shipped)).toEqual([true, true, true, false, false, false]);
+    expect(chain.map((c) => c.shipped)).toEqual([true, true, true, true, false, false, false]);
   });
   test('extends: [] still has the base sets; extends on a base set changes nothing', () => {
     expect(names(load({ 'a/set.json': kx({ set: 'a', extends: [] }) }, 'a'))).toEqual([...BASE, 'a']);

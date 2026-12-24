@@ -20,7 +20,7 @@ rollback switch, is the top entry of [CHANGELOG.md](CHANGELOG.md); this is the o
 | Layout defaults | Lane compaction and edge-label repair on by default; bend rule (fewest bends, then enter in flow direction), node labels that avoid flows and repair of flows through foreign shapes on by default, each with a per-call and a project-wide (`BPMN_CONFIG`) switch; boundary events face their target; `dynamicLaneHeader` removed, ELK wrapping its own opt-in switch |
 | Routing repair | Crossing repair with an obstacle-aware orthogonal router (`orthogonal-router.js`), stuck-end repair, message-flow labels with collision repair |
 | Integrity checks | Diagram check extended to DI01–DI12; new Petri-net translation check NC01–NC06 (`result.netDiagnostics`), gated by the CLI |
-| Ontology | `references/ontology.jsonld` holds the vocabulary and the rule catalog; three rule sets (42 BPMN rules, 5 layers; 19 DMN rules, 3 layers; 2 cross-notation rules, 1 layer) |
+| Ontology | `references/ontology.jsonld` holds the vocabulary and the rule catalog; four rule sets (42 BPMN rules, 5 layers; 19 DMN rules, 3 layers; 2 cross-notation rules, 1 layer; 1 controls rule, 1 layer) |
 | DMN | DMN 1.3 pipeline (Decision-Core → DRD layout → DMN XML + DMNDI) and an importer with a structured loss report |
 | Scenarios | Scenario enumeration over processes and collaborations, DMN decision-table analysis, SC01–SC06 |
 | Model fidelity | `role`/`system` on activities, top-level definition references (#53), subprocess-child and artifact round trip, SVG symbols fenced against bpmn-js |

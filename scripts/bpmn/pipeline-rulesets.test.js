@@ -109,7 +109,7 @@ describe('H29', () => {
 
   test('lists rules newer than generatorVersion, number by number', () => {
     expect(hintsOf({ generatorVersion: '4.0.0' }))
-      .toEqual([{ code: 'H29', message: 'Rules new since generator version 4.0.0: M10, M11.', elements: [] }]);
+      .toEqual([{ code: 'H29', message: 'Rules new since generator version 4.0.0: K01, M10, M11.', elements: [] }]);
     expect(hintsOf({ generatorVersion: '4.9' })[0].message).toBe('Rules new since generator version 4.9: M10.');
   });
 
