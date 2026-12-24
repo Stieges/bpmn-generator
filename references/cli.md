@@ -72,7 +72,7 @@ model's `"catalog"` field (relative to the model file; on standard input only `-
 The lanes come from the view: `--view=rollen` gives lanes per performer, `--view=einheiten` lanes per
 unit of the performer, `--view=organigramm` lanes per unit nested along the organigram (`partOf`), `--view=systeme` lanes per system
 of the task (format 2.1: the catalogue's `systems` and `system` on a task; a task without system goes to
-`(System nicht erhoben)`), and without a lanes view a 2.0 model gets role lanes. `--view=ueberblick` gives the role lanes and leaves the automatic steps out of the diagram (the rule check and `--tables` still judge the full model). A lanes view on a 1.x model is an error. `--view=schleifen-vorwaerts` works with every format: a review loop reads from left to right, and the flow that closes it may run long. `--view=seitenregel` works with every format as well: forward flows leave right and enter left, for one more bend at most. `--view=lint-sauber` works with every format too: explicit joins, mixed gateways split and a diagram per collapsed subprocess, so `bpmnlint` reports nothing the generator causes, except what a sub-plane does not draw (findings of the model itself stay). A view file of your own can set `"lanes": { "by": "role", "automatic": "lane" }` (`--view <path>`): automatic tasks without performer then get the lane `(automatisch)` (H19) instead of their neighbour's. With `"lanes": { "by": "system", "mergeLane": "predecessors" }` a merge gateway goes into the system lane its predecessors agree on instead of its successor's. The model's
+`(System nicht erhoben)`), and without a lanes view a 2.0 model gets role lanes. `--view=ueberblick` gives the role lanes and leaves the automatic steps out of the diagram (the rule check and `--tables` still judge the full model). A lanes view on a 1.x model is an error. `--view=schleifen-vorwaerts` works with every format: a review loop reads from left to right, and the flow that closes it may run long. `--view=seitenregel` works with every format as well: forward flows leave right and enter left, for one more bend at most. `--view=lint-sauber` works with every format too: explicit joins, mixed gateways split and a diagram per collapsed subprocess, so `bpmnlint` reports nothing the generator causes on the bundled models, except what a sub-plane does not draw (findings of the model itself stay; a data object or note drawn over a parallel step is still reported, see `layout.reserveAttachedSpace` below). A view file of your own can set `"lanes": { "by": "role", "automatic": "lane" }` (`--view <path>`): automatic tasks without performer then get the lane `(automatisch)` (H19) instead of their neighbour's. With `"lanes": { "by": "system", "mergeLane": "predecessors" }` a merge gateway goes into the system lane its predecessors agree on instead of its successor's. The model's
 own `actors` beside a catalogue (`--catalog` or the `catalog` field) replace entries of it by id or
 add new ids (hint H09 per replaced entry); a `scheme` there is C13. A unit cycle in `partOf` is C07.
 
@@ -99,8 +99,15 @@ The participant order of a collaboration is chosen automatically (partners that 
 sit next to each other). To keep the declared order, set `layout.poolOrder` to `"declared"` in
 `scripts/config.json`.
 
-The workflow-net check (WF01–WF03, a Petri-net soundness check) runs only under a rule profile that
-enables `layers.workflow_net`. The CLI has no profile flag: a rule set (`--rules=`) can switch the layer on, or a view names the profile, for example a
+A data object or note linked to one of several parallel steps can be drawn over the step below it, and
+the flow of a boundary event can run along the outline of an expanded subprocess, where it is hard to
+see; `--strict` reports neither. A view file with `{ "view": "roomy", "version": "1.0", "layout":
+{ "reserveAttachedSpace": true } }` and `--view <path>` keeps room for them.
+
+The workflow-net check (WF01–WF03, a Petri-net soundness check) runs only when
+`layers.workflow_net` is enabled. The CLI has no profile flag. A rule set switches the layer on, for example a file `wf.json` with
+`{ "set": "wf", "title": { "en": "Workflow net" }, "version": "1.0", "languages": ["de"], "layers": { "workflow_net": { "enabled": true } } }`
+and `--rules=wf.json` (put the language of your models in `languages`). In a repository checkout a view can also name the shipped profile, for example a
 file `wf-view.json` with `{ "view": "wf-check", "version": "1.0", "ruleProfile": "strict" }` and
 `--view wf-view.json --strict` (`rules/strict-profile.json` also makes the naming rules errors; a
 profile of your own goes under `rules/custom/`, named `custom/<name>`). The state search stops after
@@ -108,7 +115,8 @@ profile of your own goes under `rules/custom/`, named `custom/<name>`). The stat
 line per stopped process after the validation line, `ℹ [<process id>] workflow-net check stopped
 after <n> states: WF01/WF03 not fully checked` (`… <n> states (memory limit): …` when the heap guard
 stopped it), on stdout. Like every information it never fails
-`--strict`. In the library result the stop is `validation.metrics.workflowNet[<process id>].truncated`,
+`--strict`. Known limit: an exclusive gateway with several flows in and several out is reported as a
+deadlock by mistake; model the merge and the split as two gateways to use this check. In the library result the stop is `validation.metrics.workflowNet[<process id>].truncated`,
 and `validateModel` reports it as the information `WF_LIMIT`. There is no flag for the limit; the
 library option `workflowNet: { maxStates }` sets it (see [`api-reference.md`](api-reference.md#post-apiv1validate)).
 

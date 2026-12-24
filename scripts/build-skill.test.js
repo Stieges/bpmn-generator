@@ -188,6 +188,7 @@ describe('build-skill — the PNG font ships', () => {
     const files = collectIncludes(repoRoot);
     expect(files).toContain('scripts/fonts/Arimo-Regular.ttf');
     expect(files).toContain('scripts/fonts/OFL.txt');
+    expect(files).toContain('scripts/THIRD_PARTY_NOTICES.md');
   });
 
   test('no bundled path contains a zip wildcard character', () => {

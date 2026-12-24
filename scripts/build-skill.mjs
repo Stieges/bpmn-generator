@@ -111,8 +111,9 @@ export function reachableModules(scriptsDir, entries) {
 
 // Files the bundle ships that no import reaches, relative to scripts/. A font is read at run
 // time by path (`--png`), so it is never in the static import closure and has to be listed
-// explicitly. The licence travels with the font: the bundle carries no notice files of its own.
-export const SKILL_ASSET_FILES = ['fonts/Arimo-Regular.ttf', 'fonts/OFL.txt'];
+// explicitly. Its licence travels with it, and the notices of the code derived from bpmn-js, dmn-js and
+// diagram-js with that code.
+export const SKILL_ASSET_FILES = ['fonts/Arimo-Regular.ttf', 'fonts/OFL.txt', 'THIRD_PARTY_NOTICES.md'];
 
 // Files the bundle ships from the repository root, next to SKILL.md.
 export const SKILL_ROOT_FILES = ['LICENSE'];

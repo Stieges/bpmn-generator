@@ -95,9 +95,19 @@ flows of a mixed gateway carry conditions and a default in the XML.
 - Behaviour change of existing output: both importers read `isExpanded` and colours from every `BPMNDiagram`, not only the first; an element drawn in two diagrams keeps what the first says. This fixes the loss for files with sub-planes, as bpmn.io writes them for the content of a collapsed sub-process. A file with one diagram imports as before. Without a sub-plane an expanded container inside a collapsed one still comes back without `isExpanded` (known limitation).
 - The prompt of the modeler agent changed by one sentence: in `references/prompt-template.md` the line "Maximum 10 elements per level" now ends with "(A guide for the model; rule P01 reports more than 50 elements per process, 7PMG G7.)". The extraction prompt (`orchestrate` with an LLM, first draft) carries it, the prompts for refining and amending and the chat prompt do not; the models an LLM returns can differ for that reason. No generated output changes for a given Logic-Core.
 - Rule metadata (titles, descriptions, sources, tradeoffs, parameter defaults) now lives in a rule register under `references/rulesets/`; the ontology's rule and layer nodes are derived from it. No output changes.
-- The rule thresholds of `scripts/config.json` (`optimization.*`, `dmn.maxRulesPerTable`, `dmn.maxDrgDepth`) moved into the rule register; `BPMN_CONFIG` still overrides them. No output changes.
+- The rule thresholds of `scripts/config.json` (`optimization.*`, `dmn.maxRulesPerTable`, `dmn.maxDrgDepth`) moved into the rule register; `BPMN_CONFIG` still overrides them. The exported `CFG` no longer has these keys. No output changes.
 - The state limit of the workflow-net check is the parameter `maxStates` of WF03 in a rule set; the option `workflowNet.maxStates` still wins. Not settable over HTTP. Without a rule set the limit stays 10 000.
 - The refusal of a view whose `ruleProfile` is found nowhere reads `rule profile or rule set "<name>" not found` (before: `unknown rule profile "<name>"`), since the name may stand for either; the CLI and the library add the folders searched. In an npm install, which has no `rules/`, the note that named rule profiles need a repository checkout follows as before.
+
+### Known limitations
+
+Found in the review before this release. The first concerns a new view; the others are in 4.0.0 as well.
+
+- The view `lint-sauber` does not keep room for data objects and notes: one drawn over a parallel step is still reported by bpmnlint. Add `layout.reserveAttachedSpace` in a view of your own.
+- Inside an expanded subprocess a flow can start or end up to about 19 px beside the diamond of a gateway. No diagram check reports it.
+- `--drill-down` refuses a model whose message flow ends at a step inside an expanded subprocess.
+- The opt-in workflow-net check reports an exclusive gateway with several flows in and several out as a deadlock by mistake.
+- Layout time grows quickly above about 100 nodes: one model of 131 nodes took 16 s (4.0.0: 125 s), and about 50 s with `layout.cycleBreaking: "depth-first"` or `derivations.joinGateways`.
 
 ### Fixed
 
