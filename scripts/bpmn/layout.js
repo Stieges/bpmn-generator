@@ -48,8 +48,8 @@ function logicCoreToElk(lc, opts = {}) {
  *   its boundary events, i.e. those sure to be placed there.
  */
 function attachedSpaceOf(lc, inGraph) {
-  const nodes = new Map();
-  const walk = (ns) => { for (const n of ns || []) { nodes.set(n.id, n); walk(n.nodes); } };
+  const nodes = new Map(); // without the content of a collapsed subprocess: it takes no place
+  const walk = (ns) => { for (const n of ns || []) { nodes.set(n.id, n); if (n.isExpanded) walk(n.nodes); } };
   for (const p of lc.pools || [lc]) walk(p.nodes);
   const eventsOf = new Map();
   for (const n of nodes.values()) {

@@ -102,11 +102,22 @@ describe('inside a collapsed subprocess', () => {
     expect(coordMap.coords).not.toHaveProperty('extra');
   });
 
+  test('reserveAttachedSpace keeps no room for one that is linked to a step in the diagram', async () => {
+    const linked = (nodes) => ({
+      ...PLACES['a process'](checking(false, nodes)), associations: nodes.map((n) => link(n.id, 'sub')),
+    });
+    const view = { reserveAttachedSpace: true };
+    const plain = await runPipeline(linked([]), view);
+    const { coordMap } = await runPipeline(linked([ARTIFACTS[0][1]]), view);
+    expect(coordMap.coords).toEqual(plain.coordMap.coords);
+  });
+
+  // The group: the one of them the check found outside this pool.
   test('the CLI writes the files', () => {
     const dir = mkdtempSync(join(tmpdir(), 'collapsed-'));
     try {
       const input = join(dir, 'in.json');
-      writeFileSync(input, JSON.stringify(PLACES['a pool with lanes'](checking(false, [ARTIFACTS[2][1]]))));
+      writeFileSync(input, JSON.stringify(PLACES['a pool with lanes'](checking(false, [ARTIFACTS[1][1]]))));
       const res = spawnSync(process.execPath, [fileURLToPath(new URL('./pipeline.js', import.meta.url)), input, join(dir, 'out')], { encoding: 'utf8' });
       expect(res.stderr).not.toMatch(/DI0[36]/);
       expect(res.status).toBe(0);
