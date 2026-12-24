@@ -1004,13 +1004,20 @@ does not count.
 | the same with `sameRoleAllowed: true` | hint H33, with the `compensatingControl` |
 | a step or the approval has no performer, `secures` names nothing in the model, or nothing is secured | hint H32 |
 
+**A step without the marking.** On generate, an activity that has a word of the list `approvalWords` in
+its name gets hint H34, which asks for the marking. It is a guess by the name and never more than a
+hint. The shipped list is short on purpose (`references/rulesets/controls/lang/`): freigeben, genehmigen,
+Freigabe, Genehmigung; approve, approval, authorize, authorise, authorization, authorisation. Whole words
+count, so "Freigabeliste" does not. A rule set changes the list with a language pack, for example
+`"add": { "approvalWords": ["zeichnen"] }`. In a model without `language` the German and the English words count.
+
 **What K01 does not check.** It compares the roles of a model, not what happened: not persons (two
 roles can be one person, and with `sameRoleAllowed` nobody checks that there is a second one), not
 deputies, not accounts and permissions in the systems, not the staffing of a role, and not whether the
 approval is sufficient in substance. Only run time or an event log shows who acted.
 
 **Switching it off:** `off: ["controls"]` or `off: ["K01"]` in a rule set, `layers.controls.enabled: false`
-in a profile. The hints go with it.
+in a profile. The hints go with it, H34 included.
 
 **Sources:** Riesner, Pernul (ACIS 2010); MaRisk, circular 06/2024 (BA); GAO-14-704G (Green Book), also
 for the compensating control; NIST CSRC, Role Based Access Control FAQ.

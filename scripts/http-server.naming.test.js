@@ -10,12 +10,13 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { h34 } from '../tests/support/approval-hint.mjs';
 
 const SERVER = fileURLToPath(new URL('./http-server.js', import.meta.url));
 const simpleApproval = () => JSON.parse(readFileSync(new URL('../tests/fixtures/simple-approval.json', import.meta.url), 'utf8'));
 // The pinned serialisation of simple-approval's validation (scripts/format1-responses.test.js).
 const PREFIXED_WARNING = '[Main Pool] Task "Revise document" folgt nicht der Objekt+Verb-Konvention (z.B. "Antrag prüfen"). Heuristik — exakte Wortartprüfung: M05/M06.';
-const FULL_VALIDATION = `{"errors":[],"warnings":${JSON.stringify([PREFIXED_WARNING])},"infos":[],"advisories":[],"metrics":{},"xmlWarnings":[],"hints":[]}`;
+const FULL_VALIDATION = `{"errors":[],"warnings":${JSON.stringify([PREFIXED_WARNING])},"infos":[],"advisories":[],"metrics":{},"xmlWarnings":[],"hints":${JSON.stringify([h34('task2', 'Approve document')])}}`;
 const SHORT_VALIDATION = `{"errors":[],"warnings":${JSON.stringify([PREFIXED_WARNING])},"infos":[],"advisories":[],"metrics":{}}`;
 
 // The server reads BPMN_API_KEY when it is loaded, and an LLM provider from OPENAI_API_KEY per request.

@@ -16,6 +16,7 @@ import { ProfileRejectedError } from './shared/rule-profile.js';
 import { CFG } from './shared/utils.js';
 import { getAuditPath } from './audit.js';
 import { MODEL_V2_IMPORT_NOTICE } from './bpmn/import.js';
+import { h34 } from '../tests/support/approval-hint.mjs';
 
 let baseUrl;
 
@@ -1310,7 +1311,7 @@ describe('views over HTTP — inline objects only, gated, bounded', () => {
     const data = await res.json();
     expect(res.status).toBe(200);
     expect(data.bpmnXml).toContain('gw_join_task1');
-    expect(data.validation.hints).toEqual([expect.objectContaining({ code: 'H01' })]);
+    expect(data.validation.hints).toEqual([expect.objectContaining({ code: 'H01' }), h34('task2', 'Approve document')]);
   });
 
   // RF1
@@ -1367,10 +1368,10 @@ describe('views over HTTP — inline objects only, gated, bounded', () => {
     expect(data.bpmnXml).toContain('gw_join_task1');
   });
 
-  test('no view and view null: the plain model, no hints', async () => {
+  test('no view and view null: the plain model, no hint but H34', async () => {
     for (const extra of [{}, { view: null }]) {
       const data = await (await post('/api/v1/generate', { logicCore: lc, ...extra })).json();
-      expect(data.validation.hints).toEqual([]);
+      expect(data.validation.hints).toEqual([h34('task2', 'Approve document')]);
       expect(data.bpmnXml).not.toContain('gw_join_');
     }
   });

@@ -297,7 +297,7 @@ describe('$schemaVersion: only "2.0", "2.1" and "2.2" are format 2.x', () => {
 });
 
 describe('response contract', () => {
-  test('the hint code pattern in api-schema.json accepts H01–H33', () => {
+  test('the hint code pattern in api-schema.json accepts H01–H34', () => {
     const api = JSON.parse(readFileSync(resolve(root, 'references/api-schema.json'), 'utf8'));
     const find = (v) => {
       if (v && typeof v === 'object') {
@@ -307,8 +307,8 @@ describe('response contract', () => {
       return undefined;
     };
     const re = new RegExp(find(api));
-    for (const code of ['H01', 'H02', 'H06', 'H08', 'H09', 'H10', 'H11', 'H12', 'H13', 'H14', 'H22', 'H23', 'H24', 'H25', 'H26', 'H28', 'H29', 'H30', 'H31', 'H32', 'H33']) expect(re.test(code)).toBe(true);
-    for (const code of ['H00', 'H34', 'H40', 'H1', 'H100']) expect(re.test(code)).toBe(false);
+    for (const code of ['H01', 'H02', 'H06', 'H08', 'H09', 'H10', 'H11', 'H12', 'H13', 'H14', 'H22', 'H23', 'H24', 'H25', 'H26', 'H28', 'H29', 'H30', 'H31', 'H32', 'H33', 'H34']) expect(re.test(code)).toBe(true);
+    for (const code of ['H00', 'H35', 'H40', 'H1', 'H100']) expect(re.test(code)).toBe(false);
   });
 });
 

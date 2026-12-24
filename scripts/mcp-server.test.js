@@ -13,6 +13,7 @@ import { fileURLToPath } from 'url';
 
 import { TOOLS, handleToolCall } from './mcp-bpmn-server.js';
 import { MODEL_V2_IMPORT_NOTICE } from './bpmn/import.js';
+import { h34 } from '../tests/support/approval-hint.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const fixture = (name) =>
@@ -217,7 +218,7 @@ describe('view over MCP is a name inside views/ or an inline object, never a pat
   test('generate_bpmn with view explicit-joins returns the derived gateway and an H01 hint', async () => {
     const r = parse(await call('generate_bpmn', { logicCore: lc, view: 'explicit-joins' }));
     expect(r.bpmnXml).toContain('gw_join_task1');
-    expect(r.validation.hints).toEqual([expect.objectContaining({ code: 'H01', elements: ['gw_join_task1', 'task1', 'flow_gw_join_task1_task1'] })]);
+    expect(r.validation.hints).toEqual([expect.objectContaining({ code: 'H01', elements: ['gw_join_task1', 'task1', 'flow_gw_join_task1_task1'] }), h34('task2', 'Approve document')]);
   });
 
   test('generate_bpmn with a lanes view on a 1.x model rejects with the view error', async () => {
@@ -251,13 +252,13 @@ describe('view over MCP is a name inside views/ or an inline object, never a pat
   test('orchestrate_bpmn forwards the view to the layout agent', async () => {
     const r = parse(await call('orchestrate_bpmn', { logicCore: lc, view: 'explicit-joins' }));
     expect(r.bpmnXml).toContain('gw_join_task1');
-    expect(r.validation.hints).toHaveLength(1);
+    expect(r.validation.hints.map((h) => h.code)).toEqual(['H01', 'H34']);
   });
 
-  test('no view, view null: no hints and the plain model', async () => {
+  test('no view, view null: no hint but H34 and the plain model', async () => {
     for (const args of [{}, { view: null }]) {
       const r = parse(await call('generate_bpmn', { logicCore: lc, ...args }));
-      expect(r.validation.hints).toEqual([]);
+      expect(r.validation.hints).toEqual([h34('task2', 'Approve document')]);
       expect(r.bpmnXml).not.toContain('gw_join_');
     }
   });

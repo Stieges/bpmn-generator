@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { runPipeline } from './bpmn/pipeline.js';
 import { server } from './http-server.js';
 import { TOOLS, handleToolCall } from './mcp-bpmn-server.js';
+import { h34 } from '../tests/support/approval-hint.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = resolve(__dirname, '../tests/fixtures/simple-approval.json');
@@ -26,7 +27,7 @@ const WARNING = 'Task "Revise document" folgt nicht der Objekt+Verb-Konvention (
 const PREFIXED_WARNING = `[Main Pool] ${WARNING}`;
 
 // The exact serialisations (key order included) of the `validation` objects.
-const FULL_VALIDATION = `{"errors":[],"warnings":${JSON.stringify([PREFIXED_WARNING])},"infos":[],"advisories":[],"metrics":{},"xmlWarnings":[],"hints":[]}`;
+const FULL_VALIDATION = `{"errors":[],"warnings":${JSON.stringify([PREFIXED_WARNING])},"infos":[],"advisories":[],"metrics":{},"xmlWarnings":[],"hints":${JSON.stringify([h34('task2', 'Approve document')])}}`;
 const SHORT_VALIDATION = `{"errors":[],"warnings":${JSON.stringify([PREFIXED_WARNING])},"infos":[],"advisories":[],"metrics":{}}`;
 
 const VIEW_ERROR = 'view "rollen" forms lanes from assignments; this model (format 1.x) carries its own lanes — translate it with node bpmn/migrate.js';

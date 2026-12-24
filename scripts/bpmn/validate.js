@@ -61,8 +61,8 @@ function validateLogicCore(lc, profileOrPath = null, { withFindings = false, wor
  *   model, throws a TypeError. `workflowNet`: the state limit of the workflow-net layer, as runRules;
  *   checked before the model is (TypeError, RangeError). `rules`: a rule set instead of a profile (both are an
  *   error), found in `rulesDirs`, allowed what `channel` allows (rule-sets.js) and run in `mode`, which
- *   counts only here (a profile gets its mode from the caller). Its hints
- *   (H26–H31) go to stderr and come back as `hints`, a key only a call with `rules` has. `messageLanguage`: as runRules. When a rule set is
+ *   counts only here (a profile gets its mode from the caller). Its hints (H26–H33; H34 is for
+ *   generate only) go to stderr and come back as `hints`, a key only a call with `rules` has. `messageLanguage`: as runRules. When a rule set is
  *   behind the verdict, `rulesFingerprint` is the last key of the result
  * @throws {RuleSetRejectedError} before the model is read
  */
@@ -73,9 +73,10 @@ function validateModel(model, profileOrPath = null, { catalog, workflowNet, rule
   const hints = [];
   const verdict = judge(model, profile, { catalog, workflowNet, hints, messageLanguage });
   if (rules === null) return { ...verdict, ...fingerprintPart(profile) };
-  const all = [...resolvedSetOf(profile).hints, ...hints];
-  warnHints(all);
-  return { ...verdict, hints: all, ...fingerprintPart(profile) };
+  // H34 (a step looks like an approval by its name) is for generate only; everything a verdict says about hints reads `shown`.
+  const shown = [...resolvedSetOf(profile).hints, ...hints].filter((h) => h.code !== 'H34');
+  warnHints(shown);
+  return { ...verdict, hints: shown, ...fingerprintPart(profile) };
 }
 
 /** validateModel without what a rule set adds to it. */

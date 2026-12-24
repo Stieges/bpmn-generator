@@ -315,7 +315,7 @@ function workflowNetStopLines(validation) {
  *     (after the layout), then H25 per element the SVG draws with a feature the XML does not carry
  *     (lossy-feature-hint.js: isAdHoc, the event markers multiple and parallelMultiple), `elements: [id]`;
  *     then, only with a rule set, the hints of the set (H26–H29); after them, with or without a set, those of
- *     rule K01 (H32, H33: controls.js), then those of the rule run under a set (H30, H31)
+ *     rule K01 (H32 to H34: controls.js; no H34 for a step that is not drawn), then those of the rule run under a set (H30, H31)
  *     `findings` (format 2.x runs only, absent on 1.x): Array<{code, severity, message}>, each
  *     `message` the very string in `errors`, `warnings` or `infos` — errors first, then warnings, then
  *     on a success result the C09 information (responsibilityNotes, the scheme's count rules, also
@@ -540,8 +540,9 @@ async function runWithControls(logicCore, callerOpts, controls = null) {
   // H25, after H18: an element the SVG draws with a feature the XML above does not carry
   // (ad-hoc, the markers multiple and parallelMultiple; lossy-feature-hint.js; any format).
   hints.push(...lossyFeatureHints(authored, { subPlanes: coordMap.subPlanes !== undefined }));
-  // Last, H26 to H29 from the resolution of the rule set, then the hints of the rules (H32, H33 of K01, H30, H31).
-  hints.push(...(ruleSet?.hints ?? []), ...ruleHints);
+  // Last, H26 to H29 from the resolution of the rule set, then the hints of the rules (H32 to H34 of K01, H30, H31).
+  // H34 of a step the view does not draw is dropped like the other hints about one; H32 and H33 belong to the verdict and stay.
+  hints.push(...(ruleSet?.hints ?? []), ...ruleHints.filter((h) => !(h.code === 'H34' && reduction?.notDrawn.has(h.elements[0]))));
   // The edge labels handed back carry the author's text too; their `lines` stay the drawn ones.
   if (changed) {
     restoreEdgeLabelText(coordMap.edgeLabels, lc, originals);
