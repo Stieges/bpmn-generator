@@ -671,7 +671,8 @@ async function generateDiagramSet(logicCore, opts = {}) {
     const refusal = [FORMAT_V2_VERSIONS.includes(logicCore.$schemaVersion)
       ? coded('F04', 'drill-down is not available for format 2.0 models yet')
       : coded('F02', formatV2RefusalMessage(logicCore))];
-    const set = profileOrRuleSet(null, ruleSetOptions(opts));
+    // As in runPipeline: `rules` beside a profile is an error, and a set may come resolved as `ruleProfile`.
+    const set = opts.rules == null && !resolvedSetOf(opts.ruleProfile) ? null : profileOrRuleSet(opts.ruleProfile ?? null, ruleSetOptions(opts));
     return {
       parent: blockedResult(refusal, undefined, errorFindings(refusal), set),
       subProcesses: {},
