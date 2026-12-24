@@ -28,7 +28,7 @@ import { reviewerAgent } from './agents/reviewer.js';
 import { layoutAgent } from './agents/layout.js';
 import { complianceAgent } from './agents/compliance.js';
 import { validateLogicCoreSchema, validateModelSchema, formatSchemaErrors, assertViewFitsModel, modelFormat } from './bpmn/schema-gate.js';
-import { ViewRejectedError, loadView } from './shared/view.js';
+import { ViewRejectedError, loadView, resolveViewOptions } from './shared/view.js';
 import { ProfileRejectedError } from './shared/rule-profile.js';
 import { profileOrRuleSet, ruleSetOptions } from './shared/rule-sets.js';
 import { namingDataErrorOf, publicNamingMessage } from './bpmn/naming/index.js';
@@ -90,6 +90,16 @@ function resultText(err) {
 }
 
 /**
+ * `options` with the rule set its loaded view names as `rules`, resolved, so that every agent judges
+ * by it and not the layout pass alone. Unchanged when the view names none or an explicit option wins.
+ */
+function withRuleSetOfView(options) {
+  if (options.view?.ruleProfile === undefined || options.rules != null) return options;
+  const { rules, rulesDirs, rulesChannel } = resolveViewOptions(options.view, options);
+  return rules == null ? options : { ...options, rules: profileOrRuleSet(null, ruleSetOptions({ rules, rulesDirs, rulesChannel })) };
+}
+
+/**
  * @param {string|object} input - process description (needs `options.llmProvider`) or Logic-Core
  * @param {object} [options] - besides the loop bounds (`maxReviewIterations`, `maxLayoutIterations`,
  *   `maxSchemaRepairs` — repair attempts for a Modeler output the schema gate rejects, default 1),
@@ -116,7 +126,7 @@ export async function orchestrate(input, options = {}) {
   // Before the Modeler call a text input is loaded here (a lanes view is refused before the LLM call, as the
   // Modeler answers with a 1.x model); every other input is loaded after the 1.x gates, so their errors stay as they were.
   const textWithLlm = typeof input === 'string' && input !== '' && Boolean(options.llmProvider);
-  if (textWithLlm && options.view != null) options = { ...options, view: loadView(options.view) };
+  if (textWithLlm && options.view != null) options = withRuleSetOfView({ ...options, view: loadView(options.view) });
   if (textWithLlm) assertViewFitsModel({}, options.view);
 
   const state = {
@@ -170,7 +180,7 @@ export async function orchestrate(input, options = {}) {
     throw withCode(new Error(`mode "${options.mode}" is not available for format 2.0 models yet`), 'F04');
   }
   // A lanes view on a 1.x model is the caller's view error: refused before the reviewer runs.
-  if (!textWithLlm && options.view != null) options = { ...options, view: loadView(options.view) };
+  if (!textWithLlm && options.view != null) options = withRuleSetOfView({ ...options, view: loadView(options.view) });
   state.options = options;
   assertViewFitsModel(state.logicCore, options.view);
 

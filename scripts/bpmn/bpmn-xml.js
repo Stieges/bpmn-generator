@@ -1329,6 +1329,11 @@ async function generateBpmnXml(lc, coordMap) {
     definitions.$attrs[xmlnsBg] = EXTENSION_NS;
   }
   if (language !== null) definitions.$attrs[`${EXTENSION_PREFIX}:language`] = language;
+  // The rule set the model was judged by (set by runPipeline only); an importer reads past it.
+  if (lc._rulesFingerprint) {
+    if (!(xmlnsBg in definitions.$attrs)) definitions.$attrs[xmlnsBg] = EXTENSION_NS;
+    definitions.$attrs[`${EXTENSION_PREFIX}:rules`] = lc._rulesFingerprint;
+  }
 
   const rootElements = definitions.get('rootElements');
 

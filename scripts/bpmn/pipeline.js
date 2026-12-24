@@ -259,7 +259,8 @@ function workflowNetStopLines(validation) {
  *   Decision-Core schema gate first; a failure blocks like a validation error
  * @param {string} [opts.locale] - label locale of that section, default config.json -> dmn.labels.locale
  * @param {string|object|null} [opts.view] - a view (shared/view.js; a path or an object; `null` is no view): its
- *   `ruleProfile` and `layout` values apply where the matching option is not given, and its
+ *   `ruleProfile` (a rule profile or a rule set, looked up in `rulesDirs` too) and `layout` values apply where
+ *   the matching option is not given (`rules` or `ruleProfile` for the first), and its
  *   `derivations` add elements after validation — the rules judge the author's model, every step
  *   from gateway directions on sees the derived one. An invalid view rejects with ViewRejectedError.
  *   A view's `lanes` (`role`, `unit`, `system`, `none`, or the object form, see `normalizeLanesOption`) forms the lanes of a format 2.x model from its
@@ -482,6 +483,8 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // order and change the order of the elements in the XML. Without a changed name it is `lc`.
   const changed = originals.nodes.size + originals.edges.size + originals.messageFlows.size > 0;
   const authored = changed ? withOriginalText(lc, originals) : lc;
+  // For `bg:rules`; a key of that name in the caller's model decides nothing.
+  authored._rulesFingerprint = fingerprintPart(profile).rulesFingerprint;
   const bpmnXml   = await generateBpmnXml(authored, coordMap);
   const cutLabels = [];
   const svg       = generateSvg(lc, coordMap, { onCut: c => cutLabels.push(c) });

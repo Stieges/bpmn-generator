@@ -11,7 +11,7 @@
     "version": { "const": "1.0" },
     "description": { "type": "string", "maxLength": 1000 },
     "ruleProfile": {
-      "description": "A rule profile NAME (resolved inside rules/), never a path.",
+      "description": "The NAME of a rule profile (resolved inside rules/) or of a rule set (shipped, or in a folder the caller names), never a path.",
       "type": "string",
       "pattern": "^(custom/)?[a-z0-9][a-z0-9-]{0,63}$"
     },
