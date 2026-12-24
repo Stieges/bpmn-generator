@@ -136,7 +136,7 @@ describe.each(ENDPOINTS)('POST %s', (path) => {
     expect((await said(null))[0]).toMatch(/zu lang$/);
     for (const bad of ['EN', '', 7, ['en'], 'x'.repeat(100000)]) {
       const { status, data } = await post(path, { logicCore: model, messageLanguage: bad });
-      expect([status, data.status, data.errors.map((e) => e.path)]).toEqual([400, 'schema_error', ['/messageLanguage']]);
+      expect([status, data.status, [...new Set(data.errors.map((e) => e.path))]]).toEqual([400, 'schema_error', ['/messageLanguage']]);
       expect(JSON.stringify(data).length).toBeLessThan(1000);
     }
   });

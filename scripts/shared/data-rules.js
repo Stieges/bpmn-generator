@@ -58,7 +58,7 @@ function factsOf(element, name) {
   let known = facts.get(element);
   if (known?.name !== name) {
     const words = name.split(/[\s\p{P}]+/u).filter(Boolean);
-    known = { name, first: wordKey(words[0] ?? ''), last: wordKey(words.at(-1) ?? ''), length: Array.from(name).length };
+    known = { name, empty: name.trim() === '', first: wordKey(words[0] ?? ''), last: wordKey(words.at(-1) ?? ''), length: Array.from(name).length };
     facts.set(element, known);
   }
   return known;
@@ -73,7 +73,7 @@ function wordSetOf(list) {
 /** A check on the words, the length or the pattern of a name; an element without one is left to nameRequired. */
 const nameCheck = (breaks) => (element, env) => {
   const name = nameOf(element);
-  return name.trim() !== '' && breaks(name, element, env) ? 'default' : null;
+  return !factsOf(element, name).empty && breaks(name, element, env) ? 'default' : null;
 };
 const nameOf = ({ name }) => (typeof name === 'string' ? name : '');
 
@@ -97,7 +97,7 @@ const CHECKS = {
     const { length } = factsOf(element, name);
     return length < min || length > max;
   }),
-  nameRequired: () => (element) => (nameOf(element).trim() === '' ? 'default' : null),
+  nameRequired: () => (element) => (factsOf(element, nameOf(element)).empty ? 'default' : null),
 };
 
 /**
@@ -123,10 +123,12 @@ export function compileDataRule(entry) {
 
 // ─── Messages ───
 
-const LANGUAGE_TAG = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
+/** The option `messageLanguage` as a JSON Schema: a language tag, bounded like every other tag of a rule set. */
+export const MESSAGE_LANGUAGE_SCHEMA = Object.freeze({ type: 'string', maxLength: 35, pattern: '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$' });
+const LANGUAGE_TAG = new RegExp(MESSAGE_LANGUAGE_SCHEMA.pattern);
 
 /** Is `value` a language the messages can be asked for in (the option `messageLanguage`)? */
-export const isMessageLanguage = (value) => typeof value === 'string' && LANGUAGE_TAG.test(value);
+export const isMessageLanguage = (value) => typeof value === 'string' && value.length <= MESSAGE_LANGUAGE_SCHEMA.maxLength && LANGUAGE_TAG.test(value);
 
 /** Refuse a wrong `messageLanguage` of a library call; null and undefined are "not given". */
 export function assertMessageLanguage(value) {
@@ -141,10 +143,16 @@ function cutText(value, max) {
   return text.length <= max ? text : `${text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '')}…`;
 }
 
-/** The template of `key` in the first of `languages` that has one (`de` serves `de-AT`), else in en or de. */
+/**
+ * The languages to look for a template in: those `wanted`, by preference, each followed by its primary
+ * subtag (`de` serves `de-AT`), then en and de. Worked out once per run, not per message.
+ */
+export const messageLanguages = (wanted) => [...new Set([...wanted.flatMap((tag) => [tag, primary(tag)]), 'en', 'de'])];
+
+/** The template of `key` in the first of `languages` that has one. */
 function templateOf(entry, key, languages) {
   const texts = own(entry.messages, key) ?? own(entry.messages, 'default');
-  for (const language of [...languages.flatMap((tag) => [tag, primary(tag)]), 'en', 'de']) {
+  for (const language of languages) {
     const text = own(texts, language);
     if (text !== undefined) return text;
   }
@@ -156,7 +164,7 @@ function templateOf(entry, key, languages) {
  * @param {object} entry
  * @param {string} key - from `evaluate`
  * @param {{ name?: string, id?: string, param?: Record<string, *> }} args
- * @param {string[]} languages - in order of preference; after them en, de, and last the id of the rule
+ * @param {string[]} languages - from `messageLanguages`; without a template in any of them the message is the id of the rule
  */
 export function renderMessage(entry, key, args, languages) {
   const template = templateOf(entry, key, languages);

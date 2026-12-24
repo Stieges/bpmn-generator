@@ -1,6 +1,6 @@
 /** Data rules: the checks, the message templates, what is refused at load, the self-tests. */
 import { describe, expect, test } from '@jest/globals';
-import { compileDataRule, renderMessage, checkDataRuleEntry, selfTestDataRule } from './data-rules.js';
+import { assertMessageLanguage, compileDataRule, isMessageLanguage, messageLanguages, renderMessage, checkDataRuleEntry, selfTestDataRule } from './data-rules.js';
 import { resolveRuleSet } from './rule-sets.js';
 import { resolvedSetOf } from './rule-profile.js';
 import { writeSetTree, kx } from '../../tests/support/ruleset-tree.mjs';
@@ -62,21 +62,39 @@ describe('the checks', () => {
 describe('messages', () => {
   const text = (template) => rule({ nameRequired: true }, { messages: { default: template } });
   test('language order and literal braces', () => {
-    expect(renderMessage(text({ en: '{{{id}}} has no name' }), 'default', { id: 't', name: '' }, ['de'])).toBe('{t} has no name');
-    expect(renderMessage(rule({ nameRequired: true }), 'default', { id: 't', name: 'A' }, ['de'])).toBe('„A“ (t) verletzt BIB-W01.');
-    expect(renderMessage(rule({ nameRequired: true }), 'default', { id: 't', name: 'A' }, ['de-AT'])).toBe('„A“ (t) verletzt BIB-W01.');
-    expect(renderMessage(text({ fr: 'sans nom', de: 'ohne Namen' }), 'default', { id: 't' }, ['fr-CA', 'de'])).toBe('sans nom');
-    expect(renderMessage(text({ de: 'ohne Namen' }), 'default', { id: 't' }, ['it'])).toBe('ohne Namen');
-    expect(renderMessage(text({ fr: 'sans nom' }), 'default', { id: 't' }, [])).toBe('BIB-W01');
-    expect(renderMessage(text({ de: 'ohne Namen' }), 'default', { id: 't' }, ['constructor'])).toBe('ohne Namen');
+    expect(renderMessage(text({ en: '{{{id}}} has no name' }), 'default', { id: 't', name: '' }, messageLanguages(['de']))).toBe('{t} has no name');
+    expect(renderMessage(rule({ nameRequired: true }), 'default', { id: 't', name: 'A' }, messageLanguages(['de']))).toBe('„A“ (t) verletzt BIB-W01.');
+    expect(renderMessage(rule({ nameRequired: true }), 'default', { id: 't', name: 'A' }, messageLanguages(['de-AT']))).toBe('„A“ (t) verletzt BIB-W01.');
+    expect(renderMessage(text({ fr: 'sans nom', de: 'ohne Namen' }), 'default', { id: 't' }, messageLanguages(['fr-CA', 'de']))).toBe('sans nom');
+    expect(renderMessage(text({ de: 'ohne Namen' }), 'default', { id: 't' }, messageLanguages(['it']))).toBe('ohne Namen');
+    expect(renderMessage(text({ fr: 'sans nom' }), 'default', { id: 't' }, messageLanguages([]))).toBe('BIB-W01');
+    expect(renderMessage(text({ de: 'ohne Namen' }), 'default', { id: 't' }, messageLanguages(['constructor']))).toBe('ohne Namen');
+  });
+  test('the order of the languages is worked out before the messages, English before German', () => {
+    expect(messageLanguages(['fr-CA', 'de'])).toEqual(['fr-CA', 'fr', 'de', 'en']);
+    expect(messageLanguages([])).toEqual(['en', 'de']);
+    expect(renderMessage(text({ de: 'ohne Namen', en: 'no name' }), 'default', { id: 't' }, messageLanguages(['it']))).toBe('no name');
+    expect(renderMessage(text({ de: 'ohne Namen' }), 'default', { id: 't' }, ['de-AT'])).toBe('BIB-W01'); // takes no tag apart itself
+  });
+  test('a language tag has at most 35 characters', () => {
+    const tag = (n) => `de-${'a'.repeat(n - 3 - 9 * 3)}${'-abcdefgh'.repeat(3)}`;
+    expect([tag(35).length, tag(36).length]).toEqual([35, 36]);
+    expect([isMessageLanguage(tag(35)), isMessageLanguage(tag(36))]).toEqual([true, false]);
+    expect(() => assertMessageLanguage(tag(36))).toThrow(TypeError);
+  });
+  test('a value put into a message is cut after 200 characters', () => {
+    const say = (args) => renderMessage(text({ de: '{name}|{id}|{param.p}' }), 'default', args, messageLanguages([]));
+    expect(say({ name: 'n'.repeat(200), id: 'i', param: { p: 'p' } })).toBe(`${'n'.repeat(200)}|i|p`);
+    expect(say({ name: 'n'.repeat(201), id: 'i'.repeat(5000), param: { p: 'p'.repeat(201) } }))
+      .toBe(['n', 'i', 'p'].map((c) => `${c.repeat(200)}…`).join('|'));
   });
   test('parameters, and a value is text, never a template', () => {
-    expect(renderMessage(text({ de: 'höchstens {param.max}: {name}' }), 'default', { id: 't', name: '{id} $& {{', param: { max: 5 } }, [])).toBe('höchstens 5: {id} $& {{');
+    expect(renderMessage(text({ de: 'höchstens {param.max}: {name}' }), 'default', { id: 't', name: '{id} $& {{', param: { max: 5 } }, messageLanguages([]))).toBe('höchstens 5: {id} $& {{');
   });
   test('no control character, one line, bounded', () => {
-    const message = renderMessage(text({ de: 'a\u001b[31m {name}' }), 'default', { id: 't', name: 'Medium\nvormerken\u202e' }, []);
+    const message = renderMessage(text({ de: 'a\u001b[31m {name}' }), 'default', { id: 't', name: 'Medium\nvormerken\u202e' }, messageLanguages([]));
     expect(message).toBe('a\\u001b[31m Medium vormerken\\u202e');
-    const long = renderMessage(text({ de: '{name}'.repeat(80) }), 'default', { id: 't', name: '📚'.repeat(5000) }, []);
+    const long = renderMessage(text({ de: '{name}'.repeat(80) }), 'default', { id: 't', name: '📚'.repeat(5000) }, messageLanguages([]));
     expect(long.length).toBeLessThanOrEqual(1001);
     expect(long.isWellFormed()).toBe(true);
   });
