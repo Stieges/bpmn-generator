@@ -15,23 +15,27 @@ rollback switch, is the 4.0.0 entry of [CHANGELOG.md](CHANGELOG.md) (4.1.0 has i
 | Area | Delivered in 4.0 |
 |------|------------------|
 | Model formats 2.0 and 2.1 | An actor catalogue (roles, units with `partOf`, systems, data items) and assignments on the steps instead of lanes; lanes are formed by the view; `node bpmn/migrate.js` translates a 1.x model (MG01–MG10); the responsibility matrix and the data access table (`--tables`) |
-| Views | `--view` (and `view` over MCP and HTTP): twelve ship in `views/` (`default`, `explicit-joins`, `rollen`, `einheiten`, `organigramm`, `systeme`, `ueberblick`, `aligned-ports`, `centered-ports`, `schleifen-vorwaerts`, `lint-sauber`, `seitenregel`), with lane formation, hidden steps and the join-gateway derivation; views of your own as files or inline objects |
+| Views | `--view` (and `view` over MCP and HTTP): nine ship in `views/` (`default`, `explicit-joins`, `rollen`, `einheiten`, `organigramm`, `systeme`, `ueberblick`, `aligned-ports`, `centered-ports`), with lane formation, hidden steps and the join-gateway derivation; views of your own as files or inline objects |
 | Output and naming | A PNG preview (`--png`); an optional `language` of a model for the naming rules, the event markers and the hyphenation of labels; hints in `validation.hints` (H01–H25), never fatal |
 | Layout defaults | Lane compaction and edge-label repair on by default; bend rule (fewest bends, then enter in flow direction), node labels that avoid flows and repair of flows through foreign shapes on by default, each with a per-call and a project-wide (`BPMN_CONFIG`) switch; boundary events face their target; `dynamicLaneHeader` removed, ELK wrapping its own opt-in switch |
 | Routing repair | Crossing repair with an obstacle-aware orthogonal router (`orthogonal-router.js`), stuck-end repair, message-flow labels with collision repair |
 | Integrity checks | Diagram check extended to DI01–DI12; new Petri-net translation check NC01–NC06 (`result.netDiagnostics`), gated by the CLI |
-| Ontology | `references/ontology.jsonld` holds the vocabulary and the rule catalog; four rule sets (42 BPMN rules, 5 layers; 19 DMN rules, 3 layers; 2 cross-notation rules, 1 layer; 1 controls rule, 1 layer) |
+| Ontology | `references/ontology.jsonld` holds the vocabulary and the rule catalog; four rule sets (42 BPMN rules, 5 layers; 19 DMN rules, 3 layers; 2 cross-notation rules, 1 layer; 1 controls rule, 1 layer; the controls set came with 4.1) |
 | DMN | DMN 1.3 pipeline (Decision-Core → DRD layout → DMN XML + DMNDI) and an importer with a structured loss report |
 | Scenarios | Scenario enumeration over processes and collaborations, DMN decision-table analysis, SC01–SC06 |
 | Model fidelity | `role`/`system` on activities, top-level definition references (#53), subprocess-child and artifact round trip, SVG symbols fenced against bpmn-js |
 | Security | Rule profiles schema-gated and bounded, HTTP soundness floor, MCP profiles by name; SSRF guard for callbacks and LLM base URLs; `LLM_BASE_URL_ALLOWLIST`, `TRUST_PROXY_HOPS`, bounded client text |
 | Packaging | npm package ships the DMN, scenario and cross-notation modules; docs gate checks claims against the code |
 
-Still open after 4.0: the DMN tool surface over HTTP and MCP (DMN integration plan, Stage 7), the
-layout issues listed in CLAUDE.md's Known Limitations (#71–#78), profile switches for SC01–SC06,
+What 4.1 adds: three views (`lint-sauber`, `schleifen-vorwaerts`, `seitenregel`), rule sets with data
+rules and language packs, which also switch SC01–SC06, the rule set `controls` with the marking of
+approvals, a diagram for the children of a collapsed subprocess on request
+(`layout.collapsedSubPlanes`), and layout keys for wide diagrams.
+
+Still open: the DMN tool surface over HTTP and MCP (DMN integration plan, Stage 7), the
+layout issues listed in CLAUDE.md's Known Limitations (#71–#78),
 and the limits listed under "Known limitations" in the 4.0.0 entry of CHANGELOG.md (among them the
-diagram interchange of a collapsed subprocess's children and the serialisation of ad-hoc
-subprocesses and multiple events).
+serialisation of ad-hoc subprocesses and multiple events) and in its 4.1.0 entry.
 
 ### 1.1 Implemented Features
 

@@ -501,7 +501,7 @@ derived gateway (19 in total, two of them inside a subprocess).
 A mixed gateway gathers several flows and splits into several at once, which BPMN allows but which is hard
 to read and which `bpmnlint` reports (`no-gateway-join-fork`). With `derivations.mixedGateways: true` the
 pipeline puts a join in front of it, and the gateway keeps its id, name, conditions and default and only
-splits. No shipped view sets the key; pass a view file or an inline view:
+splits. The shipped view `lint-sauber` sets the key together with others; for this key alone pass a view file or an inline view:
 
 ```json
 { "view": "my-view", "version": "1.0", "derivations": { "joinGateways": true, "mixedGateways": true } }
