@@ -468,7 +468,7 @@ Fuer regulierte Branchen: Style-Warnungen werden zu Errors.
 ### Profile checks (English, new)
 
 A profile is checked by the runner that uses it. An unknown rule id or layer, an override of a
-scenario rule (SC01–SC06 are not profile-switchable yet), or a profile file that does not exist is
+scenario rule (only a rule set switches SC01–SC06), or a profile file that does not exist is
 reported as a `⚠ rule profile …` warning on stderr; the findings stay as without that entry. An
 unknown severity — or `ADVISORY` on a BPMN rule outside the optimization layer, whose findings would
 otherwise be dropped — refuses the profile. A profile file that is not valid JSON aborts, naming
@@ -1089,8 +1089,8 @@ S17's.
 
 The six rules of the scenario pipeline (`scripts/scenarios/pipeline.js`) belong to the rule set of
 the notation they judge. They read the enumeration, bridge and table-analysis results handed to them
-as context and never re-derive them. Default severity WARNING for all six; they are not
-profile-switchable yet — a profile that turns off `workflow_net` (as `rules/default-profile.json`
+as context and never re-derive them. Default severity WARNING for all six; a rule set
+(option `rules` of `runScenarioPipeline`) switches them and sets their severity, a rule profile does not — a profile that turns off `workflow_net` (as `rules/default-profile.json`
 does) or DMN `semantics` does not silence them.
 
 | ID | Rule set | Layer | Module | Reports |

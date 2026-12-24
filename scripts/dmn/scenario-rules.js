@@ -2,7 +2,7 @@
  * DMN scenario rules — SC04 (a decision-table gap) and SC05 (an illegal overlap under UNIQUE), the
  * two rules of the DMN rule set that run in the scenario pipeline (scripts/scenarios/pipeline.js).
  * Layer (semantics) and default severity come from references/rulesets/ via buildRuleCatalog, and
- * their texts stand there too; not profile-switchable yet. Bridge results and table analyses arrive as `context`: this module
+ * their texts stand there too; a rule set switches them, a profile does not. Bridge results and table analyses arrive as `context`: this module
  * imports nothing from scripts/scenarios/ and nothing from scripts/bpmn/ (dmn/ never does).
  * Why severity is WARNING and what the rules decline to judge: scripts/bpmn/scenario-rules.js.
  *
