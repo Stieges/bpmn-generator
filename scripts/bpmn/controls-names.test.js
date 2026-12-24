@@ -13,7 +13,7 @@ import { kx } from '../../tests/support/ruleset-tree.mjs';
 const model = () => JSON.parse(readFileSync(new URL('../../tests/fixtures/controls/raumbuchung-genehmigen.json', import.meta.url), 'utf8'));
 const only = (hints) => hints.filter((h) => h.code === 'H34');
 const h34 = async (opts = {}, lc = model()) => only((await runPipeline(lc, opts)).validation.hints);
-const text = (id, name) => `Step "${id}" ("${name}") looks like an approval by its name; mark it with control { "type": "approval" } so K01 checks it.`;
+const text = (id, name) => `Step "${id}" ("${name}") looks like an approval by its name; mark it with control { "type": "approval" } so K01 checks it; "secures" in it names the steps it approves.`;
 /** The names of `names` that give H34, in a model of `language` under the rule set `set`. */
 const recognised = (names, language, set = null) => {
   const lc = { ...(language && { language }), id: 'P', name: 'P', nodes: names.map((name, i) => ({ id: String(i), type: 'userTask', name })), edges: [] };

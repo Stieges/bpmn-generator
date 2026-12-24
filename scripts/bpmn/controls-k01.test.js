@@ -20,6 +20,8 @@ const approval = (over = {}) => ({ control: { type: 'approval', ...over } });
 /** A model in the lanes L1 "Einkauf" and L2 "Leitung"; the steps in a chain unless `edges` says otherwise. */
 const chain = (nodes, edges = flow(...nodes.map((n) => n.id))) => ({ id: 'P', name: 'P', lanes: [{ id: 'L1', name: 'Einkauf' }, { id: 'L2', name: 'Leitung' }], nodes, edges });
 const performs = (id, role, ...steps) => `Approval step "${id}" is performed by the role "${role}", which also performs the step(s) it secures: ${steps.map((s) => `"${s}"`).join(', ')}.`;
+/** The same without `secures`, where K01 has found out the steps itself. */
+const infers = (...given) => `${performs(...given)} If it approves other steps, name them in "secures" of its control.`;
 const undecided = (id, reason) => `Approval step "${id}" (K01): cannot decide — ${reason}.`;
 
 describe('with secures', () => {
@@ -181,7 +183,7 @@ describe('without secures', () => {
     lc.nodes.push({ id: 'g', type: 'exclusiveGateway', name: 'Freigegeben?', lane: 'L2' }, { id: 'korrigieren', type: 'userTask', name: 'Bestellung korrigieren', lane: 'L2' });
     lc.edges = [{ source: 's', target: 'erfassen' }, { source: 'erfassen', target: 'freigeben' }, { source: 'freigeben', target: 'g' },
       { source: 'g', target: 'e', label: 'ja' }, { source: 'g', target: 'korrigieren', label: 'nein' }, { source: 'korrigieren', target: 'freigeben' }];
-    expect(run(lc)).toEqual({ k01: [{ code: 'K01', severity: 'WARNING', message: performs('freigeben', 'Leitung', 'korrigieren') }], hints: [] });
+    expect(run(lc)).toEqual({ k01: [{ code: 'K01', severity: 'WARNING', message: infers('freigeben', 'Leitung', 'korrigieren') }], hints: [] });
   });
 
   test('steps after the approval do not count, nor do automatic ones', () => {
@@ -191,10 +193,10 @@ describe('without secures', () => {
 
   test('a path runs through a boundary event of its host and through a link', () => {
     const boundary = { id: 'b', type: 'boundaryEvent', name: 'Frist um', attachedTo: 'a', marker: 'timer', lane: 'L1' };
-    expect(texts(run(chain([user('a', 'L1'), boundary, user('f', 'L1', approval())], flow('b', 'f'))).k01)).toEqual([performs('f', 'Einkauf', 'a')]);
+    expect(texts(run(chain([user('a', 'L1'), boundary, user('f', 'L1', approval())], flow('b', 'f'))).k01)).toEqual([infers('f', 'Einkauf', 'a')]);
     const link = (id, type) => ({ id, type, name: 'Weiter', marker: 'link', lane: 'L1' });
     const lc = chain([user('a', 'L1'), link('t', 'intermediateThrowEvent'), link('c', 'intermediateCatchEvent'), user('f', 'L1', approval())], [...flow('a', 't'), ...flow('c', 'f')]);
-    expect(texts(run(lc).k01)).toEqual([performs('f', 'Einkauf', 'a')]);
+    expect(texts(run(lc).k01)).toEqual([infers('f', 'Einkauf', 'a')]);
   });
 
   test('no step lies before it: H32, not silence', () => {
@@ -206,7 +208,7 @@ describe('who performs a step in 1.x', () => {
   test('the lane by nodeIds and in a nested lane, by its name', () => {
     const lc = { id: 'P', name: 'P', lanes: [{ id: 'L', name: 'Handel', children: [{ id: 'L1', name: 'Einkauf', nodeIds: ['a', 'f'] }, { id: 'L2', name: 'Verkauf', nodeIds: ['b'] }] }],
       nodes: [user('a'), user('b'), user('f', null, approval())], edges: flow('a', 'b', 'f') };
-    expect(texts(run(lc).k01)).toEqual([performs('f', 'Einkauf', 'a')]);
+    expect(texts(run(lc).k01)).toEqual([infers('f', 'Einkauf', 'a')]);
   });
 
   test('lanes of the same name in two pools are two roles, in one pool one', () => {
@@ -215,14 +217,14 @@ describe('who performs a step in 1.x', () => {
     expect(run({ pools: [pool('P1', 'Ausleihe', [user('a')]), pool('P2', 'Erwerbung', [f])] })).toEqual({ k01: [], hints: [] });
     expect(texts(run({ pools: [pool('P1', 'Ausleihe', [user('a'), f]), pool('P2', 'Erwerbung', [user('b')])] }).k01)).toEqual([performs('f', 'Leitung', 'a')]);
     const twice = { ...chain([user('a', 'L1'), user('f', 'L2', approval())]), lanes: [{ id: 'L1', name: 'Leitung' }, { id: 'L2', name: 'Leitung' }] };
-    expect(texts(run(twice).k01)).toEqual([performs('f', 'Leitung', 'a')]);
+    expect(texts(run(twice).k01)).toEqual([infers('f', 'Leitung', 'a')]);
   });
 
   test('nested lanes of the same name are one role only with the same path', () => {
     const department = (id, name, child) => ({ id, name, children: [{ id: child, name: 'Leitung' }] });
     const lc = (second) => ({ ...chain([user('a', 'A1'), user('f', 'B1', approval())]), lanes: [department('A', 'Ausleihe', 'A1'), department('B', second, 'B1')] });
     expect(run(lc('Erwerbung'))).toEqual({ k01: [], hints: [] });
-    expect(texts(run(lc('Ausleihe')).k01)).toEqual([performs('f', 'Leitung', 'a')]);
+    expect(texts(run(lc('Ausleihe')).k01)).toEqual([infers('f', 'Leitung', 'a')]);
     const above = { ...chain([user('a', 'A'), user('f', 'A1', approval())]), lanes: [department('A', 'Leitung', 'A1')] };
     expect(run(above)).toEqual({ k01: [], hints: [] }); // a lane and its parent
   });
@@ -235,7 +237,7 @@ describe('who performs a step in 1.x', () => {
 
   test('a step in a subprocess takes the lane of the subprocess', () => {
     const sub = { id: 'sub', type: 'subProcess', name: 'Sub', isExpanded: true, lane: 'L1', nodes: [user('a'), user('f', null, approval())], edges: flow('a', 'f') };
-    expect(texts(run(chain([sub])).k01)).toEqual([performs('f', 'Einkauf', 'a')]);
+    expect(texts(run(chain([sub])).k01)).toEqual([infers('f', 'Einkauf', 'a')]);
   });
 });
 
@@ -312,7 +314,7 @@ describe('format 2.2', () => {
     const [m, data] = withData([{ data: 'd_order', access: 'read' }]);
     m.nodes.push({ id: 'late', type: 'userTask', name: 'Correct order', assignments: [{ type: 'D', actor: 'teamlead' }], dataAccess: [{ data: 'd_order', access: 'write' }] });
     m.edges = m.edges.map((e) => (e.source === 'send' ? { source: 'send', target: 'late' } : e)).concat({ source: 'late', target: 'end' });
-    expect(texts((await generated(m, data)).k01)).toEqual([performs('approve', 'Team lead', 'late')]);
+    expect(texts((await generated(m, data)).k01)).toEqual([infers('approve', 'Team lead', 'late')]);
   });
 
   test('what the approval only writes says nothing about what it secures', async () => {
@@ -324,7 +326,7 @@ describe('format 2.2', () => {
 
   test('nobody else writes what it reads: the paths count', async () => {
     const [m, data] = withData([{ data: 'd_free', access: 'read' }]);
-    expect(texts((await generated(mark(m, null, 'clerk'), data)).k01)).toEqual([performs('approve', 'Case worker', 'check')]);
+    expect(texts((await generated(mark(m, null, 'clerk'), data)).k01)).toEqual([infers('approve', 'Case worker', 'check')]);
   });
 
   test('validateModel judges it as generate does', () => {
