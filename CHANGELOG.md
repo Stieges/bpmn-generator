@@ -49,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - HTTP: field `rules` (an inline object) of `/generate`, `/validate` and `/orchestrate`; no file is read, `extends` names shipped sets only, and `namePattern` and the parameter `maxStates` cannot be set. A refusal is `400 profile_error`.
   - A view's `ruleProfile` may name a rule set. A name that stands for a profile in `rules/` and for a set is refused.
   - `validation.rulesFingerprint` (the last key) and `bg:rules` on `definitions` identify the set; both importers read past the attribute.
-  - The hints of a set (`H26` to `H31`) come with every result, also one with errors, and with validate calls: `validateModel`, `/validate` and `validate_bpmn` have the key `hints` only when a rule set is given.
+  - The hints of a set (`H26` to `H31`) come with every BPMN result, also one with errors, and with validate calls: `/validate` and `validate_bpmn` have the key `hints` only when a rule set is in effect, the library's `validateModel` only when called with `rules`. The DMN pipeline prints them on stderr; the scenario pipeline does not report them.
   - Hints `H26` to `H29`: a former, a deprecated and a removed rule id in a set, and rules newer than the `generatorVersion` a set names; at most 20 of a code, then one that counts the rest.
   - No set can weaken the soundness layer. `severity` on O01 to O04 has no effect: their findings stay advisories.
 - **Data rules and language packs of a rule set.** Without a rule set every output is unchanged. Example: `tests/fixtures/rulesets/bibliothek/`.

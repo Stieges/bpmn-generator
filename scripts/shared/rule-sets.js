@@ -669,7 +669,7 @@ export function fingerprintPart(profile) {
 /** Characters of one hint on stderr; the longest list of rule ids fits. */
 const HINT_LINE = 2000;
 
-/** Hints of a rule set on stderr, one line each, for the ways whose result has no `hints`. */
+/** Hints of a rule set on stderr, one line each: the DMN pipeline, whose result has no `hints`, and the library's validateModel. */
 export function warnHints(hints) {
   for (const h of hints) console.warn(`⚠ [${h.code}] ${boundText(h.message, HINT_LINE)}`);
 }
