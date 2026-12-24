@@ -156,9 +156,9 @@ and `ruleProfile` in one call are an error on every way.
   there is neither, and every output is the one from before rule sets.
 - **Hints** of a set (`H26`–`H29`, then `H30` and `H31` from the run of the rules, see "Message codes") are the last entries of `validation.hints` on
   the generate path, at most 20 of a code and then one that counts the rest (`… and N more`). A
-  result with errors has no hints. Validate calls and the DMN pipeline print
-  them on stderr as `⚠ [H26] …`; over HTTP and MCP that is the stderr of the server, and the caller
-  does not see them.
+  result with errors has the hints of the set and no others. Validate calls (`/validate`, `validate_bpmn`,
+  the library's `validateModel`) give them back as `hints`, a key they have only when `rules` is in
+  effect, and print them on stderr as `⚠ [H26] …` as well. The DMN pipeline only prints them.
 - **The soundness layer is protected on every way**, also in the library: a set that switches off one of its rules or
   the layer, lowers a severity below its default or sets a parameter of one of its rules is refused.
 - **Over HTTP** `extends` may name shipped sets only, a rule may not use `namePattern`, and the

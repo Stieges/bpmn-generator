@@ -190,6 +190,18 @@ test('answers with a set match $defs/Validation of references/api-schema.json', 
   }
 });
 
+test('a set gives its hints on every endpoint, also beside errors; /validate has the key only then', async () => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const logicCore = { id: 'p', nodes: [{ id: 's', type: 'startEvent', name: 'Antrag da' }, { id: 't', type: 'task', name: 'Antrag prüfen' }], edges: [{ source: 's', target: 'nowhere' }] };
+  const rules = kx({ languages: ['de', 'en'] });
+  for (const path of ENDPOINTS) {
+    const { validation } = (await post(path, { logicCore, rules })).data;
+    expect([path, validation.errors.length > 0]).toEqual([path, true]);
+    expect([path, (validation.hints ?? []).map((h) => h.code)]).toEqual([path, ['H30', 'H30']]);
+  }
+  expect((await post('/api/v1/validate', { logicCore })).data.validation).not.toHaveProperty('hints');
+});
+
 test('/validate with a set and mode optimize keeps the advisories', async () => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   const logicCore = fixture('example-urlaubsantrag.json');

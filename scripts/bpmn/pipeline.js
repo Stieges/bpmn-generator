@@ -193,12 +193,13 @@ function labelCutHint({ id, kind, words }, language = null) {
 /**
  * A pipeline result that stopped before any diagram: `errors`, and `rest` for the other validation
  * lists. `findings` is given on format 2.x runs only; without it the result has no `findings` key.
- * `set` is the profile a rule set resolved to, or null; it adds `rulesFingerprint`.
+ * `set` is the profile a rule set resolved to, or null; it adds `rulesFingerprint` and its hints, and
+ * after them `ruleHints`, those of a rule run that took place. Without a set there are no hints.
  */
-function blockedResult(errors, rest = { warnings: [], advisories: [], metrics: {} }, findings = undefined, set = null) {
+function blockedResult(errors, rest = { warnings: [], advisories: [], metrics: {} }, findings = undefined, set = null, ruleHints = []) {
   return {
     bpmnXml: null, svg: null, coordMap: null, diagnostics: null, netDiagnostics: null,
-    validation: { errors, ...rest, hints: [], ...(findings ? { findings } : {}), ...fingerprintPart(set) },
+    validation: { errors, ...rest, hints: set ? [...resolvedSetOf(set).hints, ...ruleHints] : [], ...(findings ? { findings } : {}), ...fingerprintPart(set) },
   };
 }
 
@@ -297,7 +298,7 @@ function workflowNetStopLines(validation) {
  *                findings?: Array<{code: string, severity: string, message: string}>,
  *                rulesFingerprint?: string}
  *     `rulesFingerprint` (last, also on an early return): `sha256:…` of the rule set, only when one was given.
- *     `hints` (always present, empty on an early return): first H09 per catalogue entry the process file
+ *     `hints` (always present; on an early return only those of a rule set, else empty): first H09 per catalogue entry the process file
  *     replaces and H21 per used data item without a recorded kind (resolveFields, `elements: [id]`), then the lane hints of a format 2.0
  *     model (formLanes: H02–H06, H08, H19, H20; under a view with `hide` without those about a step that
  *     is not drawn or a lane that was removed), then the hints of that view's reduction (reduceView:
@@ -334,7 +335,8 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // below carries its fingerprint. A profile keeps its place, right before the rules.
   const givenSet = opts.rules == null && !resolvedSetOf(opts.ruleProfile) ? null
     : resolveRuleProfile(opts.ruleProfile ?? null, opts.mode, ruleSetOptions(opts));
-  const blocked = (errors, rest, findings) => blockedResult(errors, rest, findings, givenSet);
+  const ruleHints = []; // of the rule run, below
+  const blocked = (errors, rest, findings) => blockedResult(errors, rest, findings, givenSet, ruleHints);
 
   // Format 2.0 (design 7.3 step 2): checked against its catalogue and translated into the
   // intermediate form without lanes; the lanes are formed after validation. A 1.x model runs as
@@ -385,7 +387,6 @@ async function runPipeline(logicCore, callerOpts = {}) {
   const marked = resolveEventMarkers(lc);
 
   const profile = givenSet ?? resolveRuleProfile(opts.ruleProfile ?? null, opts.mode);
-  const ruleHints = [];
   // A 2.x run also gives its rule findings as objects (`validation.findings`); rule infos are
   // dropped here as their strings are. runRules emits layer by layer (S, M, P, WF), so a warning
   // can precede a later layer's error: a stable partition lists the errors, then the warnings.
@@ -1052,6 +1053,7 @@ async function main() {
     if (!diagramSet.parent.bpmnXml) {
       console.error('\n✗ Errors (pipeline blocked):');
       diagramSet.parent.validation.errors.forEach(e => console.error('  · ' + e));
+      printHints(diagramSet.parent.validation);
       process.exit(1);
     }
     writeFileSync(`${outputBase}.bpmn`, diagramSet.parent.bpmnXml, 'utf8');

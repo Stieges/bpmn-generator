@@ -114,11 +114,11 @@ describe('packs and the naming hints', () => {
     expect(svg).toBe(plain.svg);
     expect(bpmnXml.replace(/ (xmlns:bg|bg:rules)="[^"]*"/g, '')).toBe(plain.bpmnXml);
   });
-  test('validateModel prints H30 on stderr, where the hints of the set go', () => {
+  test('validateModel gives H30 back and prints it on stderr, as the hints of the set', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const result = validateModel(lc(null), null, { rules: kx({ languages: ['de', 'en'] }) });
     expect(warn.mock.calls.flat().filter((l) => l.startsWith('⚠ [H30]'))).toHaveLength(2);
-    expect(result).not.toHaveProperty('hints');
+    expect(result.hints.map((h) => h.code)).toEqual(['H30', 'H30']);
   });
 });
 
