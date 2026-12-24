@@ -12,6 +12,22 @@ const collapsed = () => fixture('subprocess-collapsed-children.json');
 const nested = () => fixture('sichten/bibliothek-ausleihe-tief.json');
 /** An expanded subprocess, with colours, inside a collapsed one. */
 const ausweis = () => fixture('bibliothek-ausleihe-ausweis.json');
+/** `inner` between a start and an end event. */
+const around = (id, inner, extra = []) => ({
+  nodes: [{ id: `${id}_s`, type: 'startEvent', name: `Start ${id}` }, inner, { id: `${id}_e`, type: 'endEvent', name: `Ende ${id}` }, ...extra],
+  edges: [{ id: `${id}_1`, source: `${id}_s`, target: inner.id }, { id: `${id}_2`, source: inner.id, target: `${id}_e` }],
+});
+/** Collapsed A holds expanded B, B holds collapsed C, and C holds a data object, a note and a group. */
+const threeLevels = () => ({
+  id: 'p', name: 'Ausleihe',
+  ...around('p', { id: 'A', type: 'subProcess', name: 'Ausweis prüfen',
+    ...around('A', { id: 'B', type: 'subProcess', name: 'Gebühr kassieren', isExpanded: true,
+      ...around('B', { id: 'C', type: 'subProcess', name: 'Gebühr buchen',
+        ...around('C', { id: 't', type: 'task', name: 'Betrag buchen' }, [
+          { id: 'd', type: 'dataObjectReference', name: 'Beleg' },
+          { id: 'n', type: 'textAnnotation', name: 'Nur am Tresen' },
+          { id: 'g', type: 'group', name: 'Kasse' }]) }) }) }),
+});
 
 describe('layoutSubPlanes: one laid out plane per collapsed container with children', () => {
   test('finds the collapsed containers of subprocess-collapsed-children', () => {
@@ -57,6 +73,33 @@ describe('layoutSubPlanes: one laid out plane per collapsed container with child
     const planes = await layoutSubPlanes(lc, {});
     expect(planes.map((p) => [p.diagramId, p.planeId])).toEqual([
       ['BPMNDiagram_A_2', 'BPMNPlane_A_2'], ['BPMNDiagram_A_di_2', 'BPMNPlane_A_di_2']]);
+  });
+
+  test('an artifact inside a further collapsed container gets its place in that container\'s plane only', async () => {
+    const lc = threeLevels();
+    const planes = await layoutSubPlanes(lc, {});
+    const drawnIn = (id) => planes.filter((p) => p.coordMap.coords[id]).map((p) => p.containerId);
+    expect(planes.map((p) => p.containerId)).toEqual(['A', 'C']);
+    expect(['C', 'd', 'n', 'g', 't'].map((id) => [id, drawnIn(id)])).toEqual([
+      ['C', ['A']], ['d', ['C']], ['n', ['C']], ['g', ['C']], ['t', ['C']]]);
+    // An artifact of the plane itself stays: in A, and in the expanded B drawn inside it.
+    lc.nodes[1].nodes.push({ id: 'a_note', type: 'textAnnotation', name: 'Nur mit Foto' });
+    lc.nodes[1].nodes[1].nodes.push({ id: 'b_note', type: 'textAnnotation', name: 'Bar oder Karte' });
+    expect(Object.keys((await layoutSubPlanes(lc, {}))[0].coordMap.coords)).toEqual(expect.arrayContaining(['a_note', 'b_note']));
+    // A container that holds nothing but artifacts is still drawn as one box of the plane around it.
+    const C = lc.nodes[1].nodes[1].nodes[1];
+    C.nodes = [{ id: 'd', type: 'dataObjectReference', name: 'Beleg' }];
+    C.edges = [];
+    const only = await layoutSubPlanes(lc, {});
+    expect(only[0].coordMap.coords.C).toEqual(expect.objectContaining({ w: planes[0].coordMap.coords.C.w, h: planes[0].coordMap.coords.C.h }));
+    expect(Object.keys(only[1].coordMap.coords)).toEqual(['d']);
+  });
+
+  test('such an artifact gives no finding in the plane around it: the switch adds no ERROR', async () => {
+    const off = await runPipeline(threeLevels());
+    const on = await runPipeline(threeLevels(), { collapsedSubPlanes: true });
+    expect(off.diagnostics).toEqual({ ok: true, issues: [] });
+    expect(on.diagnostics).toEqual(off.diagnostics);
   });
 
   test('elkWrapping never reaches a sub-plane; the other layout options do', async () => {

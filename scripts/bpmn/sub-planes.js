@@ -6,7 +6,8 @@
  * lays the content of each such container out as a model of its own, with the passes and options of
  * the main diagram (layoutStage); bpmn-xml.js writes one more `BPMNDiagram` per entry.
  */
-import { inferGatewayDirections, collectDocumentIds } from './topology.js';
+import { collectDocumentIds } from './topology.js';
+import { isArtifact } from './types.js';
 import { mintId } from './derivations.js';
 import { layoutStage } from './layout-stage.js';
 import { checkDiagramIntegrity } from './di-check.js';
@@ -28,19 +29,23 @@ export function collapsedContainers(lc) {
   return found;
 }
 
-/** The content of a container as a single-process model: a copy, without the lanes of the main diagram. */
+/**
+ * The content of a container as a single-process model: a copy, without the lanes of the main diagram
+ * and without the artifacts (notes, groups, data references) inside a container collapsed further in.
+ * Such an artifact is drawn in the plane of its own container; `placeArtifacts` would give it a place
+ * here as well, and the diagram checks would judge a place nothing is drawn at.
+ */
 function containerModel(container) {
   const { nodes, edges = [] } = JSON.parse(JSON.stringify({ nodes: container.nodes, edges: container.edges }));
-  const dropLane = (list) => {
-    for (const node of list) {
+  const drawnHere = (list, inCollapsed) => {
+    const kept = inCollapsed ? list.filter((node) => !isArtifact(node.type)) : list;
+    for (const node of kept) {
       delete node.lane;
-      dropLane(node.nodes ?? []);
+      if (node.nodes) node.nodes = drawnHere(node.nodes, inCollapsed || !node.isExpanded);
     }
+    return kept;
   };
-  dropLane(nodes);
-  // layoutStage expects the directions; runPipeline sets them at the top level of a process only.
-  inferGatewayDirections(nodes, edges);
-  return { id: container.id, name: container.name, nodes, edges };
+  return { id: container.id, name: container.name, nodes: drawnHere(nodes, false), edges };
 }
 
 /**
