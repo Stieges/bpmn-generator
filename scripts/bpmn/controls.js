@@ -94,7 +94,7 @@ function indexSteps(lc, { performsType }) {
     const own = new Map();
     byProcess.set(proc, own);
     const walk = (scope, parent) => {
-      const container = { nodes: scope.nodes, edges: scope.edges, steps: new Map(), into: null };
+      const container = { nodes: scope.nodes, edges: scope.edges, steps: new Map(), into: null, performed: null };
       for (const node of listOf(scope.nodes)) {
         if (!isNode(node)) continue;
         const performer = performsType === null ? laneRole(node) : listOf(node._assignments).find((a) => a.type === performsType)?.actor;
@@ -173,18 +173,27 @@ function stepsBefore(approval, budget) {
 
 const isAutomatic = ({ node }, { performsType }) => isAutomaticStep(node.type, listOf(node._assignments), performsType);
 
+/** What a subprocess stands for: its activities but the automatic ones, null without any activity; found once per container. */
+function performedIn(container, context) {
+  if (container.performed === null) {
+    const activities = [...container.steps.values()].filter((s) => isActivity(s.node.type));
+    container.performed = { steps: activities.length ? activities.filter((s) => s.inner !== null || !isAutomatic(s, context)) : null };
+  }
+  return container.performed.steps;
+}
+
 /** The steps a step stands for: a subprocess with activities in it for those that are not automatic, else itself. */
 function performedSteps(step, context, budget, out = []) {
   if (--budget.left < 0) return out;
-  const inner = step.inner === null ? [] : [...step.inner.steps.values()].filter((s) => isActivity(s.node.type));
-  if (!inner.length) out.push(step);
-  for (const child of inner) if (child.inner !== null || !isAutomatic(child, context)) performedSteps(child, context, budget, out);
+  const inner = step.inner === null ? null : performedIn(step.inner, context);
+  if (inner === null) out.push(step);
+  else for (const child of inner) performedSteps(child, context, budget, out);
   return out;
 }
 
 /**
- * The steps an approval secures, never itself: those in `secures`; the writers of the data item named
- * there; else the writers of what it reads; else every step that is not automatic and from which a
+ * The steps an approval secures, never itself: the activities in `secures`; the writers of the data item
+ * named there; else the writers of what it reads; else every step that is not automatic and from which a
  * path leads to it.
  * @returns {{ steps: object[], reasons: string[] }} `reasons`: why some or all of them are not known
  */
@@ -199,7 +208,7 @@ function securedSteps(approval, index, context, budget) {
   let targets;
   if (Array.isArray(secures)) {
     targets = [];
-    for (const id of secures) {
+    for (const id of new Set(secures)) {
       budget.left -= 1;
       const step = approval.own.get(id) ?? index.byId.get(id);
       if (step) targets.push(step);
@@ -211,15 +220,15 @@ function securedSteps(approval, index, context, budget) {
     targets = others(writersOf(index, context).get(secures) ?? []);
     if (!targets.length) reasons.push(context.isData(secures) ? `no other step writes the data object ${quote(secures)}` : unknown(secures));
   } else {
-    const reads = (context.dataAccess.get(approval.node.id) ?? []).filter((a) => a.access === 'read');
-    targets = others(reads.flatMap(({ data }) => writersOf(index, context).get(data) ?? []));
+    const reads = new Set((context.dataAccess.get(approval.node.id) ?? []).filter((a) => a.access === 'read').map((a) => a.data));
+    targets = others([...reads].flatMap((data) => writersOf(index, context).get(data) ?? []));
     if (!targets.length) {
       targets = stepsBefore(approval, budget).filter((s) => !isAutomatic(s, context));
       if (!targets.length) reasons.push('no step that is not automatic leads to it; name the steps in secures');
     }
   }
   budget.left -= targets.length;
-  const steps = new Set(targets.flatMap((step) => performedSteps(step, context, budget)));
+  const steps = new Set([...new Set(targets)].flatMap((step) => performedSteps(step, context, budget)));
   steps.delete(approval);
   for (const step of steps) if (isInside(step, approval)) steps.delete(step);
   if (budget.left < 0) return spent();

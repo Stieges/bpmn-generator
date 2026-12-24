@@ -306,6 +306,29 @@ test('20 000 approvals of one large subprocess stop with a count too', () => {
   expect(hints[0].message).toBe(undecided('f199', 'the approvals of the model secure too many steps to compare'));
 });
 
+describe('a secured subprocess is read once', () => {
+  /** How often K01 reads the type of the 500 nodes in a subprocess that `approvals` steps secure. */
+  const readsOf = (type, approvals) => {
+    let reads = 0;
+    const inner = Array.from({ length: 500 }, (_, i) => ({ id: `i${i}`, name: 'x', get type() { reads += 1; return type; } }));
+    const sub = { id: 'sub', type: 'subProcess', name: 'Sub', isExpanded: true, lane: 'L1', nodes: [...inner, user('m')], edges: [] };
+    const lc = chain([sub, ...Array.from({ length: approvals }, (_, i) => user(`f${i}`, 'L1', approval({ secures: ['sub'] })))], []);
+    expect(controls.checkK01(lc, { hint: () => {} }).messages).toHaveLength(approvals);
+    return reads;
+  };
+
+  test.each(['intermediateThrowEvent', 'serviceTask'])('more approvals do not read its nodes again (%s)', (type) => {
+    expect(readsOf(type, 40)).toBe(readsOf(type, 1));
+  });
+
+  test('a step named 5000 times counts once', () => {
+    const sub = { id: 'sub', type: 'subProcess', name: 'Sub', isExpanded: true, lane: 'L1', nodes: Array.from({ length: 1000 }, (_, i) => user(`i${i}`)), edges: [] };
+    const { k01, hints } = run(chain([sub, user('f', 'L1', approval({ secures: Array(5000).fill('sub') }))]));
+    expect([k01.length, hints]).toEqual([1, []]);
+    expect(texts(run(chain([user('f', 'L1', approval({ secures: ['x', 'x'] }))])).hints)).toEqual([undecided('f', 'secures names "x", which is no step or data object of this model')]);
+  });
+});
+
 test('a blocked result without a rule set has no hints', async () => {
   const lc = base(); delete at(lc, 'erfassen').lane; lc.nodes = lc.nodes.filter((n) => n.id !== 's'); lc.edges.shift();
   const { validation } = await runPipeline(lc);
