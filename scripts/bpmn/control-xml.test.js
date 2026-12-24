@@ -5,6 +5,7 @@ import { describe, test, expect } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { runPipeline } from './pipeline.js';
 import { bpmnToLogicCore, bpmnToLogicCoreLegacy } from './import.js';
+import { controlAttributes, controlFromAttributes, securedDataToSteps } from './control-xml.js';
 import { validateModelSchema } from './schema-gate.js';
 
 const control = { type: 'approval', secures: ['erfassen'], risk: 'Fehlbestellung', sameRoleAllowed: true, compensatingControl: 'Monatliche Stichprobe' };
@@ -95,5 +96,37 @@ describe('format 2.2: a data item', () => {
     const lc = await read((await run('d_bestellung')).bpmnXml);
     expect(nodeOf(lc, 'rueck').control.secures).toBe('d_bestellung');
     expect(validateModelSchema(lc).errors.map((e) => e.path)).toContainEqual(expect.stringContaining('/control/secures'));
+  });
+});
+
+describe('attribute by attribute', () => {
+  test('the writer leaves out empty texts and values of another type', () => {
+    expect(controlAttributes({ type: 'approval', secures: ['a', '', 7, 'b'], risk: '', sameRoleAllowed: 'ja', compensatingControl: 5 })).toEqual({ type: 'approval', secures: 'a b' });
+    expect(controlAttributes({ type: '', secures: '' })).toEqual({});
+  });
+
+  test('the reader keeps a value that is none, so the gate can name it', () => {
+    expect(controlFromAttributes({ type: 'freigabe', secures: '', securesData: 'd', sameRoleAllowed: 'ja' })).toEqual({ type: 'freigabe', secures: [], sameRoleAllowed: 'ja' });
+    expect(['true', '1', 'false', '0'].map((v) => controlFromAttributes({ sameRoleAllowed: v }).sameRoleAllowed)).toEqual([true, true, false, false]);
+  });
+});
+
+describe('securedDataToSteps', () => {
+  const approval = (id, more) => ({ id, control: { type: 'approval', secures: 'd' }, ...more });
+  const writes = (step, target = `${step}__d`) => ({ directed: true, source: step, target });
+
+  test('every other step with a directed association to its own reference of the item', () => {
+    const lc = { nodes: [approval('x')], associations: [writes('a'), writes('x'), { ...writes('b'), directed: false }, writes('c', 'e__d'), writes('f', 'f__other'), { directed: true, source: 'g' }] };
+    expect(securedDataToSteps(lc).nodes[0].control.secures).toEqual(['a']);
+  });
+
+  test('in pools and subprocesses', () => {
+    const lc = { pools: [{ nodes: [] }, { nodes: [{ id: 'sub', nodes: [approval('x')] }] }], associations: [writes('a')] };
+    expect(securedDataToSteps(lc).pools[1].nodes[0].nodes[0].control.secures).toEqual(['a']);
+  });
+
+  test('stops at 100 000 step ids over all approvals and leaves the rest as they are', () => {
+    const lc = { nodes: Array.from({ length: 5 }, (_, i) => approval(`x${i}`)), associations: Array.from({ length: 30_000 }, (_, i) => writes(`w${i}`)) };
+    expect(securedDataToSteps(lc).nodes.map((n) => (Array.isArray(n.control.secures) ? n.control.secures.length : n.control.secures))).toEqual([30_000, 30_000, 30_000, 'd', 'd']);
   });
 });
