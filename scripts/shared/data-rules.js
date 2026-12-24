@@ -138,7 +138,7 @@ export function assertMessageLanguage(value) {
 const PLACEHOLDER = /\{\{|\}\}|\{([^{}]*)\}|[{}]/g;
 
 /** Text on one line and of at most `max` characters, not cut inside a character. */
-function cutText(value, max) {
+export function cutText(value, max) {
   const text = String(value).slice(0, max + 1).replace(/[\r\n\t\u2028\u2029]+/g, ' ');
   return text.length <= max ? text : `${text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '')}…`;
 }

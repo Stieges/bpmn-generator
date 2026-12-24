@@ -578,7 +578,7 @@ Unterprozessen). `check` hat genau eine Prüfung; ein Treffer ist ein Verstoß:
 - **Tests** (`tests`) sind Pflicht: mindestens ein Treffer (`hit`) und ein Nicht-Treffer (`ok`). Sie laufen bei jedem Laden
   des Sets, gegen die Wortlisten bis zu diesem Set; schlägt einer fehl, wird das Set abgewiesen.
 - **Menge:** Je Regel werden 200 Befunde ausgeschrieben, von allen Datenregeln zusammen rund 128 KiB. Den
-  ersten Befund schreibt jede Regel aus, auch wenn das über 128 KiB hinausgeht; der Rest der Menge geht an
+  ersten Befund schreibt jede Regel aus, auch wenn das über 128 KiB hinausgeht (dann auf 200 Zeichen gekürzt); der Rest der Menge geht an
   die Regeln mit `ERROR`, dann `WARNING`, dann `INFO`. Was darüber liegt, zählt eine Zeile je Regel mit
   derselben Severity (`Rule BIB-W01: 300 more findings are not listed.`).
   Jeder eingesetzte Wert wird nach 200 Zeichen gekürzt.
