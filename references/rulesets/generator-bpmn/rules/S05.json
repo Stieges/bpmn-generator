@@ -19,7 +19,7 @@
   "source": [
     {
       "ref": {
-        "omg": "§10.5 Gateways",
+        "omg": "§10.6 Gateways",
         "cmof": "ExclusiveGateway superClass=\"Gateway\", ParallelGateway superClass=\"Gateway\", Gateway isAbstract superClass=\"FlowNode\" with gatewayDirection : GatewayDirection {Unspecified, Converging, Diverging, Mixed} — \"Mixed\" is why this rule tests the outgoing degree instead of trusting the has_join hint.",
         "pmg": "G4"
       }

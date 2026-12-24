@@ -19,7 +19,7 @@
   "source": [
     {
       "ref": {
-        "omg": "§8.4.3 (Message), §8.4.4 (Signal), §10.5.3 (Error, Escalation), §10.2.4 (SendTask, ReceiveTask)",
+        "omg": "§8.4.11 (Message), §10.5.5 (Event Definitions, Signal), §8.4.3 (Error), §8.4.4 (Escalation), §10.3.3 (SendTask, ReceiveTask)",
         "cmof": "MessageEventDefinition.messageRef, SignalEventDefinition.signalRef, ErrorEventDefinition.errorRef and EscalationEventDefinition.escalationRef are IDREFs to the matching root element; SendTask.messageRef and ReceiveTask.messageRef likewise (bpmn-moddle bpmn.json). The domains live once in `OMG_NODE_FIELD_SCOPE` (types.js)."
       }
     }

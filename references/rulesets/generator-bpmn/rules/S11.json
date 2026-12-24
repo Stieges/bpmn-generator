@@ -19,7 +19,8 @@
   "source": [
     {
       "ref": {
-        "omg": "§10.2"
+        "omg": "§10.3.5",
+        "note": "generator convention: OMG makes start and end events optional"
       }
     }
   ]

@@ -19,7 +19,7 @@
   "source": [
     {
       "ref": {
-        "omg": "§7.6.2",
+        "omg": "§9.4, §7.6.2 Table 7.4",
         "cmof": "MessageFlow.sourceRef/targetRef type=InteractionNode. Per BPMN20.cmof the property is granted per class and never inherited: Task superClass=\"Activity InteractionNode\", Event superClass=\"FlowNode InteractionNode\", Participant superClass=\"InteractionNode BaseElement\", ConversationNode likewise — and nothing else. TextAnnotation and Group are superClass=\"Artifact\" (Artifact superClass=\"BaseElement\"), i.e. not even FlowNodes, and DataObjectReference/DataStoreReference are FlowElements, not InteractionNodes. Same argument S14 makes for the Activity container classes; the class and superclass names are the reference, not line numbers into the untracked references/omg-spec/."
       }
     }

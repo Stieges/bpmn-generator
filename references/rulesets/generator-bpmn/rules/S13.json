@@ -19,7 +19,7 @@
   "source": [
     {
       "ref": {
-        "omg": "§10.4.3 Table 10.86",
+        "omg": "§10.5.4 Table 10.91",
         "cmof": "BoundaryEvent.attachedToRef : Activity [1..1]"
       }
     }

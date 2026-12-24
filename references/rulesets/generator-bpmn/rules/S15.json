@@ -19,7 +19,7 @@
   "source": [
     {
       "ref": {
-        "omg": "§10.2 (Activity), §10.2.2/§10.2.3 (Task attributes), §10.2.5 (SubProcess), §10.2.6 (CallActivity), §10.3.1 (Sequence Flow conditionExpression), §10.3.5 (StartEvent isInterrupting in an Event Sub-Process), §10.5 (a default flow's condition is ignored)",
+        "omg": "§10.3 (Activity), §10.3.2/§10.3.3 (Task attributes), §10.3.3 (instantiate), §10.3.5 (SubProcess), §10.3.6 (CallActivity), §8.4.13 (Sequence Flow conditionExpression), §10.5.2 (StartEvent isInterrupting in an Event Sub-Process), §10.6 (a default flow's condition is ignored), §10.6.6 (eventGatewayType)",
         "cmof": "Activity.isForCompensation (BPMN20.cmof:1095), SubProcess.triggeredByEvent (:1147, inherited by Transaction :1233), CallActivity.calledElement (:1188), ScriptTask.scriptFormat (:1251), DataObjectReference.isCollection (:641), ScriptTask.script (:1251), BoundaryEvent.cancelActivity (:301), EventBasedGateway.eventGatewayType (:1015), `instantiate` granted per class to EventBasedGateway (:1015) and ReceiveTask (:1214), Activity.loopCharacteristics (:1095), Activity.resources (the ResourceRole a `role` becomes), and `implementation` granted per class to UserTask (:1263), ServiceTask (:1240), SendTask (:1229), ReceiveTask (:1214) and BusinessRuleTask (:1177) — never inherited from Activity, which is why a plain Task, a scriptTask, a manualTask and every container may not carry it. The scopes live once in `OMG_NODE_FIELD_SCOPE` (types.js) and are shared with the serialiser."
       }
     }
