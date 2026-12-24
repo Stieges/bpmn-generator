@@ -226,3 +226,13 @@ export function loadLexicon(language, { overlayPath = null, packs = [] } = {}) {
   const { data, lexicon } = loadData(language, overlayPath);
   return packs.length === 0 ? lexicon : buildLexicon(withPacks(data, packs));
 }
+
+/**
+ * The word lists of any language as they are spelled, for the data rules of a rule set: those of the
+ * naming data, if there are any, changed by the overlay and then by `packs`.
+ * Throws `NamingDataError` for any unusable data or overlay.
+ */
+export function loadWordLists(language, { overlayPath = null, packs = [] } = {}) {
+  const base = Object.hasOwn(NAMING_LANGUAGES, language) ? wordListsOf(loadData(language, overlayPath).data) : {};
+  return overlayLists(base, packs, { lenient: true }).lists;
+}

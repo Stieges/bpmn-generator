@@ -9,7 +9,7 @@
 /** The `language` pattern of `references/input-schema.json` and `references/input-schema-v2.json`. */
 export const LANGUAGE_TAG = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
-import { loadLexicon, NAMING_LANGUAGES, NamingDataError } from './lexicon.js';
+import { loadLexicon, loadWordLists, NAMING_LANGUAGES, NamingDataError } from './lexicon.js';
 import { verbFirst } from './verb-first.js';
 import { verbLast } from './verb-last.js';
 import { foldWord } from './tokens.js';
@@ -71,6 +71,9 @@ export function namingFor(language, { packs = [] } = {}) {
   if (!known.has(key)) known.set(key, strategyOf(loadLexicon(language, { overlayPath, packs })));
   return known.get(key);
 }
+
+/** The word lists behind `namingFor`, as they are spelled, for any language: `{}` for one without data and packs. */
+export const wordListsFor = (language, { packs = [] } = {}) => loadWordLists(language, { overlayPath: process.env.BPMN_NAMING || null, packs });
 
 /** The English name of a language ("German"), else `language "<code>"`. */
 export function languageName(code) {
