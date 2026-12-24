@@ -615,7 +615,8 @@ auch bei einem Set, das als Objekt übergeben wird; über HTTP wird nicht vergli
 Namen werden in der `language` des Modells geprüft. Fehlt sie und hat das Set genau eine Sprache, gilt
 diese. Hat es mehrere, laufen M05, M06 und die sprachgebundenen Datenregeln (mit einer Liste oder
 `byLanguage`) nicht, und `H30` nennt jede. Fehlen Wortlisten oder Paket für die Sprache, nennt `H31` die Regel, die
-nicht lief. Marker, Silbentrennung und XML richten sich weiter allein nach dem Modell.
+nicht lief. Das betrifft nur Regeln, die Wortlisten brauchen: Eine Datenregel mit `namePattern` und `byLanguage` läuft auch
+ohne Paket, mit dem Ausdruck dieser Sprache und sonst mit `pattern`. Marker, Silbentrennung und XML richten sich weiter allein nach dem Modell.
 
 ### Vererbung
 

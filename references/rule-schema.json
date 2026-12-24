@@ -402,7 +402,7 @@
             },
             "byLanguage": {
               "type": "object",
-              "description": "Another pattern per check language, by its primary tag (de also for de-AT).",
+              "description": "Another pattern per check language, by its primary tag (de also for de-AT). A language without a language pack uses its pattern here as well, and `pattern` when it has none.",
               "maxProperties": 20,
               "propertyNames": {
                 "pattern": "^[a-z]{2,3}$"
