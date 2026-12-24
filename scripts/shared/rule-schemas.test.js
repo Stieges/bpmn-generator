@@ -26,6 +26,15 @@ describe('rule-schema.json', () => {
     expect(rule({ ...P01, title: {} })).toBe(false);
     expect(rule({ ...P01, layer: 'graphics' })).toBe(false);
   });
+  test('former ids, replacements and versions are short tokens', () => {
+    const deprecated = { since: '4.1.0', replacedBy: ['M01', 'WF_OR', 'KX-W03'], removedIn: '2026-12_rc.1+b' };
+    expect(rule({ ...P01, previousIds: ['M03', 'WF_OR', 'KX-ALT', 'old.name_1'], since: '4.1.0', deprecated })).toBe(true);
+    for (const bad of ['', 'a b', 'a\nb', '\u001b[31m', '-a', 'x'.repeat(41)]) {
+      expect(rule({ ...P01, previousIds: [bad] })).toBe(false);
+      expect(rule({ ...P01, since: bad })).toBe(false);
+      for (const over of [{ since: bad }, { replacedBy: [bad] }, { removedIn: bad }]) expect(rule({ ...P01, deprecated: { ...deprecated, ...over } })).toBe(false);
+    }
+  });
 });
 
 describe('ruleset-schema.json', () => {

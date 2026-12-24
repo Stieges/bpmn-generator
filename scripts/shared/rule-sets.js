@@ -23,6 +23,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import { ruleSchemaPath, rulesetSchemaPath, rulesetsDirPath } from './resource-paths.js';
 import { REGISTER, SHIPPED_SETS, paramDefaults, registerRule } from './rule-register.js';
 import { canonicalJson } from './catalog.js';
+import { boundText } from './safe-text.js';
 import { CFG } from './utils.js';
 import {
   PROFILE_LIMITS, ProfileRejectedError, SEVERITY_RANK, attachResolvedSet, capMessages, describeSchemaError, exceedsBounds, isPlainObject, jsonErrorLocation,
@@ -53,6 +54,9 @@ export class RuleSetRejectedError extends ProfileRejectedError {
 }
 
 const refuse = (message) => { throw new RuleSetRejectedError(message); };
+
+/** Text from a set inside a sentence, cut and masked like `quoteForMessage`, but without the quotes. */
+const plain = (value) => quoteForMessage(value).slice(1, -1);
 
 const ajv = new Ajv2020({ allErrors: true, strict: true });
 const validSet = ajv.compile(JSON.parse(readFileSync(rulesetSchemaPath(), 'utf8')));
@@ -190,7 +194,7 @@ function readEntries(set, dir, channel) {
     }
     // Before the schema: an entry copied from a shipped set should hear this reason first.
     if (isPlainObject(rule?.check) && Object.hasOwn(rule.check, 'impl')) {
-      refuse(`${who}: only the generator brings code checks (rule ${quoteForMessage(rule.id).slice(1, -1)} has check.impl)`);
+      refuse(`${who}: only the generator brings code checks (rule ${plain(rule.id)} has check.impl)`);
     }
     assertSchema(rule, validRule, place, 'rule');
     if (!rule.id.startsWith(`${set.idPrefix}-`)) refuse(`${who}: rule "${rule.id}" must start with its idPrefix "${set.idPrefix}-"`);
@@ -320,13 +324,36 @@ function assertParam(set, rule, name, value) {
   if (PARAM_TYPES[type].is(value) && !(value < min) && !(value > max)) return;
   const bounds = min !== undefined && max !== undefined ? ` from ${min} to ${max}`
     : min !== undefined ? ` of at least ${min}` : max !== undefined ? ` of at most ${max}` : '';
-  refuse(`rule set "${set}": parameter ${name} of ${rule.id} must be ${PARAM_TYPES[type].name}${bounds}`);
+  refuse(`rule set "${set}": parameter ${plain(name)} of ${rule.id} must be ${PARAM_TYPES[type].name}${bounds}`);
+}
+
+/**
+ * Collects the hints on the ids a chain names, each once. A set may bring hundreds of rules with
+ * former ids, so per code only the first `PROFILE_LIMITS.messages` are written out and the rest are
+ * counted as they come; `all` gives the hints in the order they arose, then one line per code that
+ * counts the rest.
+ */
+function hintCollector() {
+  const hints = [];
+  const seen = new Map(); // code → the keys met so far
+  return {
+    add(code, key, message) {
+      if (!seen.has(code)) seen.set(code, new Set());
+      const keys = seen.get(code);
+      if (keys.has(key)) return;
+      keys.add(key);
+      if (keys.size <= PROFILE_LIMITS.messages) hints.push({ code, message: message(), elements: [] });
+    },
+    all: () => [...hints, ...[...seen].filter(([, keys]) => keys.size > PROFILE_LIMITS.messages)
+      .map(([code, keys]) => ({ code, message: `… and ${keys.size - PROFILE_LIMITS.messages} more`, elements: [] }))],
+  };
 }
 
 /**
  * What each set of the chain says, with every name resolved to the present id of a rule: the name of
  * a set in `on` or `off` to its rules, a former id to the renamed rule (H26). A deprecated rule keeps
  * its setting (H27); one that was removed drops it (H28). Any other name is an error.
+ * The former ids, replacements and versions in a hint may come from the set itself.
  */
 function resolveIds(chain, rules) {
   // Lowest set first, so no set can claim a former id of the generator for a rule of its own.
@@ -334,8 +361,7 @@ function resolveIds(chain, rules) {
   for (const { id, previousIds = [] } of rules.values()) {
     for (const old of previousIds) if (!rules.has(old) && !former.has(old)) former.set(old, id);
   }
-  const hints = new Map(); // by message: a set may name one rule under several keys
-  const hint = (code, message) => hints.set(message, { code, message, elements: [] });
+  const hints = hintCollector();
 
   /** The present id a rule goes by, or null when the setting has no effect. */
   const ruleNamed = (name, set, key) => {
@@ -343,17 +369,18 @@ function resolveIds(chain, rules) {
     if (id === undefined) refuse(`rule set "${set}" names the unknown rule ${quoteForMessage(name)} in ${key}`);
     const { deprecated } = rules.get(id);
     if (deprecated?.removedIn) {
-      hint('H28', `Rule set "${set}" names the rule ${name}, which was removed in ${deprecated.removedIn}; the setting has no effect.`);
+      hints.add('H28', `${set} ${name}`, () => `Rule set "${set}" names the rule ${plain(name)}, which was removed in ${plain(deprecated.removedIn)}; the setting has no effect.`);
       return null;
     }
-    if (id !== name) hint('H26', `Rule set "${set}" names the former id ${name}; it now applies to ${id}.`);
+    if (id !== name) hints.add('H26', `${set} ${name}`, () => `Rule set "${set}" names the former id ${plain(name)}; it now applies to ${id}.`);
     if (deprecated) {
-      const instead = deprecated.replacedBy?.length ? `; use ${deprecated.replacedBy.join(', ')} instead` : '';
-      hint('H27', `Rule set "${set}" names the deprecated rule ${id}${instead}.`);
+      const instead = () => (deprecated.replacedBy?.length ? `; use ${capMessages(deprecated.replacedBy).map(plain).join(', ')} instead` : '');
+      hints.add('H27', `${set} ${id}`, () => `Rule set "${set}" names the deprecated rule ${id}${instead()}.`);
     }
     return id;
   };
-  const switched = (names = [], set, key) => new Set(names.flatMap((name) => {
+  // Each name once: a short set name listed ten thousand times would stand for millions of rules.
+  const switched = (names = [], set, key) => new Set([...new Set(names)].flatMap((name) => {
     const named = chain.find((c) => c.set.set === name);
     if (named) return named.entries.filter((e) => !e.deprecated?.removedIn).map((e) => e.id);
     return ruleNamed(name, set, key) ?? [];
@@ -370,7 +397,8 @@ function resolveIds(chain, rules) {
   };
 
   const settings = chain.map(({ set: s }) => {
-    const twice = (s.on ?? []).find((name) => s.off?.includes(name));
+    const off = new Set(s.off);
+    const twice = (s.on ?? []).find((name) => off.has(name));
     if (twice !== undefined) refuse(`rule set "${s.set}" names ${quoteForMessage(twice)} in both on and off`);
     return {
       set: s.set, layers: Object.entries(s.layers ?? {}),
@@ -378,7 +406,7 @@ function resolveIds(chain, rules) {
       severity: byRule(s.severity, s.set, 'severity'), params: byRule(s.params, s.set, 'params'),
     };
   });
-  return { settings, hints: [...hints.values()] };
+  return { settings, hints: hints.all() };
 }
 
 /**
@@ -390,7 +418,8 @@ function resolveIds(chain, rules) {
  * @returns {{ rules: Map<string, object>, switches: Map<string, {state: 'on'|'off', set: string}>,
  *   severity: Map<string, {value: string, set: string}>, params: Map<string, Map<string, {value: *, set: string}>>,
  *   layers: Map<string, {enabled: boolean, set: string}>, top: object,
- *   hints: Array<{ code: string, message: string, elements: string[] }> }} `hints`: H26 to H28
+ *   hints: Array<{ code: string, message: string, elements: string[] }> }} `hints`: H26 to H28,
+ *   at most 20 of a code and one that counts the rest
  * @throws {RuleSetRejectedError}
  */
 export function mergeChain(chain) {
@@ -604,9 +633,12 @@ export function fingerprintPart(profile) {
   return set ? { rulesFingerprint: set.fingerprint } : {};
 }
 
-/** Hints of a rule set on stderr, for the ways whose result has no `hints`. */
+/** Characters of one hint on stderr; the longest list of rule ids fits. */
+const HINT_LINE = 2000;
+
+/** Hints of a rule set on stderr, one line each, for the ways whose result has no `hints`. */
 export function warnHints(hints) {
-  for (const h of hints) console.warn(`⚠ [${h.code}] ${h.message}`);
+  for (const h of hints) console.warn(`⚠ [${h.code}] ${boundText(h.message, HINT_LINE)}`);
 }
 
 // ─── Parameters in effect ───

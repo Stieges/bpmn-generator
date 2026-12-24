@@ -49,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - HTTP: field `rules` (an inline object) of `/generate`, `/validate` and `/orchestrate`; no file is read, `extends` names shipped sets only, and `namePattern` and the parameter `maxStates` cannot be set. A refusal is `400 profile_error`.
   - A view's `ruleProfile` may name a rule set. A name that stands for a profile in `rules/` and for a set is refused.
   - `validation.rulesFingerprint` (the last key) and `bg:rules` on `definitions` identify the set; both importers read past the attribute.
-  - Hints `H26` to `H29`: a former, a deprecated and a removed rule id in a set, and rules newer than the `generatorVersion` a set names.
+  - Hints `H26` to `H29`: a former, a deprecated and a removed rule id in a set, and rules newer than the `generatorVersion` a set names; at most 20 of a code, then one that counts the rest.
   - No set can weaken the soundness layer. The rules a set brings itself and its language packs are not run yet.
 - Tooling: `node bench/bpmnlint-fixtures.mjs --inline-view=<json>` lints the fixtures under a view given as JSON; the pinned findings have a third setting, `mixed-gateways` (`joinGateways` and `mixedGateways`).
 

@@ -109,11 +109,13 @@
     },
     "generatorVersion": {
       "type": "string",
+      "maxLength": 20,
       "pattern": "^\\d+\\.\\d+(\\.\\d+)?$",
       "description": "The generator version the set was written for."
     },
     "minimumLangpackVersion": {
       "type": "string",
+      "maxLength": 20,
       "pattern": "^\\d+\\.\\d+(\\.\\d+)?$"
     },
     "languages": {
