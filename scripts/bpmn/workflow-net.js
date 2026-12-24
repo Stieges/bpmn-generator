@@ -28,6 +28,7 @@
 
 import { getHeapStatistics } from 'node:v8';
 import { isGateway, isBoundaryEvent, isArtifact } from './types.js';
+import { poolPrefix } from './pool-prefix.js';
 
 // ═══════════════════════════════════════════════════════════════════════
 // BPMN → Petri-Net Conversion
@@ -1159,7 +1160,7 @@ export function checkWorkflowNetSoundness(lc, options = {}) {
   const allStats = {};
 
   for (const proc of processes) {
-    const prefix = lc.pools ? `[${proc.name || proc.id}] ` : '';
+    const prefix = lc.pools ? poolPrefix(proc) : '';
     const pn = bpmnToPN(proc);
     const result = checkSoundness(pn, options);
 

@@ -39,6 +39,7 @@ import { assertMessageLanguage } from '../shared/data-rules.js';
 import { resolvedSetOf } from '../shared/rule-profile.js';
 import { resolveRuleSet, profileOrRuleSet, ruleSetOptions, ruleSetFromFlags, fingerprintPart, RuleSetRejectedError } from '../shared/rule-sets.js';
 import { isArtifact } from './types.js';
+import { poolPrefix } from './pool-prefix.js';
 import { inferGatewayDirections, sortNodesTopologically, orderLanesByFlow, preprocessLogicCore, identifyHappyPathNodes, normalizeEdgeIds } from './topology.js';
 import { logicCoreToElk, runElkLayout } from './layout.js';
 import { buildCoordinateMap, enforceOrthogonal, clipOrthogonal, messageFlowKey } from './coordinates.js';
@@ -103,7 +104,7 @@ function checkNetTranslation(lc) {
   const processes = lc.pools ? lc.pools : [lc];
   const issues = [];
   for (const proc of processes) {
-    const prefix = lc.pools ? `[${proc.name || proc.id}] ` : '';
+    const prefix = lc.pools ? poolPrefix(proc) : '';
     for (const issue of checkNetIntegrity(bpmnToPN(proc), proc).issues) {
       issues.push({ ...issue, message: prefix + issue.message, process: proc.id });
     }
@@ -131,13 +132,13 @@ function restoreEdgeLabelText(edgeLabels, lc, originals) {
  * starts with `[pool] `, as rule findings do.
  */
 function derivationHints(derived, lc) {
-  const poolName = new Map((lc.pools || []).map(p => [p.id, p.name || p.id]));
+  const prefixOf = new Map((lc.pools || []).map(p => [p.id, poolPrefix(p)]));
   const text = ({ kind, id, target }) => (kind === DERIVED_MIXED_JOIN
     ? `Join gateway "${id}" split off the mixed gateway "${target}", which more than one flow enters and leaves.`
     : `Join gateway "${id}" derived in front of "${target}", which more than one flow enters.`);
   return derived.map((entry) => ({
     code: 'H01',
-    message: `${entry.process === null ? '' : `[${poolName.get(entry.process)}] `}${text(entry)}`,
+    message: `${entry.process === null ? '' : prefixOf.get(entry.process)}${text(entry)}`,
     elements: [entry.id, entry.target, entry.edge],
   }));
 }

@@ -22,7 +22,7 @@ import { buildRuleCatalog, profileContext } from '../shared/rule-catalog.js';
 import { registerRule } from '../shared/rule-register.js';
 import { hintCollector, optimizationParams, paramsFor, profileOrRuleSet } from '../shared/rule-sets.js';
 import { assertMessageLanguage, compileDataRule, cutText, messageLanguages, renderMessage } from '../shared/data-rules.js';
-import { boundText } from '../shared/safe-text.js';
+import { poolPrefix } from './pool-prefix.js';
 import {
   isEvent, isGateway, isBoundaryEvent, isArtifact, isContainerNode, CONTAINER_TYPES, TASK_TYPES,
   isActivity, isInteractionNode, isSequenceFlowExempt, isLinkThrowEvent, isLinkCatchEvent, linkPairs,
@@ -1617,7 +1617,7 @@ function unspoken(language, { setName, languages, packs }) {
  * finding, cut to `late` characters once the budget is spent; what is left of it goes to further
  * findings. Both go to the errors first, then the warnings, then the infos. What is beyond is counted, per rule in one finding of its severity, so no verdict gets lost.
  */
-const DATA_FINDINGS = { perRule: 200, chars: 128 * 1024, overhead: 40, pool: 200, late: 200, latePool: 60 }; // overhead: what each one costs in an answer besides its text
+const DATA_FINDINGS = { perRule: 200, chars: 128 * 1024, overhead: 40, late: 200, latePool: 60 }; // overhead: what each one costs in an answer besides its text
 
 const BUDGET_ORDER = ['ERROR', 'WARNING', 'INFO'];
 
@@ -1632,7 +1632,7 @@ function dataRuleElements(lc) {
       walk(node.nodes, prefix);
     }
   };
-  for (const proc of lc.pools ?? [lc]) walk(proc.nodes, lc.pools ? `[${boundText(proc.name || proc.id, DATA_FINDINGS.pool)}] ` : '');
+  for (const proc of lc.pools ?? [lc]) walk(proc.nodes, lc.pools ? poolPrefix(proc) : '');
   return elements;
 }
 
@@ -1762,7 +1762,7 @@ function runRules(lc, profile = null, catalog = RULES, { withFindings = false, w
     } else {
       // Run per process
       for (const proc of processes) {
-        const prefix = lc.pools ? `[${proc.name || proc.id}] ` : '';
+        const prefix = lc.pools ? poolPrefix(proc) : '';
         const result = rule.check(proc, lc, profile, ctx);
         if (!result.pass) {
           classifyResult(result, severity, errors, warnings, infos, prefix, findings, rule.id);
