@@ -35,7 +35,8 @@ system comes back as the system's name (`system`), its data access as one data o
 per step and data item, linked by an association, as in a 1.x model. An approval that secures a data
 item (`control.secures`, format 2.2) comes back with the steps that write it; an item no other step
 writes stays as its id, which the 1.x schema refuses by its path. The same holds beyond 100 000 step ids
-or 2 000 000 characters in them per import. The CLI says so on stderr:
+or 2 000 000 characters in them per import. An actor that works in two pools comes back as a lane in each,
+which are two roles to rule K01 in a 1.x model: a finding across pools does not come back. The CLI says so on stderr:
 
 ```
 [N01] Diagram generated from a format 2.0 model. Changes belong in the model. Importing yields a format 1.x model; assignments and catalogue references are lost.

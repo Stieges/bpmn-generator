@@ -46,7 +46,7 @@ const CHARS_MAX = 2_000_000;
  * An import yields a 1.x model, which has no catalogue and no data items: `secures` that names one
  * becomes the list of the other steps that write it, read from the associations to the data references
  * (`<step>__<item>`, see `deriveData` in model-v2.js), so rule K01 judges the import as it judged the
- * model. Without such a step (or beyond `STEPS_MAX` or `CHARS_MAX`) the id stays, and the 1.x gate refuses it by its
+ * model (but for an actor in two pools, which comes back as two lanes). Without such a step (or beyond `STEPS_MAX` or `CHARS_MAX`) the id stays, and the 1.x gate refuses it by its
  * path. Changes `lc`.
  */
 export function securedDataToSteps(lc) {

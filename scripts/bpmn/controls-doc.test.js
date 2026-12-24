@@ -61,6 +61,28 @@ describe('the overview', () => {
     expect(cells(rows(generateProcessDoc(nobody))[0]).slice(2, 4)).toEqual(['Bestellung erfassen, Lager fragen', 'Einkauf, weitere nicht bestimmbar']);
   });
 
+  test('two roles of one name in a row are told apart by their path, else the name is enough', () => {
+    const task = (id, lane, more) => ({ id, type: 'task', name: id, lane, ...more });
+    const control = (...secures) => ({ control: { type: 'approval', secures, risk: 'R' } });
+    const department = (id, name, child = 'Leitung') => ({ id, name, children: [{ id: `${id}1`, name: child }] });
+    const roles = (lc) => rows(generateProcessDoc(lc)).map((r) => cells(r).slice(3, 5));
+    const nested = { id: 'P', name: 'P', lanes: [department('A', 'Ausleihe'), department('B', 'Erwerbung'), department('C', 'Magazin', 'Lager')], edges: [],
+      nodes: [task('a', 'A1'), task('c', 'C1'), task('f', 'B1', control('a', 'c')), task('g', 'B1', control('c'))] };
+    expect(roles(nested)).toEqual([['Ausleihe / Leitung, Lager', 'Erwerbung / Leitung'], ['Lager', 'Leitung']]);
+    const pool = (name, lanes, nodes) => ({ id: name, name, lanes, nodes, edges: [] });
+    const pools = { pools: [
+      pool('Hauptstelle', [{ id: 'h', name: 'Leitung' }, { id: 'k', name: 'Kasse' }], [task('a', 'h'), task('b', 'k')]),
+      pool('Zweigstelle', [{ id: 'z', name: 'Leitung' }], [task('f', 'z', control('a', 'b')), task('g', 'z', control('b'))]),
+    ] };
+    expect(roles(pools)).toEqual([['Hauptstelle / Leitung, Kasse', 'Zweigstelle / Leitung'], ['Kasse', 'Leitung']]);
+  });
+
+  test('a path is cut to its ten innermost lanes', () => {
+    const lanes = (top, depth) => { let lane = { id: `${top}0`, name: 'Leitung' }; for (let i = 1; i < depth; i++) lane = { id: `${top}${i}`, name: i === 1 ? top : 'x', children: [lane] }; return lane; };
+    const lc = { id: 'P', name: 'P', lanes: [lanes('A', 40), lanes('B', 40)], edges: [], nodes: [{ id: 'a', type: 'task', lane: 'A0' }, { id: 'f', type: 'task', lane: 'B0', control: { type: 'approval', secures: ['a'], risk: 'R' } }] };
+    expect(cells(rows(generateProcessDoc(lc))[0]).slice(3, 5)).toEqual(['A', 'B'].map((top) => `… / ${'x / '.repeat(8)}${top} / Leitung`));
+  });
+
   test('an empty risk is none', () => {
     expect(generateProcessDoc(withControl({ risk: ' \n' }))).not.toContain('Kontrollübersicht');
   });
