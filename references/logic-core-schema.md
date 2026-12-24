@@ -178,7 +178,7 @@ roles or systems as lanes or pools today, model them that way — see
 | `receiveTask`            | Receive task — outlined envelope           | Wait for incoming message                    |
 | `manualTask`             | Manual task — hand icon                    | Physical/offline activity, no IT             |
 | `businessRuleTask`       | Business rule task — table icon            | DMN decision, rule engine call (`decisionRef`, see `references/dmn.md`) |
-| `subProcess`             | Sub-process — `[+]` when collapsed         | Grouping of >3 sub-steps (`isExpanded: true` to draw the inside; the children of a collapsed one are in the XML without diagram interchange, so bpmn.io and the Camunda Modeler show an empty drill-down level) |
+| `subProcess`             | Sub-process — `[+]` when collapsed         | Grouping of >3 sub-steps (`isExpanded: true` to draw the inside; the children of a collapsed one are in the XML without diagram interchange, so bpmn.io and the Camunda Modeler show an empty drill-down level; `layout.collapsedSubPlanes` / `--sub-planes` fills it) |
 | `transaction`            | Transaction — double border                | Sub-process that completes or is cancelled as a unit |
 | `callActivity`           | Call activity — thick border               | Reusable called process (`calledElement`)    |
 | `exclusiveGateway`       | XOR gateway — diamond with ✕               | Exactly one path chosen, name as question    |

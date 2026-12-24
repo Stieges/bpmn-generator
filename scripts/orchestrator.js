@@ -104,8 +104,8 @@ function withRuleSetOfView(options) {
  * @param {object} [options] - besides the loop bounds (`maxReviewIterations`, `maxLayoutIterations`,
  *   `maxSchemaRepairs` — repair attempts for a Modeler output the schema gate rejects, default 1),
  *   `llmProvider`, `ruleProfile` and `mode`, the
- *   per-call layout options `visualRefinement`, `bendRule`, `nodeLabelsAvoidFlows` and
- *   `foreignShapeRepair`, which the layout agent forwards to runPipeline unchanged. Callers on a client surface gate them first
+ *   per-call layout options `visualRefinement`, `bendRule`, `nodeLabelsAvoidFlows`,
+ *   `foreignShapeRepair` and `collapsedSubPlanes`, which the layout agent forwards to runPipeline unchanged. Callers on a client surface gate them first
  *   (`validateLayoutOptions` in bpmn/schema-gate.js). `catalog`: the actor catalogue object of a
  *   format 2.0 model, as runPipeline takes it (a non-object, or one with a 1.x model, throws a
  *   TypeError before any agent). A 2.0 model is judged by reviewer, layout and compliance; the

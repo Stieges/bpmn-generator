@@ -1145,6 +1145,20 @@ describe('layout switches over HTTP', () => {
       expect(body.errors[0].path).toBe('foreignShapeRepair');
     });
   }
+  for (const path of ['/api/v1/generate', '/api/v1/orchestrate']) {
+    test(`collapsedSubPlanes: true on ${path} adds the sub-planes; "true" is a 400 schema_error`, async () => {
+      const { runPipeline } = await import('./bpmn/pipeline.js');
+      const model = JSON.parse(readFileSync(new URL('../tests/fixtures/subprocess-collapsed-children.json', import.meta.url), 'utf8'));
+      const res = await post(path, { logicCore: model, collapsedSubPlanes: true });
+      expect(res.status).toBe(200);
+      const xml = (await res.json()).bpmnXml;
+      expect(xml).toContain('id="BPMNPlane_B"');
+      expect(xml).toBe((await runPipeline(model, { collapsedSubPlanes: true })).bpmnXml);
+      const refused = await post(path, { logicCore: model, collapsedSubPlanes: 'true' });
+      expect(refused.status).toBe(400);
+      expect((await refused.json()).errors[0].path).toBe('collapsedSubPlanes');
+    });
+  }
   test('/orchestrate refuses an invalid switch before any LLM work', async () => {
     // userText only makes sense with an LLM; the gate has to answer before that question is asked
     const res = await post('/api/v1/orchestrate', { userText: 'a process', bendRule: 'yes', llmConfig: { apiKey: 'k', model: 'm', baseUrl: 'http://127.0.0.1:1' } });

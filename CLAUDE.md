@@ -748,6 +748,16 @@ after a change to the layout or the renderer, then look at the SVGs.
 2. Verify: `cd scripts && npm test -- --testPathPatterns=edge-simplify` and the `#91` block in
    `scripts/bpmn/pipeline.test.js` (`example-rechnungspruefung` clean of DI08/DI09/DI11 in every mode).
 
+### Give collapsed subprocesses a diagram of their own
+
+1. Off by default (`config.json → layout.collapsedSubPlanes: false`). Per call
+   `runPipeline(lc, { collapsedSubPlanes: true })`, CLI `--sub-planes` (`--no-sub-planes` forces it off),
+   HTTP/MCP `"collapsedSubPlanes": true`, view key `layout.collapsedSubPlanes`. `sub-planes.js` lays out the
+   content of every collapsed container with children by `layoutStage`; `bpmn-xml.js` writes one more
+   `BPMNDiagram` each. The main diagram and the SVG stay byte-identical. Behaviour and limits:
+   `references/api-reference.md`, "Sub-planes".
+2. Verify: `cd scripts && npm test -- bpmn/sub-planes`, and drill into the subprocess in bpmn.io.
+
 ### Change the participant order of a collaboration
 
 1. Default is `poolOrder: 'auto'` — participants are stacked so that the ones exchanging messages sit
@@ -1010,6 +1020,9 @@ node bpmn/pipeline.js input.json output --wrap
 # default; switch any off for this call (--bend-rule / --label-avoidance / --foreign-shape-repair
 # force it on over a project config; each pair is mutually exclusive):
 node bpmn/pipeline.js input.json output --no-bend-rule --no-label-avoidance --no-foreign-shape-repair
+
+# A diagram of its own for the content of every collapsed subprocess (off by default):
+node bpmn/pipeline.js input.json output --sub-planes
 
 # Views: a name in views/ or a path to a view file; the explicit options above still win over it.
 # explicit-joins adds a join gateway in front of every node with two or more incoming flows (hint H01):

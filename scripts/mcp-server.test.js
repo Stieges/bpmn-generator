@@ -331,7 +331,7 @@ describe('layout switches over MCP', () => {
   test('generate_bpmn and orchestrate_bpmn declare both with the shared schema; validate_bpmn does not', async () => {
     const { LAYOUT_SWITCH_OPTION_SCHEMA } = await import('./bpmn/schema-gate.js');
     for (const name of ['generate_bpmn', 'orchestrate_bpmn']) {
-      for (const key of ['bendRule', 'nodeLabelsAvoidFlows', 'foreignShapeRepair']) {
+      for (const key of ['bendRule', 'nodeLabelsAvoidFlows', 'foreignShapeRepair', 'collapsedSubPlanes']) {
         expect(tool(name).inputSchema.properties[key]).toMatchObject(LAYOUT_SWITCH_OPTION_SCHEMA);
       }
     }
@@ -362,6 +362,18 @@ describe('layout switches over MCP', () => {
       const out = parse(await call(name, { logicCore: fixture('simple-approval.json'), foreignShapeRepair: 'no' }));
       expect(out.status).toBe('schema_error');
       expect(out.errors[0].path).toBe('foreignShapeRepair');
+    });
+  }
+  for (const name of ['generate_bpmn', 'orchestrate_bpmn']) {
+    test(`collapsedSubPlanes: true on ${name} adds the sub-planes; "true" is a schema_error`, async () => {
+      const { runPipeline } = await import('./bpmn/pipeline.js');
+      const lc = () => fixture('subprocess-collapsed-children.json');
+      const out = parse(await call(name, { logicCore: lc(), collapsedSubPlanes: true, include: ['xml'] }));
+      expect(out.bpmnXml).toContain('id="BPMNPlane_B"');
+      expect(out.bpmnXml).toBe((await runPipeline(lc(), { collapsedSubPlanes: true })).bpmnXml);
+      const refused = parse(await call(name, { logicCore: lc(), collapsedSubPlanes: 'true' }));
+      expect(refused.status).toBe('schema_error');
+      expect(refused.errors[0].path).toBe('collapsedSubPlanes');
     });
   }
   test('drillDown on generate_bpmn forwards them too', async () => {
