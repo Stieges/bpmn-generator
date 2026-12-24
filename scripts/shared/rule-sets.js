@@ -13,15 +13,17 @@
  * `channel` says who hands the set over, and with it what the set may do:
  *  - `library` (also the CLI): a name, a path to a set.json, or an object;
  *  - `mcp`: a name only, because the argument comes from a language model;
- *  - `http`: an object only, extending shipped sets only, without `namePattern`; no file is read.
+ *  - `http`: an object only, extending shipped sets only, without `namePattern` and without the
+ *    parameter `maxStates` of WF03; no file is read.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { ruleSchemaPath, rulesetSchemaPath, rulesetsDirPath } from './resource-paths.js';
-import { REGISTER, SHIPPED_SETS, registerRule } from './rule-register.js';
+import { REGISTER, SHIPPED_SETS, paramDefaults, registerRule } from './rule-register.js';
 import { canonicalJson } from './catalog.js';
+import { CFG } from './utils.js';
 import {
   PROFILE_LIMITS, ProfileRejectedError, SEVERITY_RANK, attachResolvedSet, capMessages, describeSchemaError, exceedsBounds, isPlainObject, jsonErrorLocation,
   profileFileCandidates, quoteForMessage, readBoundedJsonText, resolvedSetOf,
@@ -304,6 +306,23 @@ export function loadSetChain(given, { rulesDirs = [], channel = 'library', regis
 
 // ─── Merging ───
 
+const PARAM_TYPES = {
+  integer: { is: Number.isInteger, name: 'an integer' },
+  number: { is: Number.isFinite, name: 'a number' },
+  boolean: { is: (v) => typeof v === 'boolean', name: 'true or false' },
+  string: { is: (v) => typeof v === 'string', name: 'a string' },
+};
+
+/** Refuse a parameter the rule does not declare, or a value outside its declaration. */
+function assertParam(set, rule, name, value) {
+  if (!Object.hasOwn(rule.params ?? {}, name)) refuse(`rule set "${set}" sets the unknown parameter ${quoteForMessage(name)} of ${rule.id}`);
+  const { type, min, max } = rule.params[name];
+  if (PARAM_TYPES[type].is(value) && !(value < min) && !(value > max)) return;
+  const bounds = min !== undefined && max !== undefined ? ` from ${min} to ${max}`
+    : min !== undefined ? ` of at least ${min}` : max !== undefined ? ` of at most ${max}` : '';
+  refuse(`rule set "${set}": parameter ${name} of ${rule.id} must be ${PARAM_TYPES[type].name}${bounds}`);
+}
+
 /**
  * What each set of the chain says, with every name resolved to the present id of a rule: the name of
  * a set in `on` or `off` to its rules, a former id to the renamed rule (H26). A deprecated rule keeps
@@ -401,7 +420,10 @@ export function mergeChain(chain) {
     }
     for (const [id, values] of own.params) {
       if (!params.has(id)) params.set(id, new Map());
-      for (const [name, value] of Object.entries(values)) params.get(id).set(name, { value, set });
+      for (const [name, value] of Object.entries(values)) {
+        assertParam(set, rules.get(id), name, value);
+        params.get(id).set(name, { value, set });
+      }
     }
     for (const [layer, { enabled }] of own.layers) {
       if (!REGISTER.layers.some((l) => l.name === layer)) refuse(`rule set "${set}" names the unknown layer "${layer}" in layers`);
@@ -476,6 +498,18 @@ function provenanceOf({ switches, severity, params }) {
 }
 
 /**
+ * Parameters a remote client may not set. A state of the workflow-net search costs up to 3 KB, so
+ * the upper bound of `maxStates` is minutes of work and gigabytes of memory for one request.
+ */
+const HTTP_REFUSED_PARAMS = { WF03: ['maxStates'] };
+
+function assertHttpParams({ params }) {
+  for (const [id, names] of Object.entries(HTTP_REFUSED_PARAMS)) {
+    for (const name of names) if (params.get(id)?.has(name)) refuse(`over HTTP, parameter ${name} of ${id} cannot be set`);
+  }
+}
+
+/**
  * Resolve a rule set into a profile, `{ layers, overrides }`, that the rule engines, the mode
  * functions and the agents take like any other. What a profile cannot say travels with it, out of
  * band, and is read with `resolvedSetOf` (rule-profile.js).
@@ -491,6 +525,7 @@ export function resolveRuleSet(given, { rulesDirs = [], channel = 'library', reg
   const chain = loadSetChain(given, { rulesDirs, channel, register });
   const merged = mergeChain(chain);
   assertSetNotWeakened(merged, register);
+  if (channel === 'http') assertHttpParams(merged);
 
   const overrides = asObject(merged.severity, ({ value }) => ({ severity: value }));
   for (const [id, { state }] of merged.switches) if (state === 'off') overrides[id] = { severity: 'OFF' };
@@ -507,3 +542,36 @@ export function resolveRuleSet(given, { rulesDirs = [], channel = 'library', reg
     provenance: provenanceOf(merged),
   });
 }
+
+// ─── Parameters in effect ───
+
+/** Where scripts/config.json, and so BPMN_CONFIG, can override a parameter: rule → parameter → [block, key]. */
+export const CONFIG_PARAMS = Object.freeze({
+  O01: { minExceptionEnds: ['optimization', 'minExceptionEnds'] },
+  O02: { minKnockoutChain: ['optimization', 'minKnockoutChain'] },
+  O03: { maxHandoffs: ['optimization', 'maxHandoffs'] },
+  O04: { minParallelChain: ['optimization', 'minParallelChain'] },
+  B02: { maxRulesPerTable: ['dmn', 'maxRulesPerTable'] },
+  B06: { maxDrgDepth: ['dmn', 'maxDrgDepth'] },
+});
+
+/**
+ * The parameters a rule runs with, by name: the default of the register, over it the configuration
+ * (BPMN_CONFIG), over it the rule set behind `profile`.
+ */
+export function paramsFor(ruleId, profile = null, cfg = CFG) {
+  const params = paramDefaults(ruleId);
+  for (const [name, [block, key]] of Object.entries(CONFIG_PARAMS[ruleId] ?? {})) {
+    params[name] = cfg?.[block]?.[key] ?? params[name];
+  }
+  for (const [name, { value }] of resolvedSetOf(profile)?.params.get(ruleId) ?? []) params[name] = value;
+  return params;
+}
+
+const paramsOfAll = (ids, profile, cfg) => Object.assign({}, ...ids.map((id) => paramsFor(id, profile, cfg)));
+
+/** The limits of the optimization analysis (O01 to O04) in one object, as runOptimizationAnalysis takes them. */
+export const optimizationParams = (profile = null, cfg = CFG) => paramsOfAll(['O01', 'O02', 'O03', 'O04'], profile, cfg);
+
+/** The limits of the DMN rules B02 and B06 in one object, as their checks read them. */
+export const dmnRuleConfig = (profile = null, cfg = CFG) => paramsOfAll(['B02', 'B06'], profile, cfg);

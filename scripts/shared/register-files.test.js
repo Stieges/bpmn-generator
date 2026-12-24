@@ -42,10 +42,9 @@ describe('shipped register files', () => {
     expect(p01.source).toEqual([{ ref: { pmg: 'G1' } }]);
     expect(p01.params.threshold).toMatchObject({ default: 50, source: '7PMG G7' });
   });
-  test('the parameter defaults are the thresholds of config.json', () => {
-    const { optimization, dmn } = read(new URL('../config.json', import.meta.url));
+  test('the parameter defaults are the thresholds that stood in config.json', () => {
     const byName = Object.fromEntries(entries.flatMap((e) => Object.entries(e.params ?? {}).map(([k, p]) => [k, p.default])).filter(([k]) => k !== 'threshold'));
-    expect(byName).toEqual({ ...optimization, maxRulesPerTable: dmn.maxRulesPerTable, maxDrgDepth: dmn.maxDrgDepth });
+    expect(byName).toEqual({ minParallelChain: 3, minKnockoutChain: 2, maxHandoffs: 6, minExceptionEnds: 2, maxRulesPerTable: 20, maxDrgDepth: 5, maxStates: 10000 });
   });
   test('every entry has a German and an English title and description', () => {
     for (const e of entries) for (const f of ['title', 'description']) expect([e.id, f, Object.keys(e[f]).sort()]).toEqual([e.id, f, ['de', 'en']]);

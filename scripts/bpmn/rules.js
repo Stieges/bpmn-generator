@@ -18,7 +18,7 @@
 
 import { loadRuleProfile, isRuleEnabled, getEffectiveSeverity, auditProfile, assertRuleProfile, carryProvenance, ProfileRejectedError } from '../shared/rule-profile.js';
 import { buildRuleCatalog, profileContext } from '../shared/rule-catalog.js';
-import { paramDefaults } from '../shared/rule-register.js';
+import { optimizationParams, paramsFor } from '../shared/rule-sets.js';
 import {
   isEvent, isGateway, isBoundaryEvent, isArtifact, isContainerNode, CONTAINER_TYPES, TASK_TYPES,
   isActivity, isInteractionNode, isSequenceFlowExempt, isLinkThrowEvent, isLinkCatchEvent, linkPairs,
@@ -28,7 +28,6 @@ import {
 import { resolveFlowSemantics, resolveLaneId, emptyLeafLanes } from './topology.js';
 import { checkWorkflowNetSoundness, validateWorkflowNetOptions } from './workflow-net.js';
 import { runOptimizationAnalysis } from './optimize.js';
-import { CFG } from '../shared/utils.js';
 import { markerOf } from './icons.js';
 import { modelLanguage, namingFor, namingMessage } from './naming/index.js';
 import { MARKER_NONE, allowsMarkerNone } from './naming/markers.js';
@@ -1391,15 +1390,15 @@ const STYLE_CHECKS = [
 // Schicht 3 — Pragmatische Qualität (INFO)
 // ═══════════════════════════════════════════════════════════════════════
 
-/** The thresholds a profile does not override, from the parameters of the rules in the register. */
-const DEFAULT_THRESHOLD = Object.fromEntries(['P01', 'P02', 'P03'].map((id) => [id, paramDefaults(id).threshold]));
+/** The threshold of a P rule: an override of the caller, else the parameter in effect. 0 is a value. */
+const thresholdOf = (id, config, params = paramsFor(id)) => config?.overrides?.[id]?.threshold ?? params.threshold;
 
 const PRAGMATICS_CHECKS = [
   {
     id: 'P01',
     scope: 'process',
-    check: (proc, lc, config) => {
-      const threshold = config?.overrides?.P01?.threshold || DEFAULT_THRESHOLD.P01;
+    check: (proc, lc, config, ctx) => {
+      const threshold = thresholdOf('P01', config, ctx?.params);
       const count = (proc.nodes || []).length;
       return count <= threshold
         ? { pass: true }
@@ -1409,8 +1408,8 @@ const PRAGMATICS_CHECKS = [
   {
     id: 'P02',
     scope: 'process',
-    check: (proc, lc, config) => {
-      const threshold = config?.overrides?.P02?.threshold || DEFAULT_THRESHOLD.P02;
+    check: (proc, lc, config, ctx) => {
+      const threshold = thresholdOf('P02', config, ctx?.params);
       const nodes = proc.nodes || [], edges = proc.edges || [];
       const outgoing = buildAdjacency(edges, 'source', 'target');
       const isGw = id => { const nd = nodes.find(x => x.id === id); return nd && isGateway(nd.type); };
@@ -1434,8 +1433,8 @@ const PRAGMATICS_CHECKS = [
   {
     id: 'P03',
     scope: 'process',
-    check: (proc, lc, config) => {
-      const threshold = config?.overrides?.P03?.threshold || DEFAULT_THRESHOLD.P03;
+    check: (proc, lc, config, ctx) => {
+      const threshold = thresholdOf('P03', config, ctx?.params);
       const nodes = proc.nodes || [], edges = proc.edges || [];
       const outgoing = buildAdjacency(edges, 'source', 'target');
       let cfc = 0;
@@ -1588,7 +1587,8 @@ function resolveRuleProfile(given = null, mode = 'document') {
  *   return `findings`, every message as `{ code, severity, message }` in emission order (`code` the rule
  *   id, `WF_OR` and `WF_LIMIT` included), `message` the very string in its list. Format 2.x runs ask for
  *   it; without it the result has no `findings` key. `workflowNet.maxStates`: the state limit of the
- *   workflow-net search per process, an integer from 1 000 to 2 000 000 (default 10 000); checked
+ *   workflow-net search per process, an integer from 1 000 to 2 000 000 (default: the parameter
+ *   `maxStates` of WF03 in the rule set, else 10 000); checked
  *   even when the layer is off (TypeError, RangeError). A stopped search gives the INFO `WF_LIMIT`
  *   instead of WF01, and `metrics.workflowNet[process].truncated` is true
  * @returns {{ errors: string[], warnings: string[], infos: string[], advisories: object[], metrics: object,
@@ -1607,9 +1607,10 @@ function runRules(lc, profile = null, catalog = RULES, { withFindings = false, w
     const severity = getEffectiveSeverity(rule, profile);
     if (severity === 'OFF') continue;
 
+    const ctx = { params: paramsFor(rule.id, profile) };
     if (rule.scope === 'global') {
       // Run once for the whole model
-      const result = rule.check(null, lc, profile);
+      const result = rule.check(null, lc, profile, ctx);
       if (!result.pass) {
         classifyResult(result, severity, errors, warnings, infos, '', findings, rule.id);
       }
@@ -1617,7 +1618,7 @@ function runRules(lc, profile = null, catalog = RULES, { withFindings = false, w
       // Run per process
       for (const proc of processes) {
         const prefix = lc.pools ? `[${proc.name || proc.id}] ` : '';
-        const result = rule.check(proc, lc, profile);
+        const result = rule.check(proc, lc, profile, ctx);
         if (!result.pass) {
           classifyResult(result, severity, errors, warnings, infos, prefix, findings, rule.id);
         }
@@ -1628,7 +1629,9 @@ function runRules(lc, profile = null, catalog = RULES, { withFindings = false, w
   // Workflow-Net rules (opt-in via profile)
   const wfNetEnabled = profile?.layers?.workflow_net?.enabled === true;
   if (wfNetEnabled) {
-    const wfResult = checkWorkflowNetSoundness(lc, wfOptions);
+    // One search per process serves WF01 to WF03, so its limit applies even with WF03 switched off.
+    const maxStates = wfOptions.maxStates ?? paramsFor('WF03', profile).maxStates;
+    const wfResult = checkWorkflowNetSoundness(lc, { ...wfOptions, maxStates });
     for (const issue of wfResult.issues) {
       // Map WF rule severity through profile overrides; WF_OR and WF_LIMIT have no catalogue entry
       // and keep their own severity (INFO)
@@ -1647,7 +1650,7 @@ function runRules(lc, profile = null, catalog = RULES, { withFindings = false, w
   // Optimization Advisory rules (opt-in via profile / "optimize" mode)
   const optimizationEnabled = profile?.layers?.optimization?.enabled === true;
   if (optimizationEnabled) {
-    const optResult = runOptimizationAnalysis(lc, CFG.optimization || {});
+    const optResult = runOptimizationAnalysis(lc, optimizationParams(profile));
     advisories.push(...optResult.advisories);
     metrics.optimization = optResult.metrics;
   }

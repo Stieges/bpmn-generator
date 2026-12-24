@@ -30,7 +30,7 @@
   "source": [
     {
       "ref": {
-        "note": "Threshold in config.json → dmn.maxRulesPerTable (default 20)"
+        "note": "Parameter maxRulesPerTable in the rule register (default 20); BPMN_CONFIG (dmn.maxRulesPerTable) and rule sets override it"
       }
     }
   ]

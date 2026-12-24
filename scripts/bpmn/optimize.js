@@ -19,6 +19,7 @@
 import { isGateway, TASK_TYPES, MARKER_GROUPS } from './types.js';
 import { resolveLaneId, findBackEdges } from './topology.js';
 import { registerRule } from '../shared/rule-register.js';
+import { optimizationParams } from '../shared/rule-sets.js';
 
 const EXCEPTION_MARKERS = MARKER_GROUPS.exception;
 // German-first exception stems (match inflected forms: eskaliert/eskalation,
@@ -26,12 +27,8 @@ const EXCEPTION_MARKERS = MARKER_GROUPS.exception;
 const EXCEPTION_NAME_RE = /fehler|error|abbruch|abgebroch|eskal|storn|ablehn|abgelehnt|reject|cancel|verwerf|verworf/i;
 const WAIT_MARKERS = MARKER_GROUPS.wait;
 
-const DEFAULTS = {
-  minParallelChain: 3,   // O04: linear same-lane task run length to flag
-  minKnockoutChain: 2,   // O02: consecutive knock-out gateways to flag
-  maxHandoffs: 6,        // O03: lane-crossing edges above which to advise
-  minExceptionEnds: 2,   // O01: interleaved exception ends to advise
-};
+/** The limits of the register, for each one a caller leaves out. */
+const DEFAULTS = optimizationParams(null, {});
 
 /** What an advisory takes from its rule in the register, as copies: the trade-off and the source. */
 const adviceOf = (id) => {
@@ -215,7 +212,8 @@ function countBackEdges(nodes, edges) {
 /**
  * Run the optimization analysis over a Logic-Core (all processes / pools).
  * @param {object} lc - Logic-Core JSON
- * @param {object} [cfg] - thresholds (from CFG.optimization); falls back to DEFAULTS
+ * @param {object} [cfg] - limits by parameter name (optimizationParams in rule-sets.js); one left out
+ *   has its default in the register
  * @returns {{ advisories: object[], metrics: object }}
  */
 export function runOptimizationAnalysis(lc, cfg = {}) {

@@ -39,9 +39,9 @@ scripts/bpmn/ — Core Pipeline (run on every generate call)
     │                          di-check.js (sequenceFlowDefects), ../shared/utils.js (layoutStage: every layout
     │                          pass of one diagram, from ELK to the finished coordMap; called by pipeline.js)
     ├── validate.js          ← rules.js
-    ├── rules.js             ← ../shared/rule-register.js (thresholds of P01–P03), types.js, workflow-net.js, optimize.js, icons.js (markerOf), naming/index.js (M01/M02 follow the model's `language`)
+    ├── rules.js             ← ../shared/rule-sets.js (parameters in effect), types.js, workflow-net.js, optimize.js, icons.js (markerOf), naming/index.js (M01/M02 follow the model's `language`)
     ├── scenario-rules.js    ← workflow-net.js, ../shared/rule-catalog.js (SC01, SC06 — the BPMN rules of the scenario pipeline; called only by scenarios/pipeline.js)
-    ├── optimize.js          ← types.js, topology.js (opt-in Optimization Advisory layer O01–O04, invoked by rules.js)
+    ├── optimize.js          ← types.js, topology.js, ../shared/rule-register.js, ../shared/rule-sets.js (limits) (opt-in Optimization Advisory layer O01–O04, invoked by rules.js)
     ├── workflow-net.js      ← types.js
     ├── topology.js          ← types.js
     ├── derivations.js       ← types.js, topology.js (applyDerivations: elements a view adds on a JSON copy —
@@ -138,8 +138,9 @@ scripts/shared/ — format-independent core (used by both bpmn/ and dmn/)
   rule-register.js           ← resource-paths.js, ontology.js, ajv (reads + validates references/rulesets/ at import; `REGISTER`,
                                `REGISTER_VOCABULARY`, `registerRule`, `paramDefaults`)
   rule-catalog.js            ← ontology.js, rule-register.js (buildRuleCatalog: checks in code ⋈ register metadata, checked at import)
-  rule-sets.js               ← rule-register.js, rule-profile.js, catalog.js (canonicalJson), resource-paths.js, ajv (rule sets:
-                               `findSet`, `loadSetChain`, `mergeChain`, `assertSetNotWeakened`, `resolveRuleSet`, `RuleSetRejectedError`)
+  rule-sets.js               ← rule-register.js, rule-profile.js, catalog.js (canonicalJson), resource-paths.js, utils.js, ajv
+                               (rule sets: `findSet`, `loadSetChain`, `mergeChain`, `assertSetNotWeakened`, `resolveRuleSet`,
+                               `RuleSetRejectedError`; parameters in effect: `paramsFor`, `optimizationParams`, `dmnRuleConfig`)
   view.js                    ← rule-profile.js, resource-paths.js, ajv (view schema gate `assertView`, `loadView`,
                                `loadNamedView`: a view is a small named file outside the model that selects rule
                                profile, layout switches and derivations; `ViewRejectedError`)
@@ -196,7 +197,7 @@ table-text.js, constants.js, schema-gate.js via ../cross/decision-doc.js), never
   pipeline.js (Orchestrator + CLI, public API runDmnPipeline → { xml, svg, markdown?, tablesSvg?,
                tablesHtml?, diagrams, diagnostics, validation }; the three views with `doc: true`)
     ├── schema-gate.js       ← ../shared/resource-paths.js (ajv gate for Decision-Core)
-    ├── rules.js             ← ../shared/rule-profile.js, ../shared/utils.js, ../shared/rule-catalog.js (D01–D11 + B01–B06,
+    ├── rules.js             ← ../shared/rule-profile.js, ../shared/rule-sets.js (limits of B02/B06), ../shared/utils.js, ../shared/rule-catalog.js (D01–D11 + B01–B06,
     │                          3 layers, 2 modes; own runner `runDmnRules`)
     ├── scenario-rules.js    ← ../shared/rule-catalog.js (SC04, SC05, tableAnalysisKey — the DMN rules of the scenario pipeline)
     ├── requirement-order.js (no deps — `requirementKey` and `orderedRequirements`, the one place a
@@ -475,7 +476,7 @@ membership instead of coordinates.
 | `scripts/config.json` | Externalized constants (shapes, colors, spacing) |
 | `scripts/shared/rule-profile.js` | `assertRuleProfile`, `loadRuleProfile`, `loadNamedRuleProfile`, `isRuleEnabled`, `getEffectiveSeverity`, `auditProfile` — what a profile *means*, shared by both rule engines. Nothing here prints or knows about processes or decisions. **Every profile passes `assertRuleProfile` before any rule logic reads it** — a 64 KiB / 4-level bound (an early-exit walk, never a full stringify), then `references/rule-profile-schema.json` (ajv strict; top-level keys exactly those of the committed profiles, severities fenced equal to the ontology); both runners and both `profileForMode` variants call it. `loadRuleProfile` (CLI/library, a path) and `loadNamedRuleProfile` (MCP, a name inside `rules/`) open the file non-blocking and refuse anything that is not a regular file of at most 256 KiB; a missing path is an empty profile marked missing (the runner warns), a file that is not JSON throws `ProfileRejectedError` naming line and column, never content. Provenance travels out of band (`profileProvenance`), so a client cannot forge it with `$source`/`$missing` keys (the schema refuses those). `auditProfile` lists unknown rule ids, unknown layers and scenario-rule overrides (warnings), and unknown severities and an `ADVISORY` override outside the optimization layer (errors — `classifyResult` would drop the finding) — capped at 20 plus a count, every client token through `quoteForMessage`; the runner reports them. `assertLayerNotWeakened` is the HTTP API's refusal to let a client disable the soundness layer or set a soundness rule below its default severity (`profileContext().ruleDefaultSeverity`). The HTTP API maps `ProfileRejectedError` to `400 profile_error` |
 | `scripts/shared/rule-register.js` | `REGISTER`, `REGISTER_VOCABULARY`, `loadShippedRegister`, `registerVocabulary`, `registerRule`, `paramDefaults` — reads `references/rulesets/` at import, checks every file against its schema and throws a `RegisterDataError` naming a broken one. Imports only `resource-paths.js`, `ontology.js` and ajv |
-| `scripts/shared/rule-sets.js` | Rule sets (`references/ruleset-schema.json`): `findSet` (a name to its folder), `loadSetChain` (the shipped sets, then `extends` left to right, then the set handed over), `mergeChain` (one key at a time, the later set wins, each setting with the set it comes from). A set is untrusted input: size and depth before the schema (`RULESET_LIMITS`), rule files inside the folder of their set, a set found by name inside its search folder, checks in code only from the shipped sets. `assertSetNotWeakened` refuses, on every channel, a chain that weakens the soundness layer. `resolveRuleSet` returns a profile `{ layers, overrides }` both engines take; fingerprint, hints, parameters and provenance travel out of band (`resolvedSetOf` in `rule-profile.js`). `channel` (`library`, `mcp`, `http`) says what a set may do |
+| `scripts/shared/rule-sets.js` | Rule sets (`references/ruleset-schema.json`): `findSet` (a name to its folder), `loadSetChain` (the shipped sets, then `extends` left to right, then the set handed over), `mergeChain` (one key at a time, the later set wins, each setting with the set it comes from). A set is untrusted input: size and depth before the schema (`RULESET_LIMITS`), rule files inside the folder of their set, a set found by name inside its search folder, checks in code only from the shipped sets. `assertSetNotWeakened` refuses, on every channel, a chain that weakens the soundness layer. `resolveRuleSet` returns a profile `{ layers, overrides }` both engines take; fingerprint, hints, parameters and provenance travel out of band (`resolvedSetOf` in `rule-profile.js`). `paramsFor` gives the parameters a rule runs with: register default, then `BPMN_CONFIG`, then the set; an option of the call (`workflowNet.maxStates`, `runDmnRules`' `config`) wins over all three. `channel` (`library`, `mcp`, `http`) says what a set may do |
 | `scripts/shared/rule-catalog.js` | `buildRuleCatalog(register)` — joins a rule module's checks (`{ module, partition, entries }`) with the metadata of the rule register at import, and aborts that module's import on a rule only in code, only in the register, in the wrong module, or carrying metadata in code (`layer`, `defaultSeverity`, `description`, `ref`, `tradeoff`, …); `registerFindings`, `rulesExpectedIn`, `partitionForModule` (path ⇒ rule set + run location). Imports only `ontology.js` and `rule-register.js` |
 | `scripts/dmn/schema-gate.js` | `validateDecisionCoreSchema` — ajv gate for `references/decision-core-schema.json` |
 | `scripts/dmn/rules.js` | `DMN_RULES`, `runDmnRules`, `dmnProfileForMode` — 19 DMN rules, 3 layers, 2 modes (17 run here, SC04/SC05 in the scenario pipeline). **Counted separately from the BPMN rule set** — see the DMN section under Rule Engine. Layer and default severity come from the register (`references/rulesets/generator-dmn/`) via `buildRuleCatalog` (`RULE_REGISTER`), not from literals in code |
@@ -900,7 +901,8 @@ Two modes, mirroring `document`/`optimize`: **`semantic`** (default — does it 
 is more specific than a mode, so an explicit `enabled` in a profile wins. Profiles:
 `rules/dmn-default-profile.json`, `rules/dmn-best-practice-profile.json`, and project-specific ones
 under `rules/custom/` — **loaded by path, never scanned**, so dropping a file in cannot change
-behaviour silently. Thresholds in `config.json → dmn`.
+behaviour silently. Thresholds are parameters in the rule register; `BPMN_CONFIG` (block `dmn`) and
+rule sets override them.
 
 ### Cross-notation rule set — 2 cross-notation rules, 1 layer
 
