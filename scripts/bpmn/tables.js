@@ -172,7 +172,7 @@ export function tablesLabels(locale = CFG.tables.locale) {
 }
 
 /** A text for Markdown: soft hyphens (kept in names for the diagram's line breaks) dropped, then escaped as a table cell. */
-const cell = (text) => escapeMarkdownCell(String(text).replace(/\u00ad/g, ''));
+export const cell = (text) => escapeMarkdownCell(String(text).replace(/\u00ad/g, ''));
 
 /** The labels of `locale`, each through the cell escape (once; the formatter uses them as they are). */
 const escapedLabels = (locale) => Object.fromEntries(Object.entries(tablesLabels(locale)).map(([k, v]) => [k, cell(v)]));

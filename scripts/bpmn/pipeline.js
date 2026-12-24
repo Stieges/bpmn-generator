@@ -34,6 +34,7 @@ import { loadCliCatalog, CatalogRejectedError } from '../shared/catalog.js';
 import { resolveFields, formLanes, responsibilityNotes } from './model-v2.js';
 import { checkLanguage, resolveRuleProfile } from './rules.js';
 import { controlContextOf, wholeModelContext } from './controls.js';
+import { controlOverviewLines } from './controls-doc.js';
 import { assertMessageLanguage } from '../shared/data-rules.js';
 import { resolvedSetOf } from '../shared/rule-profile.js';
 import { resolveRuleSet, profileOrRuleSet, ruleSetOptions, ruleSetFromFlags, fingerprintPart, RuleSetRejectedError } from '../shared/rule-sets.js';
@@ -560,9 +561,13 @@ async function runWithControls(logicCore, callerOpts, controls = null) {
 }
 
 /**
- * Generate a Markdown documentation companion for a Logic-Core process.
+ * Generate a Markdown documentation companion for a Logic-Core process, with the control overview at its
+ * end when an approval step states a risk (controls-doc.js).
+ * @param {object} lc - the model as written
+ * @param {object|null} [controls] - of a format 2.x model, whose performers only the catalogue names:
+ *   `wholeModelContext` of its intermediate form; without it the overview calls them "nicht bestimmbar"
  */
-function generateProcessDoc(lc) {
+function generateProcessDoc(lc, controls = null) {
   const lines = [];
   const processes = lc.pools ? lc.pools : [lc];
   lines.push(`# ${lc.pools ? 'Collaboration' : (lc.name || 'Process')}`);
@@ -588,6 +593,7 @@ function generateProcessDoc(lc) {
       }
     }
   }
+  lines.push(...controlOverviewLines(lc, controls));
   return lines.join('\n');
 }
 
@@ -1306,7 +1312,12 @@ async function main() {
     // The documentation the pipeline wrote, decision sections included (cross/decision-doc.js is
     // pure, so this is the same text runPipeline put into the XML and the SVG tooltips).
     const docInput = decisions ? applyDecisionDocumentation(parsedInput, decisions) : parsedInput;
-    writeFileSync(docPath, generateProcessDoc(docInput), 'utf8');
+    let controls = null;
+    if (isV2) {
+      const { lc, resolved } = resolveFields(parsedInput, { catalog });
+      controls = wholeModelContext(lc, controlContextOf(parsedInput, resolved));
+    }
+    writeFileSync(docPath, generateProcessDoc(docInput, controls), 'utf8');
     console.log(`✓ Process doc → ${docPath}`);
   }
 

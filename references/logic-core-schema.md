@@ -180,6 +180,7 @@ nothing in the drawing.
 | `sameRoleAllowed`     | No       | `true`: a second person of the role that did the work approves |
 | `compensatingControl` | No       | What replaces the missing separation, at most 500 characters; only together with `sameRoleAllowed: true` |
 
+Approval steps with a `risk` are listed in the control overview of the process document (`--doc`).
 Rule K01 judges every marked step, see [Rule K01](fachliches-regelwerk.md#rule-k01-segregation-of-duties-between-performing-and-approving).
 A step called an approval without the marking ("Rechnung freigeben", "Approve order") gets hint H34 on generate.
 A `control` on an event, a gateway or an artifact is dropped from the XML and reported by rule S15.

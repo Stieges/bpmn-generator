@@ -1019,6 +1019,50 @@ approval is sufficient in substance. Only run time or an event log shows who act
 **Switching it off:** `off: ["controls"]` or `off: ["K01"]` in a rule set, `layers.controls.enabled: false`
 in a profile. The hints go with it, H34 included.
 
+**The control overview.** When an approval step states a `risk`, the process document (`--doc`) ends with
+the section `## Kontrollübersicht`: per approval step its name, the risk, the steps it secures (found as
+above), who performs them, who approves, and the compensating control or `–`. `nicht bestimmbar` stands
+where K01 gives hint H32. The table does not depend on whether K01 is switched on, and it shows at most
+500 approval steps and 50 names in a cell, with the rest counted.
+
+### Setting the marking in VS Code
+
+A `.bpmn` file carries the marking as an element `bg:control` of the step. A graphical BPMN editor has no
+field for it, so it is set in the text of the file (in VS Code: "Reopen Editor With…", "Text Editor").
+
+1. The root element `<bpmn:definitions …>` declares the namespace. A file written by the generator does;
+   otherwise add `xmlns:bg="http://bpmn-generator/schema/1.0"`.
+2. Find the approval step by its name and put the element into its `extensionElements`, which are the
+   first child of the step (after `documentation`, when it has one):
+
+```xml
+<bpmn:userTask id="freigeben" name="Bestellung freigeben">
+  <bpmn:extensionElements>
+    <bg:control type="approval" secures="erfassen" risk="Fehlbestellung" />
+  </bpmn:extensionElements>
+  <bpmn:incoming>flow_erfassen_freigeben</bpmn:incoming>
+  <bpmn:outgoing>flow_freigeben_e</bpmn:outgoing>
+</bpmn:userTask>
+```
+
+| Attribute | Meaning |
+|-----------|---------|
+| `type` | always `approval` |
+| `secures` | the ids of the secured steps, separated by blanks (the `id` in the XML, not the name) |
+| `securesData` | instead of `secures`: the catalogue id of a data item, as in `<bg:data ref="…"/>`; it stands for the steps that write it |
+| `risk` | the risk the approval covers; without it the step is not in the control overview |
+| `sameRoleAllowed` | `true`: a second person of the same role approves |
+| `compensatingControl` | what replaces the separation; only together with `sameRoleAllowed="true"` |
+
+Only `type` is required. If the same role is meant to approve, the example reads:
+
+```xml
+<bg:control type="approval" secures="erfassen" risk="Fehlbestellung" sameRoleAllowed="true" compensatingControl="Monatliche Stichprobe durch die Leitung" />
+```
+
+Then import the file (`import_bpmn`, or `node bpmn/import.js`): the marking comes back as `control`, and
+the next generate or validate call judges it.
+
 **Sources:** Riesner, Pernul (ACIS 2010); MaRisk, circular 06/2024 (BA); GAO-14-704G (Green Book), also
 for the compensating control; NIST CSRC, Role Based Access Control FAQ.
 

@@ -24,7 +24,7 @@ Used as a Claude Code Skill (SKILL.md) — the LLM extracts Logic-Core JSON from
 
 ## Architecture
 
-7 top-level scripts (standalone tooling) + 50 bpmn-pipeline + 20 dmn (growing) + 22 shared + 2 cross-notation + 7 agent +
+7 top-level scripts (standalone tooling) + 51 bpmn-pipeline + 20 dmn (growing) + 22 shared + 2 cross-notation + 7 agent +
 11 robustness + 6 scenarios (growing) modules under `scripts/`. Verify current inventory with
 `find scripts -name '*.js' -not -path '*/node_modules/*' -not -name '*.test.js' | wc -l`.
 
@@ -51,6 +51,7 @@ scripts/bpmn/ — Core Pipeline (run on every generate call)
     │                          for rules.js, checkK01 with hints H32 to H34; approvalWordsFor: the word list behind H34; controlContextOf: what K01 needs of a 2.x model,
     │                          called by pipeline.js and validate.js; wholeModelContext: the drill-down judges every cut-out
     │                          by the whole model; CONTROL_LIMITS bounds the work, so 20 000 steps stay out of quadratic time)
+    ├── controls-doc.js      ← controls.js (controlledApprovals), tables.js (cell: the Markdown cell escape), ../shared/safe-text.js (controlOverviewLines: the control overview at the end of generateProcessDoc)
     ├── automatic-steps.js   (no deps — AUTOMATIC_ACTIVITY_TYPES, isAutomaticStep: re-exported by model-v2.js, read by
     │                          controls.js, which rules.js imports and model-v2.js imports rules.js)
     ├── workflow-net.js      ← types.js
