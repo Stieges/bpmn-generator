@@ -301,8 +301,63 @@ export function loadSetChain(given, { rulesDirs = [], channel = 'library', regis
 
 // ─── Merging ───
 
-/** The rules a name in `on` or `off` stands for: all rules of a set, or the rule itself. */
-const rulesNamed = (name, chain) => chain.find((c) => c.set.set === name)?.entries.map((e) => e.id) ?? [name];
+/**
+ * What each set of the chain says, with every name resolved to the present id of a rule: the name of
+ * a set in `on` or `off` to its rules, a former id to the renamed rule (H26). A deprecated rule keeps
+ * its setting (H27); one that was removed drops it (H28). Any other name is an error.
+ */
+function resolveIds(chain, rules) {
+  // Lowest set first, so no set can claim a former id of the generator for a rule of its own.
+  const former = new Map();
+  for (const { id, previousIds = [] } of rules.values()) {
+    for (const old of previousIds) if (!rules.has(old) && !former.has(old)) former.set(old, id);
+  }
+  const hints = new Map(); // by message: a set may name one rule under several keys
+  const hint = (code, message) => hints.set(message, { code, message, elements: [] });
+
+  /** The present id a rule goes by, or null when the setting has no effect. */
+  const ruleNamed = (name, set, key) => {
+    const id = rules.has(name) ? name : former.get(name);
+    if (id === undefined) refuse(`rule set "${set}" names the unknown rule ${quoteForMessage(name)} in ${key}`);
+    const { deprecated } = rules.get(id);
+    if (deprecated?.removedIn) {
+      hint('H28', `Rule set "${set}" names the rule ${name}, which was removed in ${deprecated.removedIn}; the setting has no effect.`);
+      return null;
+    }
+    if (id !== name) hint('H26', `Rule set "${set}" names the former id ${name}; it now applies to ${id}.`);
+    if (deprecated) {
+      const instead = deprecated.replacedBy?.length ? `; use ${deprecated.replacedBy.join(', ')} instead` : '';
+      hint('H27', `Rule set "${set}" names the deprecated rule ${id}${instead}.`);
+    }
+    return id;
+  };
+  const switched = (names = [], set, key) => new Set(names.flatMap((name) => {
+    const named = chain.find((c) => c.set.set === name);
+    if (named) return named.entries.filter((e) => !e.deprecated?.removedIn).map((e) => e.id);
+    return ruleNamed(name, set, key) ?? [];
+  }));
+  const byRule = (values = {}, set, key) => {
+    const resolved = new Map();
+    for (const [name, value] of Object.entries(values)) {
+      const id = ruleNamed(name, set, key);
+      if (id === null) continue;
+      if (resolved.has(id)) refuse(`rule set "${set}" names ${id} twice in ${key}, once by a former id`);
+      resolved.set(id, value);
+    }
+    return resolved;
+  };
+
+  const settings = chain.map(({ set: s }) => {
+    const twice = (s.on ?? []).find((name) => s.off?.includes(name));
+    if (twice !== undefined) refuse(`rule set "${s.set}" names ${quoteForMessage(twice)} in both on and off`);
+    return {
+      set: s.set, layers: Object.entries(s.layers ?? {}),
+      off: switched(s.off, s.set, 'off'), on: switched(s.on, s.set, 'on'),
+      severity: byRule(s.severity, s.set, 'severity'), params: byRule(s.params, s.set, 'params'),
+    };
+  });
+  return { settings, hints: [...hints.values()] };
+}
 
 /**
  * Merge a chain key by key; the later set wins. Rules are united; `on` and `off` count alike and
@@ -312,7 +367,8 @@ const rulesNamed = (name, chain) => chain.find((c) => c.set.set === name)?.entri
  * @param {ReturnType<typeof loadSetChain>} chain
  * @returns {{ rules: Map<string, object>, switches: Map<string, {state: 'on'|'off', set: string}>,
  *   severity: Map<string, {value: string, set: string}>, params: Map<string, Map<string, {value: *, set: string}>>,
- *   layers: Map<string, {enabled: boolean, set: string}>, top: object }}
+ *   layers: Map<string, {enabled: boolean, set: string}>, top: object,
+ *   hints: Array<{ code: string, message: string, elements: string[] }> }} `hints`: H26 to H28
  * @throws {RuleSetRejectedError}
  */
 export function mergeChain(chain) {
@@ -325,22 +381,22 @@ export function mergeChain(chain) {
   }
 
   const [switches, severity, params, layers] = [new Map(), new Map(), new Map(), new Map()];
-  for (const { set: { set, on = [], off = [], ...settings } } of chain) {
-    const switchedOn = new Set([...on, ...on.flatMap((name) => rulesNamed(name, chain))]);
-    for (const name of [...off, ...off.flatMap((n) => rulesNamed(n, chain))]) {
-      if (switchedOn.has(name)) refuse(`rule set "${set}" names ${quoteForMessage(name)} in both on and off`);
+  const { settings, hints } = resolveIds(chain, rules);
+  for (const { set, on, off, ...own } of settings) {
+    for (const id of off) {
+      if (on.has(id)) refuse(`rule set "${set}" names "${id}" in both on and off`);
+      switches.set(id, { state: 'off', set });
     }
-    for (const id of off.flatMap((name) => rulesNamed(name, chain))) switches.set(id, { state: 'off', set });
-    for (const id of on.flatMap((name) => rulesNamed(name, chain))) switches.set(id, { state: 'on', set });
-    for (const [id, value] of Object.entries(settings.severity ?? {})) severity.set(id, { value, set });
-    for (const [id, values] of Object.entries(settings.params ?? {})) {
+    for (const id of on) switches.set(id, { state: 'on', set });
+    for (const [id, value] of own.severity) severity.set(id, { value, set });
+    for (const [id, values] of own.params) {
       if (!params.has(id)) params.set(id, new Map());
       for (const [name, value] of Object.entries(values)) params.get(id).set(name, { value, set });
     }
-    for (const [layer, { enabled }] of Object.entries(settings.layers ?? {})) {
+    for (const [layer, { enabled }] of own.layers) {
       if (!REGISTER.layers.some((l) => l.name === layer)) refuse(`rule set "${set}" names the unknown layer "${layer}" in layers`);
       layers.set(layer, { enabled, set });
     }
   }
-  return { rules, switches, severity, params, layers, top: chain.find((c) => c.given).set };
+  return { rules, switches, severity, params, layers, top: chain.find((c) => c.given).set, hints };
 }
