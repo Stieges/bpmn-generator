@@ -119,7 +119,42 @@ describe('H29', () => {
   });
 });
 
+describe('hints of a rule set on a result with errors', () => {
+  const codes = ({ validation }) => validation.hints.map((h) => h.code);
+  const twoLanguages = { rules: kx({ off: ['M03'], languages: ['de', 'en'] }) };
+  const silent = (lc) => { delete lc.language; return lc; };
+
+  test('an error of the rules: the hints of the set, then those of the run; without a set none', async () => {
+    const set = { rules: resolveRuleSet(twoLanguages.rules, { register: changedRegister() }) };
+    const result = await runPipeline(silent(broken()), set);
+    expect(result.bpmnXml).toBeNull();
+    expect(codes(result)).toEqual(['H26', 'H30', 'H30']);
+    expect(lastKey(result.validation)).toBe('rulesFingerprint');
+    expect(codes(await runPipeline(silent(broken()), {}))).toEqual([]);
+  });
+
+  test('an error before the rules run: the hints of the set', async () => {
+    const lc = read('../fixtures-v2/bestellung.json');
+    const set = { rules: resolveRuleSet(kx({ off: ['M03'] }), { register: changedRegister() }) };
+    const result = await runPipeline(lc, { ...set, catalog: {} });
+    expect(result.validation.errors.length).toBeGreaterThan(0);
+    expect(codes(result)).toEqual(['H26']);
+  });
+});
+
 describe('validateModel', () => {
+  test('with a set it gives the hints back, before the fingerprint; without one the key is absent', () => {
+    quiet();
+    const lc = broken();
+    delete lc.language;
+    const judged = validateModel(lc, null, { rules: kx({ off: ['M03'], languages: ['de', 'en'] }), register: changedRegister() });
+    expect(judged.errors.length).toBeGreaterThan(0);
+    expect(judged.hints.map((h) => h.code)).toEqual(['H26', 'H30', 'H30']);
+    expect(Object.keys(judged).slice(-2)).toEqual(['hints', 'rulesFingerprint']);
+    expect(validateModel(model(), null, { rules: kx({}) }).hints).toEqual([]);
+    expect(validateModel(model(), null)).not.toHaveProperty('hints');
+  });
+
   test('with a set and mode optimize it still reports the advisories', () => {
     quiet();
     const lc = read('example-urlaubsantrag.json');

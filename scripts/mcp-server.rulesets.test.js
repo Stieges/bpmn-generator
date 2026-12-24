@@ -142,6 +142,13 @@ describe('the argument rules', () => {
     expect(answer.compliance.isCompliant).toBe(false);
   });
 
+  test('validate_bpmn gives the hints of a set, and has no such key without one', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const logicCore = { ...fixture('simple-approval.json'), language: 'fr' };
+    expect(body(await call('validate_bpmn', { logicCore, rules: 'kunde-x' })).hints.map((h) => h.code)).toEqual(['H31', 'H31']);
+    expect(body(await call('validate_bpmn', { logicCore }))).not.toHaveProperty('hints');
+  });
+
   test('validate_bpmn with a set and mode optimize keeps the advisories', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     const logicCore = fixture('example-urlaubsantrag.json');
