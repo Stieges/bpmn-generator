@@ -5,7 +5,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync, execFileSync } from 'node:child_process';
 import {
-  LANGUAGE_TAG, languageTag, modelLanguage, namingFor, checkNamingOverlay, namingHints, NAMING_LANGUAGES, NamingDataError, namingDataErrorOf,
+  LANGUAGE_TAG, languageTag, modelLanguage, namingFor, checkNamingOverlay, namingHints, resolveEventMarkers, NAMING_LANGUAGES, NamingDataError, namingDataErrorOf,
   H14_MAX_WORDS,
 } from './index.js';
 
@@ -241,6 +241,15 @@ describe('namingHints: H12 and H13', () => {
     expect(codes(model('de', [...E, 'Antrag prüfen', 'Rechnung freigeben']))).toEqual([]);
   });
 
+  test('a tag is quoted cut to 35 characters', () => {
+    const events = (language) => ({ language, nodes: Array.from({ length: 3 }, (_, i) => ({ id: `e${i}`, type: 'intermediateCatchEvent', name: 'Nachricht eingegangen' })), edges: [] });
+    const said = (language) => { const lc = events(language); return namingHints(lc, resolveEventMarkers(lc)).map((h) => h.message); };
+    const tag = `de${'-abcdefg'.repeat(4)}`; // 34 characters
+    expect(said(tag)).toHaveLength(3);
+    expect(said(tag)[0]).toContain(`(language "${tag}")`);
+    expect(said(`${tag}${'-aa'.repeat(100000)}`)[0]).toContain(`(language "${tag}-…")`);
+    expect(said(`fr${'-aa'.repeat(100000)}`)[0].length).toBeLessThan(300);
+  });
   test('H12 or H13 come before H10 and H11', () => {
     const lc = model('de', ENGLISH);
     const marked = { inferred: [{ id: 'e', name: 'Fristablauf', type: 'startEvent', marker: 'timer', legacy: null, pool: null }], changed: [] };

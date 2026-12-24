@@ -520,7 +520,8 @@ async function runPipeline(logicCore, callerOpts = {}) {
     diagnostics.ok = !diagnostics.issues.some((i) => i.severity === 'ERROR');
   }
   // H16, after H15: one per label the SVG cut inside a word, taken from the layout that drew it (any format).
-  hints.push(...cutLabels.map((c) => labelCutHint(c, modelLanguage(lc))));
+  const labelLanguage = modelLanguage(lc);
+  hints.push(...cutLabels.map((c) => labelCutHint(c, labelLanguage)));
   // H17, after H16: one per message catcher without an incoming message flow (more than one participant).
   hints.push(...messageCatcherHints(authored));
   // H18, after H17: a label crossed, misplaced or crowded, read from the boxes and routes the
