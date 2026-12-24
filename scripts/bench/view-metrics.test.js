@@ -97,6 +97,44 @@ describe('view-metrics on the v4.0.0 fixture list', () => {
     const r = await measureView({ view: 'lint-sauber' });
     expect(r.total).toEqual(LINT_SAUBER_TOTAL);
   }, 240000);
+  // seitenregel (spec 5.7). The diagrams of the list it changes, and the forward ends that still do not
+  // leave right or enter left: the better routes are longer than allowed, cross more flows, or need a
+  // side another flow or a message flow uses.
+  const SEITENREGEL_CHANGED = ['bpmn-generator-pipeline.json', 'example-bestellung-versand.json', 'example-kreditantrag.json',
+    'example-onboarding.json', 'example-rechnungspruefung.json', 'example-schadenmeldung.json', 'example-urlaubsantrag.json',
+    'long-lane-names.json', 'multi-pool-collaboration.json', 'nested-lanes-role-system.json', 'realistic-collaboration.json',
+    'simple-approval.json', 'sparse-lanes.json', 'subprocess-child-fidelity.json'];
+  const SEITENREGEL_REST = ['boundary-event-shapes.json f8 in', 'bpmn-generator-pipeline.json fo9 in', 'example-kreditantrag.json f8 in',
+    'example-rechnungspruefung.json f410 in', 'example-rechnungspruefung.json f412 in', 'example-schadenmeldung.json f306 out',
+    'example-urlaubsantrag.json f202 out', 'example-urlaubsantrag.json f207 in', 'example-urlaubsantrag.json f210 in',
+    'nested-lanes-role-system.json flow_freigeben_end in'];
+  test('seitenregel: sides, bends, overlap and the changed diagrams over the v4.0.0 list', async () => {
+    const off = await measureView(), on = await measureView({ view: 'seitenregel' });
+    expect(on.total.fwdSrcRight / on.total.fwdSrcN).toBeGreaterThanOrEqual(0.99);
+    expect(on.total.fwdTgtLeft / on.total.fwdTgtN).toBeGreaterThanOrEqual(0.97);
+    expect(on.total.bends).toBeLessThanOrEqual(174); // 149 + 17 %
+    expect([on.total.crossings, on.total.di05, on.total.labelHits]).toEqual([5, 4, 0]);
+    expect(on.total.back4).toBe(off.total.back4);
+    expect([off.total.overlapLen, on.total.overlapLen]).toEqual([326, 123]);
+    const changed = V4_FIXTURES.filter((f) => JSON.stringify(on.perFixture[f]) !== JSON.stringify(off.perFixture[f]));
+    expect(changed).toEqual(SEITENREGEL_CHANGED);
+    expect(SEITENREGEL_CHANGED).toHaveLength(14);
+  }, 480000);
+  test('seitenregel: the forward ends left over', async () => {
+    const view = loadNamedView('seitenregel'), rest = [];
+    for (const f of V4_FIXTURES) {
+      const lc = () => JSON.parse(readFileSync(new URL(`../../tests/fixtures/${f}`, import.meta.url), 'utf8'));
+      const r = await runPipeline(lc(), { view });
+      rest.push(...sideRest(r.coordMap, lc()).map((x) => `${f} ${x.edge} ${x.side}`));
+    }
+    expect(rest).toEqual(SEITENREGEL_REST);
+  }, 240000);
+  // OPEN, red on purpose: spec 5.7 says 7 cases are left over. The prototype behind that number draws the
+  // same routes, but it was read differently: entries only (so without f202 out), "forward" by position
+  // (so without f306, which runs leftward) and without flows that have no id (nested-lanes-role-system).
+  test('seitenregel: spec 5.7 names 7 cases left over', () => {
+    expect(SEITENREGEL_REST).toHaveLength(7);
+  });
   const spaced = { view: 'probe', version: '1.0', layout: { layerSpacing: 110 } };
   test('layerSpacing 110 on a neutral library model: a crossing at 80 px is gone', async () => {
     const fixtures = ['sichten/bibliothek-uebergaben.json'];

@@ -393,6 +393,137 @@
         "xml": "dfcab7790368ceb6111917e6372f70f4160989a363effd103adb985aae492af1",
         "svg": "530b6085932000a311dc6052861d9aff175f1edd0b85ecdc68a759e27e7d6bca"
       }
+    },
+    "seitenregel": {
+      "all-element-classes.json": {
+        "xml": "d0a900e57ccf1a0b7c5776c477fd605b8eead5f2ede22d8a7eef438c6c49886a",
+        "svg": "e7d9d961d6e5016f99169e7385d2b5845b601b9a8f291f15b2e8abaffceb2b72"
+      },
+      "artifacts-laneless-pool.json": {
+        "xml": "c86e48f2eee66fd5c9c28964cfdc1b927f10c3057957f833a96413986d202413",
+        "svg": "113c80ce16d2514c6273fe2ddc37ce92d38d84abd7b1ce71aa1fdb95e9971423"
+      },
+      "bibliothek-ausleihe-ausweis.json": {
+        "xml": "7d7d81c80359663ef0802c151801ad5cde353de3e1bd7dce7ee8a8796a7195ce",
+        "svg": "7c2939406c9cd872aab842124552a91e014192a197af394414bb99739356deb9"
+      },
+      "bibliothek-ausleihe-gemischt.json": {
+        "xml": "77c2f72e4d3ada6140c7aaebe66abc4af8f55e902738bbfaca060a9f3295f51e",
+        "svg": "17c0e85a354e6719b202d5167b6c87b884102f5d44e894b5503c8c046e5226bc"
+      },
+      "boundary-event-shapes.json": {
+        "xml": "cb3a7236b380dabb2b9d06ae3c689585f693c10e4a4032a8cefffd8ba548f29d",
+        "svg": "376d978db0ffc7b76125637782f1e672cce7edb82b8f1a470e38f686b490a400"
+      },
+      "bpmn-generator-pipeline.json": {
+        "xml": "1074e75a20a8b0fdc66427169b4a9bafb721563081d1a89887ac85752ad328c2",
+        "svg": "74d283c81307018e8b5fcb32fbb8fba87157c82f179bd75352aec4e42ede01f6"
+      },
+      "deadlock-process.json": null,
+      "dense-edge-labels.json": {
+        "xml": "faebc2987acfe3e8dc79d9e6945a78abb19bd7cab0390c890dae1982d9fe5877",
+        "svg": "24886fe5a25f3d82cf7e22e33a316575fdfe299a22566a3802ada7706f508ba2"
+      },
+      "example-bestellung-versand.json": {
+        "xml": "23189f99c978c5cf7bf1196dcac14b05a04336fc2234c77960780e91192f77e6",
+        "svg": "2f74cdc009ea02051a108177ab637848638592a6ca3412e3fee4722f990b13dd"
+      },
+      "example-kreditantrag.json": {
+        "xml": "a1814a5a0fbf44e8c31c0bfff68aa34bd57e1a84dfce91b6a0e385e25bbe2e8c",
+        "svg": "59fce6412b4af3a4e424b110481876958e142c90923baea71b6e3e5bd906aad5"
+      },
+      "example-onboarding.json": {
+        "xml": "3a70b1114007d252a2304d4ff26fff62916cffdcb654aba3c95f1fe8e1cdbf67",
+        "svg": "419d15342e041fe615b3dfa46bd4a3bc267c531e6529a29c355544b62832bbc9"
+      },
+      "example-rechnungspruefung.json": {
+        "xml": "bd02734974547112dd28b476b6087f362af4c001f24dba8fa85f6b2aa54f16d2",
+        "svg": "bef29df27dd33fe9625078f6b3c93d4a431e7e9a4d8c85a095b621fd7a36c5e7"
+      },
+      "example-schadenmeldung.json": {
+        "xml": "8c651a73b343f6a30c90b609565a4e8a0dca1a59b8436089f13857ac730a3ddc",
+        "svg": "efdc7105bff3fe0ce2809f1e461124e960297cc49d4c310a544bce9d0f8398a4"
+      },
+      "example-urlaubsantrag.json": {
+        "xml": "c10433a69afcdd9eed5e7063aa87708929a37f03d40c5ec9cf93de0181fbdc6a",
+        "svg": "cb41fcd9e2bb05aa313d7e95d0507da95972f144c1e43e7fa84f7b0c6acd3b7e"
+      },
+      "expanded-subprocess.json": {
+        "xml": "0afdfd223c286cc9c4b10a3ef55839ef8a990a33f7e86210e7faf2657d7aa80e",
+        "svg": "50616ceb99ba68705a94240a8ddadddd1fa981d820a2a36f153724b5e0f85104"
+      },
+      "fernleihe-schleife.json": {
+        "xml": "7a90cdadb23ec19973647501ba3af23b3a542404edcff1816eb3f71c6d7e00ec",
+        "svg": "5bd3e9364bd9a12804475f0bc947afaf028919cee5124915a592f9800d11cbc9"
+      },
+      "long-lane-names.json": {
+        "xml": "040a31ddfe8cb5625143afe08a6bbf48a8c7693af09bf0d558a5fbb2159c9309",
+        "svg": "328888c0fa3dc492660281ed6fc1db4387f073439bd1049624b39704c210fb0b"
+      },
+      "loop-with-join.json": {
+        "xml": "b3e44b72d9c819c108195952a9555fee48551bbea899875a8e6b536e020146d9",
+        "svg": "8b6727310b40c6933961b1174879883a51936744f841d868acae3327c01af233"
+      },
+      "message-flow-participant-ports.json": {
+        "xml": "4004fec73941153b9b9d9221691299f4c96cbdae37009b0815bfbc42b68ec856",
+        "svg": "3fc4c0313a8a62108771811fa514850ac9aca6cd22b90ffada3cd7b9e0cdd3cf"
+      },
+      "messageflow-to-subprocess.json": {
+        "xml": "c530c445706b3d0639b5a41d39259da2bbf381cead3edf462b7e482757ad1cf8",
+        "svg": "3e881305534ce94c852dd4127407ae5482b346395e03a3b66ea6a320fd1e031e"
+      },
+      "multi-pool-collaboration.json": {
+        "xml": "86f2d02f8cdb728485c45aba61c4a95103e697ef6ac196839d512355c025e44d",
+        "svg": "41b4db625915994ee8af917207143839d1f30ac3413ffcde38aa8555ff488df8"
+      },
+      "nested-lanes-role-system.json": {
+        "xml": "4baf711e04dbbd57710655bd865f8daebc747c988960b2f1dc2bf946b3d8bb72",
+        "svg": "3bff3031bba6627b7789cbd83d957782e4e3e711146c26335871b1daf184a45b"
+      },
+      "parallel-split-join.json": {
+        "xml": "0622343052af1f6a9c429321ef925faf9bc75286670f97b2c797138be43c1352",
+        "svg": "ed801343ccac981686f3eb1a8ff8bce49dd08e3b239d1d0ab457105f903243fe"
+      },
+      "raumbuchung-gemischt-parallel.json": {
+        "xml": "a0e7bb6229f874e0c4808f4d2eefec9346a7db6fe84c6c31e735b0322a5eb4e2",
+        "svg": "04a82c99e84b537a66fb13013eff5e1b7883ba1ae00d021e5a14288ae1188187"
+      },
+      "realistic-collaboration.json": {
+        "xml": "36fcb7e060f64057f58de218a9c6c51829c2b2f9f903a0349bcb2fe1c4f72259",
+        "svg": "4dc385cfc8f9b495aa0b10a8e4007f24153d0e659edaed3c6d942950490b8e5d"
+      },
+      "rueckgabe-drei-wege.json": {
+        "xml": "db26b01be163a1c1862fcece809321d7bd7ae355bdda5208548ddeb72c5fc00e",
+        "svg": "615997f8cc28142cded34fd34bffae968b067669d0d832cfbf397bdddb7da813"
+      },
+      "simple-approval.json": {
+        "xml": "2bf0d9037340924b3c37902d20320f0f8cdf93fa640b7abd4abe5ff898c52f62",
+        "svg": "f9d91c0dc295728312b7c060d3226b381a5d73f1ea594f72d253ce5066cdc9d7"
+      },
+      "sparse-lanes.json": {
+        "xml": "b2d0083d280ae02875a46e55a814cdbc7d8648a973e04dbd9170833d2089ff9c",
+        "svg": "7a11b4d9f6a68f87f51bdfce4b3498c4745567bec2abcd336137d7f80361734e"
+      },
+      "subprocess-child-fidelity.json": {
+        "xml": "29bdcc491f3341d48facf3255da0351d3de2c91b3533130c7e3c6d9e8a67422f",
+        "svg": "5b1b3995aeb26390d08f63161dc19988717e314a9eb10d3c12603502edfcbb1a"
+      },
+      "subprocess-collapsed-children.json": {
+        "xml": "9104ed86907bb7f8a83ec6745a38941cdf2446bb7e461b56c1e06827c49925bb",
+        "svg": "adb81cd7bedb9855e113d5ffa54682136a0691e6d7a400a8cc82f2fe89e544ae"
+      },
+      "subprocess-merge-fanout.json": {
+        "xml": "4f66da38294dfa8ee2f3daf343c7a4cd1ce284cb74b715006fab5c63c200d5fe",
+        "svg": "e9791b66209046c9f466f13ecfaafee695babf574c6c9a4d1ba8783b14b04367"
+      },
+      "wide-pipeline.json": {
+        "xml": "2de47f1aa287bcfe04df6cbd2dde2654955803b05245cb7186ef77530a9b3cb3",
+        "svg": "17086d404664123fc1fca2d9ad6ed6cc125ef9fce9196ba1fdf1b2a005c6c2b3"
+      },
+      "wrapping-back-edge.json": {
+        "xml": "1e1414404e76e5c43d2c59a7be19d740c9be52785ce383d7b93e43762d377c9f",
+        "svg": "d0d481e9d8b642eb5d7a18f134b40a3f40ef50b6f16fc63122c79f589349c524"
+      }
     }
   }
 }
