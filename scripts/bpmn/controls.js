@@ -230,9 +230,11 @@ function securedSteps(approval, index, context, budget) {
   }
   budget.left -= targets.length;
   const steps = new Set([...new Set(targets)].flatMap((step) => performedSteps(step, context, budget)));
+  const allAutomatic = !steps.size;
   steps.delete(approval);
   for (const step of steps) if (isInside(step, approval)) steps.delete(step);
   if (budget.left < 0) return spent();
+  if (!steps.size && !reasons.length) reasons.push(allAutomatic ? 'the steps it secures are all automatic' : 'no other step is secured');
   return { steps: [...steps].sort((a, b) => a.order - b.order), reasons };
 }
 

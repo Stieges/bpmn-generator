@@ -109,6 +109,35 @@ describe('what is not compared', () => {
   });
 });
 
+describe('nothing left to compare', () => {
+  const automatic = { id: 'u', type: 'subProcess', name: 'Bestand buchen', isExpanded: true, lane: 'L1',
+    nodes: [{ id: 'si', type: 'startEvent', name: 'Start' }, { id: 'auto', type: 'serviceTask', name: 'Bestand zählen' }, { id: 'ei', type: 'endEvent', name: 'Ende' }], edges: flow('si', 'auto', 'ei') };
+  const onlyAutomatic = { k01: [], hints: [{ code: 'H32', message: undecided('f', 'the steps it secures are all automatic'), elements: ['f'] }] };
+
+  test('a subprocess of automatic steps only: H32, with secures and without', () => {
+    expect(run(chain([automatic, user('f', 'L1', approval({ secures: ['u'] }))]))).toEqual(onlyAutomatic);
+    expect(run(chain([automatic, user('f', 'L1', approval())]))).toEqual(onlyAutomatic);
+    expect(run(chain([user('a', 'L2'), automatic, user('f', 'L1', approval())]))).toEqual({ k01: [], hints: [] }); // one step is left
+  });
+
+  test('the same in format 2.2', async () => {
+    const catalog = { actors: [{ id: 'desk', name: 'Ausleihe', kind: 'role' }] };
+    const assignments = [{ type: 'D', actor: 'desk' }];
+    for (const control of [{ type: 'approval', secures: ['u'] }, { type: 'approval' }]) {
+      const { lane, ...u } = automatic;
+      const nodes = [{ id: 's', type: 'startEvent', name: 'Start' }, { ...u, assignments }, { id: 'f', type: 'userTask', name: 'Bestand prüfen', assignments, control }, { id: 'e', type: 'endEvent', name: 'Ende' }];
+      const { validation } = await runPipeline({ $schemaVersion: '2.2', catalog: 'c.json', id: 'P', name: 'P', nodes, edges: flow('s', 'u', 'f', 'e') }, { catalog });
+      expect(validation.errors).toEqual([]);
+      expect(judged(validation, validation.hints)).toEqual(onlyAutomatic);
+    }
+  });
+
+  test('an approving subprocess that names only its own steps: H32', () => {
+    const f = { id: 'f', type: 'subProcess', name: 'Bestand prüfen', isExpanded: true, lane: 'L1', nodes: [user('x')], edges: [], ...approval({ secures: ['x'] }) };
+    expect(texts(run(chain([user('a', 'L1'), f])).hints)).toEqual([undecided('f', 'no other step is secured')]);
+  });
+});
+
 describe('only activities count as secured steps', () => {
   const lc = (secures, ...more) => { const m = chain([user('a', 'L2'), user('f', 'L1', approval({ secures }))]); m.nodes.push(...more); return m; };
   const other = (type, lane, more) => ({ id: 'd', type, name: 'Antrag', ...(lane && { lane }), ...more });
