@@ -565,16 +565,35 @@ describe('mergeTasks', () => {
     expect(() => applyMergeTasks(marked, params)).toThrow(/control/);
   });
 
-  test('ein weggebuendelter Schritt, den eine Freigabe in secures nennt, bleibt dort stehen; K01 meldet das als H32', () => {
-    const secured = { ...lcMerge,
-      nodes: [...lcMerge.nodes, { id: 'f', type: 'userTask', name: 'Daten prüfen', lane: 'L', control: { type: 'approval', secures: ['m2'] } }],
-      edges: [...lcMerge.edges.filter(e => e.source !== 'm2'), { id: 'n1', source: 'm2', target: 'f' }, { ...lcMerge.edges.find(e => e.source === 'm2'), source: 'f' }] };
-    const r = applyMergeTasks(secured, { nodeIds: ['m1', 'm2'], name: 'Daten erfassen und sichern' });
-    expect(r.warnings).toEqual([]);
-    expect(r.lc.nodes.find(n => n.id === 'f').control.secures).toEqual(['m2']);
-    const hints = [];
-    runRules(r.lc, null, undefined, { hints });
-    expect(hints.filter(h => h.code === 'H32').map(h => h.message)).toEqual([expect.stringContaining('secures names "m2", which is no step')]);
+  describe('Freigabe ausserhalb der Kette, die Schritte der Kette in secures nennt', () => {
+    const params = { nodeIds: ['m1', 'm2'], name: 'Daten erfassen und sichern' };
+    const k01 = (lc) => runRules(lc).warnings.filter(w => /Approval step/.test(w));
+    /** s → m1 → m2 → f → …, `f` gibt `secures` frei. */
+    const securedBy = (secures) => ({ ...lcMerge,
+      nodes: [...lcMerge.nodes, { id: 'f', type: 'userTask', name: 'Daten prüfen', lane: 'L', control: { type: 'approval', ...(secures && { secures }) } }],
+      edges: [...lcMerge.edges.filter(e => e.source !== 'm2'), { id: 'n1', source: 'm2', target: 'f' }, { ...lcMerge.edges.find(e => e.source === 'm2'), source: 'f' }] });
+
+    test.each([[['m2']], [['m1', 'm2']]])('verweigert, wenn secures %j einen Schritt nennt, der wegfiele — der K01-Befund ginge verloren', (secures) => {
+      const lc = securedBy(secures);
+      expect(k01(lc)).toHaveLength(1);
+      const r = previewMergeTasks(lc, params);
+      expect(r.feasible).toBe('none');
+      expect(r.reason).toMatch(/secures.*\(f\)/);
+      expect(() => applyMergeTasks(lc, params)).toThrow(/secures/);
+    });
+
+    test.each([['der bleibende Schritt', ['m1']], ['kein Schritt', undefined]])('bündelt, wenn %s in secures steht; der K01-Befund bleibt', (_, secures) => {
+      const r = applyMergeTasks(securedBy(secures), params);
+      expect(k01(r.lc)).toEqual([expect.stringContaining('"m1"')]);
+    });
+
+    test('verweigert auch, wenn die Freigabe in einem anderen Pool oder in einem Unterprozess liegt', () => {
+      const approval = { id: 'f', type: 'userTask', name: 'Daten prüfen', control: { type: 'approval', secures: ['m2'] } };
+      const inPool = { pools: [lcMerge, { id: 'Q', nodes: [approval], edges: [] }] };
+      const inSubprocess = { ...lcMerge, nodes: [...lcMerge.nodes,
+        { id: 'sub', type: 'subProcess', name: 'Prüfung', isExpanded: true, nodes: [{ id: 'sub2', type: 'subProcess', nodes: [approval], edges: [] }], edges: [] }] };
+      for (const lc of [inPool, inSubprocess]) expect(previewMergeTasks(lc, params).reason).toMatch(/secures.*\(f\)/);
+    });
   });
 
   test('preview verweigert bei weniger als zwei Schritten', () => {
