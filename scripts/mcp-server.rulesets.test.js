@@ -101,6 +101,10 @@ describe('the argument rules', () => {
     expect(await refusal({ rules: 'kunde-x' })).toBe('rule set "kunde-x" is found in two places');
     expect(await refusal({ rules: 'out' })).toBe('rule set "out" points outside its folder');
     for (const rules of ['controls', 'shadow']) expect(await refusal({ rules })).toBe('rule set name "controls" is reserved for a shipped set; no other folder can shadow it');
+    // A shipped set takes a way of its own: it is found, but a folder of the operator has its name too.
+    configureRuleSets({ rulesDirs: [writeSetTree({ 'generator-dmn/set.json': kx({ set: 'generator-dmn' }) })], defaultRules: null });
+    expect(await refusal({ rules: 'generator-dmn' })).toBe('rule set name "generator-dmn" is reserved for a shipped set; no other folder can shadow it');
+    configureRuleSets({ rulesDirs: [dir, twin], defaultRules: null });
 
     const view = `rulesets-paths-${process.pid}`;
     const file = join(viewsDirPath(), `${view}-view.json`);
