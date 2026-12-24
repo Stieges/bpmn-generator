@@ -283,7 +283,7 @@ Scenario subsystem (scripts/scenarios/) — opt-in, not reached by runPipeline
                                gateways only, not DMN — see the module doc for why.)
   pipeline.js                ← collaboration.js, decision-table.js, bridge.js, format.js,
                                ../bpmn/scenario-rules.js, ../dmn/scenario-rules.js,
-                               ../cross/rules.js, ../dmn/load-decisions.js
+                               ../cross/rules.js, ../dmn/load-decisions.js, ../shared/rule-sets.js
                                (runScenarioPipeline — Orchestrator + CLI, mirrors
                                dmn/pipeline.js's idiom. Always routes through the
                                collaboration pair (enumerateCollaboration /
@@ -468,7 +468,7 @@ membership instead of coordinates.
 | `scripts/scenarios/format.js` | `formatScenarioResult` / `formatCollaborationResult` — the presentation layer over `enumerate.js`/`collaboration.js`'s output: a complete JSON view (every scenario tagged with its decision sequence, group key, happy-path distance) and a grouped, capped Markdown view. Decision labels are recovered from `t_<gw>_choice_<i>` transition ids against the process's own flattened edges (only XOR/inclusive-gateway SPLITs count, never a merge or pass-through). Happy path is `isHappyPath`-marked when declared, else a deterministic BFS fallback (`deriveHappyPathEdges`) excluding backward and boundary-event-adjacent edges — the output always says which. Grouping key is BPMN gateways only, not DMN choices (see the module doc). Cap in `config.json → scenarios.format.maxGroupsRendered` |
 | `scripts/scenarios/decision-table.js` | `analyzeDecisionTable(table)` — DMN hit-policy-aware branching (UNIQUE exact, FIRST/PRIORITY overestimated-and-flagged, COLLECT/ANY/RULE ORDER/OUTPUT ORDER aggregated not branched) plus gap/overlap analysis over a Decision-Core table's `when`/`then` FEEL-subset text (numbers, dates, strings, intervals, enumerations, `-` wildcard). A column outside that grammar makes its whole rule "unanalyzable", never guessed at column-by-column. Cap in `config.json → scenarios.decisionTable.maxPartitionCells` |
 | `scripts/scenarios/bridge.js` | `resolveBridge(lc, decisionCores)` — resolves every BPMN `decisionRef` occurrence (recursive walk into subprocess/transaction children) against every Decision-Core document's decision tables, by id. Three outcomes per occurrence: `resolved` (exactly one match), `unresolved` (none), `ambiguous` (more than one distinct Decision-Core document claims the same id). A static pre-pass, no per-firing lookup during enumeration |
-| `scripts/bpmn/scenario-rules.js` | SC01 (a branch of an acyclic XOR split no scenario takes) and SC06 (improper completion at a scenario's shared sink) — the BPMN rule set's `scenario` partition; `findAcyclicDecisionGateways`; `runBpmnScenarioRules(context)`. Severity from the ontology (WARNING), not profile-switchable. Its header carries the full rationale for all six SC rules |
+| `scripts/bpmn/scenario-rules.js` | SC01 (a branch of an acyclic XOR split no scenario takes) and SC06 (improper completion at a scenario's shared sink) — the BPMN rule set's `scenario` partition; `findAcyclicDecisionGateways`; `runBpmnScenarioRules(context)`. Severity from the ontology (WARNING); a rule set switches it, a profile does not. Its header carries the full rationale for all six SC rules |
 | `scripts/dmn/scenario-rules.js` | SC04 (decision-table gap) and SC05 (overlap under UNIQUE) — the DMN rule set's `scenario` partition; `tableAnalysisKey(link)` (the exact key `context.tableAnalyses` must be indexed by), `countSkippedTableAnalyses`, `runDmnScenarioRules(context)` |
 | `scripts/cross/rules.js` | SC02/SC03 — the cross-notation rule set (layer `consistency`): a `decisionRef` that resolves to no / to several Decision-Core decisions; `runCrossRules(context)`. Names no notation itself |
 | `scripts/scenarios/pipeline.js` | `runScenarioPipeline(lc, decisionCores, options)` — Orchestrator + CLI + Public API for the scenario-enumeration subsystem, mirroring `dmn/pipeline.js`'s idiom; always routes through `enumerateCollaboration`/`formatCollaborationResult`, even for a pool-less `lc` (the plain single-process `enumerateScenarios`/`formatScenarioResult` pair is never called, since it would silently drop SC06 coverage — see the module's own doc comment), resolves the bridge, analyzes every resolved table, formats, then judges — integration only, no new computation; `runScenarioRules(context)` calls the three scenario rule modules and sorts their findings by rule id (stable), `scenarioJsonText(result)` is the exact CLI JSON |
@@ -910,8 +910,8 @@ rule sets override them.
 |-------|-----------------|-------|-------|
 | consistency | WARNING | SC02, SC03 | A BPMN `decisionRef` that resolves to no DMN decision, or to more than one |
 
-SC01–SC06 run only in the scenario pipeline (`scripts/scenarios/pipeline.js`), which takes no
-profile — they are not profile-switchable yet (see Known Limitations).
+SC01–SC06 run only in the scenario pipeline (`scripts/scenarios/pipeline.js`), which takes a
+rule set (`rules`) but no rule profile — a profile cannot switch them (see Known Limitations).
 
 Every rule-count claim in the docs names its rule set right at the number — "42 BPMN rules, 5
 layers", "19 DMN rules, 3 layers", "2 cross-notation rules, 1 layer" (German: "42 BPMN-Regeln in 5
@@ -1195,7 +1195,8 @@ node scenarios/pipeline.js input.json --decisions table.dmn
   `config.json` applies, etc.) are enforced by review convention, not tooling (#32)
 - No test coverage collection or threshold gate — `npm test -- --coverage` works, nothing runs it
   in CI or reports the result (#33)
-- SC01–SC06 are not profile-switchable: the scenario pipeline takes no profile. A profile that turns
+- SC01–SC06 are not profile-switchable: the scenario pipeline takes a rule set (option `rules` of
+  `runScenarioPipeline`, not yet its CLI) but no profile. A profile that turns
   off the BPMN `workflow_net` layer (`rules/default-profile.json` does) or the DMN `semantics` layer
   silences WF01–WF03 resp. D06–D08 in the main pipeline, but the scenario pipeline still reports
   SC01/SC06 resp. SC04/SC05, which sit in those layers

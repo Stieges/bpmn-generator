@@ -316,7 +316,7 @@ bpmn-generator/
 
 ## Rule Engine
 
-42 BPMN rules across 5 layers with configurable severity via JSON profiles (SC01 and SC06 run in the scenario pipeline and are not profile-switchable yet). The authoritative catalog lives in [`references/fachliches-regelwerk.md`](references/fachliches-regelwerk.md); this README does not duplicate per-rule descriptions.
+42 BPMN rules across 5 layers with configurable severity via JSON profiles (SC01 and SC06 run in the scenario pipeline and cannot be switched by a profile). The authoritative catalog lives in [`references/fachliches-regelwerk.md`](references/fachliches-regelwerk.md); this README does not duplicate per-rule descriptions.
 
 | Layer | Severity | Rules | Examples |
 |-------|----------|-------|----------|
@@ -858,7 +858,7 @@ node scenarios/pipeline.js input.json output --strict
 It reports six rules, SC01–SC06: a branch no scenario takes (SC01), a `decisionRef` that resolves to
 no or to several DMN decisions (SC02/SC03, the cross-notation rule set), a decision-table gap or an
 overlap under hit policy UNIQUE (SC04/SC05), and improper completion (SC06). The scenario pipeline
-takes no rule profile, so these rules are not profile-switchable yet. Bounds live in
+takes no rule profile; a rule set (library option `rules` of `runScenarioPipeline`) switches them. Bounds live in
 `config.json → scenarios`.
 
 ## DMN Support (opt-in)

@@ -2,7 +2,7 @@
  * BPMN scenario rules — SC01 and SC06, the two rules of the BPMN rule set that run in the scenario
  * pipeline (scripts/scenarios/pipeline.js) instead of in runRules. Their layer (workflow_net) and
  * default severity come from references/rulesets/ via buildRuleCatalog, and their texts stand there
- * too; they are not profile-switchable yet, because the scenario pipeline takes no profile. The scenario results
+ * too. The scenario pipeline takes a rule set that switches them, but no profile. The scenario results
  * arrive as `context`; nothing here imports from scripts/scenarios/.
  *
  * The rationale below was written for all six SC rules when they lived together in

@@ -16,8 +16,9 @@
  *   - BEF4LLM (Kourani et al., 2025)
  */
 
-import { loadRuleProfile, isRuleEnabled, getEffectiveSeverity, auditProfile, assertRuleProfile, carryProvenance, ProfileRejectedError } from '../shared/rule-profile.js';
+import { loadRuleProfile, isRuleEnabled, getEffectiveSeverity, auditProfile, assertRuleProfile, carryProvenance, resolvedSetOf, ProfileRejectedError } from '../shared/rule-profile.js';
 import { buildRuleCatalog, profileContext } from '../shared/rule-catalog.js';
+import { registerRule } from '../shared/rule-register.js';
 import { optimizationParams, paramsFor } from '../shared/rule-sets.js';
 import {
   isEvent, isGateway, isBoundaryEvent, isArtifact, isContainerNode, CONTAINER_TYPES, TASK_TYPES,
@@ -1578,6 +1579,12 @@ function resolveRuleProfile(given = null, mode = 'document') {
   return profileForMode(typeof given === 'string' ? loadRuleProfile(given) : given, mode);
 }
 
+/** A registered rule the catalog leaves out (`export: false`), in the form of a catalog entry. */
+function uncataloguedRule(id) {
+  const { layer, severity } = registerRule(id);
+  return { id, layer, defaultSeverity: severity };
+}
+
 /**
  * Run all rules against a Logic-Core document.
  * @param {object} lc - Logic-Core JSON
@@ -1633,9 +1640,9 @@ function runRules(lc, profile = null, catalog = RULES, { withFindings = false, w
     const maxStates = wfOptions.maxStates ?? paramsFor('WF03', profile).maxStates;
     const wfResult = checkWorkflowNetSoundness(lc, { ...wfOptions, maxStates });
     for (const issue of wfResult.issues) {
-      // Map WF rule severity through profile overrides; WF_OR and WF_LIMIT have no catalogue entry
-      // and keep their own severity (INFO)
-      const wfRule = catalog.find(r => r.id === issue.rule);
+      // Map WF rule severity through profile overrides. WF_OR and WF_LIMIT have no catalogue entry:
+      // a rule set can name them, a profile cannot, and they keep their own severity (INFO)
+      const wfRule = catalog.find(r => r.id === issue.rule) ?? (resolvedSetOf(profile) && uncataloguedRule(issue.rule));
       const severity = wfRule ? getEffectiveSeverity(wfRule, profile) : issue.severity;
       if (severity === 'OFF') continue;
       if (severity === 'ERROR') errors.push(issue.message);
@@ -1651,7 +1658,11 @@ function runRules(lc, profile = null, catalog = RULES, { withFindings = false, w
   const optimizationEnabled = profile?.layers?.optimization?.enabled === true;
   if (optimizationEnabled) {
     const optResult = runOptimizationAnalysis(lc, optimizationParams(profile));
-    advisories.push(...optResult.advisories);
+    const on = (id) => {
+      const rule = catalog.find((r) => r.id === id);
+      return !rule || isRuleEnabled(rule, profile);
+    };
+    advisories.push(...optResult.advisories.filter((a) => on(a.id)));
     metrics.optimization = optResult.metrics;
   }
 

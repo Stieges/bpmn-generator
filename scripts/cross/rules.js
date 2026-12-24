@@ -4,7 +4,7 @@
  * register (references/rulesets/generator-cross/) both have the notation `cross` and the layer
  * `consistency` ("Consistency between notations"). Texts and default severity stand there too. They run in the scenario pipeline
  * (scripts/scenarios/pipeline.js), read the bridge result from `context`, import nothing from
- * bpmn/, dmn/ or scenarios/, and are not profile-switchable yet. Severity rationale:
+ * bpmn/, dmn/ or scenarios/, and are switched by a rule set, not by a profile. Severity rationale:
  * scripts/bpmn/scenario-rules.js.
  */
 

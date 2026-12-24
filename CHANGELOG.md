@@ -79,6 +79,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The obstacle-aware router tests each step of its search grid once instead of once per direction it is reached from. Same routes. With the larger grid above included, the widest measured stages take a third to a half of the time they took before (ten routes in the lane view: 82 s to 36 s).
 - Docs: P01 threshold is 50 elements (7PMG G7), not 30; M02, P02 and P03 sources now match the code.
 - P01–P03 read their threshold with `??` instead of `||`; a threshold of 0 no longer falls back to the default. A rule profile cannot carry a threshold, so no existing output changes.
+- **Behaviour change of existing output, only for profiles that switched O rules off:** switching off O01–O04 (rule profile or rule set) now drops their advisories; before, they were still listed. `metrics.optimization` stays.
+- A rule set switches SC01–SC06 and sets their severity in `runScenarioPipeline` (option `rules`, a name with `rulesDirs`), and WF_OR and WF_LIMIT in the workflow-net check. Switching WF_LIMIT off removes the finding only: `metrics.workflowNet[<process>].truncated` still says that the search stopped.
 
 ### Security
 
