@@ -1,0 +1,127 @@
+// Drill-down splits a model into a parent diagram, where an expanded subprocess is a collapsed box
+// without content, and one diagram per subprocess. An association can have its ends on both sides
+// of that split.
+import { describe, test, expect } from '@jest/globals';
+import { collapseSubProcesses, extractSubProcessAsLogicCore, generateDiagramSet } from './pipeline.js';
+
+function library({ associations, expanded = true } = {}) {
+  return {
+    pools: [{
+      id: 'P', name: 'Bibliothek', lanes: [{ id: 'L', name: 'Theke' }],
+      nodes: [
+        { id: 's', type: 'startEvent', name: 'Buch gewünscht', lane: 'L' },
+        { id: 'sub', type: 'subProcess', name: 'Buch ausleihen', lane: 'L', isExpanded: expanded,
+          nodes: [
+            { id: 'a', type: 'startEvent', name: 'Ausleihe begonnen' },
+            { id: 't', type: 'userTask', name: 'Ausweis prüfen' },
+            { id: 'inner', type: 'subProcess', name: 'Buch verbuchen', isExpanded: true,
+              nodes: [
+                { id: 'ia', type: 'startEvent', name: 'Verbuchung begonnen' },
+                { id: 'deep', type: 'userTask', name: 'Leihfrist eintragen' },
+                { id: 'iz', type: 'endEvent', name: 'Buch verbucht' },
+              ],
+              edges: [{ id: 'j1', source: 'ia', target: 'deep' }, { id: 'j2', source: 'deep', target: 'iz' }] },
+            { id: 'z', type: 'endEvent', name: 'Ausleihe beendet' },
+            { id: 'noteIn', type: 'textAnnotation', name: 'Nur mit Lichtbild' },
+          ],
+          edges: [
+            { id: 'i1', source: 'a', target: 't' }, { id: 'i2', source: 't', target: 'inner' },
+            { id: 'i3', source: 'inner', target: 'z' },
+          ] },
+        { id: 'e', type: 'endEvent', name: 'Buch ausgeliehen', lane: 'L' },
+        { id: 'note', type: 'textAnnotation', name: 'Ausweis muss gültig sein', lane: 'L' },
+        { id: 'card', type: 'dataObjectReference', name: 'Ausweis', lane: 'L' },
+      ],
+      edges: [{ id: 'f1', source: 's', target: 'sub' }, { id: 'f2', source: 'sub', target: 'e' }],
+    }],
+    ...(associations ? { associations } : {}),
+  };
+}
+
+const collapsed = (associations, opts) => collapseSubProcesses(library({ associations, ...opts })).associations;
+
+describe('collapseSubProcesses: an association into a subprocess that loses its content', () => {
+  test('a note outside linked to a step inside is linked to the subprocess', () => {
+    expect(collapsed([{ id: 'as1', source: 'note', target: 't' }])).toEqual([{ id: 'as1', source: 'note', target: 'sub' }]);
+  });
+
+  test('the same with the step as source, and a directed link of a data object keeps its direction', () => {
+    expect(collapsed([{ id: 'as1', source: 't', target: 'note' }, { id: 'as2', source: 'card', target: 't', directed: true }]))
+      .toEqual([{ id: 'as1', source: 'sub', target: 'note' }, { id: 'as2', source: 'card', target: 'sub', directed: true }]);
+  });
+
+  test('a step two levels down: the subprocess that is left in the parent stands for it', () => {
+    expect(collapsed([{ id: 'as1', source: 'note', target: 'deep' }])).toEqual([{ id: 'as1', source: 'note', target: 'sub' }]);
+  });
+
+  test('a note inside is gone with the content, and so is its link to a step outside', () => {
+    expect(collapsed([{ id: 'as1', source: 'noteIn', target: 'e' }])).toEqual([]);
+  });
+
+  test('a link with both ends inside is left to the diagram of the subprocess', () => {
+    expect(collapsed([{ id: 'as1', source: 'noteIn', target: 't' }])).toEqual([]);
+  });
+
+  test('two links of one note into the same subprocess become one', () => {
+    expect(collapsed([{ id: 'as1', source: 'note', target: 't' }, { id: 'as2', source: 'note', target: 'deep' }]))
+      .toEqual([{ id: 'as1', source: 'note', target: 'sub' }]);
+  });
+
+  test('a link the note already has to the subprocess is not doubled, wherever it stands in the list', () => {
+    expect(collapsed([{ id: 'as1', source: 'note', target: 't' }, { id: 'as2', source: 'note', target: 'sub' }]))
+      .toEqual([{ id: 'as2', source: 'note', target: 'sub' }]);
+  });
+
+  test('links that do not touch the removed content stay as written, doubles included', () => {
+    const written = [{ id: 'as1', source: 'note', target: 'e' }, { id: 'as2', source: 'note', target: 'e' }, { id: 'as3', source: 'card', target: 'sub' }];
+    expect(collapsed(written)).toEqual(written);
+  });
+
+  test('a subprocess that is collapsed in the model keeps its content, so the link stays', () => {
+    const written = [{ id: 'as1', source: 'note', target: 't' }];
+    expect(collapsed(written, { expanded: false })).toEqual(written);
+  });
+
+  test('a model without associations gets none', () => {
+    expect(collapseSubProcesses(library())).not.toHaveProperty('associations');
+  });
+});
+
+describe('extractSubProcessAsLogicCore: associations of the content', () => {
+  test('a link with both ends inside comes along, at any depth; one that leaves the subprocess does not', () => {
+    const lc = library({ associations: [
+      { id: 'as1', source: 'noteIn', target: 't' }, { id: 'as2', source: 'noteIn', target: 'deep' },
+      { id: 'as3', source: 'note', target: 't' }, { id: 'as4', source: 'noteIn', target: 'sub' },
+    ] });
+    expect(extractSubProcessAsLogicCore(lc, 'sub').associations).toEqual([
+      { id: 'as1', source: 'noteIn', target: 't' }, { id: 'as2', source: 'noteIn', target: 'deep' },
+    ]);
+    expect(extractSubProcessAsLogicCore(lc, 'inner')).not.toHaveProperty('associations');
+  });
+
+  test('without such a link the result has no associations key', () => {
+    expect(Object.keys(extractSubProcessAsLogicCore(library(), 'sub'))).toEqual(['pools']);
+  });
+});
+
+describe('generateDiagramSet: no reference to an element the diagram does not have', () => {
+  const refs = (xml) => [...xml.matchAll(/<bpmn:association\b[^>]*sourceRef="([^"]*)"[^>]*targetRef="([^"]*)"/g)].map((m) => [m[1], m[2]]);
+
+  test('parent and child diagrams of a model with links across the split', async () => {
+    const set = await generateDiagramSet(library({ associations: [
+      { id: 'as1', source: 'note', target: 't' }, { id: 'as2', source: 'card', target: 'deep', directed: true },
+      { id: 'as3', source: 'noteIn', target: 'e' }, { id: 'as4', source: 'noteIn', target: 't' },
+    ] }), {});
+    expect(refs(set.parent.bpmnXml)).toEqual([['note', 'sub'], ['card', 'sub']]);
+    expect(refs(set.subProcesses.sub.bpmnXml)).toEqual([['noteIn', 't']]);
+    expect(refs(set.subProcesses.inner.bpmnXml)).toEqual([]);
+    for (const result of [set.parent, ...Object.values(set.subProcesses)]) {
+      expect(result.bpmnXml).not.toContain('undefined');
+      expect(result.validation.errors).toEqual([]);
+      expect(result.validation.xmlWarnings).toEqual([]);
+    }
+    // Drawn, not only written: each association has its edge in the diagram.
+    expect(set.parent.bpmnXml.match(/<bpmndi:BPMNEdge[^>]*bpmnElement="as[12]"/g)).toHaveLength(2);
+    expect(set.subProcesses.sub.bpmnXml.match(/<bpmndi:BPMNEdge[^>]*bpmnElement="as4"/g)).toHaveLength(1);
+  }, 60000);
+});

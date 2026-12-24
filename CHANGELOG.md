@@ -85,6 +85,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Drill-down: an association across the split no longer makes the parent file invalid.** With `--drill-down` (MCP `drillDown`, the library's `generateDiagramSet`), an association between a note, group or data object in the parent and a step inside an expanded subprocess was written with `sourceRef="undefined"` or `targetRef="undefined"`, and one between two elements inside the subprocess was in no diagram at all.
+  - In the parent the association now points at the collapsed subprocess; a second one of the same note into the same subprocess is left out.
+  - The diagram of a subprocess has the associations whose two ends lie inside it.
+  - An association of a note inside the subprocess to a step outside is in neither diagram, as before; the single diagram shows it.
+
 - The prompts of the modeler agent (`orchestrate` with an LLM) take the names, findings and feedback put into them as text. Before, `$'`, `` $` `` or `$&` in one of them was read as a replacement pattern and copied the template in again (a model of 1 KB gave a prompt of 5.85 MB), and a placeholder such as `{{CURRENT_JSON}}` in a finding was filled in. A prompt without such text is unchanged.
 - The hints H10, H11 and H12 quote a `language` tag of more than 35 characters cut. H10 and H11 come once per event, so a model with a very long tag swelled its own answer (300 KB on 400 events gave 121 MB). A shorter tag reads as before.
 - Both importers keep a derived join gateway that someone moved to another lane than that of the node it leads to (or whose node was moved away from it). Before, the join from `joinGateways` was folded away and the move lost without a hint. An untouched file imports as before.
