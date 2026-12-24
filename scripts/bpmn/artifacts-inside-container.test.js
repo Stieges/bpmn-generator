@@ -160,6 +160,18 @@ describe('an artifact at the border of an expanded subprocess', () => {
 
   // The note in the folded step has no place of its own and ends up below everything (a known limit). In
   // the wider layout it would also leave the pool, so the group stays where it is.
+  test.each([['beside', {}], ['inside', {}], ['inside', { nodes: [], edges: [] }]])('an empty expanded subprocess %s the one that gets the room (%j)', async (where, content) => {
+    const empty = { id: 'empty', type: 'subProcess', name: 'Empty', isExpanded: true, ...content };
+    const lc = lending(printing([note('n'), ...(where === 'inside' ? [empty] : [])]), [link('n', 'in')]);
+    if (where === 'beside') {
+      lc.nodes.push(empty);
+      lc.edges = [['start', 'sub'], ['sub', 'empty'], ['empty', 'end']].map(flow);
+    }
+    const { coords, findings } = await layout(lc);
+    expect(findings).toEqual([]);
+    expect(inside(coords.sub, coords.n)).toBe(true);
+  });
+
   test('a further layout with as many errors is not used', async () => {
     const at = (type, id, name) => ({ id, type, name });
     const box = (id, name, nodes, edges) => ({ id, type: 'subProcess', name, isExpanded: true, nodes, edges: edges.map(flow) });
