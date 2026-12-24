@@ -26,6 +26,7 @@ import { isMainModule } from '../shared/entry-point.js';
 import { removeDerivedElements, DERIVED_JOIN_FLOW } from './derivations.js';
 import { EXTENSION_NS } from '../shared/utils.js';
 import { LANGUAGE_TAG } from './naming/index.js';
+import { controlFromAttributes, securedDataToSteps } from './control-xml.js';
 
 // ═══════════════════════════════════════════════════════════════
 // Simple XML parser (no dependencies, handles BPMN subset)
@@ -130,12 +131,12 @@ async function bpmnToLogicCore(xml) {
   } catch {
     return bpmnToLogicCoreLegacy(xml);
   }
-  return withModelLanguage(removeDerivedElements(raw), xml);
+  return withModelLanguage(securedDataToSteps(removeDerivedElements(raw)), xml);
 }
 
 /** Legacy sync parser (custom XML parser, kept for fallback/comparison). */
 function bpmnToLogicCoreLegacy(xml) {
-  return withModelLanguage(removeDerivedElements(readLegacy(xml)), xml);
+  return withModelLanguage(securedDataToSteps(removeDerivedElements(readLegacy(xml))), xml);
 }
 
 /** `result` with `language` as its last key when the XML carries a valid `bg:language`; else unchanged. */
@@ -533,6 +534,12 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
     // system — same extensionElements. The text node is already decoded by `parseElement`.
     const systemEl = findChild(findChild(child, 'extensionElements'), 'system');
     if (systemEl?.text) node.system = systemEl.text;
+
+    // control — by namespace, as moddle-import.js reads it: under a prefix bound on `definitions` or
+    // on the element itself.
+    const controlEl = findChildren(findChild(child, 'extensionElements'), 'control')
+      .find((c) => [...prefixes, ...extensionPrefixes(c.attrs)].includes(c.tag.split(':')[0]));
+    if (controlEl) node.control = controlFromAttributes(controlEl.attrs);
 
     // derived — the view marker, read only while the element and its onward flow are as the
     // writer left them; see readDerivedMarkerFromDom.

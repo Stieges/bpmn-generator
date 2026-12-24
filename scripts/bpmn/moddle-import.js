@@ -10,6 +10,7 @@ import { BpmnModdle } from 'bpmn-moddle';
 import { OMG_NODE_FIELD_SCOPE, SUPPORTED_NODE_TYPES, MARKER_BY_EVENT_DEFINITION, isEvent } from './types.js';
 import { DERIVED_JOIN_FLOW } from './derivations.js';
 import { EXTENSION_NS } from '../shared/utils.js';
+import { controlFromAttributes } from './control-xml.js';
 import { MARKER_NONE } from './naming/markers.js';
 import { collectDocumentIds } from './topology.js';
 
@@ -584,6 +585,12 @@ function convertProcess(proc, partMap, expandedIds = new Set(), prefixes = []) {
     const systemEl = (el.extensionElements?.values ?? [])
       .find(v => v.$type?.split(':').pop() === 'system');
     if (systemEl?.$body) node.system = systemEl.$body;
+
+    // control — the marking of an approval. By namespace, not by local name alone: "control" is a
+    // name other tools use for elements of their own.
+    const controlEl = (el.extensionElements?.values ?? [])
+      .find(v => localName(v) === 'control' && v.$descriptor?.ns?.uri === EXTENSION_NS);
+    if (controlEl) node.control = controlFromAttributes(controlEl);
 
     // derived — the marker a view's element carries (bpmn-xml.js), read only while the element and
     // its onward flow are still as the writer left them. removeDerivedElements in derivations.js

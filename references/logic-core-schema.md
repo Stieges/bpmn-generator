@@ -827,6 +827,9 @@ diagram can be read back:
 - `<bg:system ref="sys_ordersystem">Bestellsystem</bg:system>` in the `extensionElements` of a task with a
   `system`: the catalogue id in `ref`, the system's name as text (a 1.x model writes the same element
   without `ref`);
+- `<bg:control type="approval" secures="erfassen pruefen" risk="…" sameRoleAllowed="true" compensatingControl="…"/>`
+  in the `extensionElements` of an activity with a `control` (any format): the step ids separated by
+  blanks, a data item (2.2) as `securesData="d_order"` instead; only the fields that are set;
 - `<bg:derived by="role" actor="sb_einkauf">lane</bg:derived>` in the `extensionElements` of a
   formed lane (`by` is `role`, `unit` or `system`; the lane of a system carries `system="sys_ordersystem"`
   instead of `actor`);

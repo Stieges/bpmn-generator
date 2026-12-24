@@ -24,7 +24,7 @@ Used as a Claude Code Skill (SKILL.md) — the LLM extracts Logic-Core JSON from
 
 ## Architecture
 
-7 top-level scripts (standalone tooling) + 47 bpmn-pipeline + 20 dmn (growing) + 22 shared + 2 cross-notation + 7 agent +
+7 top-level scripts (standalone tooling) + 48 bpmn-pipeline + 20 dmn (growing) + 22 shared + 2 cross-notation + 7 agent +
 11 robustness + 6 scenarios (growing) modules under `scripts/`. Verify current inventory with
 `find scripts -name '*.js' -not -path '*/node_modules/*' -not -name '*.test.js' | wc -l`.
 
@@ -69,7 +69,10 @@ scripts/bpmn/ — Core Pipeline (run on every generate call)
     │                          fewest bends, then enter activities/events from the left (with
     │                          bendRuleLimits.sideBendBudget the other way round for forward flows); runs after
     │                          lane compaction, before edge-label repair and routeMessageFlows)
-    ├── bpmn-xml.js          ← types.js, ../shared/utils.js, constants.js, topology.js, icons.js, naming/index.js
+    ├── bpmn-xml.js          ← types.js, ../shared/utils.js, constants.js, topology.js, icons.js, naming/index.js, control-xml.js
+    ├── control-xml.js       (no deps — controlAttributes, controlFromAttributes: `control` as the element bg:control, one place
+    │                          for the writer and both importers; securedDataToSteps: an import turns a data item that a
+    │                          control secures into the steps that write it, since a 1.x model has no catalogue)
     ├── svg.js               ← types.js, ../shared/utils.js, constants.js, icons.js, coordinates.js
     ├── icons.js             ← constants.js, pathmap.js, naming/index.js (event/task icons, task markers, gateway
     │                          symbols, data shapes — element-relative, as bpmn-js 18.6.2 draws them; markerOf for the
