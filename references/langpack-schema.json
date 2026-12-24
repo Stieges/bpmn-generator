@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bpmn-generator.local/langpack.schema.json",
+  "title": "Language pack",
+  "description": "What a rule set changes in the word lists of one language (lang/<language>.json in the folder of the set, or `lang` of a set given inline). The lists of references/naming/<language>.json lie below, then come the packs of the sets the set extends.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "language",
+    "version"
+  ],
+  "properties": {
+    "language": {
+      "type": "string",
+      "maxLength": 35,
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+      "description": "The language of the pack, the one it is listed under."
+    },
+    "version": {
+      "type": "string",
+      "maxLength": 20,
+      "pattern": "^\\d+\\.\\d+(\\.\\d+)?$",
+      "description": "The version of the set the pack was written for; a set can ask for at least minimumLangpackVersion."
+    },
+    "wordOrder": {
+      "enum": [
+        "verb-last",
+        "verb-first"
+      ],
+      "description": "The word order M01 expects of a task name in this language."
+    },
+    "replace": {
+      "$ref": "#/$defs/lists",
+      "description": "Lists that take the place of the ones below."
+    },
+    "add": {
+      "$ref": "#/$defs/lists",
+      "description": "Words added to a list; a list that is not there yet is created."
+    },
+    "remove": {
+      "$ref": "#/$defs/lists",
+      "description": "Words taken out of a list. A word the list does not have is an error."
+    }
+  },
+  "$defs": {
+    "lists": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Za-z][A-Za-z0-9]{0,40}$"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]*$"
+        }
+      }
+    }
+  }
+}

@@ -28,71 +28,20 @@ import { canonicalJson } from './catalog.js';
 import { boundText } from './safe-text.js';
 import { CFG } from './utils.js';
 import {
-  NO_RULES_DIR, PROFILE_LIMITS, ProfileRejectedError, SEVERITY_RANK, attachResolvedSet, capMessages, describeSchemaError, exceedsBounds, isPlainObject, jsonErrorLocation,
-  loadRuleProfile, profileFileCandidates, quoteForMessage, readBoundedJsonText, resolvedSetOf,
+  NO_RULES_DIR, PROFILE_LIMITS, SEVERITY_RANK, attachResolvedSet, capMessages, isPlainObject, loadRuleProfile, profileFileCandidates,
+  quoteForMessage, resolvedSetOf,
 } from './rule-profile.js';
+import { RULESET_LIMITS, RuleSetRejectedError, assertBounds, assertSchema, plain, readJson, refuse } from './ruleset-input.js';
 
-/** Hard limits on rule set input. */
-export const RULESET_LIMITS = Object.freeze({
-  fileBytes: 262144,     // a set.json or a rule file, checked before it is read
-  inlineBytes: 262144,   // a set given as an object
-  extendsDepth: 8,
-  rulesPerSet: 500,
-  langpackBytes: 131072,
-  listEntries: 5000,     // entries of one language pack, over all its lists
-  depth: 8,              // object/array nesting
-});
+export { RULESET_LIMITS, RuleSetRejectedError };
 
 export const SET_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 const CHANNELS = ['library', 'mcp', 'http'];
 
-/** A rule set that is refused. A ProfileRejectedError, so that the HTTP API answers it with 400 `profile_error`. */
-export class RuleSetRejectedError extends ProfileRejectedError {
-  constructor(message) {
-    super(message);
-    this.name = 'RuleSetRejectedError';
-  }
-}
-
-const refuse = (message) => { throw new RuleSetRejectedError(message); };
-
-/** Text from a set inside a sentence, cut and masked like `quoteForMessage`, but without the quotes. */
-const plain = (value) => quoteForMessage(value).slice(1, -1);
-
 const ajv = new Ajv2020({ allErrors: true, strict: true });
 const validSet = ajv.compile(JSON.parse(readFileSync(rulesetSchemaPath(), 'utf8')));
 const validRule = ajv.compile(JSON.parse(readFileSync(ruleSchemaPath(), 'utf8')));
-
-function assertSchema(value, validate, who, kind) {
-  if (validate(value)) return;
-  const listed = validate.errors.slice(0, PROFILE_LIMITS.schemaErrors).map(describeSchemaError);
-  if (validate.errors.length > listed.length) listed.push(`… and ${validate.errors.length - listed.length} more`);
-  refuse(`${who} does not match the ${kind} schema: ${listed.join('; ')}`);
-}
-
-function assertBounds(value, who) {
-  const bound = exceedsBounds(value, RULESET_LIMITS);
-  if (bound) refuse(`${who} is ${bound}`);
-}
-
-function readJson(path, who) {
-  let text;
-  try {
-    text = readBoundedJsonText(path, { label: who, maxBytes: RULESET_LIMITS.fileBytes }).replace(/^\uFEFF/, '');
-  } catch (err) {
-    if (err instanceof ProfileRejectedError) refuse(err.message);
-    throw err;
-  }
-  let value;
-  try {
-    value = JSON.parse(text);
-  } catch (err) {
-    refuse(`${who} is not valid JSON at ${jsonErrorLocation(text, err)}`);
-  }
-  assertBounds(value, who);
-  return value;
-}
 
 // ─── Finding a set ───
 

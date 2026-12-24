@@ -8,6 +8,7 @@
   "required": [
     "language",
     "wordOrder",
+    "version",
     "verbs",
     "nounVerbHomographs",
     "participles",
@@ -26,6 +27,12 @@
         "verb-last",
         "verb-first"
       ]
+    },
+    "version": {
+      "type": "string",
+      "maxLength": 20,
+      "pattern": "^\\d+\\.\\d+(\\.\\d+)?$",
+      "description": "The generator version in which these data last changed."
     },
     "purpose": {
       "type": "string",

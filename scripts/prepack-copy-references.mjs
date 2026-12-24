@@ -33,7 +33,7 @@ const DEST_DIR = join(__dirname, 'references');
 // Keep in step with resource-paths.js — every file resolved there must be packed
 // here, or the published package throws on first import. The docs gate's
 // package-integrity check is what catches a mismatch.
-const FILES = ['input-schema.json', 'input-schema-v2.json', 'prompt-template.md', 'decision-core-schema.json', 'ontology.jsonld', 'rule-profile-schema.json', 'view-schema.json', 'catalog-schema.json', 'naming-schema.json', 'naming/en.json', 'naming/de.json', 'schemes/demi-scheme.json', 'schemes/raci-scheme.json', 'rule-schema.json', 'ruleset-schema.json'];
+const FILES = ['input-schema.json', 'input-schema-v2.json', 'prompt-template.md', 'decision-core-schema.json', 'ontology.jsonld', 'rule-profile-schema.json', 'view-schema.json', 'catalog-schema.json', 'naming-schema.json', 'naming/en.json', 'naming/de.json', 'schemes/demi-scheme.json', 'schemes/raci-scheme.json', 'rule-schema.json', 'ruleset-schema.json', 'langpack-schema.json'];
 // The rule register is copied as a whole folder: scripts/shared/rule-register.js reads the set files
 // and every rule file they list.
 const DIRS = ['rulesets'];
