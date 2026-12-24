@@ -70,6 +70,32 @@ describe('BPMN CLI', () => {
   });
 });
 
+describe('BPMN CLI, a result with errors', () => {
+  // simple-approval without a language and with an edge to nowhere, under a set of two languages (H30 per language).
+  const brokenModel = () => {
+    const lc = JSON.parse(readFileSync(bpmn, 'utf8'));
+    delete lc.language;
+    (lc.pools ? lc.pools[0] : lc).edges[0].target = 'nowhere';
+    const file = join(out, 'broken.json');
+    writeFileSync(file, JSON.stringify(lc));
+    return file;
+  };
+  const two = writeSetTree({ 'zwei/set.json': kx({ set: 'zwei', languages: ['de', 'en'] }) });
+
+  test.each([['the single diagram', []], ['--drill-down', ['--drill-down']]])('%s prints the hints of the set and exits 1', (_, flags) => {
+    const r = cli('./pipeline.js', [brokenModel(), 'blocked', '--rules=zwei', `--rules-dir=${two}`, ...flags]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('pipeline blocked');
+    expect(r.stdout.match(/^ℹ \[H30\] /gm)).toHaveLength(2);
+    expect(existsSync(join(out, 'blocked.bpmn'))).toBe(false);
+  });
+
+  test('without a set the same call prints no hint', () => {
+    const r = cli('./pipeline.js', [brokenModel(), 'blocked', '--drill-down']);
+    expect([r.status, r.stdout]).toEqual([1, expect.not.stringContaining('ℹ [H')]);
+  });
+});
+
 describe('--message-language', () => {
   test('picks the language of the messages of a set', () => {
     const said = (...args) => cli('./pipeline.js', [bpmn, 'texte', '--rules=texte', `--rules-dir=${dir}`, ...args]).stderr;
