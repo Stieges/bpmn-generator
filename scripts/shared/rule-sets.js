@@ -18,9 +18,9 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { ruleSchemaPath, rulesetSchemaPath, rulesetsDirPath } from './resource-paths.js';
-import { REGISTER, SHIPPED_SETS } from './rule-register.js';
+import { REGISTER, SHIPPED_SETS, registerRule } from './rule-register.js';
 import {
-  PROFILE_LIMITS, ProfileRejectedError, describeSchemaError, exceedsBounds, isPlainObject, jsonErrorLocation,
+  PROFILE_LIMITS, ProfileRejectedError, SEVERITY_RANK, capMessages, describeSchemaError, exceedsBounds, isPlainObject, jsonErrorLocation,
   profileFileCandidates, quoteForMessage, readBoundedJsonText,
 } from './rule-profile.js';
 
@@ -388,7 +388,14 @@ export function mergeChain(chain) {
       switches.set(id, { state: 'off', set });
     }
     for (const id of on) switches.set(id, { state: 'on', set });
-    for (const [id, value] of own.severity) severity.set(id, { value, set });
+    for (const [id, value] of own.severity) {
+      const { layer } = rules.get(id);
+      // The runners report ADVISORY from the optimization layer alone and would drop the findings.
+      if (value === 'ADVISORY' && layer !== 'optimization') {
+        refuse(`rule set "${set}": ${id} is a ${layer} rule, and severity ADVISORY is reported for the optimization layer only`);
+      }
+      severity.set(id, { value, set });
+    }
     for (const [id, values] of own.params) {
       if (!params.has(id)) params.set(id, new Map());
       for (const [name, value] of Object.entries(values)) params.get(id).set(name, { value, set });
@@ -399,4 +406,36 @@ export function mergeChain(chain) {
     }
   }
   return { rules, switches, severity, params, layers, top: chain.find((c) => c.given).set, hints };
+}
+
+// ─── The protection rule ───
+
+/**
+ * Refuse a merged chain that weakens the soundness layer (BPMN and DMN): a rule of it switched off,
+ * set below its default severity or given a parameter, or the layer disabled. Raising is fine. What
+ * counts is the register, not the merged sets, so no set can move the measure.
+ * @param {ReturnType<typeof mergeChain>} merged
+ * @param {object} [register]
+ * @throws {RuleSetRejectedError} naming the first set that weakens the layer and all it does to it
+ */
+export function assertSetNotWeakened(merged, register = REGISTER) {
+  const bySet = new Map();
+  const reason = (set, text) => bySet.set(set, [...(bySet.get(set) ?? []), text]);
+  const isSound = (id) => registerRule(id, register)?.layer === 'soundness';
+  for (const [id, { state, set }] of merged.switches) {
+    if (state === 'off' && isSound(id)) reason(set, `it switches off soundness rule "${id}"`);
+  }
+  for (const [id, { value, set }] of merged.severity) {
+    if (!isSound(id)) continue;
+    const standard = registerRule(id, register).severity;
+    if (SEVERITY_RANK[value] < SEVERITY_RANK[standard]) reason(set, `it sets soundness rule "${id}" to ${value}, below its default ${standard}`);
+  }
+  for (const [id, values] of merged.params) {
+    if (isSound(id)) for (const set of new Set([...values.values()].map((v) => v.set))) reason(set, `it sets a parameter of soundness rule "${id}"`);
+  }
+  const layer = merged.layers.get('soundness');
+  if (layer?.enabled === false) reason(layer.set, 'it disables the soundness layer');
+  for (const [set, reasons] of bySet) {
+    refuse(`rule set "${set}" is not accepted: ${capMessages(reasons).join('; ')}; the soundness layer cannot be weakened`);
+  }
 }

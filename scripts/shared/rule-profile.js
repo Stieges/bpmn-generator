@@ -71,7 +71,7 @@ export function quoteForMessage(value, max = PROFILE_LIMITS.token) {
 }
 
 /** At most `PROFILE_LIMITS.messages` entries, then one line counting the rest. */
-function capMessages(list) {
+export function capMessages(list) {
   if (list.length <= PROFILE_LIMITS.messages) return list;
   return [...list.slice(0, PROFILE_LIMITS.messages), `… and ${list.length - PROFILE_LIMITS.messages} more`];
 }
@@ -176,7 +176,8 @@ export function assertRuleProfile(profile, label) {
   }
 }
 
-const SEVERITY_RANK = { OFF: 0, ADVISORY: 1, INFO: 2, WARNING: 3, ERROR: 4 };
+/** Severities by weight, for "below its default". */
+export const SEVERITY_RANK = { OFF: 0, ADVISORY: 1, INFO: 2, WARNING: 3, ERROR: 4 };
 
 /**
  * Refuse a profile that switches `layer` off, or sets one of its rules below the rule's ontology
