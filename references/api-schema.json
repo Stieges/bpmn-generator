@@ -19,7 +19,7 @@
       ]
     },
     "LayoutSwitchOption": {
-      "description": "Request options bendRule, nodeLabelsAvoidFlows and foreignShapeRepair on POST /api/v1/generate and /api/v1/orchestrate and the MCP tools generate_bpmn and orchestrate_bpmn. Omitted: config.json -> layout.<option>. Must equal LAYOUT_SWITCH_OPTION_SCHEMA in scripts/bpmn/schema-gate.js (fenced by a test).",
+      "description": "Request options bendRule, nodeLabelsAvoidFlows, foreignShapeRepair and collapsedSubPlanes on POST /api/v1/generate and /api/v1/orchestrate and the MCP tools generate_bpmn and orchestrate_bpmn. Omitted: config.json -> layout.<option>. Must equal LAYOUT_SWITCH_OPTION_SCHEMA in scripts/bpmn/schema-gate.js (fenced by a test).",
       "type": "boolean"
     },
     "TablesOption": {
@@ -128,6 +128,10 @@
             "reserveAttachedSpace": {
               "type": "boolean",
               "description": "Room in the layout for the artifacts linked to a step (notes, data objects) and for the lower half of its boundary events (default false: they are placed afterwards, in whatever space is left)."
+            },
+            "collapsedSubPlanes": {
+              "type": "boolean",
+              "description": "A diagram of its own (one more BPMNDiagram in the .bpmn) for the content of every collapsed subprocess with children (default false: the content has no diagram interchange)."
             }
           }
         },

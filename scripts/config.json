@@ -214,6 +214,7 @@
     "bendRule": true,
     "nodeLabelsAvoidFlows": true,
     "foreignShapeRepair": true,
+    "collapsedSubPlanes": false,
     "messageFlowLabelRepair": true,
     "alignParticipantPorts": true,
     "messageFlowLabelSlidePx": 10,

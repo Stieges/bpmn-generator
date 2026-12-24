@@ -106,6 +106,14 @@ describe('sub-planes in the written file', () => {
     expect(plane).toMatch(/bpmnElement="af1">(?:(?!<\/bpmndi:BPMNEdge>)[\s\S])*<bpmndi:BPMNLabel>/);
   });
 
+  test('a view switches it on; an option of the call wins, and anything but a boolean is refused', async () => {
+    const view = { view: 'sub-planes', version: '1.0', layout: { collapsedSubPlanes: true } };
+    expect(diagramIds((await runPipeline(collapsed(), { view })).bpmnXml)).toHaveLength(3);
+    expect(diagramIds((await runPipeline(collapsed(), { view, collapsedSubPlanes: false })).bpmnXml)).toHaveLength(1);
+    await expect(runPipeline(collapsed(), { collapsedSubPlanes: 'false' })).rejects.toThrow(TypeError);
+    await expect(runPipeline(collapsed(), { view: { ...view, layout: { collapsedSubPlanes: 'true' } } })).rejects.toThrow(/\/layout\/collapsedSubPlanes/);
+  });
+
   // The writer's invariant instead of a diagram check of its own.
   test.each(['subprocess-collapsed-children.json', 'sichten/bibliothek-ausleihe-tief.json'])(
     '%s: every element inside a collapsed container has DI in exactly one diagram', async (name) => {

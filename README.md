@@ -157,6 +157,7 @@ your own, write the Logic-Core JSON against
 | `--no-bend-rule` / `--bend-rule` | Switch the bend rule off / force it on (on by default) |
 | `--no-label-avoidance` / `--label-avoidance` | Switch off / force on moving event and gateway labels off flows (on by default) |
 | `--no-foreign-shape-repair` / `--foreign-shape-repair` | Switch off / force on re-routing flows that run through a foreign shape (on by default) |
+| `--sub-planes` / `--no-sub-planes` | Give the content of every collapsed subprocess a diagram of its own in the `.bpmn`, for drill-down in a BPMN editor (off by default) |
 | `--view <name\|path>` | Apply a view (see [Views](#views)) |
 | `--catalog <path>` | The actor catalogue of a format 2.x model (see [Format 2.0](#format-20-catalogue-and-lane-views)) |
 | `--tables` / `--tables=role\|unit` | Format 2.x: also write `<output>.tables.md`, the responsibility matrix and the data access table |
@@ -416,7 +417,7 @@ is `scripts/shared/view.js`.
 ```
 
 The format: `view` (the name), `version` (`"1.0"`), and the optional `description`, `ruleProfile`
-(the *name* of a rule profile or a rule set), `layout` (`bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair`, `alignParticipantPorts`,
+(the *name* of a rule profile or a rule set), `layout` (`bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair`, `collapsedSubPlanes`, `alignParticipantPorts`,
 `visualRefinement`, `poolOrder`, `elkWrapping`, `cycleBreaking`, `layerSpacing`, `reserveAttachedSpace`), `lanes` (format 2.x models), `derivations` (`joinGateways`, `mixedGateways`) and `hide` (`automatic`, `types`, `steps`; format 2.x models, see `references/logic-core-schema.md`, "Hiding steps"). Unknown keys are
 rejected at every level.
 
@@ -734,10 +735,10 @@ The BPMN Generator can be used as an MCP (Model Context Protocol) server, exposi
 
 | Tool | Description | Optional parameters (besides the required input) |
 |------|-------------|------|
-| `generate_bpmn` | Logic-Core JSON → BPMN 2.0 XML + SVG | `catalog` (an object, format 2.0), `mode`, `ruleProfile` (a name) or `rules` (a rule set name), `view` (a name or an inline object), `poolOrder`, `drillDown`, `include` (also `'tables'`, with `matrixBy`), `visualRefinement`, `bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair` |
+| `generate_bpmn` | Logic-Core JSON → BPMN 2.0 XML + SVG | `catalog` (an object, format 2.0), `mode`, `ruleProfile` (a name) or `rules` (a rule set name), `view` (a name or an inline object), `poolOrder`, `drillDown`, `include` (also `'tables'`, with `matrixBy`), `visualRefinement`, `bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair`, `collapsedSubPlanes` |
 | `validate_bpmn` | Validate Logic-Core without generating output | `catalog` (an object, format 2.0), `mode`, `ruleProfile` or `rules`, `view` (a name or an inline object) |
 | `import_bpmn` | BPMN 2.0 XML → Logic-Core JSON | — |
-| `orchestrate_bpmn` | Multi-agent review + generate + compliance | `catalog` (an object, format 2.0), `mode`, `ruleProfile` or `rules`, `view` (a name or an inline object), `visualRefinement`, `bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair` |
+| `orchestrate_bpmn` | Multi-agent review + generate + compliance | `catalog` (an object, format 2.0), `mode`, `ruleProfile` or `rules`, `view` (a name or an inline object), `visualRefinement`, `bendRule`, `nodeLabelsAvoidFlows`, `foreignShapeRepair`, `collapsedSubPlanes` |
 
 Every Logic-Core argument passes the same JSON Schema gate as the HTTP API. Parameter details:
 [references/api-reference.md](references/api-reference.md).
@@ -801,7 +802,7 @@ curl -X POST http://localhost:3000/api/v1/generate \
 
 Optional fields on `/api/v1/generate`: `mode` (`document`/`optimize`), `poolOrder`
 (`auto`/`declared`), `ruleProfile` or `rules` (inline objects), `visualRefinement`, `bendRule`,
-`nodeLabelsAvoidFlows`, `foreignShapeRepair`, `callbackUrl` (async delivery with retry),
+`nodeLabelsAvoidFlows`, `foreignShapeRepair`, `collapsedSubPlanes`, `callbackUrl` (async delivery with retry),
 `clientId` (audit), `correlationId` (tracking, `^[A-Za-z0-9_-]{1,64}$`). The other endpoints take a
 subset; [references/api-reference.md](references/api-reference.md) lists them per endpoint.
 
@@ -919,10 +920,11 @@ HTTP) is not yet implemented — see [ROADMAP.md](ROADMAP.md) for what's still o
 ## Known Limitations
 
 - **A collapsed subprocess shows no children in a BPMN editor.** Its children and their flows are in
-  the XML, but they get no diagram interchange and no diagram plane of their own, so bpmn.io and the
+  the XML, but by default they get no diagram interchange and no diagram plane of their own, so bpmn.io and the
   Camunda Modeler open an empty level when you drill into it; the children stay in the file.
-  To see the children, set `isExpanded: true` on the subprocess (with `--drill-down`, a 1.x model then
-  also gets one diagram per expanded subprocess).
+  To see the children, switch on sub-planes (`--sub-planes`, `layout.collapsedSubPlanes`; see
+  [references/api-reference.md](references/api-reference.md), "Sub-planes"), or set `isExpanded: true` on the
+  subprocess (with `--drill-down`, a 1.x model then also gets one diagram per expanded subprocess).
 - **Ad-hoc subprocesses and multiple or parallel-multiple events are drawn in the SVG only**; the
   `.bpmn` cannot carry them, and hint H25 names each such element.
 

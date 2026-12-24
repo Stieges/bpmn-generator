@@ -79,6 +79,11 @@ const FOREIGN_SHAPE_REPAIR_PARAM = {
   description: "Re-route a sequence flow that runs through a task, event or gateway that is not its own source or target. Omitted: the server's config default (as shipped: on)",
 };
 
+const COLLAPSED_SUB_PLANES_PARAM = {
+  ...LAYOUT_SWITCH_OPTION_SCHEMA,
+  description: "Give the content of every collapsed subprocess a diagram of its own in the .bpmn, which BPMN editors open on drill-down; the main diagram and the SVG do not change. Omitted: the server's config default (as shipped: off)",
+};
+
 const MATRIX_BY_PARAM = {
   type: 'string',
   ...TABLES_OPTION_SCHEMA.properties.by,
@@ -111,6 +116,7 @@ const TOOLS = [
         bendRule: BEND_RULE_PARAM,
         nodeLabelsAvoidFlows: NODE_LABELS_AVOID_FLOWS_PARAM,
         foreignShapeRepair: FOREIGN_SHAPE_REPAIR_PARAM,
+        collapsedSubPlanes: COLLAPSED_SUB_PLANES_PARAM,
         poolOrder: { type: 'string', enum: ['auto', 'declared'], description: "'auto' (default) stacks participants so that the ones exchanging messages sit next to each other; 'declared' keeps the input order" },
         include: {
           type: 'array',
@@ -164,6 +170,7 @@ const TOOLS = [
         bendRule: BEND_RULE_PARAM,
         nodeLabelsAvoidFlows: NODE_LABELS_AVOID_FLOWS_PARAM,
         foreignShapeRepair: FOREIGN_SHAPE_REPAIR_PARAM,
+        collapsedSubPlanes: COLLAPSED_SUB_PLANES_PARAM,
         mode: { type: 'string', enum: ['document', 'optimize'], description: "'document' (default) or 'optimize' (Soll — adds redesign advisories)" }
       }
     }
@@ -190,7 +197,7 @@ function schemaGate(logicCore, layoutOptions, { catalog, mode } = {}, tables = u
     ...e, path: e.path === '/tables' ? '/include' : e.path.replace(/^\/tables\/by/, '/matrixBy'),
   }));
   if (tablesErrors.length) return text({ status: 'schema_error', errors: boundSchemaErrors(tablesErrors) });
-  // visualRefinement, bendRule, nodeLabelsAvoidFlows, foreignShapeRepair — only on the tools that lay out
+  // visualRefinement and the layout switches (LAYOUT_SWITCHES) — only on the tools that lay out
   const layoutCheck = validateLayoutOptions(layoutOptions);
   return layoutCheck.valid ? null : text({ status: 'schema_error', errors: layoutCheck.errors });
 }

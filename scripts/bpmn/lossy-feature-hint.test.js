@@ -159,6 +159,20 @@ describe('lossyFeatureHints', () => {
     expect(drawnSp).toBe('The subprocess "x" ("Weed the shelves") is ad-hoc (isAdHoc): the SVG draws the tilde, but the .bpmn writes no ad-hoc marker, so BPMN editors and a re-import lose it.');
   });
 
+  test('with sub-planes the message of such a child names the sub-plane, not "no diagram"', async () => {
+    const lc = { id: 'p', name: 'Return books', nodes: [
+      { id: 's', type: 'startEvent', name: 'Books returned' },
+      { id: 'c', type: 'subProcess', name: 'Shelve returns', nodes: [
+        { id: 'c_t', type: 'task', name: 'Sort the books' }, { id: 'c_e', type: 'endEvent', name: 'Books shelved', marker: 'multiple' },
+      ], edges: [{ id: 'k1', source: 'c_t', target: 'c_e' }] },
+      { id: 'e', type: 'endEvent', name: 'Return closed' },
+    ], edges: [{ id: 'f1', source: 's', target: 'c' }, { id: 'f2', source: 'c', target: 'e' }] };
+    const h25 = async (opts) => (await runPipeline(lc, opts)).validation.hints.filter((h) => h.code === 'H25').map((h) => h.message);
+    const text = (where) => [`The end event "c_e" ("Books shelved") has the marker "multiple": the .bpmn writes a plain event without an event definition, so BPMN editors and a re-import lose the marker (it sits inside a collapsed subprocess${where}).`];
+    expect(await h25({})).toEqual(text(', so no diagram draws it'));
+    expect(await h25({ collapsedSubPlanes: true })).toEqual(text(': only its sub-plane in the .bpmn draws it, without that'));
+  });
+
   test('inside an expanded subprocess the SVG draws the child, and the message says so', () => {
     const spW = lossyFeatureHints(loan()).find((h) => h.elements[0] === 'sp_w');
     expect(spW.message).toBe('The intermediate catch event "sp_w" ("Card stamped") has the marker "multiple": the SVG draws it, but the .bpmn writes a plain event without an event definition, so BPMN editors and a re-import lose the marker.');

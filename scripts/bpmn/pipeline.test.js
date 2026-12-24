@@ -4164,17 +4164,18 @@ describe('CLI refinement flags', () => {
 // off changes its output, so a flag that is parsed but not forwarded fails the `not.toBe` below.
 describe('CLI layout-switch flags', () => {
   const FIXTURE = 'simple-approval.json';
-  const cli = async (args, env = {}) => {
+  const cliOn = async (fixture, args, env = {}) => {
     const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
     const { spawnSync } = await import('node:child_process');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switch-'));
     const out = path.join(dir, 'out');
-    const res = spawnSync(process.execPath, ['bpmn/pipeline.js', `../tests/fixtures/${FIXTURE}`, out, ...args],
+    const res = spawnSync(process.execPath, ['bpmn/pipeline.js', `../tests/fixtures/${fixture}`, out, ...args],
       { encoding: 'utf8', env: { ...process.env, ...env } });
     const xml = res.status === 0 ? fs.readFileSync(`${out}.bpmn`, 'utf8') : null;
     fs.rmSync(dir, { recursive: true, force: true });
     return { ...res, xml };
   };
+  const cli = (args, env) => cliOn(FIXTURE, args, env);
   const lib = async (opts) => (await runPipeline(loadFixture(FIXTURE), opts)).bpmnXml;
 
   test.each([
@@ -4211,6 +4212,37 @@ describe('CLI layout-switch flags', () => {
       expect(res.status).toBe(1);
       expect(res.stderr).toContain(`${on} and ${off} are mutually exclusive`);
     });
+
+  test('--sub-planes writes exactly runPipeline(lc, { collapsedSubPlanes: true }); --no-sub-planes wins over a project config', async () => {
+    const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+    const NAME = 'subprocess-collapsed-children.json';
+    const withPlanes = (await runPipeline(loadFixture(NAME), { collapsedSubPlanes: true })).bpmnXml;
+    const without = (await runPipeline(loadFixture(NAME))).bpmnXml;
+    expect(withPlanes).not.toBe(without);
+    expect(await cliOn(NAME, ['--sub-planes'])).toMatchObject({ status: 0, xml: withPlanes });
+    expect(await cliOn(NAME, [])).toMatchObject({ status: 0, xml: without });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switch-cfg-'));
+    const BPMN_CONFIG = path.join(dir, 'config.json');
+    fs.writeFileSync(BPMN_CONFIG, JSON.stringify({ layout: { collapsedSubPlanes: true } }));
+    expect(await cliOn(NAME, [], { BPMN_CONFIG })).toMatchObject({ status: 0, xml: withPlanes });
+    expect(await cliOn(NAME, ['--no-sub-planes'], { BPMN_CONFIG })).toMatchObject({ status: 0, xml: without });
+    fs.rmSync(dir, { recursive: true, force: true });
+    const both = await cliOn(NAME, ['--sub-planes', '--no-sub-planes']);
+    expect(both.status).toBe(1);
+    expect(both.stderr).toContain('--sub-planes and --no-sub-planes are mutually exclusive');
+  }, 60_000);
+
+  // The fixture has two overlapping boundary events (DI12) inside its collapsed subprocess only. Should
+  // the layout ever part them, it needs another finding inside the sub-plane, not a weaker test.
+  test('--strict counts a finding inside a sub-plane; without the switch the same model passes', async () => {
+    const NAME = 'sichten/bibliothek-rueckgabe-eng.json';
+    const on = await cliOn(NAME, ['--sub-planes', '--strict']);
+    expect(on.status).toBe(1);
+    expect(on.stderr).toContain('[BPMNPlane_chk]');
+    expect(on.stderr).toMatch(/--strict: \d+ diagram diagnostic/);
+    expect((await cliOn(NAME, ['--strict'])).status).toBe(0);
+    expect((await cliOn(NAME, ['--sub-planes'])).status).toBe(0);
+  }, 60_000);
 });
 
 describe('cycleBreaking', () => {

@@ -235,6 +235,7 @@ function workflowNetStopLines(validation) {
  * @param {boolean} [opts.nodeLabelsAvoidFlows] - event and gateway labels off their flows (placeNodeLabelsAvoidingFlows); default config.json -> layout.nodeLabelsAvoidFlows (true)
  * @param {boolean} [opts.gatewayTips] - every sequence flow of a gateway docks on a vertex of the diamond (snapGatewayTips); default config.json -> layout.gatewayTips (true)
  * @param {boolean} [opts.foreignShapeRepair] - the stuck-end pass also re-routes a sequence flow through a foreign shape (reclipStuckEnds' foreignShapes, #91), and a flow with a DI08/DI09/DI11 finding left at the end of the routing chain gets a second search (repairRemainingFlowDefects); default config.json -> layout.foreignShapeRepair (true)
+ * @param {boolean} [opts.collapsedSubPlanes] - a diagram of its own (one more BPMNDiagram) for the content of every collapsed container with children (sub-planes.js), each with its own DI checks in `diagnostics`; the main diagram and the SVG do not change; default config.json -> layout.collapsedSubPlanes (false)
  * @param {boolean|'off'|'auto'|'always'} [opts.elkWrapping] - ELK row wrapping for long chains (default config.json -> layout.elkWrapping, 'off'); independent of visualRefinement. If ELK fails with wrapping on, the layout is retried without it and `validation.infos` says so
  * @param {'model-order-greedy'|'depth-first'} [opts.cycleBreaking] - how ELK breaks cycles, on every process and expanded subprocess; normally set by a view (`layout.cycleBreaking`). Default: config.json -> elk.layered (model-order-greedy)
  * @param {number} [opts.layerSpacing] - px between two ELK layers, 20 to 400, on every process and expanded subprocess; normally set by a view (`layout.layerSpacing`). Default: config.json -> elk.layered (80)
@@ -518,7 +519,7 @@ async function runPipeline(logicCore, callerOpts = {}) {
   hints.push(...labelHints(lc, coordMap));
   // H25, after H18: an element the SVG draws with a feature the XML above does not carry
   // (ad-hoc, the markers multiple and parallelMultiple; lossy-feature-hint.js; any format).
-  hints.push(...lossyFeatureHints(authored));
+  hints.push(...lossyFeatureHints(authored, { subPlanes: coordMap.subPlanes !== undefined }));
   // Last, what the rule set has to say: H26 to H29 from its resolution, then the hints of the rules.
   hints.push(...(resolvedSetOf(profile)?.hints ?? []), ...ruleHints);
   // The edge labels handed back carry the author's text too; their `lines` stay the drawn ones.
@@ -755,7 +756,7 @@ export {
 // CLI ENTRY POINT
 // ═══════════════════════════════════════════════════════════════════════
 
-const USAGE = 'Usage: node pipeline.js <input.json | -> [output-basename] [--strict] [--optimize | --mode=optimize | --mode=soll] [--doc] [--decisions <files>] [--tables[=role|unit]] [--dot | --format=dot] [--import-dot] [--png] [--drill-down] [--refine | --no-refine] [--wrap] [--bend-rule | --no-bend-rule] [--label-avoidance | --no-label-avoidance] [--foreign-shape-repair | --no-foreign-shape-repair] [--view <name|path>] [--catalog <path>] [--rules=<name|path/to/set.json>] [--rules-dir=<dir>]... [-h | --help]';
+const USAGE = 'Usage: node pipeline.js <input.json | -> [output-basename] [--strict] [--optimize | --mode=optimize | --mode=soll] [--doc] [--decisions <files>] [--tables[=role|unit]] [--dot | --format=dot] [--import-dot] [--png] [--drill-down] [--refine | --no-refine] [--wrap] [--bend-rule | --no-bend-rule] [--label-avoidance | --no-label-avoidance] [--foreign-shape-repair | --no-foreign-shape-repair] [--sub-planes | --no-sub-planes] [--view <name|path>] [--catalog <path>] [--rules=<name|path/to/set.json>] [--rules-dir=<dir>]... [-h | --help]';
 
 // Every flag the CLI reads. A value flag (`--decisions`, `--view`, `--catalog`) is taken out of the
 // command line before the check, in both spellings; it stays in the list for the suggestion.
@@ -763,7 +764,7 @@ const KNOWN_FLAGS = [
   '--strict', '--optimize', '--mode=optimize', '--mode=soll', '--doc', '--decisions', '--tables', '--tables=role',
   '--tables=unit', '--dot', '--format=dot', '--import-dot', '--png', '--drill-down', '--refine', '--no-refine', '--wrap',
   '--bend-rule', '--no-bend-rule', '--label-avoidance', '--no-label-avoidance', '--foreign-shape-repair',
-  '--no-foreign-shape-repair', '--view', '--catalog', '--help',
+  '--no-foreign-shape-repair', '--sub-planes', '--no-sub-planes', '--view', '--catalog', '--help',
 ];
 
 async function main() {
@@ -850,7 +851,7 @@ async function main() {
   // The layout switches, each forced on or off for this call; with neither flag config.json
   // (or a BPMN_CONFIG override) decides.
   const switchOpts = {};
-  for (const [key, on, off] of [['bendRule', '--bend-rule', '--no-bend-rule'], ['nodeLabelsAvoidFlows', '--label-avoidance', '--no-label-avoidance'], ['foreignShapeRepair', '--foreign-shape-repair', '--no-foreign-shape-repair']]) {
+  for (const [key, on, off] of [['bendRule', '--bend-rule', '--no-bend-rule'], ['nodeLabelsAvoidFlows', '--label-avoidance', '--no-label-avoidance'], ['foreignShapeRepair', '--foreign-shape-repair', '--no-foreign-shape-repair'], ['collapsedSubPlanes', '--sub-planes', '--no-sub-planes']]) {
     if (flags.includes(on) && flags.includes(off)) {
       console.error(`${on} and ${off} are mutually exclusive.`);
       process.exit(1);

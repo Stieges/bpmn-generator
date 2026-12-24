@@ -66,6 +66,7 @@ export async function layoutAgent(state) {
     bendRule: state.options?.bendRule,
     nodeLabelsAvoidFlows: state.options?.nodeLabelsAvoidFlows,
     foreignShapeRepair: state.options?.foreignShapeRepair,
+    collapsedSubPlanes: state.options?.collapsedSubPlanes,
     view: state.options?.view,
     ...(state.options?.catalog != null && { catalog: state.options.catalog }),
   });

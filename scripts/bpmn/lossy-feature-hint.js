@@ -17,7 +17,8 @@
  * counts, a child of a collapsed subprocess included: it is written to the XML too, so the loss is
  * real. But nothing draws it — the SVG draws the children of an expanded subprocess only (the
  * condition of svg.js and layout.js), the DI has no shape for them and drill-down handles expanded
- * subprocesses only — so its message says nothing about the SVG.
+ * subprocesses only — so its message says nothing about the SVG. With `layout.collapsedSubPlanes`
+ * a sub-plane of the `.bpmn` draws it, without the feature, and the message says that instead.
  */
 import { VOCABULARY } from '../shared/ontology.js';
 import { resolvedMarkerOf } from './icons.js';
@@ -44,44 +45,47 @@ const kindOf = (node) => (node.type === 'subProcess' ? 'subprocess' : String(nod
 const drawsChildren = (node) => Boolean(node.isExpanded && node.nodes && node.nodes.length > 0);
 
 const IN_COLLAPSED = ' (it sits inside a collapsed subprocess, so no diagram draws it)';
+const IN_SUB_PLANE = ' (it sits inside a collapsed subprocess: only its sub-plane in the .bpmn draws it, without that)';
 
-/** `drawn`: the SVG draws the node (no collapsed subprocess above it). */
-function fieldMessage(node, field, drawn) {
+/** `undrawn`: '' when the SVG draws the node, else the clause that says what draws it (IN_COLLAPSED, IN_SUB_PLANE). */
+function fieldMessage(node, field, undrawn) {
   const who = `The ${kindOf(node)} "${node.id}"${named(node)}`;
   if (field === 'isAdHoc') {
     // svg.js draws the tilde on a drawn activity only; the XML loses the field on every node.
-    const tilde = drawn && isActivity(node.type) ? 'the SVG draws the tilde, but ' : '';
-    return `${who} is ad-hoc (isAdHoc): ${tilde}the .bpmn writes no ad-hoc marker, so BPMN editors and a re-import lose it${drawn ? '' : IN_COLLAPSED}.`;
+    const tilde = undrawn === '' && isActivity(node.type) ? 'the SVG draws the tilde, but ' : '';
+    return `${who} is ad-hoc (isAdHoc): ${tilde}the .bpmn writes no ad-hoc marker, so BPMN editors and a re-import lose it${undrawn}.`;
   }
-  return `${who} sets "${field}": the .bpmn does not carry it, so BPMN editors and a re-import lose it${drawn ? '' : IN_COLLAPSED}.`;
+  return `${who} sets "${field}": the .bpmn does not carry it, so BPMN editors and a re-import lose it${undrawn}.`;
 }
 
-function markerMessage(node, marker, drawn) {
+function markerMessage(node, marker, undrawn) {
   const who = `The ${kindOf(node)} "${node.id}"${named(node)} has the marker "${marker}"`;
-  if (drawn) return `${who}: the SVG draws it, but the .bpmn writes a plain event without an event definition, so BPMN editors and a re-import lose the marker.`;
-  return `${who}: the .bpmn writes a plain event without an event definition, so BPMN editors and a re-import lose the marker${IN_COLLAPSED}.`;
+  if (undrawn === '') return `${who}: the SVG draws it, but the .bpmn writes a plain event without an event definition, so BPMN editors and a re-import lose the marker.`;
+  return `${who}: the .bpmn writes a plain event without an event definition, so BPMN editors and a re-import lose the marker${undrawn}.`;
 }
 
 /**
  * One H25 per element that uses such a feature, in document order (depth first, pool by pool).
  * An element with more than one gets one hint naming them all; `elements` is `[id]`.
+ * `subPlanes`: the `.bpmn` has a sub-plane for every collapsed subprocess.
  */
-export function lossyFeatureHints(lc) {
+export function lossyFeatureHints(lc, { subPlanes = false } = {}) {
   const pools = lc.pools && lc.pools.length > 0 ? lc.pools : [lc];
   const hints = [];
-  const walk = (nodes, drawn) => {
+  const inCollapsed = subPlanes ? IN_SUB_PLANE : IN_COLLAPSED;
+  const walk = (nodes, undrawn) => {
     for (const node of nodes || []) {
       const messages = UNWRITTEN_FIELDS
         .filter((field) => Boolean(node[field]))   // truthy, as svg.js draws it
-        .map((field) => fieldMessage(node, field, drawn));
+        .map((field) => fieldMessage(node, field, undrawn));
       if (isEvent(node.type)) {
         const marker = resolvedMarkerOf(node);
-        if (LOSSY.has(marker)) messages.push(markerMessage(node, marker, drawn));
+        if (LOSSY.has(marker)) messages.push(markerMessage(node, marker, undrawn));
       }
       if (messages.length > 0) hints.push({ code: 'H25', message: messages.join(' '), elements: [node.id] });
-      walk(node.nodes, drawn && drawsChildren(node));
+      walk(node.nodes, undrawn === '' && drawsChildren(node) ? '' : inCollapsed);
     }
   };
-  for (const pool of pools) walk(pool.nodes, true);
+  for (const pool of pools) walk(pool.nodes, '');
   return hints;
 }
