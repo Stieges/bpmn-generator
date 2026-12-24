@@ -85,6 +85,17 @@ describe('runPipeline', () => {
     expect(refused.parent.validation.rulesFingerprint).toBe(fingerprint);
   });
 
+  test('the refusal of a 2.x model reads the options like every other way', async () => {
+    const v2 = { $schemaVersion: '2.0' };
+    const resolved = resolveRuleSet('kunde-x', { rulesDirs: [dir] });
+    await expect(generateDiagramSet(v2, { ...byName, ruleProfile: {} })).rejects.toThrow(BOTH);
+    const asProfile = await generateDiagramSet(v2, { ruleProfile: resolved });
+    expect(asProfile.parent.validation.rulesFingerprint).toBe(fingerprint);
+    for (const opts of [undefined, {}, { ruleProfile: {} }]) {
+      expect((await generateDiagramSet(v2, opts)).parent.validation).not.toHaveProperty('rulesFingerprint');
+    }
+  });
+
   test('an unknown key of the model decides nothing about bg:rules', async () => {
     const { bpmnXml } = await runPipeline({ ...model(), _rulesFingerprint: 'sha256:forged' }, {});
     expect(bpmnXml).not.toContain('sha256:forged');
