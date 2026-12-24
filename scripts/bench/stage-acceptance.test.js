@@ -9,6 +9,9 @@
  * The limit of 20 s per variant is on the wall-clock time of one CLI run, taken as the faster of the
  * two runs the determinism check needs anyway: a stall on a loaded machine hits one of them, a slower
  * generator both. A run takes one to three seconds on an idle machine, so the limit is no benchmark.
+ *
+ * Shape Z passes `--strict` without the new keys too, so a clean run says nothing about them: each key,
+ * and `--view` on the CLI, must also change the drawing.
  */
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -32,6 +35,9 @@ const SPAWN_TIMEOUT_MS = 120000;
 
 const path = (name) => join(FIXTURES, `${name}.json`);
 const read = (name) => JSON.parse(readFileSync(path(name), 'utf8'));
+
+/** The drawing alone: every shape and waypoint, without the name of the view the XML carries. */
+const drawingOf = (xml) => xml.match(/<(?:dc:Bounds|di:waypoint)\b[^>]*>/g);
 
 const P = 'ausleihe-breite-stufe';
 const S = 'ausleihe-breite-stufe-systeme';
@@ -58,6 +64,7 @@ describe('wide stage fixtures', () => {
 
 describe('wide stage, CLI', () => {
   let dir;
+  const drawn = {};
   beforeAll(() => { dir = mkdtempSync(join(tmpdir(), 'stage-acceptance-')); });
   afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 
@@ -74,9 +81,15 @@ describe('wide stage, CLI', () => {
     };
     const first = once(1), second = once(2);
     console.log(`${name}: ${Math.round(first.ms)} ms, ${Math.round(second.ms)} ms`);
+    drawn[name] = drawingOf(first.xml);
     expect(second.xml).toBe(first.xml);
     expect(Math.min(first.ms, second.ms)).toBeLessThan(LIMIT_MS);
   }, 2 * SPAWN_TIMEOUT_MS + 10000);
+
+  test.each(['P', 'S'])('variant %s: the acceptance view changes the drawing', (variant) => {
+    expect(drawn[`acceptance ${variant}`].length).toBeGreaterThan(0);
+    expect(drawn[`acceptance ${variant}`]).not.toEqual(drawn[`baseline ${variant}`]);
+  });
 });
 
 describe('wide stage, API', () => {
@@ -96,6 +109,15 @@ describe('wide stage, API', () => {
       expect(strict).toBeLessThanOrEqual(pinned.strict);
     }, SPAWN_TIMEOUT_MS,
   );
+
+  test('each new key of the system view changes the drawing on its own', async () => {
+    const view = read('abnahme-systeme-view');
+    const draw = async (v) => drawingOf((await runPipeline(read(S), { catalog: read(`${S}-catalog`), view: v })).bpmnXml);
+    const both = await draw(view);
+    expect(both.length).toBeGreaterThan(0);
+    expect(await draw({ ...view, lanes: 'system' })).not.toEqual(both);
+    expect(await draw({ ...view, layout: {} })).not.toEqual(both);
+  }, SPAWN_TIMEOUT_MS);
 
   test.each(RUNS.map((r) => [r.name, r]))('%s with the strict profile: the workflow net is searched fully, no WF finding', async (name, r) => {
     const result = await run(r.model, r.view, { ruleProfile: STRICT_PROFILE, workflowNet: { maxStates: 50000 } });
