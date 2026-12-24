@@ -16,6 +16,8 @@
  *   node bench/bpmnlint-fixtures.mjs --view=explicit-joins    every model under a shipped view
  *   node bench/bpmnlint-fixtures.mjs --inline-view='{"view":…}'  every model under a view given as JSON
  *   node bench/bpmnlint-fixtures.mjs simple-approval v2/bestellung   only the named models
+ *   node bench/bpmnlint-fixtures.mjs --model=<path> extra/<file>      a model outside the lists (repeatable,
+ *     path as the shell resolves it; named `extra/<basename>`, its catalogue relative to the file)
  *
  * Output (stdout): { linter, config, view, models, skipped, parseWarnings, findings }, `findings`
  * sorted by model, rule and element id: [{ fixture, rule, id, category, message }].
@@ -27,7 +29,7 @@
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join, dirname } from 'node:path';
+import { join, dirname, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BpmnModdle } from 'bpmn-moddle';
 import { runPipeline } from '../bpmn/pipeline.js';
@@ -63,20 +65,20 @@ async function generate(model, view) {
 }
 
 /**
- * @param {{ names?: string[], viewName?: string|null, view?: object|null }} [options] - `view`, a view
- *   object, wins over the shipped view `viewName`
+ * @param {{ names?: string[], viewName?: string|null, view?: object|null, extra?: string[] }} [options] - `view`,
+ *   a view object, wins over the shipped view `viewName`; `extra` are paths of further models
  * @returns {Promise<{ linter: string, config: object, view: string|null, models: string[],
  *   skipped: string[], parseWarnings: Array<{ fixture: string, message: string }>,
  *   findings: Array<{ fixture: string, rule: string, id: string|null, category: string, message: string }> }>}
  */
-export async function lintFixtures({ names = [], viewName = null, view: inlineView = null } = {}) {
+export async function lintFixtures({ names = [], viewName = null, view: inlineView = null, extra = [] } = {}) {
   // Loaded here, not at the top: importing this module for listModels() must not load the linter.
   const require = createRequire(import.meta.url);
   const { Linter } = require('bpmnlint');
   const NodeResolver = require('bpmnlint/lib/resolver/node-resolver');
   const { version } = require('bpmnlint/package.json');
 
-  const all = listModels();
+  const all = [...listModels(), ...extra.map((path) => ({ name: `extra/${basename(path, '.json')}`, path: resolve(path) }))];
   const unknown = names.filter((n) => !all.some((m) => m.name === n));
   if (unknown.length) throw new Error(`unknown model: ${unknown.join(', ')}`);
   const selected = names.length ? all.filter((m) => names.includes(m.name)) : all;
@@ -113,12 +115,14 @@ export async function lintFixtures({ names = [], viewName = null, view: inlineVi
 if (isMainModule(import.meta.url, process.argv[1])) {
   const args = process.argv.slice(2);
   const names = [];
+  const extra = [];
   let viewName = null;
   let inlineView = null;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--view') viewName = args[++i] ?? '';
     else if (args[i].startsWith('--view=')) viewName = args[i].slice('--view='.length);
     else if (args[i].startsWith('--inline-view=')) inlineView = args[i].slice('--inline-view='.length);
+    else if (args[i].startsWith('--model=')) extra.push(args[i].slice('--model='.length));
     else if (args[i].startsWith('--')) {
       console.error(`bpmnlint-fixtures: unknown option ${args[i]}`);
       process.exit(1);
@@ -134,7 +138,7 @@ if (isMainModule(import.meta.url, process.argv[1])) {
   }
   try {
     const view = inlineView === null ? null : assertView(JSON.parse(inlineView));
-    const result = await lintFixtures({ names, viewName, view });
+    const result = await lintFixtures({ names, viewName, view, extra });
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');
   } catch (e) {
     console.error(`bpmnlint-fixtures: ${e.message}`);
