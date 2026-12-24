@@ -538,6 +538,15 @@ describe('mergeTasks', () => {
     expect(r.change.modified.length).toBe(2);
   });
 
+  test.each(['m1', 'm2'])('verweigert, wenn %s als Freigabe markiert ist (control) — die Trennung von Ausführung und Freigabe ginge verloren', (id) => {
+    const marked = { ...lcMerge, nodes: lcMerge.nodes.map(n => n.id === id ? { ...n, control: { type: 'approval' } } : n) };
+    const params = { nodeIds: ['m1', 'm2'], name: 'Daten erfassen und sichern' };
+    const r = previewMergeTasks(marked, params);
+    expect(r.feasible).toBe('none');
+    expect(r.reason).toMatch(new RegExp(`control.*\\(${id}\\)`));
+    expect(() => applyMergeTasks(marked, params)).toThrow(/control/);
+  });
+
   test('preview verweigert bei weniger als zwei Schritten', () => {
     const r = previewMergeTasks(lcMerge, { nodeIds: ['m1'], name: 'X tun' });
     expect(r.feasible).toBe('none');

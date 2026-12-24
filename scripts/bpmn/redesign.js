@@ -313,6 +313,11 @@ export function previewMergeTasks(lc, { nodeIds = [], name = '', policy = {} } =
   if (nodes.some(n => n.loopType || n.multiInstance)) {
     return refusal('Schleifen- oder Mehrfach-Marker vorhanden — Bündeln würde die Semantik verändern.');
   }
+  const marked = nodes.filter(n => n.control !== undefined && n.control !== null);
+  if (marked.length) {
+    return refusal(`Als Freigabe markierter Schritt (control) betroffen (${marked.map(n => n.id).join(', ')}) — ` +
+                   `Bündeln würde Ausführung und Freigabe zusammenlegen, Regel K01 könnte die Trennung nicht mehr prüfen.`);
+  }
   const boundaries = (proc.nodes || []).filter(n => n.type === 'boundaryEvent' && nodeIds.includes(n.attachedTo));
   if (boundaries.length) {
     return refusal(`Angehängtes Boundary-Event (${boundaries.map(b => b.id).join(', ')}) würde heimatlos.`);

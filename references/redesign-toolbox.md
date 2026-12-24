@@ -37,7 +37,8 @@ and why not) and an `apply*` function that performs it.
   scoped to the same leaf-task set as the transform, so it cannot advise something the toolbox is
   guaranteed to refuse.
 - `mergeTasks` — folds a linear task chain into one task; **requires an explicit `name`** — naming
-  the result is a judgment call the toolbox refuses to make for you.
+  the result is a judgment call the toolbox refuses to make for you. A chain with a step marked as an
+  approval (`control`) is refused: merged, nobody could tell performing from approving any more.
 - `relane` — moves one node to a different lane.
 - `reorderKnockouts` — reorders a chain of exclusive-gateway "knock-out" checks; **requires an
   explicit `order`** — it is never computed.
