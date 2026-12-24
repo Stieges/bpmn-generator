@@ -840,7 +840,7 @@ after a change to the layout or the renderer, then look at the SVGs.
    explicit option → view → `scripts/config.json`.
 2. Write one: copy `views/default-view.json`, set a new `view` name (`^[a-z0-9][a-z0-9-]{0,63}$`) and
    only the keys you need. Unknown keys are refused. `derivations.joinGateways` and
-   `derivations.mixedGateways` (in no shipped view) derive gateways (see README, [Views](README.md#views)).
+   `derivations.mixedGateways` (in `lint-sauber`) derive gateways (see README, [Views](README.md#views)).
 3. Verify: `node bpmn/pipeline.js input.json out --view=explicit-joins` prints one `ℹ [H01]` line per
    derived gateway (`elements: [gatewayId, targetId, flowId]`), and `cd scripts && npm test -- --testPathPatterns=views-roundtrip` checks the
    round trip over every example model.
