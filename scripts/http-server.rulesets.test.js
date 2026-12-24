@@ -127,6 +127,20 @@ describe.each(ENDPOINTS)('POST %s', (path) => {
     expect(written.join('').length).toBeLessThan(16 * 1024);
   });
 
+  test('messageLanguage picks the language of the messages; anything but a language tag is a schema_error', async () => {
+    const rule = { id: 'KX-1', title: { de: 'L' }, category: 'wording', notation: 'BPMN', layer: 'style', runsIn: 'main', severity: 'WARNING', description: { de: 'x' },
+      check: { nameLength: { max: 1 } }, messages: { default: { de: '{id} zu lang', en: '{id} too long' } },
+      tests: [{ element: { type: 'task', name: 'ab' }, expect: 'hit' }, { element: { type: 'task', name: 'a' }, expect: 'ok' }] };
+    const said = async (messageLanguage) => (await post(path, { logicCore: model, rules: kx({ idPrefix: 'KX', rules: [rule] }), messageLanguage })).data.validation.warnings.filter((w) => /zu lang|too long/.test(w));
+    expect((await said('en'))[0]).toMatch(/too long$/);
+    expect((await said(null))[0]).toMatch(/zu lang$/);
+    for (const bad of ['EN', '', 7, ['en'], 'x'.repeat(100000)]) {
+      const { status, data } = await post(path, { logicCore: model, messageLanguage: bad });
+      expect([status, data.status, data.errors.map((e) => e.path)]).toEqual([400, 'schema_error', ['/messageLanguage']]);
+      expect(JSON.stringify(data).length).toBeLessThan(1000);
+    }
+  });
+
   test('refuses maxStates in a set, whatever its value', async () => {
     expect(await refusal(path, { rules: kx({ params: { WF03: { maxStates: 1000 } } }) })).toBe('over HTTP, parameter maxStates of WF03 cannot be set');
   });

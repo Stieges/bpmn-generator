@@ -123,6 +123,16 @@ export function compileDataRule(entry) {
 
 // ─── Messages ───
 
+const LANGUAGE_TAG = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
+
+/** Is `value` a language the messages can be asked for in (the option `messageLanguage`)? */
+export const isMessageLanguage = (value) => typeof value === 'string' && LANGUAGE_TAG.test(value);
+
+/** Refuse a wrong `messageLanguage` of a library call; null and undefined are "not given". */
+export function assertMessageLanguage(value) {
+  if (value != null && !isMessageLanguage(value)) throw new TypeError('messageLanguage must be a language tag such as "de" or "en-GB"');
+}
+
 const PLACEHOLDER = /\{\{|\}\}|\{([^{}]*)\}|[{}]/g;
 
 /** Text on one line and of at most `max` characters, not cut inside a character. */

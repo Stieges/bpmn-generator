@@ -16,6 +16,10 @@ const cli = (file, args) => spawnSync(process.execPath, [path(file), ...args], {
 const dir = writeSetTree({
   'kunde-x/set.json': kx({ generatorVersion: '4.0', off: ['P03'] }),
   'bad/set.json': kx({ set: 'bad', off: ['S01'] }),
+  'texte/set.json': kx({ set: 'texte', idPrefix: 'KX', rules: ['rules/KX-1.json'] }),
+  'texte/rules/KX-1.json': { id: 'KX-1', title: { de: 'L' }, category: 'wording', notation: 'BPMN', layer: 'style', runsIn: 'main', severity: 'WARNING', description: { de: 'x' },
+    check: { nameLength: { max: 1 } }, messages: { default: { de: '{id} zu lang', en: '{id} too long' } },
+    tests: [{ element: { type: 'task', name: 'ab' }, expect: 'hit' }, { element: { type: 'task', name: 'a' }, expect: 'ok' }] },
 });
 const second = writeSetTree({ 'kunde-y/set.json': kx({ set: 'kunde-y', extends: ['kunde-x'] }) });
 const FINGERPRINT = /bg:rules="(sha256:[0-9a-f]{64})"/;
@@ -66,6 +70,21 @@ describe('BPMN CLI', () => {
   });
 });
 
+describe('--message-language', () => {
+  test('picks the language of the messages of a set', () => {
+    const said = (...args) => cli('./pipeline.js', [bpmn, 'texte', '--rules=texte', `--rules-dir=${dir}`, ...args]).stderr;
+    expect(said()).toContain('zu lang');
+    expect(said('--message-language=en')).toContain('too long');
+    expect(said('--message-language=en', '--message-language=de')).toContain('zu lang');
+  });
+  test.each([['./pipeline.js', bpmn], ['../dmn/pipeline.js', dmn]])('%s takes a language tag and nothing else', (file, input) => {
+    expect(cli(file, [input, 'sprache', '--message-language=en-GB']).status).toBe(0);
+    const bad = cli(file, [input, 'sprache-bad', '--message-language=English']);
+    expect([bad.status, bad.stderr]).toEqual([1, '✗ --message-language takes a language tag such as de or en-GB, not "English"\n']);
+    expect(cli(file, [input, '--message-language', 'en']).stderr).toContain('unknown flag --message-language; did you mean --message-language=?');
+  });
+});
+
 describe('DMN CLI', () => {
   test('takes a set and refuses one with exit 1', () => {
     expect(cli('../dmn/pipeline.js', [dmn, 'decision', '--rules=kunde-x', `--rules-dir=${dir}`]).status).toBe(0);
@@ -75,8 +94,9 @@ describe('DMN CLI', () => {
   });
 });
 
-test.each(['./pipeline.js', '../dmn/pipeline.js'])('%s --help names both flags', (file) => {
+test.each(['./pipeline.js', '../dmn/pipeline.js'])('%s --help names the flags', (file) => {
   const { stdout } = cli(file, ['--help']);
   expect(stdout).toContain('--rules=<name|path/to/set.json>');
   expect(stdout).toContain('--rules-dir=<dir>');
+  expect(stdout).toContain('--message-language=<tag>');
 });

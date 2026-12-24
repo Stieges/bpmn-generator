@@ -20,7 +20,7 @@ import { loadRuleProfile, isRuleEnabled, getEffectiveSeverity, auditProfile, ass
 import { buildRuleCatalog, profileContext } from '../shared/rule-catalog.js';
 import { registerRule } from '../shared/rule-register.js';
 import { hintCollector, optimizationParams, paramsFor, profileOrRuleSet } from '../shared/rule-sets.js';
-import { compileDataRule, renderMessage } from '../shared/data-rules.js';
+import { assertMessageLanguage, compileDataRule, renderMessage } from '../shared/data-rules.js';
 import { boundText } from '../shared/safe-text.js';
 import {
   isEvent, isGateway, isBoundaryEvent, isArtifact, isContainerNode, CONTAINER_TYPES, TASK_TYPES,
@@ -1682,7 +1682,7 @@ function uncataloguedRule(id) {
  * @param {object} lc - Logic-Core JSON
  * @param {object|null} profile - Rule profile (or null for defaults)
  * @param {object[]} [catalog=RULES] - the rule catalog to walk; tests pass one built from a modified ontology
- * @param {{ withFindings?: boolean, workflowNet?: { maxStates?: number }, hints?: object[] }} [options] - `hints`: a
+ * @param {{ withFindings?: boolean, workflowNet?: { maxStates?: number }, hints?: object[], messageLanguage?: string|null }} [options] - `hints`: a
  *   list the rules add to, through `ctx.hint({ code, message, elements })`; under a rule set also one H30
  *   or H31 per language-bound rule that cannot run. `withFindings`: also
  *   return `findings`, every message as `{ code, severity, message }` in emission order (`code` the rule
@@ -1691,11 +1691,13 @@ function uncataloguedRule(id) {
  *   workflow-net search per process, an integer from 1 000 to 2 000 000 (default: the parameter
  *   `maxStates` of WF03 in the rule set, else 10 000); checked
  *   even when the layer is off (TypeError, RangeError). A stopped search gives the INFO `WF_LIMIT`
- *   instead of WF01, and `metrics.workflowNet[process].truncated` is true
+ *   instead of WF01, and `metrics.workflowNet[process].truncated` is true. `messageLanguage`: the language tag
+ *   the messages of the rules of a rule set are wanted in (TypeError for anything else); code rules keep their text
  * @returns {{ errors: string[], warnings: string[], infos: string[], advisories: object[], metrics: object,
  *   findings?: Array<{code: string, severity: 'ERROR'|'WARNING'|'INFO', message: string}> }}
  */
-function runRules(lc, profile = null, catalog = RULES, { withFindings = false, workflowNet = {}, hints = null } = {}) {
+function runRules(lc, profile = null, catalog = RULES, { withFindings = false, workflowNet = {}, hints = null, messageLanguage = null } = {}) {
+  assertMessageLanguage(messageLanguage);
   const wfOptions = validateWorkflowNetOptions(workflowNet);
   reportProfile(profile);
   const errors = [], warnings = [], infos = [], advisories = [];
@@ -1761,7 +1763,7 @@ function runRules(lc, profile = null, catalog = RULES, { withFindings = false, w
 
   // The rules a rule set brings
   if (resolved?.dataRules.length) {
-    runDataRules(lc, profile, { language, mute, languages: language === null ? [] : [language] }, {
+    runDataRules(lc, profile, { language, mute, languages: [messageLanguage, language].filter((l) => l !== null) }, {
       report: (messages, severity, id) => classifyResult({ messages }, severity, errors, warnings, infos, '', findings, id), notChecked,
     });
   }

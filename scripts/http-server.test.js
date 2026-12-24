@@ -1099,6 +1099,13 @@ describe('layout switches over HTTP', () => {
     expect(description).toBeTruthy();
     expect(def).toEqual(JSON.parse(JSON.stringify(RULESET_OPTION_SCHEMA)));
   });
+  test('references/api-schema.json $defs/MessageLanguageOption equals MESSAGE_LANGUAGE_OPTION_SCHEMA', async () => {
+    const api = JSON.parse(readFileSync(new URL('../references/api-schema.json', import.meta.url), 'utf8'));
+    const { MESSAGE_LANGUAGE_OPTION_SCHEMA } = await import('./bpmn/schema-gate.js');
+    const { description, ...def } = api.$defs.MessageLanguageOption;
+    expect(description).toBeTruthy();
+    expect(def).toEqual(JSON.parse(JSON.stringify(MESSAGE_LANGUAGE_OPTION_SCHEMA)));
+  });
   test('a finding of a customer rule matches the response contract', () => {
     const api = JSON.parse(readFileSync(new URL('../references/api-schema.json', import.meta.url), 'utf8'));
     const code = new RegExp(api.$defs.Validation.properties.findings.items.properties.code.pattern);

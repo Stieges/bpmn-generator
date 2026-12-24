@@ -52,6 +52,7 @@ Logic-Core JSON → BPMN 2.0 XML + SVG. Runs the full pipeline (no LLM).
 - `mode` (optional, string) — `"document"` (default, faithful IST) or `"optimize"`/`"soll"`. In optimize mode the response `validation` gains `advisories` (redesign suggestions) and `metrics.optimization` (Lean metrics). Advisories are heuristic, non-blocking, never auto-applied.
 - `ruleProfile` (optional, object) — an inline rule profile, see "Rule profiles over HTTP" below.
 - `rules` (optional, object) — an inline rule set instead of `ruleProfile`, see "Rule sets" below. Schema: `references/api-schema.json` `$defs/RuleSetOption`.
+- `messageLanguage` (optional, string) — a language tag such as `"de"` or `"en-GB"`: the messages of the rules a rule set brings come in this language where they have it (`en` serves `en-GB`), else in the check language, English, German. The generator's own messages stay as they are. Anything else → `400 schema_error`; `null` counts as not given. Schema: `$defs/MessageLanguageOption`.
 - `catalog` (optional, object) — the catalogue (`{ actors, systems?, data?, scheme? }`) of a format 2.x `logicCore`, embedded; see "Format 2.0" under Conventions. Ignored for a 1.x model.
 - `view` (optional, object) — an inline view, see "Views over HTTP" below. Its `layout` values and `derivations` apply to the call; a field the request sets itself wins over the view.
 - `poolOrder` (optional, string) — `"auto"` (default) or `"declared"`. With `"auto"` the participants of a collaboration are stacked so that the ones exchanging messages sit next to each other; a message flow spanning N positions has to cross N-1 uninvolved pools, which reads as a participation that does not exist. With `"declared"` the input order is kept instead — routing stays orthogonal, there are simply more crossings, and `diagnostics` reports them as DI05.
@@ -535,7 +536,7 @@ Validate Logic-Core against the rule engine without generating output.
 
 `catalog` (optional, object) — the embedded catalogue (`{ actors, systems?, data?, scheme? }`) of a format 2.x `logicCore` (see "Format 2.0" under Conventions); for a 2.0 model `validation` gains `findings`, and a scheme count rule the model breaks leads `infos` and `findings` as C09 information (also beside rule errors). `mode` (optional) — `"document"` (default) or `"optimize"`; in optimize mode `validation` gains `advisories` + `metrics.optimization`. `advisories` object shape: see `/api/v1/generate` above. `ruleProfile` (optional) — an inline profile object, as for `/api/v1/generate`.
 
-`rules` (optional) — an inline rule set instead of `ruleProfile`, as for `/api/v1/generate`; `validation` then ends with `rulesFingerprint`. See "Rule sets" above.
+`rules` (optional) — an inline rule set instead of `ruleProfile`, as for `/api/v1/generate`; `validation` then ends with `rulesFingerprint`. See "Rule sets" above. `messageLanguage` (optional) — as for `/api/v1/generate`.
 
 `view` (optional) — an inline view object, checked as for `/api/v1/generate` (`400 view_error` when refused). It is not applied to the validation: see "Views over HTTP" below.
 
@@ -601,6 +602,7 @@ Multi-agent flow: (LLM extraction if `userText`) → reviewer → pipeline → c
 - `mode` (optional) — `"document"` (default) or `"optimize"`/`"soll"`; optimize mode adds `validation.advisories` + `metrics.optimization` to the response.
 - `ruleProfile` (optional) — an inline profile object, as for `/api/v1/generate`. It applies in every phase that judges the model — the reviewer (so an issue the profile makes an ERROR reaches the refinement loop), the layout pass (`validation`) and compliance — together with `mode`, so `validation` and `compliance` agree.
 - `rules` (optional) — an inline rule set instead of `ruleProfile`, as for `/api/v1/generate`; it applies in the same phases and is checked before any LLM call. `validation` carries `rulesFingerprint`.
+- `messageLanguage` (optional) — as for `/api/v1/generate`; checked before any LLM call.
 - `catalog` (optional, object) — the embedded catalogue (`{ actors, systems?, data?, scheme? }`) of a format 2.x `logicCore`, as for `/api/v1/generate`; ignored with `userText`, which yields a 1.x model.
 - `view` (optional) — an inline view object, as for `/api/v1/generate`; see "Views over HTTP" below.
 - `visualRefinement` (optional, boolean or object) — which refinement passes run. `true` / `false` switch both; an object switches single passes over the server's defaults: `{ "laneCompaction": false }`. Passes: `edgeLabelCollisionRepair` (default on), `laneCompaction` (default on). Anything else → `400 schema_error`. Schema: `references/api-schema.json` `$defs/VisualRefinementOption`. Not accepted by `/api/v1/validate`, which runs no layout.

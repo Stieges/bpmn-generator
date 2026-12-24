@@ -219,7 +219,20 @@ export const RULESET_OPTION_SCHEMA = Object.freeze({
   ]),
 });
 
+/**
+ * JSON Schema of the option `messageLanguage` (every way): the language tag the messages of the rules a rule set
+ * brings are wanted in; mirrored as `$defs/MessageLanguageOption` in references/api-schema.json.
+ */
+export const MESSAGE_LANGUAGE_OPTION_SCHEMA = Object.freeze({ type: 'string', pattern: '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$' });
+
 const validateTablesOption = ajv.compile(TABLES_OPTION_SCHEMA);
+const validateMessageLanguage = ajv.compile(MESSAGE_LANGUAGE_OPTION_SCHEMA);
+
+/** The request-level check of `messageLanguage` over MCP or HTTP, as gate entries; null and undefined are "not given". */
+export function messageLanguageErrors(value) {
+  if (value == null || validateMessageLanguage(value)) return [];
+  return validateMessageLanguage.errors.map((e) => ({ path: '/messageLanguage', message: e.message, params: e.params }));
+}
 
 /**
  * The request-level check of a tables request over MCP or HTTP, as gate entries: `[]` when
