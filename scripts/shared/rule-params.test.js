@@ -1,14 +1,19 @@
+import { jest } from '@jest/globals';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { paramsFor, optimizationParams, dmnRuleConfig, resolveRuleSet, CONFIG_PARAMS } from './rule-sets.js';
-import { runRules } from '../bpmn/rules.js';
-import { runDmnRules } from '../dmn/rules.js';
-import { runOptimizationAnalysis } from '../bpmn/optimize.js';
-import { registerRule } from './rule-register.js';
-import { CFG } from './utils.js';
-import { DEFAULT_MAX_STATES, MAX_STATES_RANGE } from '../bpmn/workflow-net.js';
-import { writeSetTree, kx } from '../../tests/support/ruleset-tree.mjs';
+// The heap guard of the net search looks at the heap of the whole Jest worker, so the search of WF03 below
+// sees a fixed reading; the guard itself is tested in bpmn/workflow-net-limit.test.js.
+const v8 = await import('node:v8');
+jest.unstable_mockModule('node:v8', () => ({ ...v8, getHeapStatistics: () => ({ ...v8.getHeapStatistics(), used_heap_size: 1 }) }));
+const { paramsFor, optimizationParams, dmnRuleConfig, resolveRuleSet, CONFIG_PARAMS } = await import('./rule-sets.js');
+const { runRules } = await import('../bpmn/rules.js');
+const { runDmnRules } = await import('../dmn/rules.js');
+const { runOptimizationAnalysis } = await import('../bpmn/optimize.js');
+const { registerRule } = await import('./rule-register.js');
+const { CFG } = await import('./utils.js');
+const { DEFAULT_MAX_STATES, MAX_STATES_RANGE } = await import('../bpmn/workflow-net.js');
+const { writeSetTree, kx } = await import('../../tests/support/ruleset-tree.mjs');
 
 const big = { id: 'p', nodes: Array.from({ length: 12 }, (_, i) => ({ id: `t${i}`, type: 'task', name: `Medium ${i} prüfen` })), edges: [] };
 const withSet = (params, over = {}) => resolveRuleSet(kx({ params, ...over }));
