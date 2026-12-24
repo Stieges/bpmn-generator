@@ -239,8 +239,8 @@ scripts/
 ├── bpmn/         Core BPMN pipeline (runs on every generate call)
 │                 pipeline.js (runPipeline + CLI) · validate.js / rules.js (42 BPMN rules) ·
 │                 workflow-net.js + net-check.js (Petri net, NC01–NC06) · topology.js ·
-│                 layout.js (ElkJS) · layout-stage.js · coordinates.js · edge-simplify.js, orthogonal-router.js,
-│                 bend-rule.js (routing repair) · visual-refinement.js · di-check.js (DI01–DI12) ·
+│                 layout.js (ElkJS) · layout-stage.js · sub-planes.js · coordinates.js · edge-simplify.js,
+│                 orthogonal-router.js, bend-rule.js (routing repair) · visual-refinement.js · di-check.js (DI01–DI12) ·
 │                 bpmn-xml.js · svg.js · icons.js · dot.js · import.js / moddle-import.js
 │                 (BPMN → Logic-Core) · schema-gate.js · types.js · constants.js ·
 │                 optimize.js (O01–O04, opt-in) · scenario-rules.js (SC01, SC06)
