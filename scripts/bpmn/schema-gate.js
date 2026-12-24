@@ -47,7 +47,7 @@ const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArr
 
 /**
  * The format of a model: '2' iff a plain object whose `$schemaVersion` is the string "2" or starts
- * `2.`, else '1'. Only the exact strings of FORMAT_V2_VERSIONS ("2.0", "2.1") pass the 2.x gate; any
+ * `2.`, else '1'. Only the exact strings of FORMAT_V2_VERSIONS ("2.0", "2.1", "2.2") pass the 2.x gate; any
  * other value of the 2 line ("2", "2.7") is classified 2 so it gets the one clear version message, not a 1.x error.
  */
 export function modelFormat(input) {
@@ -56,8 +56,8 @@ export function modelFormat(input) {
 
 export const FORMAT_V2_VERSION = '2.0';
 
-/** The accepted values of `$schemaVersion` on the 2 line: "2.1" adds systems (`systems`, a task's `system`) and data (`data`, an activity's `dataAccess`). */
-export const FORMAT_V2_VERSIONS = Object.freeze(['2.0', '2.1']);
+/** The accepted values of `$schemaVersion` on the 2 line: "2.1" adds systems (`systems`, a task's `system`) and data (`data`, an activity's `dataAccess`), "2.2" the marking of an approval (an activity's `control`). */
+export const FORMAT_V2_VERSIONS = Object.freeze(['2.0', '2.1', '2.2']);
 
 /**
  * Design 6: a view with `lanes` forms the lanes of a format 2.0 model from its assignments; a 1.x
@@ -84,39 +84,44 @@ function notFormatV2Message(input) {
   return `this is not a format 2.0 model ($schemaVersion ${v})`;
 }
 
+/** `"2.0", "2.1" and "2.2"` */
+const SUPPORTED_VERSIONS = FORMAT_V2_VERSIONS.map((v) => `"${v}"`).join(', ').replace(/, ("[^"]*")$/, ' and $1');
+
 /** The error of a model on the 2 line whose `$schemaVersion` is not one of FORMAT_V2_VERSIONS, else null. */
 function unsupportedVersionError(input) {
   if (modelFormat(input) !== '2' || FORMAT_V2_VERSIONS.includes(input.$schemaVersion)) return null;
   return {
     path: '/$schemaVersion',
-    message: `$schemaVersion ${quoteForMessage(input.$schemaVersion)} is not supported; only ${FORMAT_V2_VERSIONS.map((v) => `"${v}"`).join(' and ')} are supported`,
+    message: `$schemaVersion ${quoteForMessage(input.$schemaVersion)} is not supported; only ${SUPPORTED_VERSIONS} are supported`,
     // not `allowedValues`: formatSchemaErrors would append the list once more
     params: { supported: [...FORMAT_V2_VERSIONS] },
     code: 'F02',
   };
 }
 
-/** The F06 entry of a format 2.1 field used in a "2.0" model. */
-const laterFieldError = (path, field) => ({
-  path, message: `"${field}" needs format 2.1; set "$schemaVersion" to "2.1"`, params: { field, version: '2.1' }, code: 'F06',
+/** The F06 entry of a field used in a model that declares a version before the one that brought it. */
+const laterFieldError = (path, field, version = '2.1') => ({
+  path, message: `"${field}" needs format ${version}; set "$schemaVersion" to "${version}"`, params: { field, version }, code: 'F06',
 });
 
 /**
- * F06: one entry per use of a format 2.1 field in a model that declares "2.0" — the root `systems`,
- * the root `data`, then per node, depth-first in document order (top-level `nodes`, then each
- * pool's), its `system` and then its `dataAccess`. Shape-tolerant: the walk also runs when the schema check failed.
+ * F06: one entry per use of a field the declared version does not have yet — in a "2.0" model the root
+ * `systems` and the root `data`, then per node, depth-first in document order (top-level `nodes`, then
+ * each pool's), its `system`, its `dataAccess` and its `control`; in a "2.1" model `control` alone. Shape-tolerant: the walk also runs when the schema check failed.
  */
 function laterFieldErrors(input) {
-  if (!isPlainObject(input) || input.$schemaVersion !== FORMAT_V2_VERSION) return [];
+  if (!isPlainObject(input) || !['2.0', '2.1'].includes(input.$schemaVersion)) return [];
   const errors = [];
-  if (Object.hasOwn(input, 'systems')) errors.push(laterFieldError('/systems', 'systems'));
-  if (Object.hasOwn(input, 'data')) errors.push(laterFieldError('/data', 'data'));
+  const before21 = input.$schemaVersion === '2.0';
+  if (before21 && Object.hasOwn(input, 'systems')) errors.push(laterFieldError('/systems', 'systems'));
+  if (before21 && Object.hasOwn(input, 'data')) errors.push(laterFieldError('/data', 'data'));
   const walk = (nodes, base) => {
     if (!Array.isArray(nodes)) return;
     nodes.forEach((node, i) => {
       if (!isPlainObject(node)) return;
-      if (Object.hasOwn(node, 'system')) errors.push(laterFieldError(`${base}/${i}/system`, 'system'));
-      if (Object.hasOwn(node, 'dataAccess')) errors.push(laterFieldError(`${base}/${i}/dataAccess`, 'dataAccess'));
+      if (before21 && Object.hasOwn(node, 'system')) errors.push(laterFieldError(`${base}/${i}/system`, 'system'));
+      if (before21 && Object.hasOwn(node, 'dataAccess')) errors.push(laterFieldError(`${base}/${i}/dataAccess`, 'dataAccess'));
+      if (Object.hasOwn(node, 'control')) errors.push(laterFieldError(`${base}/${i}/control`, 'control', '2.2'));
       walk(node.nodes, `${base}/${i}/nodes`);
     });
   };
@@ -125,7 +130,7 @@ function laterFieldErrors(input) {
   return errors;
 }
 
-/** Why an entry point that does not read 2.x refuses this 2.x model: the version message, or the fixed text for "2.0" and "2.1". */
+/** Why an entry point that does not read 2.x refuses this 2.x model: the version message, or the fixed text for a supported one. */
 export function formatV2RefusalMessage(input) {
   return unsupportedVersionError(input)?.message ?? FORMAT_V2_NOT_ACCEPTED;
 }
@@ -138,7 +143,7 @@ export function formatV2RefusalMessage(input) {
 export function validateModelSchema(input, { accept = ['1'] } = {}) {
   const format = modelFormat(input);
   // An unsupported 2.x value ("2", "2.7") names its value everywhere, whichever formats the caller reads;
-  // "2.0" and "2.1" pass on to the accept check.
+  // the supported ones pass on to the accept check.
   const unsupported = unsupportedVersionError(input);
   if (unsupported) return { valid: false, format, errors: [unsupported] };
   if (!accept.includes(format)) {

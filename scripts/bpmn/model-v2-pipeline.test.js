@@ -240,9 +240,9 @@ describe('a 1.x model under a view with lanes is a view error (design 6)', () =>
   });
 });
 
-describe('$schemaVersion: only "2.0" and "2.1" are format 2.x', () => {
+describe('$schemaVersion: only "2.0", "2.1" and "2.2" are format 2.x', () => {
   const versioned = (v) => ({ ...copy(MODEL), $schemaVersion: v });
-  const refusal = (v) => `[F02] /$schemaVersion $schemaVersion "${v}" is not supported; only "2.0" and "2.1" are supported`;
+  const refusal = (v) => `[F02] /$schemaVersion $schemaVersion "${v}" is not supported; only "2.0", "2.1" and "2.2" are supported`;
 
   test('"2.0" is accepted by runPipeline and stamped 2.0', async () => {
     const result = await run({}, versioned('2.0'));
@@ -288,7 +288,7 @@ describe('$schemaVersion: only "2.0" and "2.1" are format 2.x', () => {
       for (const v of ['2.7', '2']) {
         const r = generate(v);
         expect(r.status).toBe(1);
-        expect(r.stderr).toContain(`$schemaVersion "${v}" is not supported; only "2.0" and "2.1" are supported`);
+        expect(r.stderr).toContain(`$schemaVersion "${v}" is not supported; only "2.0", "2.1" and "2.2" are supported`);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });

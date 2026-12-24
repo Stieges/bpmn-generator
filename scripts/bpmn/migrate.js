@@ -15,7 +15,7 @@
  * `dataAccess` (directed towards the activity: `read`, away from it: `write`, undirected: access not
  * recorded); a data node linked to no activity keeps its item (MG10). The model is format "2.1" when
  * it carries a 2.1 field (a system id, a `dataAccess`, or with a catalogue new `systems` or `data`),
- * else "2.0". A `system` off a task, a data node field other than `id`, `type`, `name`,
+ * "2.2" when an activity carries `control`, else "2.0". A `system` off a task, a data node field other than `id`, `type`, `name`,
  * `isCollection`, `lane` and `role`, a sequence or message flow touching a data node and an
  * association linking one to anything but an activity are fields 2.x cannot hold (MG02): refused by
  * default, dropped and listed with `dropUnsupported`. Everything else is kept as given. With a
@@ -63,6 +63,10 @@ const ACTIVITIES_ONLY = 'format 2.x records data access on activities only';
  * `dataAccess`, or beside a given catalogue new `systems` or `data`); without one FORMAT_V2_VERSION.
  */
 const FIELDS_2_1_VERSION = '2.1';
+/** The format version of a translation with an activity marked as an approval (`control`). */
+const FIELDS_2_2_VERSION = '2.2';
+
+const hasControl = (nodes) => (nodes ?? []).some((n) => n.control !== undefined || hasControl(n.nodes));
 
 /** The code of every refusal of the input. */
 const REFUSED_CODE = 'MG01';
@@ -544,7 +548,7 @@ function newLaneKeys(formed) {
  * items with that exact name and a fitting kind (MG07 `[nodeId, dataId]`); their links to activities
  * become the activities' `dataAccess` (see `carryDataAccess`), and a node linked to no activity gets
  * MG10. The model is "2.1" when it carries a 2.1 field (a system id, a `dataAccess`, or beside a given
- * catalogue new `systems` or `data`), else "2.0".
+ * catalogue new `systems` or `data`), "2.2" when a node carries `control`, else "2.0".
  *
  * Against a catalogue (decision 2), a lane whose name (`lane.name`, else its id) equals an actor's
  * `name` exactly is that actor (the first of that name in catalogue order, said in the MG07 text);
@@ -825,7 +829,7 @@ export function migrateModel(lc, options = {}) {
   const newData = () => (data.items.length ? { data: clone(data.items) } : {});
   const supplement = { actors, ...(systems.length ? { systems } : {}), ...(data.items.length ? { data: data.items } : {}) };
   const carries21 = systemId.size > 0 || access.any || (withCatalog && (systems.length > 0 || data.items.length > 0));
-  const version = carries21 ? FIELDS_2_1_VERSION : FORMAT_V2_VERSION;
+  const version = processes.some((p) => hasControl(p.nodes)) ? FIELDS_2_2_VERSION : carries21 ? FIELDS_2_1_VERSION : FORMAT_V2_VERSION;
   const model = { $schemaVersion: version, ...m, ...(withCatalog ? { actors: clone(actors), ...newSystems(), ...newData() } : {}) };
   const effective = withCatalog
     ? {

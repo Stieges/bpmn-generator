@@ -65,7 +65,7 @@ node bpmn/pipeline.js my-process.json my-process --doc --dot   # extra outputs
 
 ### Format 2.0
 
-A model with `"$schemaVersion"` `"2.0"` or `"2.1"` is read by the generate path only, so the commands above
+A model with `"$schemaVersion"` `"2.0"`, `"2.1"` or `"2.2"` is read by the generate path only, so the commands above
 apply with these limits: `--optimize`, `--mode=optimize`, `--mode=soll`, `--dot`, `--format=dot` and `--drill-down`
 are refused for a 2.0 model; `--doc` works. The catalogue comes from `--catalog`, else from the
 model's `"catalog"` field (relative to the model file; on standard input only `--catalog` works).
@@ -159,7 +159,7 @@ that is linked to no activity keeps its item in the catalogue and is not drawn (
 data node of that item is linked: then the item is drawn through it). With
 `--catalog`, a data node named exactly like a data item of that catalogue of a fitting kind is that
 item (`MG07`), and an id that is no catalogue id or collides is renamed (`MG06`). A model with data
-access is format `"2.1"`; so is one that gains `data` in a given catalogue. All 33 of the 33 1.x test
+access is format `"2.1"`; so is one that gains `data` in a given catalogue. A model with a marked approval (`control`) is format `"2.2"`. All 33 of the 33 1.x test
 fixtures translate without the flag. After you merge the supplement into your catalogue, remove the model's own `actors`,
 `systems` and `data`; otherwise each of them gives H09.
 

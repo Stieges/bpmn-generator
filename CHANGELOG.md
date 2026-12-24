@@ -73,6 +73,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - What it costs: about 7 ms per collapsed subprocess (measured on `subprocess-collapsed-children`: 13 ms for the call without it, 15 ms more for two).
   - Not drawn there, and still only in the XML: a message flow or an association that ends inside a collapsed subprocess, and the data references of a step in one (format 2.1). A note, group or data object inside one is drawn in its diagram, at the bottom and without its line.
 - Tooling: `node bench/bpmnlint-fixtures.mjs --inline-view=<json>` lints the fixtures under a view given as JSON; the pinned findings have a third setting, `lint-sauber`; `--model=<path>` lints a model outside the fixture lists.
+- **Marking an approval.** Input schema 1.4 and format 2.2: an activity may carry `control` (`{ "type": "approval", "secures", "risk", "sameRoleAllowed", "compensatingControl" }`); `compensatingControl` needs `sameRoleAllowed: true`. A `"2.0"` or `"2.1"` model with `control` gets F06, and the F02 text names `"2.2"` as well. On anything but an activity S15 reports the field. `node bpmn/migrate.js` carries it and writes `"2.2"`. Ontology 1.4. A model without `control` gives the same output as before.
 
 ### Changed
 

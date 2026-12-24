@@ -731,6 +731,12 @@ export const OMG_NODE_FIELD_SCOPE = [
   { field: 'system', attr: 'system', type: 'string', on: 'self', allowed: domain('Node', 'system'), scope: 'a Task',
     shape: 'extension', writeSite: 'buildFlowNode', enforcedBy: 'table', roundTrip: 'exact' },
 
+  // `control` — the marking of an approval step (rule K01). An extension like `system`: BPMN 2.0 has
+  // no element for an internal control. An event or gateway does no work anyone could approve, so
+  // the scope is OMG's Activity and S15 reports the field elsewhere.
+  { field: 'control', attr: 'control', type: 'object', on: 'self', allowed: domain('Node', 'control'), scope: 'an Activity',
+    shape: 'extension', writeSite: 'buildFlowNode', enforcedBy: 'table', roundTrip: 'exact' },
+
   // ── shape: 'unserialised' — nothing writes these ───────────────────────────────────────────────
   // `attr` is null for every row here, and the fences assert that: a row that names a target it
   // does not write is exactly the kind of claim this table exists to stop. What each field WOULD
