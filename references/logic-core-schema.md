@@ -155,11 +155,32 @@ directly on a model with `language` write the legacy markers.
 | `color`           | No       | BPMN-in-Color: `{ "fill": "#ffe0b2", "stroke": "#e65100" }`. Hex colours only, `#rgb` or `#rrggbb`; named and `rgb()` values are refused by the schema gate — convert them to hex |
 | `role`            | No       | Who performs an Activity (task, subProcess, transaction, callActivity), e.g. `"Case worker"`. Written as a `bpmn:humanPerformer` (userTask, manualTask) or `bpmn:performer` pointing at one shared `bpmn:resource` per role name. One role per activity; names compare exactly (`"SAP"` ≠ `"sap"`) |
 | `system`          | No       | Which IT system a task involves (any task type), e.g. `"SAP"`. Written into `extensionElements` under the generator's own namespace (`bg:system`) |
+| `control`         | No       | Marks an Activity as an approval (since 1.4), see [Marking an approval](#marking-an-approval) |
 
 `role` and `system` are data, not drawing: they change nothing in the SVG or the layout. To show
 roles or systems as lanes or pools today, model them that way — see
 [`docs/roles-and-systems.md`](../docs/roles-and-systems.md). A `role` on a non-Activity, or a
 `system` on anything but a task, is dropped from the XML and reported by rule S15.
+
+### Marking an approval
+
+`control` says that a step approves the work of others (format 1.4, and 2.2 on the 2 line). It changes
+nothing in the drawing.
+
+```json
+{ "id": "freigeben", "type": "userTask", "name": "Bestellung freigeben", "lane": "leitung",
+  "control": { "type": "approval", "secures": ["erfassen"], "risk": "Fehlbestellung" } }
+```
+
+| Field                 | Required | Meaning |
+|-----------------------|----------|---------|
+| `type`                | Yes      | `"approval"`, the only type so far |
+| `secures`             | No       | What is approved: a list of step ids (at most 5000). In format 2.2 also the id of one data item, which stands for every step that writes it |
+| `risk`                | No       | The risk the approval covers, free text or an id of your own risk map, at most 500 characters |
+| `sameRoleAllowed`     | No       | `true`: a second person of the role that did the work approves |
+| `compensatingControl` | No       | What replaces the missing separation, at most 500 characters; only together with `sameRoleAllowed: true` |
+
+A `control` on an event, a gateway or an artifact is dropped from the XML and reported by rule S15.
 
 ### Node Type Values
 
@@ -520,14 +541,15 @@ How each connection is drawn:
 ## Format 2.0 (catalogue and lane views)
 
 Format 2.0 is a second input format next to 1.x. A model says `"$schemaVersion": "2.0"`, or `"2.1"`
-when it uses systems or data, and is validated by [`input-schema-v2.json`](input-schema-v2.json). A model
-without the field, or with `1.x`, is a 1.x model and is unchanged. Exactly the strings `"2.0"` and
-`"2.1"` are format 2.x: any other value of the 2 line (`"2"`, `"2.2"`, `"2.7"`) is refused with one
-error (F02) that names the value and says that only `"2.0"` and `"2.1"` are supported. Version 2.1
+when it uses systems or data, or `"2.2"` when it marks approvals, and is validated by [`input-schema-v2.json`](input-schema-v2.json). A model
+without the field, or with `1.x`, is a 1.x model and is unchanged. Exactly the strings `"2.0"`, `"2.1"`
+and `"2.2"` are format 2.x: any other value of the 2 line (`"2"`, `"2.3"`, `"2.7"`) is refused with one
+error (F02) that names the value and says that only `"2.0"`, `"2.1"` and `"2.2"` are supported. Version 2.1
 adds the catalogue lists `systems` and `data`, the field `system` on a task and the field `dataAccess`
 on an activity, and nothing else; a `"2.0"` model that uses any of them gets one error F06 per use
 (`"system" needs format 2.1; set "$schemaVersion" to "2.1"`), and a `"2.1"` model without systems or
-data is the same model as its `"2.0"` twin. The generated XML
+data is the same model as its `"2.0"` twin. Version 2.2 adds the field `control` on an activity (see
+"Marking an approval"); a `"2.0"` or `"2.1"` model that uses it gets one F06 per use. The generated XML
 carries `bg:modelVersion` with the declared version. In messages, "format 2.0" means the 2 line.
 
 **What 2.0 is:**
@@ -819,7 +841,7 @@ diagram can be read back:
   least one read has it); every `write` is a `<bpmn:dataOutputAssociation id="s__d__write">` to the
   reference; an access not recorded is a plain undirected `<bpmn:association id="s__d__link">` at process
   level. Each of them has its BPMNEdge, and a reference has a BPMNShape in a row below its step;
-- on `bpmn:definitions` (beside `bg:rules="sha256:<64 hex>"`, in any format, when a rule set judged the model): `bg:modelVersion="2.0"` (`"2.1"` for a model declared as 2.1), `bg:view="<name>"`, `bg:catalog="sha256:<64 hex>"`
+- on `bpmn:definitions` (beside `bg:rules="sha256:<64 hex>"`, in any format, when a rule set judged the model): `bg:modelVersion="2.0"` (`"2.1"` or `"2.2"` for a model declared so), `bg:view="<name>"`, `bg:catalog="sha256:<64 hex>"`
   and `exporter="bpmn-generator"`; there is no `exporterVersion`.
 
 **`language` (2.0).** A 2.0 model may carry the same top-level `language` as a 1.x model (the same
@@ -863,7 +885,7 @@ table and the list of messages that stay uncoded are in
 
 `node bpmn/migrate.js <input.json> [output-base]` translates a 1.x model into a format 2.x model, so
 that the lane views (`rollen`, `einheiten`, `systeme`) can be applied to it. It writes `<base>.json` (the 2.0 model, or 2.1 when systems
-or data are carried), `<base>.catalog.json` (the actors, systems and data items it created, to merge into your catalogue) and
+or data are carried, 2.2 when an approval is marked), `<base>.catalog.json` (the actors, systems and data items it created, to merge into your catalogue) and
 `<base>.migrate-report.json`; flags, exit codes and the overwrite rule are in
 [`cli.md`](cli.md#migrate-1x-to-20). The library function is `migrateModel(lc, { catalog,
 dropUnsupported })` in `scripts/bpmn/migrate.js`. No byte-identity is promised across the
@@ -904,7 +926,7 @@ translator: the 2.0 model is a new document, the 1.x file stays as it is.
   nodes and their associations leave the model. A data node linked to no activity keeps its item in
   the catalogue and is not drawn (MG10; unless another data node of that item is linked: then the item is drawn through it).
 - `language` and every event `marker` are kept; `$schemaVersion` becomes `"2.0"`, or `"2.1"` when the
-  model creates or reuses a system, or carries `data` or `dataAccess`.
+  model creates or reuses a system, or carries `data` or `dataAccess`, or `"2.2"` when a node carries `control`.
 
 **Refused.** A `system` off a task, a field of a data node other than `name`, `isCollection`, `lane`
 and `role`, a sequence or message flow that touches a data node, and an association that links a data

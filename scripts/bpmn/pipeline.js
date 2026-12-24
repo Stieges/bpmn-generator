@@ -741,7 +741,7 @@ async function generateDiagramSet(logicCore, opts = {}) {
   // Format 2.0 (design 9): drill-down does not read it yet; refused before any work, as a blocked
   // parent result like runPipeline's, so every caller reports it as a pipeline error.
   if (modelFormat(logicCore) === '2') {
-    // An unsupported 2.x version is named (F02), as on every entry point that refuses 2.x; "2.0" and "2.1" keep F04.
+    // An unsupported 2.x version is named (F02), as on every entry point that refuses 2.x; the supported ones keep F04.
     const refusal = [FORMAT_V2_VERSIONS.includes(logicCore.$schemaVersion)
       ? coded('F04', 'drill-down is not available for format 2.0 models yet')
       : coded('F02', formatV2RefusalMessage(logicCore))];

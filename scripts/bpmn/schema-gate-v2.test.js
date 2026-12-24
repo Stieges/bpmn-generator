@@ -306,7 +306,7 @@ describe('surfaces that have not opted in reject a 2.0 model with the one error'
   test.each(['2', '2.7'])('MCP validate_bpmn names the unsupported version %s, not the fixed text', async (version) => {
     const r = JSON.parse((await handleToolCall({ params: { name: 'validate_bpmn', arguments: { logicCore: { ...m56(), $schemaVersion: version } } } })).content[0].text);
     expect(r.status).toBe('schema_error');
-    expect(r.errors).toEqual([{ path: '/$schemaVersion', message: `$schemaVersion "${version}" is not supported; only "2.0" and "2.1" are supported`, params: { supported: ['2.0', '2.1'] }, code: 'F02' }]);
+    expect(r.errors).toEqual([{ path: '/$schemaVersion', message: `$schemaVersion "${version}" is not supported; only "2.0", "2.1" and "2.2" are supported`, params: { supported: ['2.0', '2.1', '2.2'] }, code: 'F02' }]);
   });
 
   test('MCP generate_bpmn with drillDown: the same C13 gate answers first', async () => {
@@ -317,7 +317,7 @@ describe('surfaces that have not opted in reject a 2.0 model with the one error'
 
   test.each(['2', '2.7'])('generateDiagramSet names the unsupported version %s as the F02 error of a blocked parent', async (version) => {
     const set = await generateDiagramSet({ ...m56(), $schemaVersion: version });
-    const message = `[F02] $schemaVersion "${version}" is not supported; only "2.0" and "2.1" are supported`;
+    const message = `[F02] $schemaVersion "${version}" is not supported; only "2.0", "2.1" and "2.2" are supported`;
     expect(set.parent.bpmnXml).toBeNull();
     expect(set.parent.validation.errors).toEqual([message]);
     expect(set.parent.validation.findings).toEqual([{ code: 'F02', severity: 'ERROR', message }]);
@@ -351,7 +351,7 @@ describe('surfaces that have not opted in reject a 2.0 model with the one error'
       writeFileSync(join(dir, 'm27.json'), JSON.stringify({ ...m56(), $schemaVersion: '2.7' }));
       const r = which === 'redesign-cli' ? run('bpmn/redesign-cli.js', join(dir, 'm27.json'), 'parallelize') : run('scenarios/pipeline.js', join(dir, 'm27.json'));
       expect(r.status).toBe(1);
-      expect(r.stderr).toContain('✗ [F02] $schemaVersion "2.7" is not supported; only "2.0" and "2.1" are supported');
+      expect(r.stderr).toContain('✗ [F02] $schemaVersion "2.7" is not supported; only "2.0", "2.1" and "2.2" are supported');
     });
 
     test.each(['redesign-cli', 'scenarios'])('%s refuses a "2.1" model with F03, not F02', (which) => {

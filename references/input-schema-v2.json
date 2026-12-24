@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://bpmn-generator.local/logic-core-v2.schema.json",
   "title": "BPMN Logic-Core 2.0",
-  "description": "Input format 2.0 of the BPMN Generator: no lanes or role; steps carry assignments to catalogue actors, tasks (2.1) a system of the catalogue, activities (2.1) the data they read or write (design 5.1 to 5.5).",
+  "description": "Input format 2.0 of the BPMN Generator: no lanes or role; steps carry assignments to catalogue actors, tasks (2.1) a system of the catalogue, activities (2.1) the data they read or write and (2.2) the marking of an approval (design 5.1 to 5.5).",
   "oneOf": [
     {
       "$ref": "#/$defs/SingleProcess"
@@ -25,9 +25,10 @@
           "type": "string",
           "enum": [
             "2.0",
-            "2.1"
+            "2.1",
+            "2.2"
           ],
-          "description": "Format version. Required; \"2.0\", or \"2.1\" for a model that uses systems or data (`systems`, `system`, `data`, `dataAccess`); any other value is refused."
+          "description": "Format version. Required; \"2.0\", \"2.1\" for a model that uses systems or data (`systems`, `system`, `data`, `dataAccess`), \"2.2\" for one that marks approvals (`control`); any other value is refused."
         },
         "language": {
           "type": "string",
@@ -124,9 +125,10 @@
           "type": "string",
           "enum": [
             "2.0",
-            "2.1"
+            "2.1",
+            "2.2"
           ],
-          "description": "Format version. Required; \"2.0\", or \"2.1\" for a model that uses systems or data (`systems`, `system`, `data`, `dataAccess`); any other value is refused."
+          "description": "Format version. Required; \"2.0\", \"2.1\" for a model that uses systems or data (`systems`, `system`, `data`, `dataAccess`), \"2.2\" for one that marks approvals (`control`); any other value is refused."
         },
         "language": {
           "type": "string",
@@ -503,6 +505,9 @@
             }
           }
         },
+        "control": {
+          "$ref": "#/$defs/Control"
+        },
         "assignments": {
           "type": "array",
           "description": "Who is responsible for the step, by scheme type (design 5.4). Not on textAnnotation or group.",
@@ -632,6 +637,30 @@
         }
       },
       "additionalProperties": false
+    },
+    "Control": {
+      "type": "object",
+      "description": "Format 2.2, on an activity: marks the step as an approval, for rule K01 (who approves has not done the work).",
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "approval", "description": "What the step is: an approval of work done before it." },
+        "secures": {
+          "oneOf": [
+            {
+              "type": "array", "minItems": 1, "maxItems": 5000,
+              "items": { "type": "string", "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$" }
+            },
+            { "$ref": "https://bpmn-generator.local/catalog.schema.json#/$defs/ActorId" }
+          ],
+          "description": "What is approved: a list of step ids, or the id of a data item, which stands for every step that writes it. Omitted: the steps that write the data this step reads, else every manual step on a path to this one."
+        },
+        "risk": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f]*$", "description": "The risk the approval covers: free text, or an id of your own risk map. With it the step gets a row in the control overview of the process document." },
+        "sameRoleAllowed": { "type": "boolean", "description": "true: a second person of the role that did the work approves. K01 then reports the hint H33 instead of a finding." },
+        "compensatingControl": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f]*$", "description": "What replaces the missing separation of roles; only together with sameRoleAllowed true." }
+      },
+      "additionalProperties": false,
+      "if": { "required": ["compensatingControl"] },
+      "then": { "required": ["sameRoleAllowed"], "properties": { "sameRoleAllowed": { "const": true } } }
     },
     "NodeType": {
       "enum": [

@@ -15,7 +15,7 @@
         "$schemaVersion": {
           "type": "string",
           "pattern": "^1\\.(0|[1-9][0-9]*)$",
-          "default": "1.3",
+          "default": "1.4",
           "description": "Optional schema version. Absent, or any 1.x, is accepted; the current version is the default, and equals the version of references/ontology.jsonld. A new node type, marker or node field raises the minor version; earlier minors stay valid."
         },
         "language": {
@@ -41,7 +41,7 @@
         "$schemaVersion": {
           "type": "string",
           "pattern": "^1\\.(0|[1-9][0-9]*)$",
-          "default": "1.3",
+          "default": "1.4",
           "description": "Optional schema version. Absent, or any 1.x, is accepted; the current version is the default, and equals the version of references/ontology.jsonld. A new node type, marker or node field raises the minor version; earlier minors stay valid."
         },
         "language": {
@@ -150,6 +150,7 @@
         "decisionRef": { "type": "string", "description": "For businessRuleTask: id of the decision this task invokes. Serialised into bpmn:extensionElements under the generator's own namespace, not camunda:" },
         "role": { "type": "string", "minLength": 1, "description": "For an Activity (task, subProcess, transaction, callActivity): the role that performs it, e.g. \"Case worker\". Serialised as OMG standard: one bpmn:resource per distinct role name (same name, same resource) and, on the activity, a bpmn:humanPerformer (userTask, manualTask) or bpmn:performer (every other Activity) whose resourceRef points to it. One role per activity; names are compared exactly. Does not change the drawing" },
         "system": { "type": "string", "minLength": 1, "description": "For a task (any task type): the IT system involved, e.g. \"SAP\". BPMN 2.0 has no standard element for this, so it is serialised into bpmn:extensionElements under the generator's own namespace, like decisionRef. Does not change the drawing" },
+        "control": { "$ref": "#/$defs/Control" },
         "eventGatewayType": { "enum": ["Exclusive", "Parallel"], "description": "For eventBasedGateway" },
         "instantiate": { "type": "boolean", "description": "For eventBasedGateway or receiveTask: instantiate process. OMG grants `instantiate` to both classes (BPMN 2.0.2 \u00a710.3.3) \u2014 an instantiating Receive Task starts a process on an incoming message without a message start event" },
         "linkName": { "type": "string", "description": "For link events: linkEventDefinition name" },
@@ -248,6 +249,25 @@
         "directed": { "type": "boolean" }
       },
       "additionalProperties": false
+    },
+    "Control": {
+      "type": "object",
+      "description": "For an Activity (task, subProcess, transaction, callActivity): marks the step as an approval, for rule K01 (who approves has not done the work). Serialised as bg:control into bpmn:extensionElements under the generator's own namespace. Does not change the drawing",
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "approval", "description": "What the step is: an approval of work done before it." },
+        "secures": {
+          "type": "array", "minItems": 1, "maxItems": 5000,
+          "items": { "type": "string", "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$" },
+          "description": "The steps whose work is approved, by id. Omitted: every manual step on a path to this one."
+        },
+        "risk": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f]*$", "description": "The risk the approval covers: free text, or an id of your own risk map. With it the step gets a row in the control overview of the process document." },
+        "sameRoleAllowed": { "type": "boolean", "description": "true: a second person of the role that did the work approves. K01 then reports the hint H33 instead of a finding." },
+        "compensatingControl": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f]*$", "description": "What replaces the missing separation of roles; only together with sameRoleAllowed true." }
+      },
+      "additionalProperties": false,
+      "if": { "required": ["compensatingControl"] },
+      "then": { "required": ["sameRoleAllowed"], "properties": { "sameRoleAllowed": { "const": true } } }
     },
     "NodeType": {
       "enum": [
