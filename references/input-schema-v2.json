@@ -397,7 +397,7 @@
         },
         "instantiate": {
           "type": "boolean",
-          "description": "For eventBasedGateway or receiveTask: instantiate process. OMG grants `instantiate` to both classes (BPMN 2.0.2 §10.2.4) — an instantiating Receive Task starts a process on an incoming message without a message start event"
+          "description": "For eventBasedGateway or receiveTask: instantiate process. OMG grants `instantiate` to both classes (BPMN 2.0.2 §10.3.3) — an instantiating Receive Task starts a process on an incoming message without a message start event"
         },
         "linkName": {
           "type": "string",

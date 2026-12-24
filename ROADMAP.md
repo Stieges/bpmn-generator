@@ -55,7 +55,7 @@ subprocesses and multiple events).
 | Process Documentation | `<documentation>` on Process/Nodes | Done |
 | Method & Style Rules | Bruce Silver conventions in reviewer prompt + rule engine | Done |
 | Expanded Sub-Processes | Container with internal flow, hierarchical ELK graph | Done |
-| Transaction Sub-Process | Double border, `<transaction>` tag, OMG §13.2.2 | Done |
+| Transaction Sub-Process | Double border, `<transaction>` tag, OMG §10.3.5 | Done |
 | SVG Icon Fidelity | Real bpmn-js PathMap paths for all task types | Done |
 | DOT Format | Graphviz export + import, CLI integration (--dot, --import-dot) | Done |
 | Few-Shot Enterprise Patterns | 5 patterns: Four-Eyes, Escalation, Loops, Compensation, Event SubProcess | Done |

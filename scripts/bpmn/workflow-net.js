@@ -430,7 +430,7 @@ function buildScope(container, scopeSource, scopeSink, ctx) {
     connectTransition(tId, node.id, ctx);
 
     // Start event: this scope's source place → transition. Several start events in one scope
-    // are XOR alternatives over that scope's single entry token — OMG §10.4.2's reading, and
+    // are XOR alternatives over that scope's single entry token — OMG §10.5.2's reading, and
     // what the process level has always done.
     if (node.type === 'startEvent') {
       arcs.push({ from: scopeSource, to: tId, type: 'P→T' });
@@ -678,7 +678,7 @@ function wireBoundaryEvents(ctx) {
       if (inPlaces.length > 0) groups.push(inPlaces);
     }
 
-    // A boundary event carries no incoming sequence flow in BPMN (OMG §10.4.4) — but nothing
+    // A boundary event carries no incoming sequence flow in BPMN (OMG §10.5.4) — but nothing
     // upstream of this file enforces that, and dropping such an edge here would leave its
     // place produced and never consumed, which `net-check.js` would then report as a
     // TRANSLATION defect (NC03b, ERROR) for what is really a malformed model. Counting it as

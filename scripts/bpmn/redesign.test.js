@@ -1316,7 +1316,7 @@ describe('isolateException', () => {
 
   test('akzeptiert einen Sub-Prozess als Host — BoundaryEvent.attachedToRef ist Activity, nicht Task', () => {
     // Die alte Pruefung las eine private TASK_TYPES-Liste ohne die Container-Klassen und
-    // verweigerte damit legales BPMN: ein Boundary-Ereignis haengt laut OMG §10.4.3 Table 10.86
+    // verweigerte damit legales BPMN: ein Boundary-Ereignis haengt laut OMG §10.5.4 Table 10.91
     // an einer *Activity*, und SubProcess/Transaction/CallActivity sind Activity-Unterklassen.
     // Der Eingriff selbst kennt keinen Grund fuer die Engfassung — applyIsolateException haengt
     // nur ein Boundary-Ereignis an den Host und leitet die vorhandene Ausnahme-Kante darauf um;

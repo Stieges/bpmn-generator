@@ -1213,7 +1213,7 @@ async function main() {
   // NC does, and NC05 is the case — its own message says multiple start events sharing one source
   // place are "standard WF-net/OMG normalisation, not a defect". A gate that refuses to write
   // files while quoting a message that says nothing is wrong is telling the user something false,
-  // and multiple start events are OMG-legal (§10.4.2) and common. INFO is disclosure: printed,
+  // and multiple start events are OMG-legal (§10.5.2) and common. INFO is disclosure: printed,
   // never fatal.
   const netIssues = result.netDiagnostics?.issues ?? [];
   const netErrors = netIssues.filter(i => i.severity === 'ERROR');

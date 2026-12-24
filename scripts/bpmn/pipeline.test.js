@@ -1662,7 +1662,7 @@ describe('B10 — message flow endpoints around a subprocess container', () => {
     });
 
     test('instantiate on a receiveTask survives the write and BOTH importer reads', async () => {
-      // OMG grants `instantiate` to ReceiveTask as well as EventBasedGateway (BPMN 2.0.2 §10.2.4 —
+      // OMG grants `instantiate` to ReceiveTask as well as EventBasedGateway (BPMN 2.0.2 §10.3.3 —
       // an instantiating Receive Task starts a process on an incoming message without a message
       // start event). The writer and both readers said `eventBasedGateway` alone, so the field was
       // unreachable from BOTH ends at once: nothing could emit it and nothing could read it, which
@@ -5210,7 +5210,7 @@ describe('net-check wired into runPipeline (netDiagnostics)', () => {
 
   test('CLI: an NC05 INFO is printed but never fatal, not even under --strict', async () => {
     // NC05's own message says multiple start events sharing one source place are "standard
-    // WF-net/OMG normalisation, not a defect" (OMG §10.4.2 treats them as alternative
+    // WF-net/OMG normalisation, not a defect" (OMG §10.5.2 treats them as alternative
     // instantiations). A gate that refuses to write files while quoting that sentence is telling
     // the user something false. The DI block `--strict` mirrors has no INFO codes, so the
     // distinction never came up there; copying its `severity !== 'ERROR'` shape blocked this.
@@ -6714,7 +6714,7 @@ describe('rule S13 — boundary events, at every nesting level', () => {
     expect(r.validation.errors).toEqual([]);
   });
 
-  // `BoundaryEvent.attachedToRef` is typed `Activity [1..1]` (OMG §10.4.3 Table 10.86). S13's
+  // `BoundaryEvent.attachedToRef` is typed `Activity [1..1]` (OMG §10.5.4 Table 10.91). S13's
   // `ref` said so and its messages said *Aktivität*, but the check only asked whether the id
   // resolved in the same container — so a host of any class at all passed. `wireBoundaryEvents`
   // (workflow-net.js) already refused these shapes (`pn.skipped`, `boundaryEventWithoutHost`);

@@ -439,7 +439,7 @@ export const OMG_NODE_FIELD_SCOPE = [
       + 'absent attribute means Exclusive. `Parallel` round-trips exactly.' },
   // `instantiate` is granted by bpmn-moddle to `ReceiveTask` as well as `EventBasedGateway`, and
   // OMG agrees: an instantiating Receive Task is how a process starts on an incoming message
-  // without a message start event (BPMN 2.0.2 §10.2.4). The write site and BOTH importers used to
+  // without a message start event (BPMN 2.0.2 §10.3.3). The write site and BOTH importers used to
   // say `eventBasedGateway` alone, so `{ type: 'receiveTask', instantiate: true }` was dropped in
   // silence on the way out and could never be read back in — a schema-valid, OMG-legal model this
   // pipeline could not express. Widening the metamodel fence to every `shape: 'attr'` row is what
@@ -478,13 +478,13 @@ export const OMG_NODE_FIELD_SCOPE = [
       + 'implicit, so a literal `cancelActivity: true` comes back absent. The semantics survive '
       + '(no attribute means interrupting); the literal field does not.' },
   // The start-event twin of `cancelActivity`, and written at the same site for the same reason:
-  // `StartEvent#isInterrupting` defaults to true (BPMN 2.0.2 Table 10.84), so only `false` carries
+  // `StartEvent#isInterrupting` defaults to true (BPMN 2.0.2 Table 10.87), so only `false` carries
   // information, and the generic loop skips falsy values. It used to be render-only — `svg.js` drew
   // the dashed ring of a non-interrupting event-subprocess start while the XML said nothing, so
   // bpmn.io and Camunda showed an interrupting start event (#83).
   //
   // Narrower than its class: OMG gives the attribute meaning only on the start event of an EVENT
-  // subprocess (§10.3.5, "only applicable for Start Events of Event Sub-Processes; ignored for
+  // subprocess (§10.5.2, "only applicable for Start Events of Event Sub-Processes; ignored for
   // other Start Events"), and a row's `allowed` can name a class but not a parent. So `allowed` is
   // the class and `writesIsInterrupting` adds the parent; the writer, svg.js and S15 all call it.
   { field: 'isInterrupting', attr: 'isInterrupting', type: 'boolean', on: 'self', allowed: domain('Node', 'isInterrupting'), scope: 'a startEvent of an event subprocess',
@@ -683,7 +683,7 @@ export const OMG_NODE_FIELD_SCOPE = [
   // `marker` field's own domain is `bg:Event` for the same reason. Which MARKER a given reference
   // pairs with is not a class question, so S16 reports a mismatch and the writer drops it.
   // `messageRef` additionally grants SendTask and ReceiveTask (bpmn.json: SendTask.messageRef,
-  // ReceiveTask.messageRef; BPMN 2.0.2 §10.2.4) — there it is an attribute of the TASK, written in
+  // ReceiveTask.messageRef; BPMN 2.0.2 §10.3.3) — there it is an attribute of the TASK, written in
   // `buildFlowNode` rather than in `buildEventDefinition`.
   //
   // roundTrip is exact for the EXPLICIT field. The reverse is not claimed: an event authored
@@ -804,7 +804,7 @@ export function isWrittenEventSubProcess(parent) {
 
 /**
  * Does the XML carry `isInterrupting="false"` for `node` inside `parent`? Only for a start event
- * (the row's class) of an event subprocess (OMG §10.3.5 — the attribute is ignored on any other
+ * (the row's class) of an event subprocess (OMG §10.5.2 — the attribute is ignored on any other
  * start event). The serialiser writes exactly this, svg.js draws its dashed ring from exactly this,
  * and S15 reports a `false` that this answers `false` for.
  */
@@ -856,9 +856,9 @@ export const OMG_EDGE_FIELD_SCOPE = [
       + 'queued (plan "Root fix", backlog item 7); three goldens move when it lands.' },
   // Written at every depth: `buildProcess` for a process's flows, `buildFlowNode`'s child branch for
   // a container's, both from `resolveFlowSemantics`; both importers read it back at every depth.
-  // `allowed` is enforced there: OMG §10.3.1 admits a conditionExpression only on a flow leaving an
+  // `allowed` is enforced there: OMG §8.4.13 admits a conditionExpression only on a flow leaving an
   // Activity or an exclusive, inclusive or complex Gateway, and a default flow's condition is
-  // ignored (§10.5) — so a default flow is written without one. S15 reports both drops.
+  // ignored (§10.6) — so a default flow is written without one. S15 reports both drops.
   { field: 'condition', attr: 'conditionExpression', type: 'string', on: 'sequenceFlow', allowed: domain('Edge', 'condition'), scope: 'an Activity or a conditional Gateway (exclusive, inclusive, complex)',
     shape: 'childElement', writeSite: 'buildProcess', enforcedBy: 'table', roundTrip: 'lossy',
     reason: 'Dropped where OMG gives it no meaning: on a flow whose source may not carry a '
@@ -1031,7 +1031,7 @@ export function isSequenceFlowExempt(node) {
 }
 
 /**
- * Link events: the throw/catch pairs of one container level (OMG §10.4.5, LinkEventDefinition).
+ * Link events: the throw/catch pairs of one container level (OMG §10.5.5, LinkEventDefinition).
  * A link pair is an off-page connector — the catch event continues where a throw event with the
  * same link name left off, without any sequence flow between them. Several throw events may lead
  * to one catch event, never one throw event to several: a link name has one target per level, and

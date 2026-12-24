@@ -22,7 +22,7 @@ const moddle = new BpmnModdle();
 export const EVENT_SUBPROCESS_TYPES = OMG_NODE_FIELD_SCOPE.find(f => f.field === 'isEventSubProcess').allowed;
 
 // Read from the same table, for the same reason, and closing the same shape of gap one field over.
-// OMG grants `instantiate` to `ReceiveTask` as well as `EventBasedGateway` (BPMN 2.0.2 §10.2.4 — an
+// OMG grants `instantiate` to `ReceiveTask` as well as `EventBasedGateway` (BPMN 2.0.2 §10.3.3 — an
 // instantiating Receive Task is how a process starts on an incoming message without a message start
 // event), and this read said `eventBasedGateway` alone, as did `import.js` and the writer. So a
 // `<bpmn:receiveTask instantiate="true">` written by any other tool was dropped on import, and one

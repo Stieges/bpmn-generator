@@ -426,7 +426,7 @@ The CLI gates on it much as it gates on DI: an NC ERROR is fatal with no files w
 WARNING is printed and fatal only under `--strict`. **INFO is printed and never fatal** — one
 deliberate difference from the DI block, which has no INFO codes so the question never arose
 there. NC05 is the case: its own message says multiple start events sharing one source place are
-standard WF-net/OMG normalisation and *not* a defect (OMG §10.4.2 treats them as alternative
+standard WF-net/OMG normalisation and *not* a defect (OMG §10.5.2 treats them as alternative
 instantiations), and a gate that refuses to write files while quoting that sentence would be
 telling the caller something false.
 
@@ -488,7 +488,7 @@ once, which is what identifies these two as the whole of the model-judging.
 Three input sources count, not one, and the third is the one worth stating: an incoming sequence
 flow; a start event's own scope source place (`p_source`, or a container's `p_C#source`); and **a
 boundary event's host**. A boundary event has no incoming sequence flow by definition (OMG
-§10.4.4), so a naive "no incoming flow ⇒ not a finding" rule would exempt every boundary event and
+§10.5.4), so a naive "no incoming flow ⇒ not a finding" rule would exempt every boundary event and
 blind NC02 to precisely the defect it was promoted to ERROR for. `net-check.test.js` carries the
 regression test that fails if that clause is ever dropped.
 
@@ -538,7 +538,7 @@ the layer that can actually make a true statement about them.
 warning. The gate is the CLI's.
 
 NC05 is disclosure, not a defect: van der Aalst's WF-nets require a single source, and OMG BPMN
-2.0.2 §10.4.2 treats multiple start events as alternative instantiations of the same process, so
+2.0.2 §10.5.2 treats multiple start events as alternative instantiations of the same process, so
 normalising them onto one source place with several consumers is standard, not a translation bug.
 It stays INFO on purpose — a reader should be told, not warned.
 

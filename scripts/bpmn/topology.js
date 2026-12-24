@@ -7,7 +7,7 @@ import { isGateway, isBoundaryEvent, edgeFieldSpec, isArtifact } from './types.j
 
 /**
  * Infer gateway directions (Diverging/Converging/Mixed) based on edge counts.
- * OMG spec §10.5.1
+ * OMG spec §10.6.1
  *
  * The counts decide wherever they are unambiguous: several incoming and at most one outgoing flow
  * is Converging, at most one incoming and several outgoing is Diverging, several of both is Mixed.
@@ -77,9 +77,9 @@ function gatewayDirections(nodes, edges) {
  *
  * Two limits on conditions, both OMG's (review of #84):
  *   - only a flow leaving an Activity or an exclusive, inclusive or complex Gateway gets one
- *     (§10.3.1; the `condition` row's `allowed`) — a parallel or event-based gateway's flows and an
+ *     (§8.4.13; the `condition` row's `allowed`) — a parallel or event-based gateway's flows and an
  *     event's flows get none, whatever was authored;
- *   - a default flow gets none: its condition is ignored (§10.5), so the default wins — which can
+ *   - a default flow gets none: its condition is ignored (§10.6), so the default wins — which can
  *     only happen for an AUTHORED `isDefault`, because the inferred default is chosen only among
  *     flows without an authored condition, and is not inferred at all when every flow has one.
  * S15 reports an authored condition either limit drops.

@@ -1,6 +1,6 @@
 /**
  * Link events: a throw/catch pair with the same link name on one container level is an off-page
- * connector (OMG §10.4.5). The catch event continues where the throw event left off, with no
+ * connector (OMG §10.5.5). The catch event continues where the throw event left off, with no
  * sequence flow between them. S04, S07 and S08 treat a matched pair as connected; an unmatched
  * link event is still reported, and the message names the partner that is missing. Two catch
  * events with one link name on one level are reported by S04: a link name has one target.

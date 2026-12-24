@@ -212,7 +212,7 @@ export function checkNetIntegrity(pn, proc, opts = {}) {
   // wiring this pass into `runPipeline` reject models that generate today.
   //
   // ── The trap in the narrowing ───────────────────────────────────────────────────────────
-  // A boundary event has no incoming sequence flow BY DEFINITION (OMG §10.4.4) — its trigger is
+  // A boundary event has no incoming sequence flow BY DEFINITION (OMG §10.5.4) — its trigger is
   // the host named by `attachedTo`. A naive "no incoming flow ⇒ exempt" would therefore exempt
   // every boundary event, which is precisely the defect this code was promoted to ERROR for:
   // before `wireBoundaryEvents` (workflow-net.js), `t_<b>` reached the net with no input arc,
@@ -336,7 +336,7 @@ export function checkNetIntegrity(pn, proc, opts = {}) {
 
   // NC05 — the source place has more than one consuming transition: N start events share one
   // token. This is disclosure, not a defect — van der Aalst's WF-nets require a single source,
-  // and OMG BPMN 2.0.2 §10.4.2 treats multiple start events as alternative instantiations, so
+  // and OMG BPMN 2.0.2 §10.5.2 treats multiple start events as alternative instantiations, so
   // the normalisation is deliberate and standard. INFO.
   {
     const sourceConsumers = arcs.filter(a => a.type === 'P→T' && a.from === sourcePlace).map(a => a.to);

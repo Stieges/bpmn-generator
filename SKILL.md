@@ -93,7 +93,7 @@ Extraction Prompt in `references/prompt-template.md`. These rules always apply:
 - Mark the main success flow with `"isHappyPath": true`; the layout puts it on the horizontal axis
   and branches exceptions off it.
 
-**Gateway direction** (OMG §10.5.1)
+**Gateway direction** (OMG §10.6.1)
 - The flow counts set the direction automatically: several incoming and one outgoing flow →
   `Converging`, one incoming and several outgoing → `Diverging`, several of both → `Mixed`. Still
   mark a joining gateway `has_join: true` (the naming rules read it); it decides the direction only
