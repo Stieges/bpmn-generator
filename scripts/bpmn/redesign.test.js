@@ -195,6 +195,24 @@ describe('parallelize', () => {
     expect(r.reason).toMatch(/unbekannt/i);
   });
 
+  test.each(['a', 'c'])('verweigert, wenn %s als Freigabe markiert ist (control) — sie stünde neben dem, was sie freigibt', (id) => {
+    for (const control of [{ type: 'approval' }, { type: 'approval', secures: ['b'] }]) {
+      const marked = { ...lcChain, nodes: lcChain.nodes.map(n => n.id === id ? { ...n, control } : n) };
+      const params = { nodeIds: ['a', 'b', 'c'] };
+      const r = previewParallelize(marked, params);
+      expect(r.feasible).toBe('none');
+      expect(r.reason).toMatch(new RegExp(`control.*\\(${id}\\)`));
+      expect(() => applyParallelize(marked, params)).toThrow(/control/);
+    }
+  });
+
+  test('die Schritte vor einer Freigabe lassen sich parallel führen, der Befund von K01 bleibt', () => {
+    const marked = { ...lcChain, nodes: lcChain.nodes.map(n => n.id === 'c' ? { ...n, control: { type: 'approval' } } : n) };
+    const k01 = (lc) => runRules(lc).warnings.filter(w => w.startsWith('Approval step "c"'));
+    expect(k01(marked)).toHaveLength(1);
+    expect(k01(applyParallelize(marked, { nodeIds: ['a', 'b'] }).lc)).toEqual(k01(marked));
+  });
+
   test('preview verweigert bei geschuetztem Element ueber den Anzeigenamen', () => {
     const r = previewParallelize(lcChain, { nodeIds: ['a', 'b', 'c'],
                                             policy: { protectLanes: ['Sachbearbeiter'] } });
