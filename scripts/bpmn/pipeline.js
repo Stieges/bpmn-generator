@@ -33,6 +33,8 @@ import { validateModelSchema, LAYOUT_SWITCHES, modelFormat, assertViewFitsModel,
 import { loadCliCatalog, CatalogRejectedError } from '../shared/catalog.js';
 import { resolveFields, formLanes, responsibilityNotes } from './model-v2.js';
 import { resolveRuleProfile } from './rules.js';
+import { resolvedSetOf } from '../shared/rule-profile.js';
+import { resolveRuleSet, profileOrRuleSet, ruleSetOptions, fingerprintPart } from '../shared/rule-sets.js';
 import { inferGatewayDirections, sortNodesTopologically, orderLanesByFlow, preprocessLogicCore, identifyHappyPathNodes, normalizeEdgeIds } from './topology.js';
 import { logicCoreToElk, runElkLayout } from './layout.js';
 import { buildCoordinateMap, enforceOrthogonal, clipOrthogonal, messageFlowKey } from './coordinates.js';
@@ -189,11 +191,12 @@ function labelCutHint({ id, kind, words }, language = null) {
 /**
  * A pipeline result that stopped before any diagram: `errors`, and `rest` for the other validation
  * lists. `findings` is given on format 2.x runs only; without it the result has no `findings` key.
+ * `set` is the profile a rule set resolved to, or null; it adds `rulesFingerprint`.
  */
-function blockedResult(errors, rest = { warnings: [], advisories: [], metrics: {} }, findings = undefined) {
+function blockedResult(errors, rest = { warnings: [], advisories: [], metrics: {} }, findings = undefined, set = null) {
   return {
     bpmnXml: null, svg: null, coordMap: null, diagnostics: null, netDiagnostics: null,
-    validation: { errors, ...rest, hints: [], ...(findings ? { findings } : {}) },
+    validation: { errors, ...rest, hints: [], ...(findings ? { findings } : {}), ...fingerprintPart(set) },
   };
 }
 
@@ -237,6 +240,12 @@ function workflowNetStopLines(validation) {
  * @param {boolean} [opts.reserveAttachedSpace] - the layout keeps room for the artifacts linked to a step (notes, data objects) and for the lower half of its boundary events, and a boundary flow drawn along its host's edge is re-routed (that part belongs to `foreignShapeRepair`); normally set by a view (`layout.reserveAttachedSpace`). Default: false
  * @param {string} [opts.mode='document'] - 'document' (IST, faithful) or 'optimize'/'soll' (enables the Optimization Advisory layer)
  * @param {string|object} [opts.ruleProfile] - Base rule profile (path or object); mode augments it
+ * @param {string|object} [opts.rules] - a rule set instead of a profile: a name, a path to a set.json, an
+ *   object, or what `resolveRuleSet` returned (references/ruleset-schema.json); `null` is "not given", and
+ *   together with `ruleProfile` it is an error. Resolved before any work; mode augments it
+ * @param {string[]} [opts.rulesDirs] - folders searched for a rule set name, after the shipped sets
+ * @param {'library'|'mcp'|'http'} [opts.rulesChannel='library'] - who hands the set over, and so what it may do
+ *   (shared/rule-sets.js). A server that passes on what a client sent names its own channel
  * @param {{ maxStates?: number }} [opts.workflowNet] - the workflow-net layer (on only when the profile
  *   enables it, e.g. rules/strict-profile.json): `maxStates` is its state limit per process, an integer
  *   from 1 000 to 2 000 000, default 10 000 (runRules). A stopped search shows as
@@ -278,7 +287,9 @@ function workflowNetStopLines(validation) {
  *   validation: {errors: string[], warnings: string[], advisories: object[], metrics: object,
  *                hints: Array<{code: string, message: string, elements: string[]}>,
  *                infos?: string[], xmlWarnings?: string[],
- *                findings?: Array<{code: string, severity: string, message: string}>}
+ *                findings?: Array<{code: string, severity: string, message: string}>,
+ *                rulesFingerprint?: string}
+ *     `rulesFingerprint` (last, also on an early return): `sha256:…` of the rule set, only when one was given.
  *     `hints` (always present, empty on an early return): first H09 per catalogue entry the process file
  *     replaces and H21 per used data item without a recorded kind (resolveFields, `elements: [id]`), then the lane hints of a format 2.0
  *     model (formLanes: H02–H06, H08, H19, H20; under a view with `hide` without those about a step that
@@ -290,8 +301,9 @@ function workflowNetStopLines(validation) {
  *     whose name gave a marker before a language was declared and gives none or another one now
  *     (naming/index.js namingHints), `elements: [eventId]`; under a view with `hide` they judge the
  *     model before the reduction, without the H10 and H11 of a step that is not drawn; then H15–H18
- *     (after the layout), and last H25 per element the SVG draws with a feature the XML does not carry
- *     (lossy-feature-hint.js: isAdHoc, the event markers multiple and parallelMultiple), `elements: [id]`
+ *     (after the layout), then H25 per element the SVG draws with a feature the XML does not carry
+ *     (lossy-feature-hint.js: isAdHoc, the event markers multiple and parallelMultiple), `elements: [id]`;
+ *     last, only with a rule set, the hints of the set (H26–H29), then those of the rule run
  *     `findings` (format 2.x runs only, absent on 1.x): Array<{code, severity, message}>, each
  *     `message` the very string in `errors`, `warnings` or `infos` — errors first, then warnings, then
  *     on a success result the C09 information (responsibilityNotes, the scheme's count rules, also
@@ -300,6 +312,7 @@ function workflowNetStopLines(validation) {
  *     followed by the rule warnings. A blocked result carries no C09. Layout notes in `infos` and
  *     `xmlWarnings` get no finding
  * }>}
+ * @throws {RuleSetRejectedError}
  */
 async function runPipeline(logicCore, callerOpts = {}) {
   // The view first: a rejected view fails before any work, and from here on `opts` holds the
@@ -308,6 +321,12 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // The workflow-net option first of all (a view cannot set it): a wrong value fails before any work.
   validateWorkflowNetOptions(callerOpts.workflowNet);
   const opts = resolveViewOptions(callerOpts.view == null ? null : loadView(callerOpts.view), callerOpts);
+
+  // A rule set is resolved before any work, so a refused one costs nothing and every early return
+  // below carries its fingerprint. A profile keeps its place, right before the rules.
+  const givenSet = opts.rules == null && !resolvedSetOf(opts.ruleProfile) ? null
+    : resolveRuleProfile(opts.ruleProfile ?? null, opts.mode, ruleSetOptions(opts));
+  const blocked = (errors, rest, findings) => blockedResult(errors, rest, findings, givenSet);
 
   // Format 2.0 (design 7.3 step 2): checked against its catalogue and translated into the
   // intermediate form without lanes; the lanes are formed after validation. A 1.x model runs as
@@ -324,10 +343,10 @@ async function runPipeline(logicCore, callerOpts = {}) {
   if (v2) {
     if (opts.mode === 'optimize' || opts.mode === 'soll') {
       const modeErrors = [coded('F04', `mode "${opts.mode}" is not available for format 2.0 models yet`)];
-      return blockedResult(modeErrors, undefined, errorFindings(modeErrors));
+      return blocked(modeErrors, undefined, errorFindings(modeErrors));
     }
     const fields = resolveFields(logicCore, { catalog: opts.catalog ?? undefined, viewName: opts.viewName ?? 'default' });
-    if (fields.errors.length) return blockedResult(fields.errors, undefined, errorFindings(fields.errors));
+    if (fields.errors.length) return blocked(fields.errors, undefined, errorFindings(fields.errors));
     ({ lc: source, resolved } = fields);
     resolveHints = fields.hints;
     notes = responsibilityNotes(source, resolved);
@@ -347,7 +366,7 @@ async function runPipeline(logicCore, callerOpts = {}) {
     if (!Array.isArray(opts.decisions)) throw new TypeError('decisions must be an array of Decision-Core documents');
     const decisionErrors = decisionCoreErrors(opts.decisions);
     if (decisionErrors.length) {
-      return blockedResult(decisionErrors, undefined, v2 ? errorFindings(decisionErrors, 'F05') : undefined);
+      return blocked(decisionErrors, undefined, v2 ? errorFindings(decisionErrors, 'F05') : undefined);
     }
     lc = applyDecisionDocumentation(lc, opts.decisions, { locale: opts.locale });
   }
@@ -357,16 +376,17 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // only drops `_marker` keys a caller supplied, so they decide nothing.
   const marked = resolveEventMarkers(lc);
 
-  const profile = resolveRuleProfile(opts.ruleProfile ?? null, opts.mode);
+  const profile = givenSet ?? resolveRuleProfile(opts.ruleProfile ?? null, opts.mode);
+  const ruleHints = [];
   // A 2.x run also gives its rule findings as objects (`validation.findings`); rule infos are
   // dropped here as their strings are. runRules emits layer by layer (S, M, P, WF), so a warning
   // can precede a later layer's error: a stable partition lists the errors, then the warnings.
-  const { errors, warnings, advisories = [], metrics, findings: allRuleFindings } = validateLogicCore(lc, profile, { withFindings: v2, workflowNet: opts.workflowNet });
+  const { errors, warnings, advisories = [], metrics, findings: allRuleFindings } = validateLogicCore(lc, profile, { withFindings: v2, workflowNet: opts.workflowNet, hints: ruleHints });
   const ruleFindings = v2
     ? [...allRuleFindings.filter((f) => f.severity === 'ERROR'), ...allRuleFindings.filter((f) => f.severity === 'WARNING')]
     : undefined;
   if (errors.length) {
-    return blockedResult(errors, { warnings, advisories, metrics }, ruleFindings);
+    return blocked(errors, { warnings, advisories, metrics }, ruleFindings);
   }
 
   // The lanes of a 2.0 model AFTER validation (design 7.3 step 5): the rules judged the model
@@ -376,7 +396,7 @@ async function runPipeline(logicCore, callerOpts = {}) {
   if (v2) {
     const formed = formLanes(lc, resolved, { lanes: opts.lanes ?? 'role' });
     if (formed.errors.length) {
-      return blockedResult(formed.errors, { warnings, advisories, metrics }, [...errorFindings(formed.errors), ...ruleFindings]);
+      return blocked(formed.errors, { warnings, advisories, metrics }, [...errorFindings(formed.errors), ...ruleFindings]);
     }
     lc = formed.lc;
     laneHints = [...resolveHints, ...formed.hints];
@@ -484,9 +504,11 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // H18, after H17: a label crossed, misplaced or crowded, read from the boxes and routes the
   // XML and SVG above were written from (label-check.js; any format; nothing moves).
   hints.push(...labelHints(lc, coordMap));
-  // H25, after H18, last: an element the SVG draws with a feature the XML above does not carry
+  // H25, after H18: an element the SVG draws with a feature the XML above does not carry
   // (ad-hoc, the markers multiple and parallelMultiple; lossy-feature-hint.js; any format).
   hints.push(...lossyFeatureHints(authored));
+  // Last, what the rule set has to say: H26 to H29 from its resolution, then the hints of the rules.
+  hints.push(...(resolvedSetOf(profile)?.hints ?? []), ...ruleHints);
   // The edge labels handed back carry the author's text too; their `lines` stay the drawn ones.
   if (changed) restoreEdgeLabelText(coordMap.edgeLabels, lc, originals);
 
@@ -495,6 +517,7 @@ async function runPipeline(logicCore, callerOpts = {}) {
     validation: {
       errors: [], warnings, infos: [...notes, ...layoutInfos], advisories, metrics, xmlWarnings: roundTrip.warnings, hints,
       ...(v2 ? { findings: [...ruleFindings, ...notes.map((message) => ({ code: 'C09', severity: 'INFO', message }))] } : {}),
+      ...fingerprintPart(profile),
     },
   };
 }
@@ -645,8 +668,9 @@ async function generateDiagramSet(logicCore, opts = {}) {
     const refusal = [FORMAT_V2_VERSIONS.includes(logicCore.$schemaVersion)
       ? coded('F04', 'drill-down is not available for format 2.0 models yet')
       : coded('F02', formatV2RefusalMessage(logicCore))];
+    const set = profileOrRuleSet(null, ruleSetOptions(opts));
     return {
-      parent: blockedResult(refusal, undefined, errorFindings(refusal)),
+      parent: blockedResult(refusal, undefined, errorFindings(refusal), set),
       subProcesses: {},
       navigation: { subProcesses: [] },
     };
@@ -682,6 +706,8 @@ async function generateDiagramSet(logicCore, opts = {}) {
 // language-aware ones); a node key starting with `_` is reserved for the pipeline.
 export {
   runPipeline,
+  resolveRuleSet,
+  resolvedSetOf,
   validateLogicCore,
   inferGatewayDirections,
   sortNodesTopologically,

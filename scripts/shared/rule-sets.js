@@ -26,7 +26,7 @@ import { canonicalJson } from './catalog.js';
 import { CFG } from './utils.js';
 import {
   PROFILE_LIMITS, ProfileRejectedError, SEVERITY_RANK, attachResolvedSet, capMessages, describeSchemaError, exceedsBounds, isPlainObject, jsonErrorLocation,
-  profileFileCandidates, quoteForMessage, readBoundedJsonText, resolvedSetOf,
+  loadRuleProfile, profileFileCandidates, quoteForMessage, readBoundedJsonText, resolvedSetOf,
 } from './rule-profile.js';
 
 /** Hard limits on rule set input. */
@@ -509,6 +509,27 @@ function assertHttpParams({ params }) {
   }
 }
 
+/** Is version `a` later than `b`? Number by number; a missing one counts as 0. */
+function isLater(a, b) {
+  const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const [m, n] = [x[i] ?? 0, y[i] ?? 0];
+    if (m !== n) return m > n;
+  }
+  return false;
+}
+
+/**
+ * H29: the shipped rules that are newer than the `generatorVersion` a set names, so that its author
+ * sees what the set has not been checked against. `[]` when it names none or nothing is newer.
+ */
+function changeListHint({ generatorVersion }, register) {
+  if (!generatorVersion) return [];
+  const ids = [...register.sets.values()].flatMap((s) => s.entries)
+    .filter((rule) => rule.since && isLater(rule.since, generatorVersion)).map((rule) => rule.id).sort();
+  return ids.length ? [{ code: 'H29', message: `Rules new since generator version ${generatorVersion}: ${ids.join(', ')}.`, elements: [] }] : [];
+}
+
 /**
  * Resolve a rule set into a profile, `{ layers, overrides }`, that the rule engines, the mode
  * functions and the agents take like any other. What a profile cannot say travels with it, out of
@@ -533,7 +554,7 @@ export function resolveRuleSet(given, { rulesDirs = [], channel = 'library', reg
   return attachResolvedSet(profile, {
     setName: merged.top.set,
     fingerprint: rulesFingerprint(chain, merged),
-    hints: merged.hints,
+    hints: [...merged.hints, ...changeListHint(merged.top, register)],
     params: merged.params,
     dataRules: [],
     packs: {},
@@ -541,6 +562,39 @@ export function resolveRuleSet(given, { rulesDirs = [], channel = 'library', reg
     generatorVersion: merged.top.generatorVersion ?? null,
     provenance: provenanceOf(merged),
   });
+}
+
+/**
+ * What a call is judged by, for every entry point: the rule set `rules`, resolved; else `ruleProfile`,
+ * a path read through the safe loader, an object or null as it is.
+ * @param {string|object|null} ruleProfile
+ * @param {{ rules?: string|object|null, rulesDirs?: string[], channel?: string, register?: object }} [options] -
+ *   `null` for `rules` is "not given"; the others as resolveRuleSet
+ * @returns {object|null} a profile; `resolvedSetOf` tells whether a rule set is behind it
+ * @throws {RuleSetRejectedError} both given, or the set is refused
+ */
+export function profileOrRuleSet(ruleProfile = null, { rules = null, ...options } = {}) {
+  if (rules === null) return typeof ruleProfile === 'string' ? loadRuleProfile(ruleProfile) : ruleProfile;
+  if (ruleProfile !== null) refuse('give either ruleProfile or rules, not both');
+  return resolveRuleSet(rules, options);
+}
+
+/**
+ * The options `rules`, `rulesDirs` and `rulesChannel` of a call, as resolveRuleProfile and
+ * profileOrRuleSet take them. Every way that passes a set on goes through here, so the channel of a
+ * remote caller cannot get lost on it.
+ */
+export const ruleSetOptions = (options) => ({ rules: options?.rules ?? null, rulesDirs: options?.rulesDirs, channel: options?.rulesChannel });
+
+/** `{ rulesFingerprint }` when a rule set is behind `profile`, else `{}`: the last key of a verdict. */
+export function fingerprintPart(profile) {
+  const set = resolvedSetOf(profile);
+  return set ? { rulesFingerprint: set.fingerprint } : {};
+}
+
+/** Hints of a rule set on stderr, for the ways whose result has no `hints`. */
+export function warnHints(hints) {
+  for (const h of hints) console.warn(`⚠ [${h.code}] ${h.message}`);
 }
 
 // ─── Parameters in effect ───

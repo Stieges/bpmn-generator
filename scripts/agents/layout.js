@@ -59,6 +59,9 @@ export async function layoutAgent(state) {
   const result = await runPipeline(state.logicCore, {
     mode: state.options?.mode,
     ruleProfile: state.options?.ruleProfile,
+    rules: state.options?.rules,
+    rulesDirs: state.options?.rulesDirs,
+    rulesChannel: state.options?.rulesChannel,
     visualRefinement: state.options?.visualRefinement,
     bendRule: state.options?.bendRule,
     nodeLabelsAvoidFlows: state.options?.nodeLabelsAvoidFlows,

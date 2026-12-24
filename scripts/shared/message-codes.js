@@ -64,6 +64,7 @@ export const MESSAGE_CODES = Object.freeze({
   H26: entry('hint', 'a rule set names a former rule id; the setting applies to the renamed rule'),
   H27: entry('hint', 'a rule set names a deprecated rule'),
   H28: entry('hint', 'a rule set names a removed rule; the setting has no effect'),
+  H29: entry('hint', 'rules new since the generator version a rule set was last checked against'),
   MG01: entry('migrate', 'migrate refuses the input: not a valid 1.x model (a format 2.x model included), an id that occurs more than once in the document, a process or pool id outside the 2.0 pattern, a malformed catalogue, or a translation that fails the final self-check (the format 2.0 gate, the catalogue schema, the catalogue check including a derived data id that collides, or the lane formation of the lane comparison)'),
   MG02: entry('migrate', 'a field format 2.x cannot hold (a system off a task, a field of a data node other than name, isCollection, lane and role, a sequence or message flow touching a data node, an association linking one to anything but an activity); refused, or dropped and listed with dropUnsupported'),
   MG03: entry('migrate', 'an activity\'s role differs from its lane: the role\'s actor (a role actor, or the lane actor of the same process the role names) performs it; also says when that role actor gets no unit because its activities sit in several lanes'),

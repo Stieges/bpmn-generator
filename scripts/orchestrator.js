@@ -30,6 +30,7 @@ import { complianceAgent } from './agents/compliance.js';
 import { validateLogicCoreSchema, validateModelSchema, formatSchemaErrors, assertViewFitsModel, modelFormat } from './bpmn/schema-gate.js';
 import { ViewRejectedError, loadView } from './shared/view.js';
 import { ProfileRejectedError } from './shared/rule-profile.js';
+import { profileOrRuleSet, ruleSetOptions } from './shared/rule-sets.js';
 import { namingDataErrorOf, publicNamingMessage } from './bpmn/naming/index.js';
 import { isMainModule } from './shared/entry-point.js';
 import { withCode } from './shared/message-codes.js';
@@ -100,10 +101,15 @@ function resultText(err) {
  *   TypeError before any agent). A 2.0 model is judged by reviewer, layout and compliance; the
  *   Modeler writes 1.x, so its refine and amend steps are skipped (history `skipped: 'format 2.0'`),
  *   and `mode` optimize/soll throws F04 before any agent. A text input still yields a 1.x model.
+ *   `rules`, `rulesDirs`, `rulesChannel`: a rule set instead of `ruleProfile`, as runPipeline takes it;
+ *   resolved once, before any agent runs, so reviewer, layout and compliance judge by the same set.
  */
 export async function orchestrate(input, options = {}) {
   const maxReviewIterations = options.maxReviewIterations ?? 3;
   const maxLayoutIterations = options.maxLayoutIterations ?? 2;
+  if (options.rules != null) {
+    options = { ...options, rules: profileOrRuleSet(options.ruleProfile ?? null, ruleSetOptions(options)) };
+  }
 
   // A view given as a path or an object is loaded once, here; every later step gets the loaded view.
   // An explicit option still wins over what the view sets (the pipeline resolves that, as before).
