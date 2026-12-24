@@ -123,6 +123,22 @@ describe('sideBendBudget on hand-made routes', () => {
     expect(run(cm, lc, 1)).toBe(cm.edgeCoords);
   });
 
+  // y lies across every route that leaves right and enters left, and far from every route with one bend:
+  // only the wider search of the budget looked there, so only its footprint can tell that y has gone.
+  test('a flow that moves away from the wider search only makes the memo search again', () => {
+    const { lc, cm } = make();
+    for (const id of ['c', 'd']) lc.nodes.push({ id, type: 'task' });
+    lc.edges.push({ id: 'y', source: 'c', target: 'd' });
+    Object.assign(cm.coords, { c: { x: 120, y: 120, w: 30, h: 40 }, d: { x: 250, y: 120, w: 30, h: 40 } });
+    cm.edgeCoords.y = [P(150, 140), P(250, 140)];
+    const memo = {}, opts = { baseBends: new Map([['e', 1], ['y', 0]]) };
+    expect(run(cm, lc, 1, { ...opts, memo })).toBe(cm.edgeCoords);
+    const gone = { ...cm, edgeCoords: { ...cm.edgeCoords, y: [P(700, 700), P(900, 700)] } };
+    const again = run(gone, lc, 1, { ...opts, memo });
+    expect(again).toEqual(run(gone, lc, 1, opts));
+    expect(bendCount(again.e)).toBe(2);
+  });
+
   test('a memo filled under other base bends or back edges is not reused', () => {
     const { lc, cm } = make(), memo = {};
     expect(run(cm, lc, 1, { memo, baseBends: new Map([['e', 0]]) })).toBe(cm.edgeCoords);
@@ -163,6 +179,14 @@ describe('sideBendBudget through the pipeline', () => {
     expect(b.bpmnXml).toBe(a.bpmnXml);
     const err = (r) => r.diagnostics.issues.filter((i) => i.severity === 'ERROR').map((i) => i.code).sort();
     expect(err(a).filter((c) => !err(z).includes(c))).toEqual([]);
+  }, 60000);
+
+  test('fernleihe-schleife: the flow that closes the loop keeps its one bend, with any budget', async () => {
+    const n = 'fernleihe-schleife.json', f11 = async (opts) => (await runPipeline(fx(n), opts)).coordMap.edgeCoords.f11;
+    expect([...backEdgeIdsOf(fx(n))]).toEqual(['f11']);
+    const plain = await f11({});
+    expect(bendCount(plain)).toBe(1);
+    for (const sideBendBudget of [1, 4]) expect(await f11({ sideBendBudget })).toEqual(plain);
   }, 60000);
 
   test('0 gives the output without the option; the library refuses what the view schema refuses', async () => {
