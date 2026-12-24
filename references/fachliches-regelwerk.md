@@ -534,7 +534,10 @@ Ein Set bringt Regeln ohne Code mit, sogenannte Datenregeln: `rules/<ID>.json` n
 `references/rule-schema.json`, in `set.json` unter `rules` aufgeführt. Die Kennung beginnt mit dem
 `idPrefix` des Sets (`BIB-W01`). Eine Datenregel gehört zur Notation `BPMN` und zur Schicht `style`
 oder `pragmatics`. Sie läuft nach den Regeln des Generators und meldet je Element einen Befund;
-`off`, `severity` und `params` wirken auf sie wie auf jede andere, und `--strict` zählt ihre Warnungen mit.
+`off` und `severity` wirken auf sie wie auf jede andere, und `--strict` zählt ihre Warnungen mit.
+`params` ändert bei ihr nur den Text der Meldung (`{param.<Parameter>}`), nicht die Prüfung: Grenzen und Wörter
+stehen fest in `check`. Befunde einer Datenregel mit der Severity `INFO` erscheinen nur, wo ein Modell geprüft
+wird (`validateModel`, `/validate`, `validate_bpmn`, `compliance` von `orchestrate`), nicht beim Erzeugen.
 
 ```json
 {
@@ -570,13 +573,15 @@ Unterprozessen). `check` hat genau eine Prüfung; ein Treffer ist ein Verstoß:
   `eventMarkers` deshalb braucht.
 - **Vorlagen** (`messages`) stehen je Sprache und haben höchstens 500 Zeichen. Platzhalter sind `{name}`, `{id}` und
   `{param.<Parameter>}`, `{{` und `}}` ergeben Klammern. Ein unbekannter Platzhalter ist ein Fehler.
-  Es gilt die verlangte Sprache (`messageLanguage`, CLI `--message-language=`), dann die
+  Es gilt die verlangte Sprache (`messageLanguage`, CLI `--message-language=`, höchstens 35 Zeichen), dann die
   Prüfsprache, Englisch, Deutsch. Die Meldungen des Generators selbst ändert die Option nicht.
 - **Tests** (`tests`) sind Pflicht: mindestens ein Treffer (`hit`) und ein Nicht-Treffer (`ok`). Sie laufen bei jedem Laden
   des Sets, gegen die Wortlisten bis zu diesem Set; schlägt einer fehl, wird das Set abgewiesen.
-- **Menge:** Je Regel werden 200 Befunde ausgeschrieben, von allen Datenregeln zusammen rund 128 KiB. Was
-  darüber liegt, zählt eine Zeile je Regel mit derselben Severity (`Rule BIB-W01: 300 more findings are not listed.`).
-  Eingesetzte Namen werden nach 200 Zeichen gekürzt.
+- **Menge:** Je Regel werden 200 Befunde ausgeschrieben, von allen Datenregeln zusammen rund 128 KiB. Den
+  ersten Befund schreibt jede Regel aus, auch wenn das über 128 KiB hinausgeht; der Rest der Menge geht an
+  die Regeln mit `ERROR`, dann `WARNING`, dann `INFO`. Was darüber liegt, zählt eine Zeile je Regel mit
+  derselben Severity (`Rule BIB-W01: 300 more findings are not listed.`).
+  Jeder eingesetzte Wert wird nach 200 Zeichen gekürzt.
 
 **Vorsicht bei `namePattern`:** Ein regulärer Ausdruck mit verschachtelter Wiederholung wie `^(a+)+$`
 braucht auf manchen Namen exponentiell viel Zeit (katastrophales Backtracking) und hält den ganzen
@@ -598,8 +603,9 @@ Wort, das die Liste nicht hat, ist dabei ein Fehler. Darunter liegen die Listen 
 (`references/naming/<Sprache>.json`), dann die Pakete der Sets aus `extends`. `BPMN_NAMING` gilt weiter:
 Die Wörter des Betreibers kommen vor den Paketen. `wordOrder` (`verb-last`, `verb-first`) setzt die
 Wortstellung, die M01 bei Aufgaben erwartet. `version` nennt die Version des Sets, für die das Paket geschrieben
-ist; liegt sie unter `minimumLangpackVersion`, wird das Set abgewiesen (nicht über HTTP, wo das Paket mit seinem Set
-kommt). Die Sprachen in `languages` stehen ohne Region: `de` gilt auch für ein Modell mit `de-AT`.
+ist; liegt sie unter `minimumLangpackVersion`, wird das Set abgewiesen. Die Bibliothek vergleicht
+auch bei einem Set, das als Objekt übergeben wird; über HTTP wird nicht verglichen. Die Sprachen in
+`languages` stehen ohne Region: `de` gilt auch für ein Modell mit `de-AT`.
 
 ### Prüfsprache
 
