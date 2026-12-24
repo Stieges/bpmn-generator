@@ -39,7 +39,7 @@ scripts/bpmn/ — Core Pipeline (run on every generate call)
     ├── layout-stage.js      ← layout.js, coordinates.js, edge-simplify.js, bend-rule.js, visual-refinement.js,
     │                          di-check.js (sequenceFlowDefects), ../shared/utils.js (layoutStage: every layout
     │                          pass of one diagram, from ELK to the finished coordMap; called by pipeline.js)
-    ├── sub-planes.js        ← layout-stage.js, topology.js, types.js, derivations.js (mintId), di-check.js (layoutSubPlanes:
+    ├── sub-planes.js        ← layout-stage.js, topology.js, derivations.js (mintId), di-check.js (layoutSubPlanes:
     │                          the content of every collapsed container laid out as a diagram of its own; the main
     │                          diagram stays as it is; subPlaneDiagnostics: DI01–DI12 per plane)
     ├── validate.js          ← rules.js, ../shared/rule-sets.js (fingerprint and hints of a set)
