@@ -55,9 +55,10 @@ function containerModel(container) {
  * @returns {Promise<Array<{ containerId: string, diagramId: string, planeId: string, lc: object, coordMap: object }>>}
  */
 export async function layoutSubPlanes(lc, opts) {
-  // Every id the file can hold: those of the document, their DI elements (`<id>_di`), the main diagram's.
+  // Every id the file can hold: those of the document, what the writer derives from one (`<id>_di` for
+  // the DI element, `<id>_do` for a data object), the main diagram's.
   const used = collectDocumentIds(lc);
-  for (const id of [...used]) used.add(`${id}_di`);
+  for (const id of [...used]) used.add(`${id}_di`).add(`${id}_do`);
   used.add('BPMNDiagram_1').add('BPMNPlane_1');
 
   const planes = [];
