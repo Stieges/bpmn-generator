@@ -4,6 +4,7 @@ import { runRules, checkLanguage } from './rules.js';
 import { runPipeline } from './pipeline.js';
 import { validateModel } from './validate.js';
 import { namingFor, namingHints } from './naming/index.js';
+import { loadLexicon } from './naming/lexicon.js';
 import { resolveRuleSet } from '../shared/rule-sets.js';
 import { resolvedSetOf } from '../shared/rule-profile.js';
 import { writeSetTree, kx } from '../../tests/support/ruleset-tree.mjs';
@@ -73,6 +74,26 @@ describe('packs and the naming hints', () => {
     const resolved = resolvedSetOf(p);
     expect(codes(namingHints(m, {}, { language: checkLanguage(m, resolved), packs: resolved.packs.de }))).toEqual([]);
     expect(runRules(m, null).warnings.filter((w) => w.includes('Antrag')).length).toBe(3); // verb-last without the pack
+  });
+  test('a list named like an entry of the lexicon changes no judgement', () => {
+    const words = ['x', 'verb-first', 'constructor'];
+    const m = chain(['Medium vormerken', 'Vormerken Medium'], 'de');
+    const plain = runRules(m, set({ languages: ['de'] })).warnings;
+    for (const list of ['shippedOrder', 'constructor', 'toString', 'hasOwnProperty', 'then']) {
+      for (const change of ['add', 'replace']) {
+        for (const word of words) expect(runRules(m, set({ languages: ['de'] }, pack('de', { [change]: { [list]: [word] } }))).warnings).toEqual(plain);
+      }
+    }
+    expect(loadLexicon('de', { packs: [{ wordOrder: 'verb-first', add: { shippedOrder: ['x'] } }] })).toMatchObject({ wordOrder: 'verb-first', shippedOrder: 'verb-last' });
+  });
+  test('an entry without a letter or digit says nothing, except for questionMarks', () => {
+    const lists = { verbs: ['('], separablePrefixes: ['–', 'zz'], stateWords: ['a ('], questionMarks: ['؟'] };
+    const lexicon = loadLexicon('de', { packs: [{ add: lists }] });
+    expect([lexicon.verbs.has(''), lexicon.separablePrefixes.includes(''), lexicon.stateWords.has('a')]).toEqual([false, false, false]);
+    expect(lexicon.separablePrefixes).toContain('zz');
+    expect(lexicon.questionMarks).toEqual(['?', '؟']);
+    const m = chain(['Medium xyz'], 'de');
+    expect(runRules(m, set({ languages: ['de'] }, pack('de', { add: { separablePrefixes: ['–'], verbs: ['('] } }))).warnings).toEqual(runRules(m, set({ languages: ['de'] })).warnings);
   });
   test('H14: a verb the pack adds is on the list', () => {
     const p = set({ languages: ['en'] }, pack('en', { add: { verbs: ['shelve'] } }));

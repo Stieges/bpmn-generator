@@ -18,6 +18,9 @@ test('a pack without version, or above the entry limit, is refused', () => {
   const half = many.slice(0, 2501);
   expect(() => readLangpack(pack({ add: { verbs: half }, remove: { nouns: half } }), { label: 'x' })).toThrow('language pack "x" has more than 5000 list entries');
 });
+test('the language of a pack is a primary subtag, as the set lists it', () => {
+  for (const language of ['de-AT', 'DE', 'd', '']) expect(() => readLangpack({ language, version: '1.0' }, { label: 'x' })).toThrow(/^language pack "x" does not match the language pack schema/);
+});
 test('the shipped naming data carry a version', () => {
   for (const path of [namingDePath(), namingEnPath()]) expect(JSON.parse(readFileSync(path, 'utf8')).version).toBe('4.0.0');
 });
