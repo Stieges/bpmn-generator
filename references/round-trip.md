@@ -32,7 +32,9 @@ The import always yields a **format 1.x** model. A diagram generated from a form
 carries `bg:modelVersion`, `bg:view` and `bg:catalog` on `bpmn:definitions`) is imported with its
 formed lanes as ordinary lanes. The result has no assignments and no catalogue references: a step's
 system comes back as the system's name (`system`), its data access as one data object or data store
-per step and data item, linked by an association, as in a 1.x model. The CLI says so on stderr:
+per step and data item, linked by an association, as in a 1.x model. An approval that secures a data
+item (`control.secures`, format 2.2) comes back with the steps that write it; an item no other step
+writes stays as its id, which the 1.x schema refuses by its path. The CLI says so on stderr:
 
 ```
 [N01] Diagram generated from a format 2.0 model. Changes belong in the model. Importing yields a format 1.x model; assignments and catalogue references are lost.
@@ -55,7 +57,7 @@ with their direction, all task and event types with their markers and event-defi
 boundary events, loop and multi-instance characteristics, subprocesses with their children,
 data objects and data stores, text annotations and groups, associations, documentation, default and
 conditional flows, top-level message/signal/error/escalation definitions, and the generator's own
-extensions (`decisionRef`, `system`).
+extensions (`decisionRef`, `system`, `control`).
 
 A process's `name` is its participant's name (the pool header), else the `name` of the
 `bpmn:process`, else the process id. A single process without lanes has no participant, so its name

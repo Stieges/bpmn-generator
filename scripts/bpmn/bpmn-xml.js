@@ -19,6 +19,7 @@ import { languageTag } from './naming/index.js';
 import { inferGatewayDirections, assignEdgeIds, withProcessId, resolveFlowSemantics } from './topology.js';
 import { resolvedMarkerOf } from './icons.js';
 import { MARKER_NONE } from './naming/markers.js';
+import { controlAttributes } from './control-xml.js';
 import { edgeLabelBox, labelBounds } from './coordinates.js';
 
 const moddle = new BpmnModdle();
@@ -550,6 +551,10 @@ function buildFlowNode(node, topLevelDefsMap, registerNode, parent = null) {
       ...(node._systemRef ? { ref: node._systemRef } : {}),
       $body: node.system,
     }));
+  }
+  // control — the step is an approval (rule K01), as attributes of one element (control-xml.js).
+  if (node.control && fieldAllowedOn(node, 'control')) {
+    extensionValues.push(moddle.createAny(`${EXTENSION_PREFIX}:control`, EXTENSION_NS, controlAttributes(node.control)));
   }
   // assignments — who is responsible for the step, one element per assignment (design 11 a). BPMN
   // has no element for free assignment types nor for assignments on events and gateways, so these

@@ -340,6 +340,10 @@ const SAMPLES = {
   // id, and an importer reading the id instead of the resource's `name`.
   role: [{ label: 'a role name with spaces and specials', value: 'Experte XY & Prüfer <2>' }],
   system: [{ label: 'a system name with specials', value: 'SAP S/4 & "Core"' }],
+  control: [
+    { label: 'the type alone', value: { type: 'approval' } },
+    { label: 'every field, text with specials', value: { type: 'approval', secures: ['erfassen', 'pruefen'], risk: 'Betrag > 5 000 & "Eile"', sameRoleAllowed: true, compensatingControl: 'Stichprobe <monatlich>' } },
+  ],
   isAdHoc: [{ label: 'true', value: true }],
   // `wrapper` merges into the depth-1 container: the attribute is written only on the start event
   // of an EVENT subprocess, so the samples cover both an event-subprocess parent and a plain one.

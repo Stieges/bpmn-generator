@@ -52,7 +52,7 @@ without complaint, so a `name` on a TextAnnotation produces no error and an empt
 BPMN tool. This shipped once; see Chapter 10 below.
 
 Not written: vendor extensions (`camunda:`, `zeebe:`). The generator's own extensions (`decisionRef`,
-`system`) go into `extensionElements` under its own namespace.
+`system`, `control`) go into `extensionElements` under its own namespace.
 
 ---
 
