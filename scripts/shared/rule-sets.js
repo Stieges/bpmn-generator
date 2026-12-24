@@ -1,5 +1,5 @@
 /**
- * Rule sets — finding them and loading the chain a set builds on.
+ * Rule sets — finding them, loading the chain a set builds on, and merging it.
  *
  * A set (references/ruleset-schema.json) switches rules, sets their severity and parameters, and
  * may bring rules of its own. It builds on other sets through `extends`; the shipped sets of the
@@ -297,4 +297,50 @@ export function loadSetChain(given, { rulesDirs = [], channel = 'library', regis
   visit(top, [top.set.set]);
   chain.push({ ...top, given: true });
   return chain;
+}
+
+// ─── Merging ───
+
+/** The rules a name in `on` or `off` stands for: all rules of a set, or the rule itself. */
+const rulesNamed = (name, chain) => chain.find((c) => c.set.set === name)?.entries.map((e) => e.id) ?? [name];
+
+/**
+ * Merge a chain key by key; the later set wins. Rules are united; `on` and `off` count alike and
+ * the last switch of a rule decides; `severity` goes by rule, `params` by rule and parameter,
+ * `layers` by layer. What a set says about itself (title, version, languages, …) is not inherited:
+ * `top` is the set handed over. Every setting carries the name of the set it comes from.
+ * @param {ReturnType<typeof loadSetChain>} chain
+ * @returns {{ rules: Map<string, object>, switches: Map<string, {state: 'on'|'off', set: string}>,
+ *   severity: Map<string, {value: string, set: string}>, params: Map<string, Map<string, {value: *, set: string}>>,
+ *   layers: Map<string, {enabled: boolean, set: string}>, top: object }}
+ * @throws {RuleSetRejectedError}
+ */
+export function mergeChain(chain) {
+  const rules = new Map();
+  for (const entry of chain.flatMap((c) => c.entries)) {
+    const other = rules.get(entry.id);
+    if (other?.set === entry.set) refuse(`rule "${entry.id}" is defined twice in rule set "${entry.set}"`);
+    if (other) refuse(`rule "${entry.id}" is defined by rule sets "${other.set}" and "${entry.set}"`);
+    rules.set(entry.id, entry);
+  }
+
+  const [switches, severity, params, layers] = [new Map(), new Map(), new Map(), new Map()];
+  for (const { set: { set, on = [], off = [], ...settings } } of chain) {
+    const switchedOn = new Set([...on, ...on.flatMap((name) => rulesNamed(name, chain))]);
+    for (const name of [...off, ...off.flatMap((n) => rulesNamed(n, chain))]) {
+      if (switchedOn.has(name)) refuse(`rule set "${set}" names ${quoteForMessage(name)} in both on and off`);
+    }
+    for (const id of off.flatMap((name) => rulesNamed(name, chain))) switches.set(id, { state: 'off', set });
+    for (const id of on.flatMap((name) => rulesNamed(name, chain))) switches.set(id, { state: 'on', set });
+    for (const [id, value] of Object.entries(settings.severity ?? {})) severity.set(id, { value, set });
+    for (const [id, values] of Object.entries(settings.params ?? {})) {
+      if (!params.has(id)) params.set(id, new Map());
+      for (const [name, value] of Object.entries(values)) params.get(id).set(name, { value, set });
+    }
+    for (const [layer, { enabled }] of Object.entries(settings.layers ?? {})) {
+      if (!REGISTER.layers.some((l) => l.name === layer)) refuse(`rule set "${set}" names the unknown layer "${layer}" in layers`);
+      layers.set(layer, { enabled, set });
+    }
+  }
+  return { rules, switches, severity, params, layers, top: chain.find((c) => c.given).set };
 }
