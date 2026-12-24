@@ -13,7 +13,8 @@ import { buildCoordinateMap, artifactRoom, placeNodeLabels, placeNodeLabelsAvoid
 import { sequenceFlowDefects, checkDiagramIntegrity } from './di-check.js';
 import { isArtifact } from './types.js';
 import { simplifyAllEdges, repairCrossings, guardAgainstLegacy, reclipStuckEnds, reclipOptionsFor, repairRemainingFlowDefects, centreCornerDocks, rerouteAfterCompaction, snapGatewayTips } from './edge-simplify.js';
-import { applyBendRule } from './bend-rule.js';
+import { applyBendRule, bendCount, sideBendBudgetOf } from './bend-rule.js';
+import { backEdgeIdsOf } from './topology.js';
 import { compactLanes, repairEdgeLabels, resolveRefinement, innerLaneLines, laneLabelFloor } from './visual-refinement.js';
 
 /** Most further layouts for artifacts that do not fit their subprocess (artifactRoom). */
@@ -59,7 +60,7 @@ function replaceLabelsUnderMovedRoutes(coordMap, edges, beforeRoutes, laneLines 
 
 /**
  * @param {object} lc - the Logic-Core to lay out (changed in place)
- * @param {object} opts - runPipeline's effective options (layout switches, `elkWrapping`, `poolOrder`, `cycleBreaking`, `layerSpacing`, `reserveAttachedSpace`)
+ * @param {object} opts - runPipeline's effective options (layout switches, `elkWrapping`, `poolOrder`, `cycleBreaking`, `layerSpacing`, `reserveAttachedSpace`, `sideBendBudget`)
  * @param {object} [refine] - the refinement passes to run (resolveRefinement)
  * @returns {Promise<{ coordMap: object, layoutInfos: string[] }>}
  */
@@ -71,6 +72,10 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
 
   const { elkWrapping, cycleBreaking, layerSpacing } = opts;
   const reserveAttachedSpace = opts.reserveAttachedSpace === true;
+  // The side bend budget (bend-rule.js): the view key, else config.json. The back edges it leaves out are
+  // read here, in the node order of the model, before logicCoreToElk sorts it.
+  const sideBendBudget = sideBendBudgetOf(opts.sideBendBudget);
+  const backEdgeIds = sideBendBudget > 0 ? backEdgeIdsOf(lc) : undefined;
   // placeArtifacts gives an artifact the lane of its step, which then counts in the order of the lanes:
   // every run starts without it. The order logicCoreToElk gives nodes and lanes is the same when repeated.
   const allNodes = allProcesses.flatMap(p => flattenProcessNodes(p.nodes));
@@ -209,9 +214,14 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
   // One memo for both runs of the rule (this one and the rerun after snapGatewayTips): the rerun
   // searches again only the flows the snap moved and those near them (bend-rule.js, applyBendRule).
   const bendMemo = {};
+  // The budget counts from the bends before the first run, for both runs.
+  const bendRuleOpts = { edges: allEdges, skipIds: skipSimplify, memo: bendMemo, ...(sideBendBudget > 0 && {
+    limits: { sideBendBudget }, backEdgeIds,
+    baseBends: new Map(allEdges.map((e) => [e.id, bendCount(coordMap.edgeCoords[e.id] ?? [])])),
+  }) };
   if (opts.bendRule ?? (CFG.layout?.bendRule === true)) {
     const beforeBend = coordMap.edgeCoords;
-    coordMap.edgeCoords = applyBendRule(coordMap, lc, { edges: allEdges, skipIds: skipSimplify, memo: bendMemo });
+    coordMap.edgeCoords = applyBendRule(coordMap, lc, bendRuleOpts);
     refreshMovedLabels(coordMap, allEdges, beforeBend, laneLines, { avoidOtherRoutes: true });
   }
 
@@ -238,7 +248,7 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
       // than it does now.
       if (opts.bendRule ?? (CFG.layout?.bendRule === true)) {
         const beforeBend = coordMap.edgeCoords;
-        coordMap.edgeCoords = applyBendRule(coordMap, lc, { edges: allEdges, skipIds: skipSimplify, memo: bendMemo });
+        coordMap.edgeCoords = applyBendRule(coordMap, lc, bendRuleOpts);
         refreshMovedLabels(coordMap, allEdges, beforeBend, laneLines, { avoidOtherRoutes: true });
       }
     }

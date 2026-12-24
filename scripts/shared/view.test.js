@@ -262,6 +262,15 @@ describe('number and enum layout keys', () => {
     }
     for (const layerSpacing of [20, 400]) expect(() => assertView({ ...base, layout: { layerSpacing } })).not.toThrow();
   });
+  test('sideBendBudget passes the gate and reaches the options; anything but an integer from 0 to 4 is refused and names the key', () => {
+    const v = assertView({ ...base, layout: { sideBendBudget: 1 } });
+    expect(resolveViewOptions(v, {}).sideBendBudget).toBe(1);
+    expect(resolveViewOptions(v, { sideBendBudget: 0 }).sideBendBudget).toBe(0);
+    for (const sideBendBudget of ['1', 1.5, -1, 5, true, null]) {
+      expect(() => assertView({ ...base, layout: { sideBendBudget } })).toThrow(/\/layout\/sideBendBudget/);
+    }
+    for (const sideBendBudget of [0, 4]) expect(() => assertView({ ...base, layout: { sideBendBudget } })).not.toThrow();
+  });
   test('reserveAttachedSpace passes the gate and reaches the options; anything but a boolean is refused and names the key', () => {
     const v = assertView({ ...base, layout: { reserveAttachedSpace: true } });
     expect(resolveViewOptions(v, {}).reserveAttachedSpace).toBe(true);

@@ -76,7 +76,9 @@ import { resolveLaneId, backEdgeIdsOf, normalizeEdgeIds } from '../bpmn/topology
 import { isMainModule } from '../shared/entry-point.js';
 import { isEvent, isGateway } from '../bpmn/types.js';
 import { CFG } from '../shared/utils.js';
-import { flowMetrics, flowDirectionMetrics, buildFlowContext } from './flow-metrics.mjs';
+import { flowMetrics, flowDirectionMetrics, sideMetrics, buildFlowContext } from './flow-metrics.mjs';
+import { sideBendBudgetOf } from '../bpmn/bend-rule.js';
+import { loadView, resolveViewOptions } from '../shared/view.js';
 import { edgeLabelBox, labelHitsRoute, boxWithin, flattenProcessNodes } from '../bpmn/coordinates.js';
 import { innerLaneLines } from '../bpmn/visual-refinement.js';
 
@@ -664,6 +666,7 @@ export async function measureLayout(input, opts = {}, lc = input) {
   const edgeList = collectAllEdges(lc);
   const cm = r.coordMap;
   const f = flowMetrics(cm, lc);
+  const sideBendBudget = sideBendBudgetOf(resolveViewOptions(opts.view == null ? null : loadView(opts.view), opts).sideBendBudget);
   const diCodes = {};
   for (const i of r.diagnostics?.issues || []) diCodes[i.code] = (diCodes[i.code] || 0) + 1;
   return {
@@ -676,7 +679,8 @@ export async function measureLayout(input, opts = {}, lc = input) {
     labels: edgeLabelHits(cm, lc),
     flow: { hug: f.seq.laneLineHug, bendsMax: f.seq.bendsMax, crowd: f.seq.crowd.pairs, mfCrowd: f.mf.crowd.pairs,
       offOver5: f.seq.endOffOver5 + f.mf.endOffOver5, overlapLen: f.overlapLen },
-    direction: flowDirectionMetrics(cm, lc),
+    direction: flowDirectionMetrics(cm, lc, { limits: { sideBendBudget }, backEdgeIds: backEdgeIdsOf(lc) }),
+    sides: sideMetrics(cm, lc),
     leftward: forwardLeftwardFlows(cm, lc),
     diCodes,
   };

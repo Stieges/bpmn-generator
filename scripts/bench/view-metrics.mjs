@@ -12,6 +12,10 @@
  *   di05        DI05 findings
  *   overlapLen  px that sequence and message flows run on top of each other
  *   fwdLeft     forward sequence flows that run from right to left (forwardLeftwardFlows)
+ *   fwdSrcRight, fwdSrcN  forward sequence flows that leave a step or event to the right, of how many
+ *               (gateways and boundary events left out; sideMetrics)
+ *   fwdTgtLeft, fwdTgtN   the same for flows that enter a step or event from the left
+ *   back4       back edges with four bends or more
  *   unmeasured  routes of the drawing that are neither a measured sequence flow nor a measured
  *               message flow (associations are not measured by design and not counted)
  * The measures read the model as drawn: with the flows a view derives and without the steps it hides.
@@ -124,6 +128,9 @@ async function measureFixture(name, viewOpts) {
     di05: m.diCodes.DI05 ?? 0,
     overlapLen: s.overlapLen,
     fwdLeft: m.leftward.length,
+    fwdSrcRight: m.sides.fwdSrcRight, fwdSrcN: m.sides.fwdSrcN,
+    fwdTgtLeft: m.sides.fwdTgtLeft, fwdTgtN: m.sides.fwdTgtN,
+    back4: m.sides.back4,
     unmeasured: Object.keys(r.coordMap.edgeCoords).filter((id) => !measured.has(id) && !associations.has(id)).length,
   };
 }

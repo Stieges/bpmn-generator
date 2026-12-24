@@ -4235,6 +4235,22 @@ describe('CLI layout-switch flags', () => {
     expect(both.stderr).toContain('--sub-planes and --no-sub-planes are mutually exclusive');
   }, 60_000);
 
+  // RF2: BPMN_CONFIG merges two levels deep, so this file replaces the whole block layout.bendRuleLimits;
+  // the other limits must still be the shipped ones.
+  test.each(['simple-approval.json', 'example-urlaubsantrag.json'])('BPMN_CONFIG with nothing but sideBendBudget 1 equals the view key on %s', async (name) => {
+    const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switch-cfg-'));
+    const BPMN_CONFIG = path.join(dir, 'config.json');
+    fs.writeFileSync(BPMN_CONFIG, JSON.stringify({ layout: { bendRuleLimits: { sideBendBudget: 1 } } }));
+    const res = await cliOn(name, [], { BPMN_CONFIG });
+    fs.rmSync(dir, { recursive: true, force: true });
+    expect(res.status).toBe(0);
+    const view = { view: 's', version: '1.0', layout: { sideBendBudget: 1 } };
+    expect(res.xml).toBe((await runPipeline(loadFixture(name), { view })).bpmnXml);
+    // the budget changes both, so the comparison above is not empty
+    expect(res.xml).not.toBe((await cliOn(name, [])).xml);
+  }, 60_000);
+
   // The fixture has two overlapping boundary events (DI12) inside its collapsed subprocess only. Should
   // the layout ever part them, it needs another finding inside the sub-plane, not a weaker test.
   test('--strict counts a finding inside a sub-plane; without the switch the same model passes', async () => {

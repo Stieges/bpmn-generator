@@ -313,6 +313,15 @@ describe('view over MCP is a name inside views/ or an inline object, never a pat
       expect(err.message).toMatch(/^view "x" does not match the view schema: /);
     });
 
+    // RF1
+    test.each([['layerSpacing', '110'], ['sideBendBudget', 5], ['cycleBreaking', 'DEPTH_FIRST']])(
+      `${name} refuses an inline view with layout.%s = %j and names the key`, async (key, value) => {
+        let err;
+        try { await call(name, { logicCore: lc, view: { view: 'x', version: '1.0', layout: { [key]: value } } }); } catch (e) { err = e; }
+        expect(err?.name).toBe('ViewRejectedError');
+        expect(err.message).toContain(`/layout/${key}`);
+      });
+
     test(`${name} declares a view parameter that is a name or an inline object`, () => {
       const v = tool(name).inputSchema.properties.view;
       expect(v.oneOf.map((o) => o.type)).toEqual(['string', 'object']);
