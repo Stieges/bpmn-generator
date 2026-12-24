@@ -75,6 +75,23 @@ describe('layoutSubPlanes: one laid out plane per collapsed container with child
       ['BPMNDiagram_A_2', 'BPMNPlane_A_2'], ['BPMNDiagram_A_di_2', 'BPMNPlane_A_di_2']]);
   });
 
+  test('nor an id of the main diagram, nor the one a data object is written under (<id>_do)', async () => {
+    // Written: DataObjectReference `BPMNDiagram_A` and its DataObject `BPMNDiagram_A_do`; the plane `BPMNPlane_1`.
+    const lc = threeLevels();
+    const A = lc.nodes[1];
+    A.id = 'A_do';
+    for (const e of lc.edges) for (const end of ['source', 'target']) if (e[end] === 'A') e[end] = 'A_do';
+    lc.nodes.push({ id: 'BPMNDiagram_A', type: 'dataObjectReference', name: 'Karte' });
+    const C = A.nodes[1].nodes[1];
+    C.id = '1';
+    for (const e of A.nodes[1].edges) for (const end of ['source', 'target']) if (e[end] === 'C') e[end] = '1';
+    const { bpmnXml, coordMap } = await runPipeline(lc, { collapsedSubPlanes: true });
+    expect(coordMap.subPlanes.map((p) => [p.diagramId, p.planeId])).toEqual([
+      ['BPMNDiagram_A_do_2', 'BPMNPlane_A_do'], ['BPMNDiagram_1_2', 'BPMNPlane_1_2']]);
+    const ids = [...bpmnXml.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+  });
+
   test('an artifact inside a further collapsed container gets its place in that container\'s plane only', async () => {
     const lc = threeLevels();
     const planes = await layoutSubPlanes(lc, {});
