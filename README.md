@@ -551,7 +551,7 @@ its lane (or role), each `system` on a task becomes a system of the catalogue (t
 check (hint H07, codes MG01-MG10). A data object or data store becomes a data item of the catalogue and
 each association to an activity becomes a `dataAccess` entry of that activity (the model is then format
 `"2.1"`). What format 2.x cannot hold, such as a `system` off a task, is refused (MG02) unless you pass
-`--drop-unsupported`. All 32 of the 32 1.x test fixtures translate as they are.
+`--drop-unsupported`. All 33 of the 33 1.x test fixtures translate as they are.
 Under `einheiten` a migrated top-level lane has no unit, so its nodes land in "(Einheit nicht erhoben)"
 until you add units to the catalogue. `migrate` is a CLI (`node bpmn/migrate.js`); in a checkout the
 function `migrateModel` of `scripts/bpmn/migrate.js` does the same. There is no package export, MCP tool or

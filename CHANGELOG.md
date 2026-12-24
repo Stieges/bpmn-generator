@@ -56,7 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Under bpmnlint the 18 `no-bpmndi` findings of the bundled models go; without it they stay (known limitation).
   - With it a re-import by either importer gives back `isExpanded` and the colours inside collapsed subprocesses; without it they are still lost (known limitation).
   - What it costs: about 7 ms per collapsed subprocess (measured on `subprocess-collapsed-children`: 13 ms for the call without it, 15 ms more for two).
-  - Not drawn there, and still only in the XML: a message flow or an association that ends inside a collapsed subprocess, and the data references of a step in one (format 2.1). A note or data object inside one is drawn at the bottom of its diagram, without its line.
+  - Not drawn there, and still only in the XML: a message flow or an association that ends inside a collapsed subprocess, and the data references of a step in one (format 2.1). A note, group or data object inside one is drawn in its diagram, at the bottom and without its line. The place it gets in the main diagram, where it is not drawn, can still be reported there as DI03 or DI06, with and without the switch, and the CLI then writes no files (see "Fixed").
 - Tooling: `node bench/bpmnlint-fixtures.mjs --inline-view=<json>` lints the fixtures under a view given as JSON; the pinned findings have a third setting, `mixed-gateways` (`joinGateways` and `mixedGateways`).
 
 ### Changed
