@@ -178,7 +178,7 @@ and `ruleProfile` in one call are an error on every way.
   element, with their id as `code` in `findings`. They are data without code (`references/rule-schema.json`:
   a check, message templates, self-tests that run when the set is loaded). At most 200 findings of a
   rule and about 128 KiB of all of them together are written out: the first one of every rule in any
-  case (cut at 200 characters once the 128 KiB are used up), then those of the rules with ERROR, WARNING and INFO in this order; one more line per rule, of
+  case (cut at 200 characters once the 128 KiB are used up, the pool name in front of it at 60, so that the text of the rule stays), then those of the rules with ERROR, WARNING and INFO in this order; one more line per rule, of
   the same severity, counts the rest. Its **language packs (`lang`)** change the word lists of the naming rules
   (`references/langpack-schema.json`, at most 128 KiB and 5000 entries each). Both count for the fingerprint.
 - **`namePattern`** has no time limit: an expression with nested repetition (`^(a+)+$`) can take
