@@ -1,0 +1,21 @@
+{
+  "$schemaVersion": "1.4",
+  "language": "de",
+  "id": "Bestellung",
+  "name": "Bestellung freigeben",
+  "lanes": [
+    { "id": "L1", "name": "Einkauf" },
+    { "id": "L2", "name": "Leitung" }
+  ],
+  "nodes": [
+    { "id": "s", "type": "startEvent", "name": "Bedarf gemeldet", "lane": "L1" },
+    { "id": "erfassen", "type": "userTask", "name": "Bestellung erfassen", "lane": "L1" },
+    { "id": "freigeben", "type": "userTask", "name": "Bestellung freigeben", "lane": "L1", "control": { "type": "approval", "secures": ["erfassen"], "risk": "Fehlbestellung" } },
+    { "id": "e", "type": "endEvent", "name": "Bestellung freigegeben", "lane": "L1" }
+  ],
+  "edges": [
+    { "source": "s", "target": "erfassen" },
+    { "source": "erfassen", "target": "freigeben" },
+    { "source": "freigeben", "target": "e" }
+  ]
+}

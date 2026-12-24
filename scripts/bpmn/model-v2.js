@@ -21,6 +21,7 @@ import { coded } from '../shared/message-codes.js';
 import { isGateway, isActivity, isBoundaryEvent, FLOW_NODE_TYPES, TASK_TYPES, ACTIVITY_TYPES } from './types.js';
 import { findBackEdges, collectDocumentIds } from './topology.js';
 import { LANE_NAME_LIMIT } from './rules.js';
+import { AUTOMATIC_ACTIVITY_TYPES, isAutomaticStep } from './automatic-steps.js';
 import { CFG } from '../shared/utils.js';
 import { catalogErrors, resolveScheme, catalogFingerprint, CATALOG_LIMITS, SHIPPED_SCHEMES } from '../shared/catalog.js';
 import { boundText } from '../shared/safe-text.js';
@@ -578,16 +579,7 @@ export const SYSTEM_UNKNOWN = '_systemUnknown';
 /** The placeholder key of the view option `lanes.automatic: 'lane'`: an automatic task without performer. */
 export const AUTOMATIC = '_automatic';
 
-/** The automatic activities of design 7.2 step 5: without performer they inherit instead of taking the placeholder. */
-export const AUTOMATIC_ACTIVITY_TYPES = new Set(['serviceTask', 'scriptTask', 'businessRuleTask', 'sendTask', 'receiveTask']);
-
-/**
- * An automatic step (design 7.2 step 5, as H03 and `lanes.automatic` see it): an automatic activity
- * type whose `assignments` name no performer. `assignments` is the list as written (or `_assignments`).
- */
-export function isAutomaticStep(type, assignments, performsType) {
-  return AUTOMATIC_ACTIVITY_TYPES.has(type) && !(assignments ?? []).some((a) => a.type === performsType);
-}
+export { AUTOMATIC_ACTIVITY_TYPES, isAutomaticStep };
 
 export function laneIdFor(processId, key) {
   return `L.${processId}.${key}`;

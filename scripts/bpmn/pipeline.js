@@ -33,6 +33,7 @@ import { validateModelSchema, LAYOUT_SWITCHES, modelFormat, assertViewFitsModel,
 import { loadCliCatalog, CatalogRejectedError } from '../shared/catalog.js';
 import { resolveFields, formLanes, responsibilityNotes } from './model-v2.js';
 import { checkLanguage, resolveRuleProfile } from './rules.js';
+import { controlContextOf, wholeModelContext } from './controls.js';
 import { assertMessageLanguage } from '../shared/data-rules.js';
 import { resolvedSetOf } from '../shared/rule-profile.js';
 import { resolveRuleSet, profileOrRuleSet, ruleSetOptions, ruleSetFromFlags, fingerprintPart, RuleSetRejectedError } from '../shared/rule-sets.js';
@@ -313,18 +314,24 @@ function workflowNetStopLines(validation) {
  *     model before the reduction, without the H10 and H11 of a step that is not drawn; then H15–H18
  *     (after the layout), then H25 per element the SVG draws with a feature the XML does not carry
  *     (lossy-feature-hint.js: isAdHoc, the event markers multiple and parallelMultiple), `elements: [id]`;
- *     last, only with a rule set, the hints of the set (H26–H29), then those of the rule run (H30, H31)
+ *     then, only with a rule set, the hints of the set (H26–H29); after them, with or without a set, those of
+ *     rule K01 (H32, H33: controls.js), then those of the rule run under a set (H30, H31)
  *     `findings` (format 2.x runs only, absent on 1.x): Array<{code, severity, message}>, each
  *     `message` the very string in `errors`, `warnings` or `infos` — errors first, then warnings, then
  *     on a success result the C09 information (responsibilityNotes, the scheme's count rules, also
  *     leading `infos`). The resolveFields and F04 findings code their prefix, a failing `decisions`
- *     gate F05, the rule findings their rule id (S/M/P/WF; rule infos dropped as above), formLanes C10
+ *     gate F05, the rule findings their rule id (S/M/P/WF/K; rule infos dropped as above), formLanes C10
  *     followed by the rule warnings. A blocked result carries no C09. Layout notes in `infos` and
  *     `xmlWarnings` get no finding
  * }>}
  * @throws {RuleSetRejectedError}
  */
 async function runPipeline(logicCore, callerOpts = {}) {
+  return runWithControls(logicCore, callerOpts);
+}
+
+/** runPipeline; `controls` is what K01 reads of the whole model when `logicCore` is cut out of one (drill-down). */
+async function runWithControls(logicCore, callerOpts, controls = null) {
   // The view first: a rejected view fails before any work, and from here on `opts` holds the
   // effective options (explicit option, else the view's value, else absent -> config.json).
   // `view: null` means "not given", as over MCP and HTTP.
@@ -390,9 +397,9 @@ async function runPipeline(logicCore, callerOpts = {}) {
 
   const profile = givenSet ?? resolveRuleProfile(opts.ruleProfile ?? null, opts.mode);
   // A 2.x run also gives its rule findings as objects (`validation.findings`); rule infos are
-  // dropped here as their strings are. runRules emits layer by layer (S, M, P, WF), so a warning
+  // dropped here as their strings are. runRules emits layer by layer (S, M, P, WF, K), so a warning
   // can precede a later layer's error: a stable partition lists the errors, then the warnings.
-  const { errors, warnings, advisories = [], metrics, findings: allRuleFindings } = validateLogicCore(lc, profile, { withFindings: v2, workflowNet: opts.workflowNet, hints: ruleHints, messageLanguage: opts.messageLanguage });
+  const { errors, warnings, advisories = [], metrics, findings: allRuleFindings } = validateLogicCore(lc, profile, { withFindings: v2, workflowNet: opts.workflowNet, hints: ruleHints, messageLanguage: opts.messageLanguage, controls: v2 ? controlContextOf(logicCore, resolved) : controls });
   const ruleFindings = v2
     ? [...allRuleFindings.filter((f) => f.severity === 'ERROR'), ...allRuleFindings.filter((f) => f.severity === 'WARNING')]
     : undefined;
@@ -533,7 +540,7 @@ async function runPipeline(logicCore, callerOpts = {}) {
   // H25, after H18: an element the SVG draws with a feature the XML above does not carry
   // (ad-hoc, the markers multiple and parallelMultiple; lossy-feature-hint.js; any format).
   hints.push(...lossyFeatureHints(authored, { subPlanes: coordMap.subPlanes !== undefined }));
-  // Last, what the rule set has to say: H26 to H29 from its resolution, then the hints of the rules (H30, H31).
+  // Last, H26 to H29 from the resolution of the rule set, then the hints of the rules (H32, H33 of K01, H30, H31).
   hints.push(...(ruleSet?.hints ?? []), ...ruleHints);
   // The edge labels handed back carry the author's text too; their `lines` stay the drawn ones.
   if (changed) {
@@ -754,9 +761,12 @@ async function generateDiagramSet(logicCore, opts = {}) {
     };
   }
 
+  // Read before anything is cut out: a cut-out has other lanes and lacks steps an approval secures.
+  const controls = wholeModelContext(logicCore);
+
   // 1. Parent diagram with subprocesses collapsed
   const parentLc = collapseSubProcesses(logicCore);
-  const parent = await runPipeline(parentLc, opts);
+  const parent = await runWithControls(parentLc, opts, controls);
 
   // 2. Per-subprocess diagrams
   const processes = logicCore.pools ? logicCore.pools : [logicCore];
@@ -769,7 +779,7 @@ async function generateDiagramSet(logicCore, opts = {}) {
   for (const { node } of allSubs) {
     const subLc = extractSubProcessAsLogicCore(logicCore, node.id);
     if (subLc) {
-      subProcesses[node.id] = await runPipeline(subLc, opts);
+      subProcesses[node.id] = await runWithControls(subLc, opts, controls);
     }
   }
 

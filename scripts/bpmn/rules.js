@@ -1703,7 +1703,10 @@ function uncataloguedRule(id) {
  * @param {object} lc - Logic-Core JSON
  * @param {object|null} profile - Rule profile (or null for defaults)
  * @param {object[]} [catalog=RULES] - the rule catalog to walk; tests pass one built from a modified ontology
- * @param {{ withFindings?: boolean, workflowNet?: { maxStates?: number }, hints?: object[], messageLanguage?: string|null }} [options] - `hints`: a
+ * @param {{ withFindings?: boolean, workflowNet?: { maxStates?: number }, hints?: object[], messageLanguage?: string|null,
+ *   controls?: object|null }} [options] - `controls`: what K01 has to know beside `lc`, from
+ *   `controlContextOf` (controls.js): the performers and data access of a 2.x model, or the whole model
+ *   `lc` is cut out of; absent for a 1.x model. `hints`: a
  *   list the rules add to, through `ctx.hint({ code, message, elements })`; under a rule set also one H30
  *   or H31 per language-bound rule that cannot run. `withFindings`: also
  *   return `findings`, every message as `{ code, severity, message }` in emission order (`code` the rule
@@ -1717,7 +1720,7 @@ function uncataloguedRule(id) {
  * @returns {{ errors: string[], warnings: string[], infos: string[], advisories: object[], metrics: object,
  *   findings?: Array<{code: string, severity: 'ERROR'|'WARNING'|'INFO', message: string}> }}
  */
-function runRules(lc, profile = null, catalog = RULES, { withFindings = false, workflowNet = {}, hints = null, messageLanguage = null } = {}) {
+function runRules(lc, profile = null, catalog = RULES, { withFindings = false, workflowNet = {}, hints = null, messageLanguage = null, controls = null } = {}) {
   assertMessageLanguage(messageLanguage);
   const wfOptions = validateWorkflowNetOptions(workflowNet);
   reportProfile(profile);
@@ -1740,7 +1743,7 @@ function runRules(lc, profile = null, catalog = RULES, { withFindings = false, w
     if (mute && LANGUAGE_BOUND.has(rule.id)) { notChecked(rule.id, mute); continue; }
 
     const ctx = {
-      params: paramsFor(rule.id, profile), language, hint: (h) => { hints?.push(h); },
+      params: paramsFor(rule.id, profile), language, controls, hint: (h) => { hints?.push(h); },
       get naming() { return language === null ? null : strategy(); }, // no word list is read for a rule that needs none
     };
     if (rule.scope === 'global') {

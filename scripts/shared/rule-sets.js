@@ -322,18 +322,18 @@ function assertParam(set, rule, name, value) {
  * Collects hints that a set can give rise to by the hundred, each once per code and key. A set may bring hundreds of rules with
  * former ids, so per code only the first `PROFILE_LIMITS.messages` are written out and the rest are
  * counted as they come; `all` gives the hints in the order they arose, then one line per code that
- * counts the rest.
+ * counts the rest and has no elements.
  */
 export function hintCollector() {
   const hints = [];
   const seen = new Map(); // code → the keys met so far
   return {
-    add(code, key, message) {
+    add(code, key, message, elements = []) {
       if (!seen.has(code)) seen.set(code, new Set());
       const keys = seen.get(code);
       if (keys.has(key)) return;
       keys.add(key);
-      if (keys.size <= PROFILE_LIMITS.messages) hints.push({ code, message: message(), elements: [] });
+      if (keys.size <= PROFILE_LIMITS.messages) hints.push({ code, message: message(), elements });
     },
     all: () => [...hints, ...[...seen].filter(([, keys]) => keys.size > PROFILE_LIMITS.messages)
       .map(([code, keys]) => ({ code, message: `… and ${keys.size - PROFILE_LIMITS.messages} more`, elements: [] }))],

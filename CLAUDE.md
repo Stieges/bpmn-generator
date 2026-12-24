@@ -24,7 +24,7 @@ Used as a Claude Code Skill (SKILL.md) — the LLM extracts Logic-Core JSON from
 
 ## Architecture
 
-7 top-level scripts (standalone tooling) + 49 bpmn-pipeline + 20 dmn (growing) + 22 shared + 2 cross-notation + 7 agent +
+7 top-level scripts (standalone tooling) + 50 bpmn-pipeline + 20 dmn (growing) + 22 shared + 2 cross-notation + 7 agent +
 11 robustness + 6 scenarios (growing) modules under `scripts/`. Verify current inventory with
 `find scripts -name '*.js' -not -path '*/node_modules/*' -not -name '*.test.js' | wc -l`.
 
@@ -46,8 +46,13 @@ scripts/bpmn/ — Core Pipeline (run on every generate call)
     ├── rules.js             ← ../shared/rule-sets.js (parameters in effect, `profileOrRuleSet`), ../shared/data-rules.js (the rules a rule set brings), ../shared/safe-text.js, types.js, workflow-net.js, optimize.js, controls.js, icons.js (markerOf), naming/index.js (M01/M02 follow the model's `language`)
     ├── scenario-rules.js    ← workflow-net.js, ../shared/rule-catalog.js (SC01, SC06 — the BPMN rules of the scenario pipeline; called only by scenarios/pipeline.js)
     ├── optimize.js          ← types.js, topology.js, ../shared/rule-register.js, ../shared/rule-sets.js (limits) (opt-in Optimization Advisory layer O01–O04, invoked by rules.js)
-    ├── controls.js          (no deps — the layer `controls` of the shipped rule set references/rulesets/controls/:
-    │                          CONTROLS_CHECKS for rules.js, K01)
+    ├── controls.js          ← types.js, topology.js, automatic-steps.js, ../shared/safe-text.js, ../shared/rule-sets.js (hintCollector)
+    │                          (the layer `controls` of the shipped rule set references/rulesets/controls/: CONTROLS_CHECKS
+    │                          for rules.js, checkK01 with hints H32 and H33; controlContextOf: what K01 needs of a 2.x model,
+    │                          called by pipeline.js and validate.js; wholeModelContext: the drill-down judges every cut-out
+    │                          by the whole model; CONTROL_LIMITS bounds the work, so 20 000 steps stay out of quadratic time)
+    ├── automatic-steps.js   (no deps — AUTOMATIC_ACTIVITY_TYPES, isAutomaticStep: re-exported by model-v2.js, read by
+    │                          controls.js, which rules.js imports and model-v2.js imports rules.js)
     ├── workflow-net.js      ← types.js
     ├── topology.js          ← types.js
     ├── derivations.js       ← types.js, topology.js (applyDerivations: elements a view adds on a JSON copy —
