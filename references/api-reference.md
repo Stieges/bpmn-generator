@@ -172,8 +172,11 @@ and `ruleProfile` in one call are an error on every way.
   and among the sets rejects the view. An explicit `rules` or `ruleProfile` wins over the view.
 - A library caller that passes on a set from a client sets `rulesChannel` (`validateModel`:
   `channel`) to `"http"` or `"mcp"`, so that the limits of that way apply; the default is `"library"`.
-- Rules a set brings itself (`rules`) and its language packs (`lang`) are not run yet; the rules are
-  checked and count for the fingerprint.
+- **Rules a set brings itself (`rules`) and its language packs (`lang`) are accepted but not run yet:**
+  such a rule gives no finding. The rules are checked against `references/rule-schema.json` and count
+  for the fingerprint; the content of `lang` is neither checked nor counted.
+- `severity` on the optimization rules O01 to O04 is accepted and counts for the fingerprint, but has
+  no effect: their findings stay `advisories`. `off` switches them off.
 
 ### Views over HTTP
 

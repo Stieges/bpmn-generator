@@ -349,7 +349,9 @@ documentation.
 
 **Rule sets** go further than a profile: a set also sets rule parameters, builds on other sets
 (`extends`) and is identified in the result (`validation.rulesFingerprint`, `bg:rules` in the XML).
-It replaces the profile of a call and can never weaken the soundness layer.
+It replaces the profile of a call and can never weaken the soundness layer. **Not run yet:** rules a
+set brings itself (`rules`) and its language packs (`lang`) are accepted but give no finding; the
+content of `lang` is neither checked nor part of the fingerprint.
 
 | Interface | `rules` |
 |---|---|

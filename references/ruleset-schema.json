@@ -40,7 +40,7 @@
     },
     "rules": {
       "type": "array",
-      "description": "The rules the set brings: files under rules/, or the rules themselves (rule-schema.json).",
+      "description": "The rules the set brings: files under rules/, or the rules themselves (rule-schema.json). Accepted, checked and part of the fingerprint, but not run yet: they give no finding.",
       "items": {
         "oneOf": [
           {
@@ -79,7 +79,7 @@
           "ADVISORY"
         ]
       },
-      "description": "Severity by rule id."
+      "description": "Severity by rule id. Without effect on the optimization rules O01 to O04, whose findings stay advisories."
     },
     "params": {
       "type": "object",
@@ -132,7 +132,7 @@
       "additionalProperties": {
         "type": "object"
       },
-      "description": "Language packs by language; only in a set given inline."
+      "description": "Language packs by language; only in a set given inline. Accepted but not used yet: the content is neither checked nor part of the fingerprint."
     }
   },
   "$defs": {
