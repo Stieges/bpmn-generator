@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change of existing output, only for diagrams where a sequence flow runs straight between two gateways:** such a flow could dock beside the vertices of both diamonds, 12.5 px off or half a pixel, although the two facing vertices were free. The pass that docks gateway flows on the vertices (`layout.gatewayTips`) moved one end at a time, and a straight flow would have needed a step for that. Now both ends move together when the two gateways lie on one axis.
   - Another flow on one of the two vertices makes way when another vertex towards its other end is free and it needs no bend more; for that it may enter or leave its task on another side. Otherwise everything stays as it was.
   - The pass takes the change only when no flow it moves gets more bends, crossings, overlap or shapes in its way. Gateways that are not on one axis keep their docks. With `gatewayTips: false` nothing changes.
+  - This holds for the pass itself, not for every number of the finished diagram: the later repair of flows that still have a finding sees the new docks and may choose another route, which can share a vertex with another flow or cross one more.
 
 ## [4.1.0] - 2026-12-24
 
