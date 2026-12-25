@@ -1629,7 +1629,9 @@ function foreignBoxHits(points, coords, entry) {
  * enter (or leave) a task on the side facing that vertex (cornerRoutes). All of it is undone unless
  * every route moved has no more bends, end defects, foreign shapes, crossings, overlap or shared
  * ports than before the step. So no other end loses its vertex; of two such flows between the same
- * gateways the first in model order moves. Gateways that are not on one axis keep the facet docks.
+ * gateways the first in model order moves. The step runs once over the flows, in model order: a vertex
+ * that only a later flow vacates is not offered to an earlier one again. Gateways that are not on one
+ * axis keep the facet docks.
  *
  * Ends already exactly on their vertex are not touched. A boundary event is never a gateway, so its
  * fixed endpoint is never moved. `shapeOf` and `isFlowNode` come from reclipOptionsFor; without
