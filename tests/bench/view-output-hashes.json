@@ -277,8 +277,8 @@
         "svg": "7c2939406c9cd872aab842124552a91e014192a197af394414bb99739356deb9"
       },
       "bibliothek-ausleihe-gemischt.json": {
-        "xml": "c40df6d46853d22b602f12044d87e027770ac45d920dbebbfe9770f383b209cd",
-        "svg": "d971fb3e082f9d7dbce9bbdca822ef6b351abcda00a98cb67025c16fd8825b4a"
+        "xml": "43204d448e8101d87ebcea2512459c9b86651ef52343761e5e82827677194ab1",
+        "svg": "ae896b4f3ddf21db19b7a9761282a1461ed701bfdf5ea61294903488729b58d7"
       },
       "boundary-event-shapes.json": {
         "xml": "19f4c9580f9dcc15036f4b3849b335550ea0a61e6ee6deed5e6737d7de4c624c",
@@ -294,20 +294,20 @@
         "svg": "24886fe5a25f3d82cf7e22e33a316575fdfe299a22566a3802ada7706f508ba2"
       },
       "example-bestellung-versand.json": {
-        "xml": "04cccd9c9119a520b9e163428b81183aad8627d55763c6180f5452665f492fd5",
-        "svg": "d339628d3a681af0542fe330ae06ffe26bbdef14d2400d1d50fba474bf0f4906"
+        "xml": "26b34d2c7ff778fdbd3fc957f36cb8ad260e923796a0fd3db4e94da859cc2b12",
+        "svg": "6b5497f7d7a98ced5ae839f4ac006b33b234ff7de89f09d29b3ed92cd7d21dd4"
       },
       "example-kreditantrag.json": {
         "xml": "7ee1a86ab0a7ba359556448fbb8c21f601a35e17fc49aebb466f7f5ce3fcf1f3",
         "svg": "30bdd2f4f2e0a3e58931da52c50469fc8bdc7f120e2e9a1e965b8b4a88dd9f43"
       },
       "example-onboarding.json": {
-        "xml": "fedb232b960e10f05195f1e9429a80d1bec64ff858ce3bfc1b71e04d2a7ba766",
-        "svg": "7b54f9e0a46f0e1ba96a6544892b7a9db0549c7c27d005316e4d636b1a005275"
+        "xml": "dee1101fd8985d19276ca3ec42b104b07bac6b4ef78252722eb30c2160e005a8",
+        "svg": "7e22fdeaca6df75511ee210d9262a710f1f0947fba58388c13d877f70cb1a9fa"
       },
       "example-rechnungspruefung.json": {
-        "xml": "bf179edb5e97771170764659992636b569c175fd1ec3c5c6641be56807e9560b",
-        "svg": "9eee44685bc9bf92ea144c5e6909d18544aa8a6aa97d951aa535910973315989"
+        "xml": "e1a521c0900acd2b350260106475cfce00c0572727b236711630784b458e9280",
+        "svg": "a52552e1f3ac186185910cc70af044ef7954a8093cd89849c2c497dc7665df7c"
       },
       "example-schadenmeldung.json": {
         "xml": "fffc3f4e2105243fb1c03dbe5892e1091e99f55305d957cf31e58885a8aaf9cf",
@@ -354,8 +354,8 @@
         "svg": "ed801343ccac981686f3eb1a8ff8bce49dd08e3b239d1d0ab457105f903243fe"
       },
       "raumbuchung-gemischt-parallel.json": {
-        "xml": "7c9470c4ff36c33e9f8900ce13f13046a9b230b02258de050e48a9d960870a2c",
-        "svg": "dfc7615859acf5caab6b7c74356f6378c480c291254d722b40f15ffce738e11a"
+        "xml": "9b69a8d438b8eb55f04bd6e3bf456dcc4eba6f46a332aa827c103211d76c9a92",
+        "svg": "6dc5d6991c3592fbd29ce1db71f4f45427a68c1e13aa58d3a52cda941282c260"
       },
       "realistic-collaboration.json": {
         "xml": "554e97dc7f47adb8a2fbf4466120ca4ada4f2cedbe81f3ee78789d57ed7afc7a",
