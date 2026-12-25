@@ -91,6 +91,172 @@ describe('snapGatewayTips — one, two and three flows on one side', () => {
   });
 });
 
+describe('snapGatewayTips — a straight flow between two gateways', () => {
+  // The second gateway: level with G (centre y 125), centre x 425.
+  const H = { x: 400, y: 100, w: 50, h: 50 };
+  const H_LEFT = P(400, 125), H_BOTTOM = P(425, 150);
+  const straight = [UP_RIGHT, P(412.5, 112.5)];
+  const task = (x, y) => ({ x, y, w: 100, h: 80 });
+
+  test('both facing vertices free: both ends move, the flow stays straight', () => {
+    const { out } = run({ g: G, gh: H }, { f: { s: 'g', t: 'gh', pts: straight } });
+    expect(out.f).toEqual([TIP.right, H_LEFT]);
+  });
+
+  test('the sibling flows keep their vertices: yes over a task, no straight on', () => {
+    const coords = { g: G, gh: H, a: task(225, 250) };
+    const { out } = run(coords, {
+      yes: { s: 'g', t: 'a', pts: [DOWN_RIGHT, P(180, 137.5), P(180, 290), P(225, 290)] },
+      no: { s: 'g', t: 'gh', pts: straight },
+      back: { s: 'a', t: 'gh', pts: [P(325, 290), P(360, 290), P(360, 137.5), P(412.5, 137.5)] },
+    });
+    expect(out.no).toEqual([TIP.right, H_LEFT]);
+    expect(out.yes[0]).toEqual(TIP.bottom);
+    expect(out.back[out.back.length - 1]).toEqual(H_BOTTOM);
+  });
+
+  test.each([['before', true], ['after', false]])(
+    'the far vertex belongs to another incoming flow that has no other one (listed %s the straight flow): nothing moves', (_, first) => {
+      const coords = { g: G, gh: H, a: task(225, 250), b: task(375, 250) };
+      const others = {
+        up: { s: 'b', t: 'gh', pts: [P(425, 250), H_BOTTOM] },
+        side: { s: 'a', t: 'gh', pts: [P(325, 290), P(360, 290), P(360, 125), H_LEFT] },
+      };
+      const f = { f: { s: 'g', t: 'gh', pts: straight } };
+      const { out, edgeCoords } = run(coords, first ? { ...others, ...f } : { ...f, ...others });
+      expect(out).toBe(edgeCoords);
+    });
+
+  test('the far vertex belongs to an outgoing flow that has no other one: nothing moves', () => {
+    const coords = { g: G, gh: H, a: task(225, 250), b: task(375, 250) };
+    const { out, edgeCoords } = run(coords, {
+      f: { s: 'g', t: 'gh', pts: straight },
+      down: { s: 'gh', t: 'b', pts: [H_BOTTOM, P(425, 250)] },
+      side: { s: 'gh', t: 'a', pts: [H_LEFT, P(360, 125), P(360, 290), P(325, 290)] },
+    });
+    expect(out).toBe(edgeCoords);
+  });
+
+  // "yes" goes right and down into the top of its task (one bend), so it holds the right vertex. From
+  // the bottom vertex it can go down and right into the left side of the task, with one bend as well.
+  const YES_RIGHT = [TIP.right, P(275, 125), P(275, 250)];
+
+  test('the holder of a facing vertex has another vertex for no extra bend: it makes way', () => {
+    const { out } = run({ g: G, gh: H, a: task(225, 250) }, {
+      yes: { s: 'g', t: 'a', pts: YES_RIGHT },
+      no: { s: 'g', t: 'gh', pts: straight },
+    });
+    expect(out.no).toEqual([TIP.right, H_LEFT]);
+    expect(out.yes).toEqual([TIP.bottom, P(125, 290), P(225, 290)]);
+  });
+
+  test('the same at the far gateway, for an incoming holder', () => {
+    const { out } = run({ g: G, gh: H, a: task(225, 250) }, {
+      done: { s: 'a', t: 'gh', pts: [P(275, 250), P(275, 125), H_LEFT] },
+      no: { s: 'g', t: 'gh', pts: straight },
+    });
+    expect(out.no).toEqual([TIP.right, H_LEFT]);
+    expect(out.done).toEqual([P(325, 290), P(425, 290), H_BOTTOM]);
+  });
+
+  test('making way would cost the holder a bend: nothing moves', () => {
+    // The shape below the gateway blocks the way down.
+    const coords = { g: G, gh: H, a: task(225, 250), e: { x: 105, y: 210, w: 40, h: 40 } };
+    const { out, edgeCoords } = run(coords, {
+      yes: { s: 'g', t: 'a', pts: YES_RIGHT },
+      no: { s: 'g', t: 'gh', pts: straight },
+    });
+    expect(out).toBe(edgeCoords);
+  });
+
+  test('making way would dock the holder where another flow already enters the task: nothing moves', () => {
+    const coords = { g: G, gh: H, a: task(225, 250), b: { x: 20, y: 330, w: 60, h: 40 } };
+    const { out, edgeCoords } = run(coords, {
+      yes: { s: 'g', t: 'a', pts: YES_RIGHT },
+      other: { s: 'b', t: 'a', pts: [P(80, 350), P(200, 350), P(200, 290), P(225, 290)] },
+      no: { s: 'g', t: 'gh', pts: straight },
+    });
+    expect(out).toBe(edgeCoords);
+  });
+
+  test('one of the two holders cannot make way: the other one stays too', () => {
+    const coords = { g: G, gh: H, a: task(225, 250), b: task(375, 250), c: task(225, 400) };
+    const { out, edgeCoords } = run(coords, {
+      yes: { s: 'g', t: 'a', pts: YES_RIGHT },
+      up: { s: 'b', t: 'gh', pts: [P(425, 250), H_BOTTOM] },
+      side: { s: 'c', t: 'gh', pts: [P(325, 440), P(350, 440), P(350, 125), H_LEFT] },
+      no: { s: 'g', t: 'gh', pts: straight },
+    });
+    expect(out).toBe(edgeCoords);
+  });
+
+  test('two parallel flows between the same gateways: one takes the vertices, the other stays, no vertex holds two', () => {
+    const lower = [DOWN_RIGHT, P(412.5, 137.5)];
+    const { out } = run({ g: G, gh: H }, {
+      f1: { s: 'g', t: 'gh', pts: straight },
+      f2: { s: 'g', t: 'gh', pts: lower },
+    });
+    expect(out.f1).toEqual([TIP.right, H_LEFT]);
+    expect(out.f2).toEqual(lower);
+  });
+
+  test('vertical pair: bottom vertex to top vertex', () => {
+    const { out } = run({ g: G, gh: { x: 100, y: 400, w: 50, h: 50 } }, {
+      f: { s: 'g', t: 'gh', pts: [DOWN_RIGHT, P(137.5, 412.5)] },
+    });
+    expect(out.f).toEqual([TIP.bottom, P(125, 400)]);
+  });
+
+  test('back edge: left vertex of the source to right vertex of the target', () => {
+    const { out } = run({ g: G, gh: { x: 900, y: 100, w: 50, h: 50 } }, {
+      back: { s: 'gh', t: 'g', pts: [P(912.5, 137.5), DOWN_RIGHT] },
+    });
+    expect(out.back).toEqual([P(900, 125), TIP.right]);
+  });
+
+  test('three gateways in a row: every end on its vertex', () => {
+    const { out } = run({ g: G, gh: H, gi: { x: 700, y: 100, w: 50, h: 50 } }, {
+      f1: { s: 'g', t: 'gh', pts: straight },
+      f2: { s: 'gh', t: 'gi', pts: [P(437.5, 137.5), P(712.5, 137.5)] },
+    });
+    expect(out.f1).toEqual([TIP.right, H_LEFT]);
+    expect(out.f2).toEqual([P(450, 125), P(700, 125)]);
+  });
+
+  test.each([0.5, 2, 12])('gateways %s px off one axis: a step would be needed, nothing moves', (dy) => {
+    const { out, edgeCoords } = run({ g: G, gh: { ...H, y: H.y + dy } }, {
+      f: { s: 'g', t: 'gh', pts: [UP_RIGHT, P(412.5 - dy, 112.5)] },
+    });
+    expect(out).toBe(edgeCoords);
+  });
+
+  test('a shape on the axis that the flow passes now: nothing moves', () => {
+    const { out, edgeCoords } = run({ g: G, gh: H, e: { x: 250, y: 116, w: 36, h: 36 } }, {
+      f: { s: 'g', t: 'gh', pts: straight },
+    });
+    expect(out).toBe(edgeCoords);
+  });
+
+  test('another flow on the axis: nothing moves onto its line', () => {
+    const coords = { g: G, gh: H, a: { x: 200, y: 200, w: 40, h: 40 }, b: { x: 320, y: 200, w: 40, h: 40 } };
+    const { out, edgeCoords } = run(coords, {
+      f: { s: 'g', t: 'gh', pts: straight },
+      other: { s: 'a', t: 'b', pts: [P(220, 200), P(220, 125), P(340, 125), P(340, 200)] },
+    });
+    expect(out).toBe(edgeCoords);
+  });
+
+  test('a flow that ends short of the axis from below: no new crossing', () => {
+    // "other" turns at y 120, between the current line (112.5) and the axis (125).
+    const coords = { g: G, gh: H, a: { x: 200, y: 200, w: 40, h: 40 }, b: { x: 320, y: 200, w: 40, h: 40 } };
+    const { out, edgeCoords } = run(coords, {
+      f: { s: 'g', t: 'gh', pts: straight },
+      other: { s: 'a', t: 'b', pts: [P(220, 200), P(220, 120), P(340, 120), P(340, 200)] },
+    });
+    expect(out).toBe(edgeCoords);
+  });
+});
+
 describe('snapGatewayTips — at most one bend more per snapped end', () => {
   test('a straight flow whose far end cannot follow to the vertex level: no Z for the tip, the end keeps its facet dock', () => {
     // The target spans y 40..120, so the far end cannot slide down to the right vertex's level
@@ -246,6 +412,52 @@ describe('snapGatewayTips in the pipeline — an order-handling model with a def
       expect(Math.hypot(f4[1].x - f4[0].x, f4[1].y - f4[0].y)).toBeGreaterThanOrEqual(15);
       expect(r.diagnostics.issues.filter((i) => /^DI0[7-9]|^DI1[01]/.test(i.code))).toEqual([]);
     }, 60_000);
+});
+
+describe('snapGatewayTips in the pipeline — a straight flow between a split and a merge', () => {
+  // Room booking with the approval on a lane of its own below: "No" runs straight from the split to the merge.
+  const model = () => ({
+    pools: [{
+      id: 'Process_Room', name: 'Room booking',
+      lanes: [{ id: 'desk', name: 'Front desk' }, { id: 'manager', name: 'House manager' }],
+      nodes: [
+        { id: 'start', type: 'startEvent', name: 'Booking requested', lane: 'desk' },
+        { id: 'check', type: 'userTask', name: 'Check booking', lane: 'desk' },
+        { id: 'large', type: 'exclusiveGateway', name: 'Large room?', lane: 'desk' },
+        { id: 'approve', type: 'userTask', name: 'Approve booking', lane: 'manager' },
+        { id: 'merge', type: 'exclusiveGateway', name: '', lane: 'desk' },
+        { id: 'confirm', type: 'userTask', name: 'Confirm booking', lane: 'desk' },
+        { id: 'end', type: 'endEvent', name: 'Room booked', lane: 'desk' },
+      ],
+      edges: [
+        { id: 'f1', source: 'start', target: 'check' },
+        { id: 'f2', source: 'check', target: 'large' },
+        { id: 'yes', source: 'large', target: 'approve', label: 'Yes' },
+        { id: 'no', source: 'large', target: 'merge', label: 'No', isDefault: true },
+        { id: 'f5', source: 'approve', target: 'merge' },
+        { id: 'f6', source: 'merge', target: 'confirm' },
+        { id: 'f7', source: 'confirm', target: 'end' },
+      ],
+    }],
+  });
+  const vertexOf = (r, node, p) => ['left', 'right', 'top', 'bottom'].find((s) => isOnGatewayTip(p, r.coordMap.coords[node], s)) ?? null;
+
+  test('the final routes dock on the facing vertices, each vertex holds one flow', async () => {
+    const r = await runPipeline(model());
+    const { no, yes, f5, f2, f6 } = r.coordMap.edgeCoords;
+    expect(no).toHaveLength(2);
+    expect([vertexOf(r, 'large', no[0]), vertexOf(r, 'merge', no[1])]).toEqual(['right', 'left']);
+    const atSplit = [vertexOf(r, 'large', f2.at(-1)), vertexOf(r, 'large', yes[0]), 'right'];
+    const atMerge = [vertexOf(r, 'merge', f5.at(-1)), vertexOf(r, 'merge', f6[0]), 'left'];
+    for (const used of [atSplit, atMerge]) { expect(used).not.toContain(null); expect(new Set(used).size).toBe(3); }
+    expect(r.diagnostics.issues).toEqual([]);
+  }, 60_000);
+
+  test('with gatewayTips off the ends stay beside the vertices', async () => {
+    const r = await runPipeline(model(), { gatewayTips: false });
+    const { no } = r.coordMap.edgeCoords;
+    expect([vertexOf(r, 'large', no[0]), vertexOf(r, 'merge', no.at(-1))]).toEqual([null, null]);
+  }, 60_000);
 });
 
 describe('snapGatewayTips moves sequence flows at gateways and nothing else', () => {

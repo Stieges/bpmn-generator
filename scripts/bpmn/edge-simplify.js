@@ -1465,7 +1465,8 @@ export function isOnGatewayTip(p, box, side) {
 
 /** The far end of a straight route moved to `value` on the route's axis (y for a horizontal route,
  *  x for a vertical one), still on its shape's outline on the same side; null when that point is
- *  not on the outline (outside the side, or a diamond — whose vertex is its own gateway's business). */
+ *  not on the outline (outside the side, or a diamond — a straight flow between two gateways moves
+ *  both ends at once, see the last step of snapGatewayTips). */
 function slideFarEnd(box, shape, p, horizontal, value) {
   const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
   if (shape === 'diamond') return null;
@@ -1547,6 +1548,24 @@ function tipCandidates(path, box, side, far, routerArgs) {
   return out.map(withoutCollinear);
 }
 
+/**
+ * The route with one bend from the tip of `box` on `side` to the middle of the side of a rectangle
+ * that faces the tip across the bend: down out of the bottom vertex, then right into the left side.
+ * None when a leg would be shorter than END_STUB_PX or the far end is no rectangle — a circle may be
+ * a boundary event, whose end is fixed.
+ */
+function cornerRoutes(box, side, far) {
+  if (far.shape !== 'rect') return [];
+  const T = sideMidpoint(box, side), [ox, oy] = OUTWARD[side];
+  const c = { x: far.box.x + far.box.w / 2, y: far.box.y + far.box.h / 2 };
+  const farSide = ox !== 0 ? (c.y > T.y ? 'top' : 'bottom') : (c.x > T.x ? 'left' : 'right');
+  const F = sideMidpoint(far.box, farSide), [fx, fy] = OUTWARD[farSide];
+  const corner = ox !== 0 ? { x: F.x, y: T.y } : { x: T.x, y: F.y };
+  const first = (corner.x - T.x) * ox + (corner.y - T.y) * oy;
+  const last = (corner.x - F.x) * fx + (corner.y - F.y) * fy;
+  return first >= END_STUB_PX && last >= END_STUB_PX ? [[T, corner, F]] : [];
+}
+
 /** Count of the boxes in `coords` a route runs through (shapeClearance padding), not counting the
  *  edge's own two shapes nor a box containing one of them (its expanded subprocess). */
 function foreignBoxHits(points, coords, entry) {
@@ -1602,6 +1621,16 @@ function foreignBoxHits(points, coords, entry) {
  * jogs (JOG_MAX_PX) than that route; best by bends, crossings, collinear overlap, length. No
  * candidate: the end stays where it is — on its facet, which is the lesser defect than a detour.
  *
+ * A straight flow between two gateways cannot follow one end at a time: the other end sits on a
+ * facet, and a step in between costs two bends. So once every gateway has its docks, a last step
+ * looks at the flows that are still straight between two gateways with their centres on one axis and
+ * moves both ends together onto the two facing vertices. Another flow that holds one of them has to
+ * make way first: to the free vertex towards its other end, without a bend more, for which it may also
+ * enter (or leave) a task on the side facing that vertex (cornerRoutes). All of it is undone unless
+ * every route moved has no more bends, end defects, foreign shapes, crossings, overlap or shared
+ * ports than before the step. So no other end loses its vertex; of two such flows between the same
+ * gateways the first in model order moves. Gateways that are not on one axis keep the facet docks.
+ *
  * Ends already exactly on their vertex are not touched. A boundary event is never a gateway, so its
  * fixed endpoint is never moved. `shapeOf` and `isFlowNode` come from reclipOptionsFor; without
  * `isFlowNode` every box counts as a flow node. Pure: returns a new edgeCoords object when a route
@@ -1639,12 +1668,37 @@ export function snapGatewayTips(edgeCoords, coords, edges, skipIds = new Set(), 
   }
   const changed = new Map();
   const pathOf = (end) => (end.role === 'out' ? end.entry.points : [...end.entry.points].reverse());
+  const centreOf = (box) => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 });
+  // The perpendicular vertex towards an end's other end, seen from the side it docks on now.
+  // Other end level with the gateway: the side of the centre the end docks on now decides.
+  const towardOf = (end, side) => {
+    const g = centreOf(coords[end.node]), c = coords[end.far] ? centreOf(coords[end.far]) : g, p = pathOf(end)[0];
+    const pick = (d, lo, hi) => (d < -0.5 ? lo : d > 0.5 ? hi : null);
+    return side === 'left' || side === 'right'
+      ? pick(c.y - g.y, 'top', 'bottom') ?? pick(p.y - g.y, 'top', 'bottom')
+      : pick(c.x - g.x, 'left', 'right') ?? pick(p.x - g.x, 'left', 'right');
+  };
   const save = (list) => list.map(en => ({ en, points: en.points, had: changed.has(en.id), was: changed.get(en.id) }));
   const restore = (saved) => {
     for (const { en, points, had, was } of saved) {
       en.points = points;
       if (had) changed.set(en.id, was); else changed.delete(en.id);
     }
+  };
+
+  // What a route of `entry` runs into: the measures a moved route may not exceed.
+  const conflictsOf = (entry, pts) => ({
+    defects: endDefects(pts, coords[entry.source], coords[entry.target], shapeOf(entry.source), shapeOf(entry.target)),
+    interior: foreignShapeHits(pts, coords, entry, shapeOf, isFlowNode),
+    hits: foreignBoxHits(pts, coords, entry),
+    crossings: crossingsAgainstOthers(entry, pts, entries),
+    neighbourCrossings: crossingsWithNeighbours(entry, pts, entries),
+    overlap: collinearOverlap(pts, entry, entries),
+  });
+
+  const portsShared = (entry, pts) => {
+    const { inOut, out, in: into } = sharedPorts(entry, entries, { p: pts[0] }, { p: pts[pts.length - 1] });
+    return inOut + out + into;
   };
 
   // tryEnd is a function of the end, the vertex and the routes of the gateway's own flows (every other
@@ -1668,7 +1722,9 @@ export function snapGatewayTips(edgeCoords, coords, edges, skipIds = new Set(), 
     tipMemo.set(key, { ok, pts: end.entry.points !== before ? end.entry.points : null });
     return ok;
   };
-  const tryEndNow = (end, side, box) => {
+  // `makeWay`: the end leaves a vertex another flow is to have. It may then move its far end to another
+  // side of a task (cornerRoutes) and gets no bend for the move.
+  const tryEndNow = (end, side, box, { makeWay = false } = {}) => {
     const { entry } = end;
     const path = pathOf(end);
     if (isOnGatewayTip(path[0], box, side) && leavingSide(path) === side) return true;
@@ -1680,19 +1736,14 @@ export function snapGatewayTips(edgeCoords, coords, edges, skipIds = new Set(), 
       (b === srcBox || b === tgtBox || (!contains(b, srcBox) && !contains(b, tgtBox))));
     const softObstacles = entries.filter(o => o.id !== entry.id && !adjacent(entry, o)).map(o => o.points);
     const interiorHits = (pts) => foreignShapeHits(pts, coords, entry, shapeOf, isFlowNode);
-    const now = {
-      defects: endDefects(entry.points, srcBox, tgtBox, srcShape, tgtShape),
-      interior: interiorHits(entry.points),
-      hits: foreignBoxHits(entry.points, coords, entry),
-      crossings: crossingsAgainstOthers(entry, entry.points, entries),
-      neighbourCrossings: crossingsWithNeighbours(entry, entry.points, entries),
-      overlap: collinearOverlap(entry.points, entry, entries),
-      bends: bendCount(entry.points),
-    };
-    const bendBudget = (pts) => bendCount(entry.original) + TIP_EXTRA_BENDS_PER_END * movedGatewayEnds(entry, pts);
+    const now = conflictsOf(entry, entry.points);
+    const bendBudget = (pts) => makeWay ? bendCount(entry.points) : bendCount(entry.original) + TIP_EXTRA_BENDS_PER_END * movedGatewayEnds(entry, pts);
     const noJogs = isLongBackEdge(entry) ? jogCount(entry.original) : Infinity;
     let best = null;
-    for (const cand of tipCandidates(path, box, side, { box: farBox, shape: shapeOf(end.far) }, { obstacles, softObstacles })) {
+    const far = { box: farBox, shape: shapeOf(end.far) };
+    const candidates = tipCandidates(path, box, side, far, { obstacles, softObstacles });
+    if (makeWay) candidates.push(...cornerRoutes(box, side, far));
+    for (const cand of candidates) {
       if (!isOrthogonal(cand) || leavingSide(cand) !== side || !isOnGatewayTip(cand[0], box, side)) continue;
       const pts = end.role === 'out' ? cand : [...cand].reverse();
       if (endDefects(pts, srcBox, tgtBox, srcShape, tgtShape) > now.defects) continue;
@@ -1721,15 +1772,6 @@ export function snapGatewayTips(edgeCoords, coords, edges, skipIds = new Set(), 
     const box = coords[gw];
     const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
     const centre = (id) => { const b = coords[id]; return b ? { x: b.x + b.w / 2, y: b.y + b.h / 2 } : { x: cx, y: cy }; };
-    // The perpendicular vertex towards an end's other end, seen from the side it docks on now.
-    // Other end level with the gateway: the side of the centre the end docks on now decides.
-    const towardOf = (end, side) => {
-      const c = centre(end.far), p = pathOf(end)[0];
-      const pick = (d, lo, hi) => (d < -0.5 ? lo : d > 0.5 ? hi : null);
-      return side === 'left' || side === 'right'
-        ? pick(c.y - cy, 'top', 'bottom') ?? pick(p.y - cy, 'top', 'bottom')
-        : pick(c.x - cx, 'left', 'right') ?? pick(p.x - cx, 'left', 'right');
-    };
     const groups = {};
     for (const end of ends) {
       const side = leavingSide(pathOf(end));
@@ -1826,6 +1868,45 @@ export function snapGatewayTips(edgeCoords, coords, edges, skipIds = new Set(), 
       restore(start);
     }
     runPlan(best ? best.plan : plans[0]);
+  }
+
+  // Straight flows between two gateways: both ends together (see the function comment). After the loop,
+  // because only now is it settled which vertices the other flows of both gateways hold.
+  const holdersOf = (gw, side, entry) => byGateway.get(gw)
+    .filter(end => end.entry !== entry && isOnGatewayTip(pathOf(end)[0], coords[gw], side));
+  const makeWay = (end, side) => {
+    if (leavingSide(pathOf(end)) !== side) return false;
+    const toward = towardOf(end, side);
+    return !!toward && !holdersOf(end.node, toward, end.entry).length
+      && tryEndNow(end, toward, coords[end.node], { makeWay: true });
+  };
+  const measured = (list) => list.map(en => ({
+    ...conflictsOf(en, en.points), bends: bendCount(en.points), ports: portsShared(en, en.points),
+  }));
+  const noWorse = (then, now) => then.interior.every(id => now.interior.includes(id))
+    && ['defects', 'hits', 'crossings', 'neighbourCrossings', 'bends', 'ports'].every(k => then[k] <= now[k])
+    && then.overlap <= now.overlap + 0.5;
+  for (const entry of entries) {
+    const { source, target } = entry;
+    if (source === target || !coords[source] || !coords[target]) continue;
+    if (shapeOf(source) !== 'diamond' || shapeOf(target) !== 'diamond') continue;
+    const path = withoutCollinear(entry.points);
+    const from = path.length === 2 ? leavingSide(path) : null;
+    if (!from) continue;
+    const to = leavingSide([...path].reverse());
+    const pts = [sideMidpoint(coords[source], from), sideMidpoint(coords[target], to)];
+    // Off one axis the line between the vertices would be slanted; facing away, it would run backwards.
+    if (!isOrthogonal(pts) || leavingSide(pts) !== from) continue;
+    if (isOnGatewayTip(path[0], coords[source], from) && isOnGatewayTip(path[1], coords[target], to)) continue;
+    const holders = [...holdersOf(source, from, entry).map(end => [end, from]), ...holdersOf(target, to, entry).map(end => [end, to])];
+    const moving = [...new Set([entry, ...holders.map(([end]) => end.entry)])];
+    const before = save(moving), now = measured(moving);
+    if (holders.every(([end, side]) => makeWay(end, side))) {
+      entry.points = pts;
+      changed.set(entry.id, pts);
+      if (measured(moving).every((then, i) => noWorse(then, now[i]))) continue;
+    }
+    restore(before);
   }
 
   if (!changed.size) return edgeCoords;
