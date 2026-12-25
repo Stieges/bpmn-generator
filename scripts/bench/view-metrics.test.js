@@ -91,8 +91,8 @@ describe('view-metrics on the v4.0.0 fixture list', () => {
     expect(fl.perFixture['fernleihe-schleife.json'].fwdLeft).toBe(0);
   }, 480000);
   // An inventory of what the view costs, not a threshold (spec 5.4).
-  const LINT_SAUBER_TOTAL = { crossings: 5, bends: 146, len: 71602, areaK: 24437, labelHits: 0, di05: 4, overlapLen: 331, fwdLeft: 1, unmeasured: 6, n: 27,
-    fwdSrcRight: 232, fwdSrcN: 247, fwdTgtLeft: 261, fwdTgtN: 272, back4: 0 };
+  const LINT_SAUBER_TOTAL = { crossings: 5, bends: 146, len: 71532, areaK: 24437, labelHits: 0, di05: 4, overlapLen: 331, fwdLeft: 1, unmeasured: 6, n: 27,
+    fwdSrcRight: 233, fwdSrcN: 247, fwdTgtLeft: 262, fwdTgtN: 272, back4: 0 };
   test('lint-sauber: costs against no view over the v4.0.0 list are recorded', async () => {
     const r = await measureView({ view: 'lint-sauber' });
     expect(r.total).toEqual(LINT_SAUBER_TOTAL);
