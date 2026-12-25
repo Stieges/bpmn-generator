@@ -15,10 +15,10 @@ const G = { x: 100, y: 100, w: 50, h: 50 };
 const TIP = { right: P(150, 125), left: P(100, 125), top: P(125, 100), bottom: P(125, 150) };
 const UP_RIGHT = P(137.5, 112.5), DOWN_RIGHT = P(137.5, 137.5);
 
-const run = (coords, routes) => {
+const run = (coords, routes, shapes = shapeOf) => {
   const edges = Object.keys(routes).map((id) => ({ id, source: routes[id].s, target: routes[id].t }));
   const edgeCoords = Object.fromEntries(Object.entries(routes).map(([id, r]) => [id, r.pts]));
-  return { out: snapGatewayTips(edgeCoords, coords, edges, new Set(), { shapeOf }), edgeCoords };
+  return { out: snapGatewayTips(edgeCoords, coords, edges, new Set(), { shapeOf: shapes }), edgeCoords };
 };
 const sideOfStart = (pts) => Object.keys(TIP).find((s) => isOnGatewayTip(pts[0], G, s)) ?? null;
 const sideOfEnd = (pts) => Object.keys(TIP).find((s) => isOnGatewayTip(pts[pts.length - 1], G, s)) ?? null;
@@ -179,6 +179,40 @@ describe('snapGatewayTips — a straight flow between two gateways', () => {
     expect(out).toBe(edgeCoords);
   });
 
+  test('the same when the holder would lose an overlap by it: a second flow on one port of the task is refused on its own', () => {
+    // "aside" lies on the vertical leg of "yes" for 50 px, so the overlap would even go down (to 25 px).
+    const coords = {
+      g: G, gh: H, a: task(225, 250), b: { x: 20, y: 330, w: 60, h: 40 },
+      c: { x: 330, y: 160, w: 40, h: 40 }, d: { x: 330, y: 210, w: 40, h: 40 },
+    };
+    const { out, edgeCoords } = run(coords, {
+      yes: { s: 'g', t: 'a', pts: YES_RIGHT },
+      other: { s: 'b', t: 'a', pts: [P(80, 350), P(200, 350), P(200, 290), P(225, 290)] },
+      aside: { s: 'c', t: 'd', pts: [P(330, 180), P(275, 180), P(275, 230), P(330, 230)] },
+      no: { s: 'g', t: 'gh', pts: straight },
+    });
+    expect(out).toBe(edgeCoords);
+  });
+
+  test('the vertex the holder would make way to is taken: nothing moves', () => {
+    // "also" holds the bottom vertex and enters the task where "yes" does. Swapping that shared port for
+    // a shared bottom vertex would leave the counts equal, so only the check for a free vertex refuses it.
+    const { out, edgeCoords } = run({ g: G, gh: H, a: task(225, 250) }, {
+      yes: { s: 'g', t: 'a', pts: YES_RIGHT },
+      also: { s: 'g', t: 'a', pts: [TIP.bottom, P(125, 170), P(275, 170), P(275, 250)] },
+      no: { s: 'g', t: 'gh', pts: straight },
+    });
+    expect(out).toBe(edgeCoords);
+  });
+
+  test('the holder ends at an event: its end is not moved to another side, nothing moves', () => {
+    const { out, edgeCoords } = run({ g: G, gh: H, e: { x: 257, y: 250, w: 36, h: 36 } }, {
+      yes: { s: 'g', t: 'e', pts: YES_RIGHT },
+      no: { s: 'g', t: 'gh', pts: straight },
+    }, (id) => (id === 'e' ? 'circle' : shapeOf(id)));
+    expect(out).toBe(edgeCoords);
+  });
+
   test('one of the two holders cannot make way: the other one stays too', () => {
     const coords = { g: G, gh: H, a: task(225, 250), b: task(375, 250), c: task(225, 400) };
     const { out, edgeCoords } = run(coords, {
@@ -242,6 +276,19 @@ describe('snapGatewayTips — a straight flow between two gateways', () => {
     const { out, edgeCoords } = run(coords, {
       f: { s: 'g', t: 'gh', pts: straight },
       other: { s: 'a', t: 'b', pts: [P(220, 200), P(220, 125), P(340, 125), P(340, 200)] },
+    });
+    expect(out).toBe(edgeCoords);
+  });
+
+  // Neither flow crosses the straight one before or after, so only the overlap speaks against the move.
+  test.each([
+    ['a flow of the same gateway, on the axis', 'gh', [P(220, 260), P(220, 125), P(340, 125), P(340, 220), P(425, 220), H_BOTTOM]],
+    ['an unrelated flow, 2 px beside the axis', 'b', [P(220, 260), P(220, 127), P(340, 127), P(340, 260)]],
+  ])('the straight flow would come to lie on %s: nothing moves', (_, t, pts) => {
+    const coords = { g: G, gh: H, a: { x: 200, y: 260, w: 40, h: 40 }, b: { x: 320, y: 260, w: 40, h: 40 } };
+    const { out, edgeCoords } = run(coords, {
+      f: { s: 'g', t: 'gh', pts: straight },
+      other: { s: 'a', t, pts },
     });
     expect(out).toBe(edgeCoords);
   });
