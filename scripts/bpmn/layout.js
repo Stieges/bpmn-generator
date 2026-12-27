@@ -504,6 +504,11 @@ function dataRowsOf(lc) {
   return rows;
 }
 
+/** Height the name under a data object or data store adds below its shape; a note's text is inside its box. */
+function nameBelow(node) {
+  return node.type === 'textAnnotation' ? 0 : dataRefSlot(node).rowH - artifactSize(node).h - ARTIFACT_GAP;
+}
+
 /**
  * Lower the band of every expanded subprocess from one row per artifact (artifactReserveHeight) to what
  * the associations ask for: notes under different steps hang side by side (placeArtifacts), so only what
@@ -525,13 +530,15 @@ function shareArtifactBands(graph, lc) {
   };
   for (const p of lc.pools || [lc]) walk(p.nodes, []);
   const partnerOf = artifactPartners(lc.associations);
-  const stacks = new Map(); // id -> height of the artifacts linked to it, whoever declares them
+  const stacks = new Map(); // id -> { h, hang }: the artifacts linked to it, whoever declares them, and the
+                            // longest name under one of them (the lowest one's ends the stack)
   const chained = [];       // artifacts linked to another artifact
   for (const n of nodes.values()) {
     const partner = partnerOf[n.id];
     if (!isArtifact(n.type) || n._dataRef || !partner) continue;
     if (framesOf.get(partner)?.some(f => !framesOf.get(n.id).includes(f))) return;
-    stacks.set(partner, (stacks.get(partner) ?? 0) + artifactSize(n).h + ARTIFACT_GAP);
+    const { h, hang } = stacks.get(partner) ?? { h: 0, hang: 0 };
+    stacks.set(partner, { h: h + artifactSize(n).h + ARTIFACT_GAP, hang: Math.max(hang, nameBelow(n)) });
     if (isArtifact(nodes.get(partner)?.type)) chained.push(partner);
   }
   if (stacks.size === 0) return;
@@ -571,7 +578,8 @@ function sharedBandHeight(container, { partnerOf, stacks, chained, dataRows }) {
   if (own.some(n => !direct.has(partnerOf[n.id]) || isArtifact(direct.get(partnerOf[n.id]).type))) return null;
   let hanging = 0;
   for (const [id, n] of direct) {
-    if (stacks.has(id)) hanging = Math.max(hanging, stacks.get(id) + (isBoundaryEvent(n) ? SHAPE[n.type].h / 2 : 0));
+    const stack = stacks.get(id);
+    if (stack) hanging = Math.max(hanging, stack.h + stack.hang + (isBoundaryEvent(n) ? SHAPE[n.type].h / 2 : 0));
   }
   return hanging;
 }
