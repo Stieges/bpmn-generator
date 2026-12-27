@@ -12,7 +12,7 @@
 
 import { CFG } from '../shared/utils.js';
 import { flattenLanes, hasNestedLanes } from './topology.js';
-import { flattenProcessNodes, flattenProcessEdges, edgeLabelBox, labelHitsRoute, boxCrossesLines, innerLaneLines } from './coordinates.js';
+import { flattenProcessNodes, flattenProcessEdges, edgeLabelBox, labelHitsRoute, boxCrossesLines, boxWithin, innerLaneLines } from './coordinates.js';
 import { idMap } from '../shared/id-map.js';
 
 /** The two refinement passes, in the order of their config switches. */
@@ -103,7 +103,9 @@ export function bboxOverlaps(a, b) {
  * Nudge edge labels that overlap with nodes or other labels.
  * Tries distances [15, 25, maxShift] × directions [up, down, left, right], minus the direction
  * toward the label's own segment, and rejects a slot whose box reaches into the label's own route
- * or lies across one of `opts.laneLines` (inner lane separators, see innerLaneLines).
+ * or lies across one of `opts.laneLines` (inner lane separators, see innerLaneLines). A frame named in
+ * `opts.frames` (an expanded subprocess, a group) that wraps the whole label (boxWithin) is no obstacle,
+ * and the label stays inside it; any other frame is one.
  * If no collision-free slot is found within maxShift, the label stays at
  * its original position (graceful degradation — we never throw).
  *
@@ -111,7 +113,7 @@ export function bboxOverlaps(a, b) {
  * returns the same coordMap reference for chaining.
  *
  * @param {Object} coordMap   — { coords, edgeLabels, ... }; MUTATED
- * @param {Object} opts       — { maxShift = 25, laneLines = [] }
+ * @param {Object} opts       — { maxShift = 25, laneLines = [], frames = new Set() of coords ids }
  * @returns {Object}          — same coordMap (mutated)
  */
 export function repairEdgeLabels(coordMap, opts = {}) {
@@ -122,9 +124,11 @@ export function repairEdgeLabels(coordMap, opts = {}) {
   if (labelIds.length === 0) return coordMap;
 
   // Static obstacle bboxes (just nodes for now — lane/pool headers could be added in a later pass)
-  const nodeBboxes = Object.values(coordMap.coords ?? {}).map(c => ({
-    x: c.x, y: c.y, w: c.w, h: c.h
-  }));
+  const frameIds = opts.frames ?? new Set();
+  const nodeBboxes = [], frames = [];
+  for (const [id, c] of Object.entries(coordMap.coords ?? {})) {
+    (frameIds.has(id) ? frames : nodeBboxes).push({ x: c.x, y: c.y, w: c.w, h: c.h });
+  }
 
   // The box both renderers draw (coordinates.js placeEdgeLabel), not a separate estimate.
   const labelBboxOf = (id) => edgeLabelBox(labels[id]);
@@ -147,7 +151,10 @@ export function repairEdgeLabels(coordMap, opts = {}) {
     const ownRoute = coordMap.edgeCoords?.[id];
     const banned = towardLine[labels[id].side];
 
-    const collides = (bb) => obstacles.some(o => bboxOverlaps(bb, o));
+    const around = frames.filter(f => boxWithin(f, origBB));
+    const beyond = frames.filter(f => !around.includes(f));
+    const collides = (bb) => [...obstacles, ...beyond].some(o => bboxOverlaps(bb, o))
+      || !around.every(f => boxWithin(f, bb));
     if (!collides(origBB)) continue;
 
     let fixed = false;
