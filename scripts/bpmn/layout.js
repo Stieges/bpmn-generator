@@ -30,7 +30,9 @@ function logicCoreToElk(lc, opts = {}) {
   const graph = lc.pools && lc.pools.length > 0
     ? buildMultiPoolElk(lc, wrappingOpts, dataRowsOf(lc), layered)
     : buildSingleProcessElk(lc, wrappingOpts, dataRowsOf(lc), layered);
+  // Under the key, what hangs under a child is in that child's box, so the band only holds the rest.
   if (opts.reserveAttachedSpace === true) reserveAttachedSpace(graph, lc);
+  else shareArtifactBands(graph, lc);
   if (opts.containerRoom?.size > 0) addContainerRoom(graph, opts.containerRoom);
   return graph;
 }
@@ -503,15 +505,79 @@ function dataRowsOf(lc) {
 }
 
 /**
+ * Lower the band of every expanded subprocess from one row per artifact (artifactReserveHeight) to what
+ * the associations ask for: notes under different steps hang side by side (placeArtifacts), so only what
+ * is stacked under one step adds up (sharedBandHeight). Never raises it.
+ */
+function shareArtifactBands(graph, lc) {
+  const nodes = new Map();
+  const walk = (ns) => { for (const n of ns || []) { nodes.set(n.id, n); walk(n.nodes); } };
+  for (const p of lc.pools || [lc]) walk(p.nodes);
+  const partnerOf = artifactPartners(lc.associations);
+  const stacks = new Map(); // id -> height of the artifacts linked to it, whoever declares them
+  const chained = [];       // artifacts linked to another artifact
+  for (const n of nodes.values()) {
+    const partner = partnerOf[n.id];
+    if (!isArtifact(n.type) || n._dataRef || !partner) continue;
+    stacks.set(partner, (stacks.get(partner) ?? 0) + artifactSize(n).h + ARTIFACT_GAP);
+    if (isArtifact(nodes.get(partner)?.type)) chained.push(partner);
+  }
+  if (stacks.size === 0) return;
+  const dataRows = dataRowsOf(lc);
+
+  const visit = (g) => {
+    if (g._isExpanded) {
+      const height = sharedBandHeight(nodes.get(g.id), { partnerOf, stacks, chained, dataRows });
+      if (height !== null && height < g._artifactReserve) {
+        g._artifactReserve = height;
+        g.properties['elk.padding'] = expandedPadding(height);
+      }
+    }
+    for (const c of g.children || []) visit(c);
+  };
+  visit(graph);
+}
+
+/**
+ * The band an expanded subprocess needs when the place of each of its artifacts is plain: the highest
+ * stack under any node inside it (from a boundary event half that event lower, for it sits on its host's
+ * border), plus one row for each artifact without a link, which placeArtifacts puts into the band itself.
+ * null, and the worst case stays: an artifact linked to something that is not a flow node inside (a
+ * collapsed subprocess's content has no place) or to another artifact, or data reference rows, which
+ * look for free room above the bottom padding (placeDataRows).
+ */
+function sharedBandHeight(container, { partnerOf, stacks, chained, dataRows }) {
+  const own = container.nodes.filter(n => isArtifact(n.type) && !n._dataRef);
+  if (own.length === 0 || container.nodes.some(n => dataRows.has(n.id))) return null;
+  const within = new Map();
+  const walk = (ns) => { for (const n of ns || []) { within.set(n.id, n); if (n.isExpanded) walk(n.nodes); } };
+  walk(container.nodes);
+  if (chained.some(id => within.has(id))) return null;
+
+  let unlinked = 0;
+  for (const n of own) {
+    const partner = partnerOf[n.id];
+    if (!partner) unlinked++;
+    else if (!within.has(partner) || isArtifact(within.get(partner).type)) return null;
+  }
+  let hanging = 0;
+  for (const [id, n] of within) {
+    if (stacks.has(id)) hanging = Math.max(hanging, stacks.get(id) + (isBoundaryEvent(n) ? SHAPE[n.type].h / 2 : 0));
+  }
+  return hanging + unlinked * (Math.max(...own.map(n => artifactSize(n).h)) + ARTIFACT_GAP);
+}
+
+/**
  * Height an expanded subprocess keeps free below its children for the artifacts it declares
  * directly (nested containers reserve for their own).
  *
  * Artifacts are not in the ELK graph, so without this ELK sizes the container as if they did not
  * exist, and coordinates.js then has nowhere inside it to put them: an unassociated one has no anchor
  * at all, and an associated one hangs below its anchor and overflows whenever that anchor sits near
- * the bottom. The band is sized for the worst case — every artifact stacked under one anchor — rather
- * than from the associations, which are a collaboration-level list that buildElkNode never sees.
- * Over-reserving costs whitespace; under-reserving puts a shape outside its container (DI06).
+ * the bottom. This is the worst case, every artifact stacked under one anchor: the associations are a
+ * collaboration-level list that buildElkNode never sees, so shareArtifactBands lowers the band afterwards
+ * where they are plain. Over-reserving costs whitespace; under-reserving puts a shape outside its
+ * container (DI06).
  */
 function artifactReserveHeight(nodes, dataRows = NO_DATA_ROWS) {
   // The data references a step's dataAccess derived (format 2.1, `_dataRef`) take one row per step,
