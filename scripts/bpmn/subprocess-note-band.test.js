@@ -7,6 +7,7 @@ import { runPipeline } from './pipeline.js';
 import { logicCoreToElk } from './layout.js';
 import { artifactSize, edgeLabelBox } from './coordinates.js';
 import { repairEdgeLabels } from './visual-refinement.js';
+import { layoutClashes, addsClash } from './layout-clashes.js';
 import { SHAPE, ARTIFACT_GAP } from './constants.js';
 
 const flow = ([source, target]) => ({ id: `${source}-${target}`, source, target });
@@ -159,6 +160,67 @@ describe('the band of an expanded subprocess', () => {
   });
 });
 
+// The name of a data object or data store is drawn under its shape: the stack ends with it.
+describe.each(['dataObjectReference', 'dataStoreReference'])('the name under a %s', (type) => {
+  const LONG = 'Signed loan slip of the member';
+  const VERY_LONG = 'Only with a valid card, see desk rules';
+  const labelled = async (lc) => {
+    const { coordMap } = await runPipeline(JSON.parse(JSON.stringify(lc)));
+    return coordMap;
+  };
+  const items = (name) => ['a', 'b', 'c'].map((id) => ({ id, type, name }));
+
+  test.each([LONG, VERY_LONG])('"%s" stays in the lower frame', async (name) => {
+    const own = items(name);
+    const lc = lending(copying(own), [link('a', 'find'), link('b', 'print'), link('c', 'pack')]);
+    const full = await labelled(lending(copying(own))); // no links: every one keeps a row
+    const { coords, nodeLabels } = await labelled(lc);
+    expect(coords.sub.h).toBeLessThan(full.coords.sub.h - row(own[0]));
+    for (const { id } of own) expect(inside(coords.sub, nodeLabels[id])).toBe(true);
+  });
+
+  test('stays in the frame under a stack on one step', async () => {
+    const own = items(VERY_LONG);
+    const lc = lending(copying(own), [link('a', 'find'), link('b', 'find'), link('c', 'pack')]);
+    const { coords, nodeLabels } = await labelled(lc);
+    for (const { id } of own) expect(nodeLabels[id].y + nodeLabels[id].h).toBeLessThanOrEqual(coords.sub.y + coords.sub.h);
+  });
+});
+
+// The full layout may be a pixel out where the lower one is far out: how far counts, side by side.
+describe('what sticks out of its frame', () => {
+  const lc = {
+    nodes: [{ id: 'sub', type: 'subProcess', isExpanded: true,
+      nodes: [{ id: 'a', type: 'dataStoreReference' }, { id: 'b', type: 'task' }], edges: [{ id: 'e', source: 'b', target: 'b' }] }],
+    edges: [],
+  };
+  const clashes = (label, route = []) => layoutClashes(lc, {
+    coords: { sub: { x: 0, y: 0, w: 200, h: 100 }, a: { x: 10, y: 20, w: 50, h: 50 } },
+    nodeLabels: { a: label },
+    edgeCoords: { e: route },
+  });
+
+  test('is measured on each side it crosses', () => {
+    const out = clashes({ x: -5, y: 95, w: 90, h: 13 });
+    expect(out.get('outside label:a sub left')).toBe(5);
+    expect(out.get('outside label:a sub bottom')).toBe(8);
+    expect(out.has('outside label:a sub right')).toBe(false);
+  });
+
+  test('counts as more when it sticks further out than in the other layout', () => {
+    const barely = clashes({ x: 10, y: 88, w: 50, h: 13 });
+    const far = clashes({ x: 10, y: 109, w: 50, h: 13 });
+    expect([...far.keys()]).toEqual([...barely.keys()]);
+    expect(addsClash(far, barely)).toBe(true);
+    expect(addsClash(barely, far)).toBe(false);
+  });
+
+  test('includes a flow declared inside', () => {
+    const route = [{ x: 100, y: 90 }, { x: 100, y: 112 }, { x: 150, y: 112 }];
+    expect(clashes({ x: 10, y: 75, w: 50, h: 13 }, route).get('outside e sub bottom')).toBe(12);
+  });
+});
+
 // Notes below a step are placed without a look around: only the higher frame kept this one off the end
 // event. Where the lower frame would cost such an overlap or crossing, the diagram keeps every row.
 describe('a lower frame that would put a note on something', () => {
@@ -183,6 +245,33 @@ describe('a lower frame that would put a note on something', () => {
     expect(findings).toEqual([]);
     expect(meet(coords.m, coords.late)).toBe(false);
     expect(coords.check.h).toBeGreaterThan(400);
+  });
+});
+
+// The name of a boundary event on the lowest inner subprocess hangs a pixel out of the outer frame as it
+// is. A lower outer frame leaves it, and its flow, far out.
+describe('a lower frame that would leave a boundary flow further outside', () => {
+  const step = (id, type = 'userTask', name = 'Check copy') => ({ id, type, name });
+  const late = (id, attachedTo) => ({ id, type: 'boundaryEvent', marker: 'message', attachedTo, name: 'Too late' });
+  const frame = (id, nodes, edges) => ({ id, type: 'subProcess', name: 'Prepare loan', isExpanded: true, nodes, edges: edges.map(flow) });
+  const booking = frame('book', [step('room', 'userTask', 'Book room'), { id: 'booked', type: 'endEvent', name: 'Done' },
+    note('x', 'Ask the desk again after thirty days at the latest, and note the answer in the loan record of the member'),
+    note('y', 'Only with a valid card, see desk rules')], [['room', 'booked']]);
+  const copy = frame('copy', [step('fetch', 'serviceTask', 'Book room'), step('scan', 'serviceTask'),
+    { id: 'scanned', type: 'endEvent', name: 'Done' }, late('slow', 'fetch'), { id: 'stopped', type: 'endEvent', name: 'Cancelled' },
+    { id: 'form', type: 'dataObjectReference', name: 'Check copy' }, note('z', 'Slip'), { id: 'slip', type: 'dataObjectReference', name: 'Slip' }],
+  [['fetch', 'scan'], ['slow', 'stopped'], ['scan', 'scanned']]);
+  const outer = frame('sub', [{ id: 'in', type: 'startEvent', name: 'Check copy' }, booking, step('stamp', 'manualTask'), copy,
+    late('timeout', 'book'), { id: 'dropped', type: 'endEvent', name: 'Cancelled' }],
+  [['in', 'book'], ['book', 'stamp'], ['stamp', 'copy'], ['timeout', 'dropped']]);
+  const lc = lending(outer, [link('y', 'booked'), link('form', 'slow'), link('scanned', 'z'), link('slip', 'scan')]);
+
+  test('keeps the full band', async () => {
+    const { coordMap } = await runPipeline(JSON.parse(JSON.stringify(lc)), { elkWrapping: 'always' });
+    const { coords, nodeLabels, edgeCoords } = coordMap;
+    const bottom = coords.sub.y + coords.sub.h + 1;
+    expect(nodeLabels.timeout.y + nodeLabels.timeout.h).toBeLessThanOrEqual(bottom);
+    expect(Math.max(...edgeCoords['timeout-dropped'].map((p) => p.y))).toBeLessThanOrEqual(bottom);
   });
 });
 

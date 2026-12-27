@@ -16,7 +16,7 @@ import { simplifyAllEdges, repairCrossings, guardAgainstLegacy, reclipStuckEnds,
 import { applyBendRule, bendCount, sideBendBudgetOf } from './bend-rule.js';
 import { backEdgeIdsOf } from './topology.js';
 import { compactLanes, repairEdgeLabels, resolveRefinement, innerLaneLines, laneLabelFloor } from './visual-refinement.js';
-import { layoutClashes } from './layout-clashes.js';
+import { layoutClashes, addsClash } from './layout-clashes.js';
 import { idMap } from '../shared/id-map.js';
 
 /** Most further layouts for artifacts that do not fit their subprocess (artifactRoom). */
@@ -79,16 +79,17 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
     { shareBands, sideBendBudget, backEdgeIds, withoutLane: nodesOf(model).filter(n => withoutLane.has(n.id)) });
 
   // Subprocesses share the room for artifacts under different steps (shareArtifactBands). Where the lower
-  // frames put something on something that the full ones keep clear, the full ones stay. The full ones are
+  // frames put something on something that the full ones keep clear, or further out of a frame, the full ones stay. The full ones are
   // tried on a copy, so that `lc` stands as the run that counts left it.
   const shared = await run(lc, true);
   if (!shared.lowered) return shared;
   const clashes = layoutClashes(lc, shared.coordMap);
   if (clashes.size === 0) return shared;
-  const copy = structuredClone(lc);
+  const copy = JSON.parse(JSON.stringify(lc)); // not structuredClone: under Jest it gives another realm
+  if (lc._reduction) copy._reduction = lc._reduction; // Maps a view left, only read by the layout
   const full = await run(copy, false);
   const before = layoutClashes(copy, full.coordMap);
-  return [...clashes].every(k => before.has(k)) ? shared : run(lc, false);
+  return addsClash(clashes, before) ? run(lc, false) : shared;
 }
 
 /** One layout of the diagram, every pass of it; `lowered` tells whether a frame got less than its full band. */

@@ -15,11 +15,12 @@ const TOUCH = 1;
 /**
  * @param {object} lc - the Logic-Core of the layout
  * @param {object} coordMap - its coordinate map
- * @returns {Set<string>} one key per clash, naming the two elements
+ * @returns {Map<string, number>} one key per clash, naming the two elements; how far the one sticks out
+ *   of the other in px for an `outside` key, 0 for every other
  */
 export function layoutClashes(lc, coordMap) {
   const { coords, edgeCoords = {}, edgeLabels = {}, nodeLabels = {} } = coordMap;
-  const keys = new Set(checkDiagramIntegrity(coordMap, lc).issues.map(i => `${i.code} ${i.elements.join(' ')}`));
+  const keys = new Map(checkDiagramIntegrity(coordMap, lc).issues.map(i => [`${i.code} ${i.elements.join(' ')}`, 0]));
 
   const nodes = [];
   const framesOf = idMap(); // node or flow id -> the expanded subprocesses it is declared in
@@ -48,7 +49,16 @@ export function layoutClashes(lc, coordMap) {
   }
   for (const [id, label] of Object.entries(edgeLabels)) boxes.push({ key: `label:${id}`, id, box: edgeLabelBox(label) });
 
-  const encloses = (o, i) => i.x >= o.x && i.y >= o.y && i.x + i.w <= o.x + o.w && i.y + i.h <= o.y + o.h;
+  const beyond = (o, i) => Object.entries({
+    left: o.x - i.x, top: o.y - i.y, right: i.x + i.w - o.x - o.w, bottom: i.y + i.h - o.y - o.h,
+  }).filter(([, px]) => px > 0);
+  const encloses = (o, i) => beyond(o, i).length === 0;
+  // One key per side: what sticks out sideways in both layouts may stick out at the bottom in one.
+  const outside = (key, frameIds, box) => {
+    for (const id of frameIds ?? []) {
+      for (const [side, px] of coords[id] ? beyond(coords[id], box) : []) keys.set(`outside ${key} ${id} ${side}`, px);
+    }
+  };
   const meet = (a, b) => {
     const o = boxOverlap(a, b);
     return !!o && o.w > TOUCH && o.h > TOUCH;
@@ -57,26 +67,27 @@ export function layoutClashes(lc, coordMap) {
   // Box on box. A frame and what it declares belong together, as long as that stays inside.
   for (let i = 0; i < boxes.length; i++) {
     const a = boxes[i];
-    for (const [id, box] of (framesOf[a.id] ?? []).map(f => [f, coords[f]])) {
-      if (box && !encloses(box, a.box)) keys.add(`outside ${a.key} ${id}`);
-    }
+    outside(a.key, framesOf[a.id], a.box);
     for (let j = i + 1; j < boxes.length; j++) {
       const b = boxes[j];
       if (a.id === b.id || a.node?.attachedTo === b.key || b.node?.attachedTo === a.key) continue;
       if (framesOf[a.id]?.includes(b.key) || framesOf[b.id]?.includes(a.key)) continue;
       if ((frames.has(a.key) && a.node.type === 'group' && encloses(a.box, b.box))
         || (frames.has(b.key) && b.node.type === 'group' && encloses(b.box, a.box))) continue;
-      if (meet(a.box, b.box)) keys.add(`overlap ${[a.key, b.key].sort().join(' ')}`);
+      if (meet(a.box, b.box)) keys.set(`overlap ${[a.key, b.key].sort().join(' ')}`, 0);
     }
   }
 
   // Flow through a box. What a flow starts or ends on, and a frame around its end, is its own.
   const routes = Object.entries(edgeCoords).filter(([, pts]) => pts?.length > 1);
   for (const [flow, pts] of routes) {
+    const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+    const x = Math.min(...xs), y = Math.min(...ys);
+    outside(flow, framesOf[flow], { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y });
     const own = new Set((endsOf[flow] ?? []).flatMap(id => [id, ...(framesOf[id] ?? [])]));
     for (const { key, box } of boxes) {
       if (key === `label:${flow}` || own.has(key)) continue;
-      if (labelHitsRoute(box, pts)) keys.add(`through ${flow} ${key}`);
+      if (labelHitsRoute(box, pts)) keys.set(`through ${flow} ${key}`, 0);
     }
   }
 
@@ -87,9 +98,18 @@ export function layoutClashes(lc, coordMap) {
     for (let j = i + 1; j < routes.length; j++) {
       const [f, p] = routes[i], [g, q] = routes[j];
       if (p.some((_, k) => k > 0 && q.some((__, l) => l > 0 && cross(p[k - 1], p[k], q[l - 1], q[l])))) {
-        keys.add(`cross ${[f, g].sort().join(' ')}`);
+        keys.set(`cross ${[f, g].sort().join(' ')}`, 0);
       }
     }
   }
   return keys;
+}
+
+/**
+ * Whether `after` has a clash that `before` does not, or one that sticks further out than there.
+ * @param {Map<string, number>} after - layoutClashes of one layout
+ * @param {Map<string, number>} before - of the other
+ */
+export function addsClash(after, before) {
+  return [...after].some(([key, px]) => !before.has(key) || px > before.get(key) + TOUCH);
 }
