@@ -15,8 +15,9 @@ const TOUCH = 1;
 /**
  * @param {object} lc - the Logic-Core of the layout
  * @param {object} coordMap - its coordinate map
- * @returns {Map<string, number>} one key per clash, naming the two elements; how far the one sticks out
- *   of the other in px for an `outside` key, 0 for every other
+ * @returns {Map<string, number>} one key per clash, naming the two elements; its size in px for an
+ *   `outside` key (how far the one sticks out of the other) and an `overlap` key (one per axis), 0 for
+ *   every other
  */
 export function layoutClashes(lc, coordMap) {
   const { coords, edgeCoords = {}, edgeLabels = {}, nodeLabels = {} } = coordMap;
@@ -59,11 +60,6 @@ export function layoutClashes(lc, coordMap) {
       for (const [side, px] of coords[id] ? beyond(coords[id], box) : []) keys.set(`outside ${key} ${id} ${side}`, px);
     }
   };
-  const meet = (a, b) => {
-    const o = boxOverlap(a, b);
-    return !!o && o.w > TOUCH && o.h > TOUCH;
-  };
-
   // Box on box. A frame and what it declares belong together, as long as that stays inside.
   for (let i = 0; i < boxes.length; i++) {
     const a = boxes[i];
@@ -74,7 +70,10 @@ export function layoutClashes(lc, coordMap) {
       if (framesOf[a.id]?.includes(b.key) || framesOf[b.id]?.includes(a.key)) continue;
       if ((frames.has(a.key) && a.node.type === 'group' && encloses(a.box, b.box))
         || (frames.has(b.key) && b.node.type === 'group' && encloses(b.box, a.box))) continue;
-      if (meet(a.box, b.box)) keys.set(`overlap ${[a.key, b.key].sort().join(' ')}`, 0);
+      const o = boxOverlap(a.box, b.box);
+      if (!o || o.w <= TOUCH || o.h <= TOUCH) continue;
+      const pair = [a.key, b.key].sort().join(' ');
+      keys.set(`overlap ${pair} w`, o.w).set(`overlap ${pair} h`, o.h);
     }
   }
 
@@ -106,7 +105,7 @@ export function layoutClashes(lc, coordMap) {
 }
 
 /**
- * Whether `after` has a clash that `before` does not, or one that sticks further out than there.
+ * Whether `after` has a clash that `before` does not, or one that is larger than there.
  * @param {Map<string, number>} after - layoutClashes of one layout
  * @param {Map<string, number>} before - of the other
  */

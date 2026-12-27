@@ -78,18 +78,27 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
   const run = (model, shareBands) => layoutRun(model, opts, refine,
     { shareBands, sideBendBudget, backEdgeIds, withoutLane: nodesOf(model).filter(n => withoutLane.has(n.id)) });
 
-  // Subprocesses share the room for artifacts under different steps (shareArtifactBands). Where the lower
-  // frames put something on something that the full ones keep clear, or further out of a frame, the full ones stay. The full ones are
-  // tried on a copy, so that `lc` stands as the run that counts left it.
+  // Subprocesses share the room for artifacts under different steps (shareArtifactBands). The full ones
+  // stay where the lower ones make a subprocess, a pool or the drawing higher (ELK may arrange what is
+  // around a lower frame taller, or wrap it into a later row), or put something on something that the full ones keep clear, deeper on it, or further out of a frame.
+  // The full ones are tried on a copy, so that `lc` stands as the run that counts left it.
   const shared = await run(lc, true);
   if (!shared.lowered) return shared;
-  const clashes = layoutClashes(lc, shared.coordMap);
-  if (clashes.size === 0) return shared;
   const copy = JSON.parse(JSON.stringify(lc)); // not structuredClone: under Jest it gives another realm
   if (lc._reduction) copy._reduction = lc._reduction; // Maps a view left, only read by the layout
   const full = await run(copy, false);
-  const before = layoutClashes(copy, full.coordMap);
-  return addsClash(clashes, before) ? run(lc, false) : shared;
+  const higher = risesAbove(shared.coordMap, full.coordMap, nodesOf(lc).filter(n => n.isExpanded));
+  if (!higher && !addsClash(layoutClashes(lc, shared.coordMap), layoutClashes(copy, full.coordMap))) return shared;
+  return run(lc, false);
+}
+
+/** Whether one of the subprocesses `frames`, a pool or the drawing as a whole is higher in `a` than in `b`. */
+function risesAbove(a, b, frames) {
+  const bottom = ({ coords, poolCoords, nodeLabels = {} }) => Math.max(...[coords, poolCoords, nodeLabels]
+    .flatMap(boxes => Object.values(boxes)).map(box => box.y + box.h));
+  return bottom(a) > bottom(b)
+    || frames.some(n => a.coords[n.id]?.h > b.coords[n.id]?.h)
+    || Object.entries(a.poolCoords).some(([id, pool]) => pool.h > b.poolCoords[id]?.h);
 }
 
 /** One layout of the diagram, every pass of it; `lowered` tells whether a frame got less than its full band. */

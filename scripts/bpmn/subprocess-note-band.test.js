@@ -215,6 +215,18 @@ describe('what sticks out of its frame', () => {
     expect(addsClash(barely, far)).toBe(false);
   });
 
+  test('counts an overlap that grows along either side as more', () => {
+    const under = (y) => layoutClashes(lc, {
+      coords: { a: { x: 10, y: 10, w: 36, h: 50 }, b: { x: 80, y: 10, w: 40, h: 40 } },
+      nodeLabels: { a: { x: 0, y: 60, w: 82, h: 27 }, b: { x: 66, y, w: 82, h: 27 } },
+    });
+    const slight = under(83);
+    const deep = under(61);
+    expect([...deep.keys()]).toEqual([...slight.keys()]);
+    expect(addsClash(deep, slight)).toBe(true);
+    expect(addsClash(slight, deep)).toBe(false);
+  });
+
   test('includes a flow declared inside', () => {
     const route = [{ x: 100, y: 90 }, { x: 100, y: 112 }, { x: 150, y: 112 }];
     expect(clashes({ x: 10, y: 75, w: 50, h: 13 }, route).get('outside e sub bottom')).toBe(12);
@@ -272,6 +284,93 @@ describe('a lower frame that would leave a boundary flow further outside', () =>
     const bottom = coords.sub.y + coords.sub.h + 1;
     expect(nodeLabels.timeout.y + nodeLabels.timeout.h).toBeLessThanOrEqual(bottom);
     expect(Math.max(...edgeCoords['timeout-dropped'].map((p) => p.y))).toBeLessThanOrEqual(bottom);
+  });
+});
+
+// A lower inner frame can make ELK arrange the frame around it taller: then every frame keeps every row.
+describe('lower bands that would leave a frame higher than the full ones', () => {
+  const step = (id, type, nodes = [], edges = []) => ({ id, type, ...(type === 'subProcess' ? { isExpanded: true, nodes, edges: edges.map(flow) } : {}) });
+  const slip = (id, type, name) => ({ id, type, name });
+  const desk = step('desk', 'subProcess',
+    [step('d-in', 'startEvent'), step('issue', 'serviceTask'), slip('key', 'dataStoreReference', 'Slip'),
+      slip('form', 'dataObjectReference', 'Loan slip'), slip('plan', 'dataObjectReference', 'Room booking')],
+    [['d-in', 'issue']]);
+  const sub = step('sub', 'subProcess',
+    [step('in', 'startEvent'), step('wait', 'subProcess'), step('fetch', 'serviceTask'), step('gone', 'endEvent'), desk],
+    [['in', 'wait'], ['fetch', 'desk'], ['wait', 'fetch']]);
+  const lc = lending(sub, [link('issue', 'key'), link('form', 'd-in'), link('plan', 'd-in')]);
+
+  test('no frame gets higher', async () => {
+    const { coords } = await layout(lc);
+    expect(coords.sub.h).toBeLessThanOrEqual(440);
+  });
+});
+
+// Wrapped into rows, a narrower lower frame can be moved to a later row: no frame is higher, the pool is.
+describe('lower bands that would leave the pool higher than the full ones', () => {
+  const step = (id, type) => ({ id, type });
+  const slip = (id, type, name) => ({ id, type, name });
+  const sub = {
+    id: 'sub', type: 'subProcess', isExpanded: true,
+    nodes: [step('in', 'startEvent'), step('take', 'serviceTask'), step('find', 'task'), step('lend', 'userTask'),
+      { id: 'late', type: 'boundaryEvent', marker: 'timer', attachedTo: 'lend' }, step('gone', 'endEvent'),
+      step('file', 'serviceTask'), step('out', 'endEvent'),
+      slip('card', 'dataObjectReference', 'Slip'), slip('form', 'dataObjectReference', 'Signed loan slip of the member'),
+      slip('list', 'dataStoreReference', 'Due list\nweekly'), slip('copy', 'dataObjectReference', 'Loan slip')],
+    edges: [['in', 'take'], ['take', 'find'], ['late', 'gone'], ['find', 'lend'], ['lend', 'file'], ['file', 'out']].map(flow),
+  };
+  const lc = lending(sub, [link('find', 'card'), link('form', 'find'), link('out', 'list'), link('copy', 'find')]);
+  lc.lanes = [{ id: 'front', name: 'Front desk' }, { id: 'back', name: 'Store' }];
+  for (const n of lc.nodes) n.lane = 'front';
+
+  test('the pool gets no higher', async () => {
+    const { coordMap } = await runPipeline(JSON.parse(JSON.stringify(lc)), { elkWrapping: 'always' });
+    expect(coordMap.poolCoords._singlePool.h).toBeLessThanOrEqual(681);
+  });
+});
+
+// Without a participant there is no pool to get higher, but the diagram still can.
+describe('lower bands that would leave the drawing higher than the full ones', () => {
+  const step = (id, type) => ({ id, type });
+  const slip = (id, type, name) => ({ id, type, name });
+  const sub = {
+    id: 'sub', type: 'subProcess', isExpanded: true,
+    nodes: [step('in', 'startEvent'), { id: 'reply', type: 'intermediateCatchEvent', marker: 'message' }, step('out', 'endEvent'),
+      slip('rules', 'textAnnotation', 'Only with a valid card, see desk rules'),
+      slip('list', 'dataStoreReference', 'Line one\nline two\nline three'), slip('card', 'dataStoreReference', 'Slip')],
+    edges: [['in', 'reply'], ['reply', 'out']].map(flow),
+  };
+  const lc = {
+    id: 'lending', name: 'Lending',
+    nodes: [step('start', 'startEvent'), sub, step('file', 'userTask'), step('end', 'endEvent')],
+    edges: [['start', 'sub'], ['sub', 'file'], ['file', 'end']].map(flow),
+    associations: [link('rules', 'in'), link('out', 'list'), link('in', 'card')],
+  };
+
+  test('no shape ends lower', async () => {
+    const { coords } = (await runPipeline(JSON.parse(JSON.stringify(lc)), { elkWrapping: 'always' })).coordMap;
+    expect(Math.max(...Object.values(coords).map((c) => c.y + c.h))).toBeLessThanOrEqual(373);
+  });
+});
+
+// The lowest thing drawn can be a name below a shape, with every shape and frame where it may be.
+describe('lower bands that would leave a name lower than the full ones', () => {
+  const step = (id, type) => ({ id, type });
+  const slip = (id, type, name) => ({ id, type, name });
+  const sub = {
+    id: 'sub', type: 'subProcess', isExpanded: true,
+    nodes: [step('in', 'startEvent'), step('lend', 'task'), step('out', 'endEvent'),
+      slip('card', 'dataObjectReference', 'Slip'), slip('list', 'dataObjectReference', 'Due list\nweekly'),
+      slip('plan', 'textAnnotation', 'Booking calendar of the big reading room on the second floor')],
+    edges: [['in', 'lend'], ['lend', 'out']].map(flow),
+  };
+  const lc = lending(sub, [link('card', 'out'), link('list', 'lend'), link('plan', 'in')]);
+  delete lc.nodes[0].name;
+
+  test('no shape or name ends lower', async () => {
+    const { coords, nodeLabels } = (await runPipeline(JSON.parse(JSON.stringify(lc)), { elkWrapping: 'always' })).coordMap;
+    const boxes = [...Object.values(coords), ...Object.values(nodeLabels)];
+    expect(Math.max(...boxes.map((b) => b.y + b.h))).toBeLessThanOrEqual(416);
   });
 });
 
