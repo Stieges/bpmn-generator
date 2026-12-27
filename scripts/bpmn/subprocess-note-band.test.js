@@ -76,41 +76,38 @@ describe('the band of an expanded subprocess', () => {
     await expectClean(lc, ['a', 'b', 'c']);
   });
 
-  test('a note without a link keeps a row of its own below the stacks', async () => {
-    const lc = lending(copying(notes), apart.slice(0, 2));
-    expect(reserveOf(lc)).toBe(2 * row(notes[0]));
-    await expectClean(lc, ['a', 'b', 'c']);
-  });
-
   test('the first association of a note decides where it hangs', () => {
     expect(reserveOf(lending(copying(notes.slice(0, 2)), [link('a', 'find'), link('b', 'pack'), link('b', 'find')]))).toBe(row(notes[0]));
   });
 
-  test('a note declared outside adds to the stack of the step it hangs under', async () => {
-    const lc = lending(copying(notes.slice(0, 2)), [link('far', 'find'), link('a', 'find'), link('b', 'pack')], [note('far')]);
-    expect(reserveOf(lc)).toBe(2 * row(notes[0]));
-    await expectClean(lc, ['a', 'b']);
+  test('a boundary event hangs lower by half its height', async () => {
+    const sub = copying([{ id: 'late', type: 'boundaryEvent', marker: 'timer', attachedTo: 'find', name: 'Late' },
+      { id: 'gone', type: 'endEvent', name: 'Late' }, ...notes]);
+    sub.edges.push(flow(['late', 'gone']));
+    const lc = lending(sub, [link('a', 'late'), link('b', 'print'), link('c', 'pack')]);
+    expect(reserveOf(lc)).toBe(row(notes[0]) + SHAPE.boundaryEvent.h / 2);
+    await expectClean(lc, ['a', 'b', 'c']);
   });
 
-  test('a boundary event of a nested step hangs lower by half its height', async () => {
+  test('a stack inside a nested subprocess is the nested frame\'s, not the outer one\'s', async () => {
     const nested = {
       id: 'check', type: 'subProcess', name: 'Check request', isExpanded: true,
       nodes: [{ id: 'c-in', type: 'startEvent', name: 'Go' }, { id: 'read', type: 'userTask', name: 'Read request' },
-        { id: 'c-out', type: 'endEvent', name: 'Done' }, { id: 'late', type: 'boundaryEvent', marker: 'timer', attachedTo: 'read', name: 'Late' },
-        { id: 'c-late', type: 'endEvent', name: 'Late' }],
-      edges: [['c-in', 'read'], ['read', 'c-out'], ['late', 'c-late']].map(flow),
+        { id: 'c-out', type: 'endEvent', name: 'Done' }, note('x'), note('y')],
+      edges: [['c-in', 'read'], ['read', 'c-out']].map(flow),
     };
-    const sub = copying([nested, ...notes]);
+    const sub = copying([nested, ...notes.slice(0, 2)]);
     sub.edges = [['in', 'find'], ['find', 'check'], ['check', 'print'], ['print', 'pack'], ['pack', 'out']].map(flow);
-    const lc = lending(sub, [link('a', 'late'), link('b', 'print'), link('c', 'pack')]);
-    expect(reserveOf(lc)).toBe(row(notes[0]) + SHAPE.boundaryEvent.h / 2);
-    const { coords, findings } = await layout(lc);
-    expect(findings).toEqual([]);
-    for (const id of ['a', 'b', 'c']) expect(inside(coords.sub, coords[id])).toBe(true);
+    const lc = lending(sub, [link('a', 'find'), link('b', 'print'), link('x', 'read'), link('y', 'read')]);
+    expect(reserveOf(lc)).toBe(row(notes[0]));
+    expect(reserveOf(lc, 'check')).toBe(2 * row(notes[0]));
+    await expectClean(lc, ['a', 'b']);
   });
 
   // Where the place of a note is not plain from the links, every note keeps a row of its own, as before.
   test.each([
+    ['one has no link', apart.slice(0, 2), []],
+    ['a note from outside is linked to a step inside', [...apart, link('far', 'find')], [note('far')]],
     ['one is linked to another note', [link('a', 'find'), link('b', 'a'), link('c', 'pack')], []],
     ['one is linked to a step outside', [link('a', 'find'), link('b', 'start'), link('c', 'pack')], []],
     ['one is linked to the subprocess itself', [link('a', 'find'), link('b', 'sub'), link('c', 'pack')], []],
@@ -118,6 +115,34 @@ describe('the band of an expanded subprocess', () => {
     ['a note from outside hangs below one inside', [...apart, link('far', 'b')], [note('far')]],
   ])('when %s, nothing is shared', (_, associations, outside) => {
     expect(reserveOf(lending(copying(notes), associations, outside))).toBe(3 * row(notes[0]));
+  });
+
+  // A note without a link starts at the top of the band and steps down by its own height, not by the
+  // stacks': with less than every row, a tall one ends below the frame, and the frame grows higher than ever.
+  test('a tall note without a link beside a short stack stays in the frame as reserved', async () => {
+    const step = (extra) => ({
+      id: 'sub', type: 'subProcess', name: 'Prepare copy', isExpanded: true,
+      nodes: [{ id: 'in', type: 'startEvent', name: 'Copy requested' }, { id: 'find', type: 'userTask', name: 'Find book' },
+        { id: 'out', type: 'endEvent', name: 'Copy ready' }, ...extra],
+      edges: [['in', 'find'], ['find', 'out']].map(flow),
+    });
+    const lc = lending(step([note('a'), note('b', TALL)]), [link('a', 'find')]);
+    expect(reserveOf(lc)).toBe(2 * row(note('b', TALL)));
+    const bare = await layout(lending(step([])));
+    const coords = await expectClean(lc, ['a', 'b']);
+    expect(coords.sub.h).toBe(bare.coords.sub.h + reserveOf(lc));
+  });
+
+  // Such a note hangs out of the frame it points into. A lower frame moves the flow that enters it at
+  // half its height, here into the note.
+  test('a note hanging out of the frame it points into keeps the flow into the frame clear', async () => {
+    const own = ['a', 'b', 'c'].map((id) => note(id));
+    const links = [link('a', 'find'), link('b', 'print'), link('c', 'pack'), link('far', 'in'), link('far2', 'in')];
+    const lc = lending(copying(own), links, [note('far'), note('far2')]);
+    const { coordMap } = await runPipeline(JSON.parse(JSON.stringify(lc)));
+    const [from, to] = coordMap.edgeCoords['start-sub'];
+    const line = { x: from.x, y: from.y - 0.5, w: to.x - from.x, h: 1 };
+    expect(['far', 'far2'].filter((id) => meet(coordMap.coords[id], line))).toEqual([]);
   });
 
   test('a partner inside a collapsed subprocess is not there to hang under', () => {
