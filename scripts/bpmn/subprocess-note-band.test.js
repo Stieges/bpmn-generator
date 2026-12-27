@@ -478,4 +478,41 @@ describe('a flow label inside an expanded subprocess', () => {
     expect(meet(moved, map.coords.step)).toBe(false);
     expect(inside(map.coords.sub, moved)).toBe(true);
   });
+
+  // The shape on its left half leaves one free place to try first: to the right. Another flow runs there.
+  const blocked = () => {
+    const map = inFrame();
+    map.coords.step = { x: 180, y: 85, w: 15, h: 30 };
+    return map;
+  };
+  const upright = (x) => [{ x, y: 85 }, { x, y: 200 }];
+  const repaired = (map) => {
+    repairEdgeLabels(map, { frames: new Set(['sub']) });
+    return edgeLabelBox(map.edgeLabels.e);
+  };
+
+  test('takes another free place rather than one on another flow', () => {
+    const open = repaired(blocked());
+    const map = blocked();
+    map.edgeCoords.other = upright(open.x + 3);
+    const moved = repaired(map);
+    expect(moved).not.toEqual(open);
+    expect(meet(moved, map.coords.step)).toBe(false);
+    expect(inside(map.coords.sub, moved)).toBe(true);
+    expect(meet(moved, { x: map.edgeCoords.other[0].x, y: 85, w: 0, h: 115 })).toBe(false);
+  });
+
+  test('stays where it is when every free place lies on another flow', () => {
+    const map = blocked();
+    for (let x = 100; x <= 300; x += 5) if (x < 185 || x > 215) map.edgeCoords[`f${x}`] = upright(x);
+    repaired(map);
+    expect(map.edgeLabels.e).toMatchObject({ x: 200, y: 99 });
+  });
+
+  test('a flow it already lies on does not hold it back', () => {
+    const open = repaired(blocked());
+    const map = blocked();
+    map.edgeCoords.other = [{ x: 0, y: 100 }, { x: 400, y: 100 }];
+    expect(repaired(map)).toEqual(open);
+  });
 });
