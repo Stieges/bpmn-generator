@@ -5,7 +5,7 @@
  */
 
 import { checkDiagramIntegrity } from './di-check.js';
-import { edgeLabelBox, labelHitsRoute, flattenProcessEdges, messageFlowKey } from './coordinates.js';
+import { edgeLabelBox, flattenProcessEdges, messageFlowKey } from './coordinates.js';
 import { boxOverlap } from '../shared/geometry.js';
 import { idMap } from '../shared/id-map.js';
 
@@ -16,8 +16,8 @@ const TOUCH = 1;
  * @param {object} lc - the Logic-Core of the layout
  * @param {object} coordMap - its coordinate map
  * @returns {Map<string, number>} one key per clash, naming the two elements; its size in px for an
- *   `outside` key (how far the one sticks out of the other) and an `overlap` key (one per axis), 0 for
- *   every other
+ *   `outside` key (how far the one sticks out of the other), an `overlap` key (one per axis) and a
+ *   `through` key (how long the flow runs inside the box), 0 for every other
  */
 export function layoutClashes(lc, coordMap) {
   const { coords, edgeCoords = {}, edgeLabels = {}, nodeLabels = {} } = coordMap;
@@ -86,7 +86,8 @@ export function layoutClashes(lc, coordMap) {
     const own = new Set((endsOf[flow] ?? []).flatMap(id => [id, ...(framesOf[id] ?? [])]));
     for (const { key, box } of boxes) {
       if (key === `label:${flow}` || own.has(key)) continue;
-      if (labelHitsRoute(box, pts)) keys.set(`through ${flow} ${key}`, 0);
+      const px = lengthInside(box, pts);
+      if (px > 1e-6) keys.set(`through ${flow} ${key}`, px);
     }
   }
 
@@ -102,6 +103,26 @@ export function layoutClashes(lc, coordMap) {
     }
   }
   return keys;
+}
+
+/**
+ * How far the route runs inside the box, its outline not counted. Segment by segment, clipped to the box:
+ * an association is slanted, and the box around it takes in much that the line only passes by.
+ */
+function lengthInside(box, pts) {
+  let length = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i - 1], q = pts[i];
+    let from = 0, to = 1;
+    for (const [at, d, min, max] of [[p.x, q.x - p.x, box.x, box.x + box.w], [p.y, q.y - p.y, box.y, box.y + box.h]]) {
+      if (d === 0) { if (at <= min || at >= max) to = 0; continue; }
+      const a = (min - at) / d, b = (max - at) / d;
+      from = Math.max(from, Math.min(a, b));
+      to = Math.min(to, Math.max(a, b));
+    }
+    if (to > from) length += (to - from) * Math.hypot(q.x - p.x, q.y - p.y);
+  }
+  return length;
 }
 
 /**

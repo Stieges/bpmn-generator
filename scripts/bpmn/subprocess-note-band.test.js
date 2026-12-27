@@ -9,6 +9,7 @@ import { artifactSize, edgeLabelBox } from './coordinates.js';
 import { repairEdgeLabels } from './visual-refinement.js';
 import { layoutClashes, addsClash } from './layout-clashes.js';
 import { SHAPE, ARTIFACT_GAP } from './constants.js';
+import { segmentEntersBox } from '../shared/geometry.js';
 
 const flow = ([source, target]) => ({ id: `${source}-${target}`, source, target });
 const link = (source, target) => ({ id: `${source}~${target}`, source, target });
@@ -230,6 +231,87 @@ describe('what sticks out of its frame', () => {
   test('includes a flow declared inside', () => {
     const route = [{ x: 100, y: 90 }, { x: 100, y: 112 }, { x: 150, y: 112 }];
     expect(clashes({ x: 10, y: 75, w: 50, h: 13 }, route).get('outside e sub bottom')).toBe(12);
+  });
+});
+
+// An association is one straight, slanted line: the box around it is much more than the line touches.
+describe('what a flow passes through', () => {
+  const lc = { nodes: [{ id: 'a', type: 'task' }, { id: 'b', type: 'textAnnotation' }], edges: [] };
+  const clashes = (route, box = { x: 40, y: 60, w: 30, h: 30 }) => layoutClashes(lc, {
+    coords: { b: box },
+    edgeCoords: { e: route },
+  });
+  const across = (y) => [{ x: 0, y }, { x: 200, y }];
+
+  test('is not what a slanted line only passes by', () => {
+    const slanted = clashes([{ x: 0, y: 0 }, { x: 200, y: 100 }]);
+    expect(slanted.has('through e b')).toBe(false);
+    expect(addsClash(clashes(across(75)), slanted)).toBe(true);
+  });
+
+  test('is measured by the length of the line inside', () => {
+    expect(clashes(across(75)).get('through e b')).toBeCloseTo(30);
+    expect(clashes([{ x: 30, y: 50 }, { x: 80, y: 100 }]).get('through e b')).toBeCloseTo(30 * Math.SQRT2);
+    expect(clashes([{ x: 55, y: 0 }, { x: 55, y: 75 }, { x: 200, y: 75 }]).get('through e b')).toBeCloseTo(30);
+    expect(clashes(across(60)).has('through e b')).toBe(false);
+  });
+
+  test('counts a longer way through as more', () => {
+    const clipped = clashes([{ x: 40, y: 80 }, { x: 60, y: 100 }]);
+    const deep = clashes(across(75));
+    expect([...deep.keys()]).toEqual([...clipped.keys()]);
+    expect(addsClash(deep, clipped)).toBe(true);
+    expect(addsClash(clipped, deep)).toBe(false);
+  });
+});
+
+// The line from the start event to a data store runs slanted through the drawing. With the lower frames it
+// runs through the start event of the subprocess; the box around it took that event in already before.
+describe('a lower frame that would put an association through a shape', () => {
+  const step = (id, type) => ({ id, type });
+  const slip = (id, type = 'dataStoreReference') => ({ id, type });
+  const pick = {
+    id: 'pick', type: 'subProcess', isExpanded: true,
+    nodes: [step('fetch', 'task'), slip('list'), slip('card', 'dataObjectReference'), slip('log')],
+    edges: [],
+  };
+  const sub = {
+    id: 'sub', type: 'subProcess', isExpanded: true,
+    nodes: [step('in', 'startEvent'), step('dropped', 'endEvent'), step('find', 'serviceTask'), pick,
+      note('hint', 'By letter'), slip('due')],
+    edges: [['find', 'pick'], ['in', 'find']].map(flow),
+  };
+  const lc = lending(sub, [link('start', 'list'), link('find', 'hint'), link('due', 'dropped')]);
+
+  test('keeps the full band', async () => {
+    const { coordMap } = await runPipeline(JSON.parse(JSON.stringify(lc)));
+    expect(layoutClashes(lc, coordMap).has('through start~list in')).toBe(false);
+  });
+});
+
+// The association to the subprocess already clips a data store. With a lower inner frame it would run
+// through the middle of it.
+describe('a lower frame that would lead an association further through a shape', () => {
+  const step = (id, type) => ({ id, type });
+  const slip = (id, type) => ({ id, type });
+  const inner = {
+    id: 'check', type: 'subProcess', isExpanded: true,
+    nodes: [step('c-in', 'startEvent'), step('read', 'task'), step('c-out', 'endEvent'),
+      slip('files', 'dataStoreReference'), note('hint', 'By letter')],
+    edges: [['c-in', 'read'], ['read', 'c-out']].map(flow),
+  };
+  const sub = {
+    id: 'sub', type: 'subProcess', isExpanded: true,
+    nodes: [step('in', 'startEvent'), inner, step('out', 'endEvent'), slip('due', 'dataStoreReference'),
+      slip('form', 'dataObjectReference'), slip('log', 'dataStoreReference')],
+    edges: [['in', 'check'], ['check', 'out']].map(flow),
+  };
+  const lc = lending(sub, [link('c-in', 'files'), link('hint', 'c-out'), link('form', 'sub')]);
+
+  test('keeps the full band', async () => {
+    const { coordMap } = await runPipeline(JSON.parse(JSON.stringify(lc)));
+    const [from, to] = coordMap.edgeCoords['form~sub'];
+    expect(segmentEntersBox(from, to, coordMap.coords.due, 8)).toBe(false);
   });
 });
 
