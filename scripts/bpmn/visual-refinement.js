@@ -105,7 +105,8 @@ export function bboxOverlaps(a, b) {
  * toward the label's own segment, and rejects a slot whose box reaches into the label's own route
  * or lies across one of `opts.laneLines` (inner lane separators, see innerLaneLines). A frame named in
  * `opts.frames` (an expanded subprocess, a group) that wraps the whole label (boxWithin) is no obstacle,
- * and the label stays inside it; any other frame is one.
+ * and the label stays inside it; any other frame is one. Such a label also takes no new place on a
+ * flow (a route in `coordMap.edgeCoords`) it did not already lie on.
  * If no collision-free slot is found within maxShift, the label stays at
  * its original position (graceful degradation — we never throw).
  *
@@ -156,6 +157,9 @@ export function repairEdgeLabels(coordMap, opts = {}) {
     const collides = (bb) => [...obstacles, ...beyond].some(o => bboxOverlaps(bb, o))
       || !around.every(f => boxWithin(f, bb));
     if (!collides(origBB)) continue;
+    // Inside a frame, a new place on a flow the label was clear of is no free place either.
+    const clearFlows = around.length === 0 ? []
+      : Object.values(coordMap.edgeCoords ?? {}).filter(pts => !labelHitsRoute(origBB, pts));
 
     let fixed = false;
     outer: for (const d of distances) {
@@ -166,7 +170,8 @@ export function repairEdgeLabels(coordMap, opts = {}) {
           x: origBB.x + dir.dx * d,
           y: origBB.y + dir.dy * d
         };
-        if (!collides(tryBB) && !labelHitsRoute(tryBB, ownRoute) && !boxCrossesLines(tryBB, laneLines)) {
+        if (!collides(tryBB) && !labelHitsRoute(tryBB, ownRoute) && !boxCrossesLines(tryBB, laneLines)
+          && !clearFlows.some(pts => labelHitsRoute(tryBB, pts))) {
           labels[id].x += dir.dx * d;
           labels[id].y += dir.dy * d;
           fixed = true;
