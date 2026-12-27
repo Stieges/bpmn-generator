@@ -159,6 +159,33 @@ describe('the band of an expanded subprocess', () => {
   });
 });
 
+// Notes below a step are placed without a look around: only the higher frame kept this one off the end
+// event. Where the lower frame would cost such an overlap or crossing, the diagram keeps every row.
+describe('a lower frame that would put a note on something', () => {
+  const inner = {
+    id: 'check', type: 'subProcess', name: 'Check request', isExpanded: true,
+    nodes: [{ id: 'c-in', type: 'startEvent', name: 'Go' }, { id: 'read', type: 'userTask', name: 'Read request' },
+      { id: 'card', type: 'userTask', name: 'Check card' }, { id: 'loan', type: 'userTask', name: 'Note loan' },
+      { id: 'slip', type: 'userTask', name: 'Stamp slip' }, note('x', TALL), note('y', TALL), note('z', TALL)],
+    edges: [['c-in', 'read'], ['read', 'card'], ['card', 'loan'], ['loan', 'slip']].map(flow),
+  };
+  const sub = {
+    id: 'sub', type: 'subProcess', name: 'Prepare copy', isExpanded: true,
+    nodes: [{ id: 'in', type: 'startEvent', name: 'Go' }, inner, { id: 'out', type: 'endEvent', name: 'Done' },
+      { id: 'timer', type: 'boundaryEvent', marker: 'timer', attachedTo: 'check', name: 'Late' },
+      { id: 'late', type: 'endEvent', name: 'Late' }, note('m', TALL)],
+    edges: [['in', 'check'], ['check', 'out'], ['timer', 'late']].map(flow),
+  };
+  const lc = lending(sub, [link('x', 'read'), link('y', 'card'), link('z', 'loan'), link('m', 'out')]);
+
+  test('keeps the full band', async () => {
+    const { coords, findings } = await layout(lc);
+    expect(findings).toEqual([]);
+    expect(meet(coords.m, coords.late)).toBe(false);
+    expect(coords.check.h).toBeGreaterThan(400);
+  });
+});
+
 // Its frame is no obstacle for a label inside it: the repair used to push such a label out over the border.
 describe('a flow label inside an expanded subprocess', () => {
   const inFrame = () => ({

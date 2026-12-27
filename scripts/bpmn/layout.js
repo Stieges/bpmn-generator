@@ -32,7 +32,7 @@ function logicCoreToElk(lc, opts = {}) {
     : buildSingleProcessElk(lc, wrappingOpts, dataRowsOf(lc), layered);
   // Under the key, what hangs under a child is in that child's box, so the band only holds the rest.
   if (opts.reserveAttachedSpace === true) reserveAttachedSpace(graph, lc);
-  else shareArtifactBands(graph, lc);
+  else if (opts.shareBands !== false) shareArtifactBands(graph, lc);
   if (opts.containerRoom?.size > 0) addContainerRoom(graph, opts.containerRoom);
   return graph;
 }
@@ -542,6 +542,7 @@ function shareArtifactBands(graph, lc) {
       const height = sharedBandHeight(nodes.get(g.id), { partnerOf, stacks, chained, dataRows });
       if (height !== null && height < g._artifactReserve) {
         g._artifactReserve = height;
+        graph._sharedBands = true;
         g.properties['elk.padding'] = expandedPadding(height);
       }
     }

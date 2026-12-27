@@ -16,6 +16,7 @@ import { simplifyAllEdges, repairCrossings, guardAgainstLegacy, reclipStuckEnds,
 import { applyBendRule, bendCount, sideBendBudgetOf } from './bend-rule.js';
 import { backEdgeIdsOf } from './topology.js';
 import { compactLanes, repairEdgeLabels, resolveRefinement, innerLaneLines, laneLabelFloor } from './visual-refinement.js';
+import { layoutClashes } from './layout-clashes.js';
 import { idMap } from '../shared/id-map.js';
 
 /** Most further layouts for artifacts that do not fit their subprocess (artifactRoom). */
@@ -66,6 +67,32 @@ function replaceLabelsUnderMovedRoutes(coordMap, edges, beforeRoutes, laneLines 
  * @returns {Promise<{ coordMap: object, layoutInfos: string[] }>}
  */
 export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visualRefinement)) {
+  // The side bend budget (bend-rule.js): the view key, else config.json. The back edges it leaves out are
+  // read here, in the node order of the model, before logicCoreToElk sorts it.
+  const sideBendBudget = sideBendBudgetOf(opts.sideBendBudget);
+  const backEdgeIds = sideBendBudget > 0 ? backEdgeIdsOf(lc) : undefined;
+  // placeArtifacts gives an artifact the lane of its step, which then counts in the order of the lanes:
+  // every run starts without it. The order logicCoreToElk gives nodes and lanes is the same when repeated.
+  const nodesOf = (model) => (model.pools ?? [model]).flatMap(p => flattenProcessNodes(p.nodes));
+  const withoutLane = new Set(nodesOf(lc).filter(n => n.lane === undefined).map(n => n.id));
+  const run = (model, shareBands) => layoutRun(model, opts, refine,
+    { shareBands, sideBendBudget, backEdgeIds, withoutLane: nodesOf(model).filter(n => withoutLane.has(n.id)) });
+
+  // Subprocesses share the room for artifacts under different steps (shareArtifactBands). Where the lower
+  // frames put something on something that the full ones keep clear, the full ones stay. The full ones are
+  // tried on a copy, so that `lc` stands as the run that counts left it.
+  const shared = await run(lc, true);
+  if (!shared.lowered) return shared;
+  const clashes = layoutClashes(lc, shared.coordMap);
+  if (clashes.size === 0) return shared;
+  const copy = structuredClone(lc);
+  const full = await run(copy, false);
+  const before = layoutClashes(copy, full.coordMap);
+  return [...clashes].every(k => before.has(k)) ? shared : run(lc, false);
+}
+
+/** One layout of the diagram, every pass of it; `lowered` tells whether a frame got less than its full band. */
+async function layoutRun(lc, opts, refine, { shareBands, sideBendBudget, backEdgeIds, withoutLane }) {
   const allProcesses = lc.pools ? lc.pools : [lc];
   // poolOrder: 'auto' (default) orders participants so that the ones exchanging
   // messages sit next to each other; 'declared' keeps the input order.
@@ -73,18 +100,14 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
 
   const { elkWrapping, cycleBreaking, layerSpacing } = opts;
   const reserveAttachedSpace = opts.reserveAttachedSpace === true;
-  // The side bend budget (bend-rule.js): the view key, else config.json. The back edges it leaves out are
-  // read here, in the node order of the model, before logicCoreToElk sorts it.
-  const sideBendBudget = sideBendBudgetOf(opts.sideBendBudget);
-  const backEdgeIds = sideBendBudget > 0 ? backEdgeIdsOf(lc) : undefined;
-  // placeArtifacts gives an artifact the lane of its step, which then counts in the order of the lanes:
-  // every run starts without it. The order logicCoreToElk gives nodes and lanes is the same when repeated.
   const allNodes = allProcesses.flatMap(p => flattenProcessNodes(p.nodes));
-  const withoutLane = allNodes.filter(n => n.lane === undefined);
+  let lowered = false;
   const layOut = async (containerRoom) => {
     for (const n of withoutLane) delete n.lane;
-    const elkResult = await runElkLayout(logicCoreToElk(lc,
-      { elkWrapping, poolOrder, cycleBreaking, layerSpacing, reserveAttachedSpace, containerRoom }));
+    const graph = logicCoreToElk(lc,
+      { elkWrapping, poolOrder, cycleBreaking, layerSpacing, reserveAttachedSpace, containerRoom, shareBands });
+    lowered ||= graph._sharedBands === true;
+    const elkResult = await runElkLayout(graph);
     return { elkResult, coordMap: buildCoordinateMap(elkResult, lc, { relaid: containerRoom !== undefined }) };
   };
   const artifacts = new Set(allNodes.filter(n => isArtifact(n.type)).map(n => n.id));
@@ -332,5 +355,5 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
     coordMap.nodeLabels = placeNodeLabelsAvoidingFlows(coordMap, lc);
   }
 
-  return { coordMap, layoutInfos };
+  return { coordMap, layoutInfos, lowered };
 }
