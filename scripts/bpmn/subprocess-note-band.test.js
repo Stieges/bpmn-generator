@@ -1,0 +1,134 @@
+/**
+ * The band an expanded subprocess keeps free at its bottom for the artifacts it declares: notes under
+ * different steps hang side by side and share it, only what is stacked under one step adds up.
+ */
+import { describe, test, expect } from '@jest/globals';
+import { runPipeline } from './pipeline.js';
+import { logicCoreToElk } from './layout.js';
+import { artifactSize } from './coordinates.js';
+import { SHAPE, ARTIFACT_GAP } from './constants.js';
+
+const flow = ([source, target]) => ({ id: `${source}-${target}`, source, target });
+const link = (source, target) => ({ id: `${source}~${target}`, source, target });
+const note = (id, name = 'By letter') => ({ id, type: 'textAnnotation', name });
+const TALL = 'Only for members with a valid card, see desk rules, and ask again after thirty days at the latest';
+const row = (n) => artifactSize(n).h + ARTIFACT_GAP;
+
+/** "Copy requested" → "Find book" → "Print copy" → "Pack copy" → "Copy ready" in a subprocess, plus `extra`. */
+const copying = (extra = []) => ({
+  id: 'sub', type: 'subProcess', name: 'Prepare copy', isExpanded: true,
+  nodes: [
+    { id: 'in', type: 'startEvent', name: 'Copy requested' }, { id: 'find', type: 'userTask', name: 'Find book' },
+    { id: 'print', type: 'userTask', name: 'Print copy' }, { id: 'pack', type: 'userTask', name: 'Pack copy' },
+    { id: 'out', type: 'endEvent', name: 'Copy ready' }, ...extra,
+  ],
+  edges: [['in', 'find'], ['find', 'print'], ['print', 'pack'], ['pack', 'out']].map(flow),
+});
+const lending = (sub, associations = [], outside = []) => ({
+  id: 'lending', name: 'Lending',
+  nodes: [{ id: 'start', type: 'startEvent', name: 'Request received' }, sub, { id: 'end', type: 'endEvent', name: 'Request answered' }, ...outside],
+  edges: [['start', 'sub'], ['sub', 'end']].map(flow),
+  associations,
+});
+const elkNode = (g, id) => (g.id === id ? g : (g.children ?? []).map((c) => elkNode(c, id)).find(Boolean));
+const reserveOf = (lc, id = 'sub') => elkNode(logicCoreToElk(JSON.parse(JSON.stringify(lc))), id)._artifactReserve;
+const inside = (o, b) => b.x >= o.x && b.y >= o.y && b.x + b.w <= o.x + o.w && b.y + b.h <= o.y + o.h;
+const meet = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const layout = async (lc) => {
+  const { coordMap, diagnostics } = await runPipeline(JSON.parse(JSON.stringify(lc)));
+  return { coords: coordMap.coords, findings: diagnostics.issues.filter((i) => /^DI0[36]/.test(i.code)) };
+};
+/** Every note inside `sub`, on no other shape. */
+const expectClean = async (lc, ids) => {
+  const { coords, findings } = await layout(lc);
+  expect(findings).toEqual([]);
+  for (const id of ids) {
+    expect(inside(coords.sub, coords[id])).toBe(true);
+    expect(Object.keys(coords).filter((other) => other !== id && other !== 'sub' && meet(coords[id], coords[other]))).toEqual([]);
+  }
+  return coords;
+};
+
+describe('the band of an expanded subprocess', () => {
+  const notes = ['a', 'b', 'c'].map((id) => note(id));
+  const apart = [link('a', 'find'), link('print', 'b'), link('c', 'pack')];
+
+  test('notes under different steps share one row, whichever way the link points', async () => {
+    const lc = lending(copying(notes), apart);
+    expect(reserveOf(lc)).toBe(row(notes[0]));
+    const three = await expectClean(lc, ['a', 'b', 'c']);
+    const one = await expectClean(lending(copying([notes[0]]), [apart[0]]), ['a']);
+    expect(three.sub.h).toBe(one.sub.h);
+  });
+
+  test('notes stacked under one step add up, the others share that room', async () => {
+    const lc = lending(copying(notes), [link('a', 'print'), link('b', 'print'), link('c', 'pack')]);
+    expect(reserveOf(lc)).toBe(2 * row(notes[0]));
+    await expectClean(lc, ['a', 'b', 'c']);
+  });
+
+  test('the tallest stack counts, not the tallest note times the number of notes', async () => {
+    const mixed = [note('a'), note('b', TALL), note('c')];
+    expect(row(mixed[1])).toBeGreaterThan(row(mixed[0]));
+    const lc = lending(copying(mixed), apart);
+    expect(reserveOf(lc)).toBe(row(mixed[1]));
+    await expectClean(lc, ['a', 'b', 'c']);
+  });
+
+  test('a note without a link keeps a row of its own below the stacks', async () => {
+    const lc = lending(copying(notes), apart.slice(0, 2));
+    expect(reserveOf(lc)).toBe(2 * row(notes[0]));
+    await expectClean(lc, ['a', 'b', 'c']);
+  });
+
+  test('the first association of a note decides where it hangs', () => {
+    expect(reserveOf(lending(copying(notes.slice(0, 2)), [link('a', 'find'), link('b', 'pack'), link('b', 'find')]))).toBe(row(notes[0]));
+  });
+
+  test('a note declared outside adds to the stack of the step it hangs under', async () => {
+    const lc = lending(copying(notes.slice(0, 2)), [link('far', 'find'), link('a', 'find'), link('b', 'pack')], [note('far')]);
+    expect(reserveOf(lc)).toBe(2 * row(notes[0]));
+    await expectClean(lc, ['a', 'b']);
+  });
+
+  test('a boundary event of a nested step hangs lower by half its height', async () => {
+    const nested = {
+      id: 'check', type: 'subProcess', name: 'Check request', isExpanded: true,
+      nodes: [{ id: 'c-in', type: 'startEvent', name: 'Go' }, { id: 'read', type: 'userTask', name: 'Read request' },
+        { id: 'c-out', type: 'endEvent', name: 'Done' }, { id: 'late', type: 'boundaryEvent', marker: 'timer', attachedTo: 'read', name: 'Late' },
+        { id: 'c-late', type: 'endEvent', name: 'Late' }],
+      edges: [['c-in', 'read'], ['read', 'c-out'], ['late', 'c-late']].map(flow),
+    };
+    const sub = copying([nested, ...notes]);
+    sub.edges = [['in', 'find'], ['find', 'check'], ['check', 'print'], ['print', 'pack'], ['pack', 'out']].map(flow);
+    const lc = lending(sub, [link('a', 'late'), link('b', 'print'), link('c', 'pack')]);
+    expect(reserveOf(lc)).toBe(row(notes[0]) + SHAPE.boundaryEvent.h / 2);
+    const { coords, findings } = await layout(lc);
+    expect(findings).toEqual([]);
+    for (const id of ['a', 'b', 'c']) expect(inside(coords.sub, coords[id])).toBe(true);
+  });
+
+  // Where the place of a note is not plain from the links, every note keeps a row of its own, as before.
+  test.each([
+    ['one is linked to another note', [link('a', 'find'), link('b', 'a'), link('c', 'pack')], []],
+    ['one is linked to a step outside', [link('a', 'find'), link('b', 'start'), link('c', 'pack')], []],
+    ['one is linked to the subprocess itself', [link('a', 'find'), link('b', 'sub'), link('c', 'pack')], []],
+    ['one is linked to something that is not there', [link('a', 'find'), link('b', 'gone'), link('c', 'pack')], []],
+    ['a note from outside hangs below one inside', [...apart, link('far', 'b')], [note('far')]],
+  ])('when %s, nothing is shared', (_, associations, outside) => {
+    expect(reserveOf(lending(copying(notes), associations, outside))).toBe(3 * row(notes[0]));
+  });
+
+  test('a partner inside a collapsed subprocess is not there to hang under', () => {
+    const fold = { id: 'fold', type: 'subProcess', name: 'Fold copy', nodes: [{ id: 'hid', type: 'userTask', name: 'Fold' }], edges: [] };
+    const lc = lending(copying([fold, ...notes]), [link('a', 'find'), link('b', 'hid'), link('c', 'pack')]);
+    expect(reserveOf(lc)).toBe(3 * row(notes[0]));
+  });
+
+  test('beside the data references of a step, the notes keep a row each', () => {
+    const ref = { id: 'ref', type: 'dataObjectReference', name: 'Slip', _dataRef: 'slip' };
+    const lc = lending(copying([...notes, ref]), [...apart, { ...link('print', 'ref'), _access: 'write' }]);
+    const without = lending(copying([ref]), [{ ...link('print', 'ref'), _access: 'write' }]);
+    expect(reserveOf(lc)).toBe(3 * row(notes[0]) + reserveOf(without));
+  });
+});
