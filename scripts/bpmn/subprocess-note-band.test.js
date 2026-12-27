@@ -5,7 +5,8 @@
 import { describe, test, expect } from '@jest/globals';
 import { runPipeline } from './pipeline.js';
 import { logicCoreToElk } from './layout.js';
-import { artifactSize } from './coordinates.js';
+import { artifactSize, edgeLabelBox } from './coordinates.js';
+import { repairEdgeLabels } from './visual-refinement.js';
 import { SHAPE, ARTIFACT_GAP } from './constants.js';
 
 const flow = ([source, target]) => ({ id: `${source}-${target}`, source, target });
@@ -130,5 +131,29 @@ describe('the band of an expanded subprocess', () => {
     const lc = lending(copying([...notes, ref]), [...apart, { ...link('print', 'ref'), _access: 'write' }]);
     const without = lending(copying([ref]), [{ ...link('print', 'ref'), _access: 'write' }]);
     expect(reserveOf(lc)).toBe(3 * row(notes[0]) + reserveOf(without));
+  });
+});
+
+// Its frame is no obstacle for a label inside it: the repair used to push such a label out over the border.
+describe('a flow label inside an expanded subprocess', () => {
+  const inFrame = () => ({
+    coords: { sub: { x: 0, y: 82, w: 400, h: 300 } },
+    edgeCoords: { e: [{ x: 100, y: 110 }, { x: 300, y: 110 }] },
+    edgeLabels: { e: { text: 'yes', x: 200, y: 99, side: 'above' } },
+  });
+
+  test('stays where it is', () => {
+    const map = inFrame();
+    repairEdgeLabels(map, { frames: new Set(['sub']) });
+    expect(map.edgeLabels.e).toMatchObject({ x: 200, y: 99 });
+  });
+
+  test('still moves off a shape inside the frame', () => {
+    const map = inFrame();
+    map.coords.step = { x: 190, y: 85, w: 20, h: 14 };
+    repairEdgeLabels(map, { frames: new Set(['sub']) });
+    const moved = edgeLabelBox(map.edgeLabels.e);
+    expect(meet(moved, map.coords.step)).toBe(false);
+    expect(inside(map.coords.sub, moved)).toBe(true);
   });
 });

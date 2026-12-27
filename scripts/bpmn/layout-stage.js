@@ -292,6 +292,7 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
     repairEdgeLabels(coordMap, {
       maxShift: CFG.visualRefinement?.edgeLabelMaxShift ?? 25,
       laneLines,
+      frames: new Set(allNodes.filter(n => n.isExpanded || n.type === 'group').map(n => n.id)),
     });
   }
 
