@@ -509,10 +509,69 @@ describe('a flow label inside an expanded subprocess', () => {
     expect(map.edgeLabels.e).toMatchObject({ x: 200, y: 99 });
   });
 
+  // An association is slanted: the box around it takes in much that the line only passes by.
+  const crosses = (pts, box) => segmentEntersBox(pts[0], pts[1], box, 0);
+  const slanted = (x, y) => [{ x: x - 40, y: y + 80 }, { x: x + 10, y: y - 20 }];
+
+  test('takes no place on a slanted association whose box alone reaches the label', () => {
+    const open = repaired(blocked());
+    const map = blocked();
+    const line = slanted(open.x + open.w / 2, open.y + open.h / 2);
+    expect(crosses(line, open)).toBe(true);
+    expect(crosses(line, edgeLabelBox(map.edgeLabels.e))).toBe(false);
+    map.edgeCoords.link = line;
+    // The line runs through the other places too.
+    expect(crosses(line, repaired(map))).toBe(false);
+    expect(map.edgeLabels.e).toMatchObject({ x: 200, y: 99 });
+  });
+
+  test('takes a place a slanted association only passes by', () => {
+    const open = repaired(blocked());
+    const map = blocked();
+    map.edgeCoords.link = [{ x: open.x - 60, y: open.y - 10 }, { x: open.x + open.w + 10, y: open.y + 60 }];
+    expect(crosses(map.edgeCoords.link, open)).toBe(false);
+    expect(repaired(map)).toEqual(open);
+  });
+
   test('a flow it already lies on does not hold it back', () => {
     const open = repaired(blocked());
     const map = blocked();
     map.edgeCoords.other = [{ x: 0, y: 100 }, { x: 400, y: 100 }];
     expect(repaired(map)).toEqual(open);
+  });
+});
+
+// Message flows are routed after the repair, which has to keep off them all the same.
+describe('a flow label inside a subprocess that a message flow leaves', () => {
+  const step = (id, type = 'task') => ({ id, type });
+  const sub = {
+    id: 'sub', type: 'subProcess', isExpanded: true,
+    nodes: [
+      step('in', 'startEvent'), step('free', 'exclusiveGateway'), step('join', 'exclusiveGateway'),
+      step('book'), step('send', 'serviceTask'), step('out', 'endEvent'),
+      note('slip', 'Signed loan slip of the member'), step('card', 'dataObjectReference'),
+    ],
+    edges: [
+      { ...flow(['free', 'book']), label: 'yes, the room is free' },
+      { ...flow(['free', 'join']), label: 'no, all rooms are taken' },
+      ...[['book', 'join'], ['join', 'send']].map(flow),
+    ],
+  };
+  const lc = {
+    id: 'lending', name: 'Lending',
+    pools: [
+      { id: 'lib', name: 'Library', nodes: [step('start', 'startEvent'), sub, step('end', 'endEvent')], edges: [], lanes: [] },
+      { id: 'partner', name: 'Partner library', nodes: [step('ms', 'startEvent'), step('receive'), step('me', 'endEvent')], edges: [] },
+    ],
+    messageFlows: [{ id: 'request', source: 'send', target: 'receive', name: 'Loan request' }],
+    associations: [link('send', 'slip'), link('book', 'card')],
+  };
+
+  test('is not moved onto that flow', async () => {
+    const { coordMap } = await runPipeline(JSON.parse(JSON.stringify(lc)));
+    const label = edgeLabelBox(coordMap.edgeLabels['free-join']);
+    const route = coordMap.edgeCoords.request;
+    expect(route.some((p, i) => i > 0 && segmentEntersBox(route[i - 1], p, label, 0))).toBe(false);
+    expect(inside(coordMap.coords.sub, label)).toBe(true);
   });
 });
