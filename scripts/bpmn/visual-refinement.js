@@ -14,6 +14,7 @@ import { CFG } from '../shared/utils.js';
 import { flattenLanes, hasNestedLanes } from './topology.js';
 import { flattenProcessNodes, flattenProcessEdges, edgeLabelBox, labelHitsRoute, boxCrossesLines, boxWithin, innerLaneLines } from './coordinates.js';
 import { idMap } from '../shared/id-map.js';
+import { segmentEntersBox } from '../shared/geometry.js';
 
 /** The two refinement passes, in the order of their config switches. */
 export const REFINEMENT_PASSES = Object.freeze(['laneCompaction', 'edgeLabelCollisionRepair']);
@@ -106,7 +107,7 @@ export function bboxOverlaps(a, b) {
  * or lies across one of `opts.laneLines` (inner lane separators, see innerLaneLines). A frame named in
  * `opts.frames` (an expanded subprocess, a group) that wraps the whole label (boxWithin) is no obstacle,
  * and the label stays inside it; any other frame is one. Such a label also takes no new place on a
- * flow (a route in `coordMap.edgeCoords`) it did not already lie on.
+ * flow (a route in `coordMap.edgeCoords` or `opts.laterRoutes`) it did not already lie on.
  * If no collision-free slot is found within maxShift, the label stays at
  * its original position (graceful degradation — we never throw).
  *
@@ -114,7 +115,8 @@ export function bboxOverlaps(a, b) {
  * returns the same coordMap reference for chaining.
  *
  * @param {Object} coordMap   — { coords, edgeLabels, ... }; MUTATED
- * @param {Object} opts       — { maxShift = 25, laneLines = [], frames = new Set() of coords ids }
+ * @param {Object} opts       — { maxShift = 25, laneLines = [], frames = new Set() of coords ids,
+ *                               laterRoutes = [] of flows drawn after this pass }
  * @returns {Object}          — same coordMap (mutated)
  */
 export function repairEdgeLabels(coordMap, opts = {}) {
@@ -123,6 +125,10 @@ export function repairEdgeLabels(coordMap, opts = {}) {
   const labels = coordMap.edgeLabels ?? idMap();
   const labelIds = Object.keys(labels);
   if (labelIds.length === 0) return coordMap;
+
+  // Segment by segment along the line: an association is slanted, and the box around it takes in much
+  // that the line only passes by.
+  const lies = (bb, pts) => !!pts && pts.some((p, i) => i > 0 && segmentEntersBox(pts[i - 1], p, bb, 0));
 
   // Static obstacle bboxes (just nodes for now — lane/pool headers could be added in a later pass)
   const frameIds = opts.frames ?? new Set();
@@ -159,7 +165,7 @@ export function repairEdgeLabels(coordMap, opts = {}) {
     if (!collides(origBB)) continue;
     // Inside a frame, a new place on a flow the label was clear of is no free place either.
     const clearFlows = around.length === 0 ? []
-      : Object.values(coordMap.edgeCoords ?? {}).filter(pts => !labelHitsRoute(origBB, pts));
+      : [...Object.values(coordMap.edgeCoords ?? {}), ...(opts.laterRoutes ?? [])].filter(pts => !lies(origBB, pts));
 
     let fixed = false;
     outer: for (const d of distances) {
@@ -171,7 +177,7 @@ export function repairEdgeLabels(coordMap, opts = {}) {
           y: origBB.y + dir.dy * d
         };
         if (!collides(tryBB) && !labelHitsRoute(tryBB, ownRoute) && !boxCrossesLines(tryBB, laneLines)
-          && !clearFlows.some(pts => labelHitsRoute(tryBB, pts))) {
+          && !clearFlows.some(pts => lies(tryBB, pts))) {
           labels[id].x += dir.dx * d;
           labels[id].y += dir.dy * d;
           fixed = true;

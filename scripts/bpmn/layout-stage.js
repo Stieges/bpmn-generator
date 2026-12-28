@@ -9,7 +9,7 @@
 
 import { CFG } from '../shared/utils.js';
 import { logicCoreToElk, runElkLayout } from './layout.js';
-import { buildCoordinateMap, artifactRoom, placeNodeLabels, placeNodeLabelsAvoidingFlows, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, computeSequenceFlowLabel, flattenProcessEdges, flattenProcessNodes, edgeLabelBox, labelHitsRoute } from './coordinates.js';
+import { buildCoordinateMap, artifactRoom, placeNodeLabels, placeNodeLabelsAvoidingFlows, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, computeSequenceFlowLabel, flattenProcessEdges, flattenProcessNodes, edgeLabelBox, labelHitsRoute, messageFlowKey } from './coordinates.js';
 import { sequenceFlowDefects, checkDiagramIntegrity } from './di-check.js';
 import { isArtifact } from './types.js';
 import { simplifyAllEdges, repairCrossings, guardAgainstLegacy, reclipStuckEnds, reclipOptionsFor, repairRemainingFlowDefects, centreCornerDocks, rerouteAfterCompaction, snapGatewayTips } from './edge-simplify.js';
@@ -99,6 +99,16 @@ function risesAbove(a, b, frames) {
   return bottom(a) > bottom(b)
     || frames.some(n => a.coords[n.id]?.h > b.coords[n.id]?.h)
     || Object.entries(a.poolCoords).some(([id, pool]) => pool.h > b.poolCoords[id]?.h);
+}
+
+/**
+ * The routes the message flows are about to get, taken from a trial run on copies: routeMessageFlows
+ * runs after the edge label repair, and writes routes and labels only.
+ */
+function messageRoutesAhead(coordMap, lc, routeOpts) {
+  const trial = { ...coordMap, edgeCoords: idMap(coordMap.edgeCoords), edgeLabels: idMap(coordMap.edgeLabels) };
+  routeMessageFlows(trial, lc, routeOpts);
+  return (lc.messageFlows ?? []).map(mf => trial.edgeCoords[messageFlowKey(mf)]).filter(Boolean);
 }
 
 /** One layout of the diagram, every pass of it; `lowered` tells whether a frame got less than its full band. */
@@ -321,11 +331,14 @@ async function layoutRun(lc, opts, refine, { shareBands, sideBendBudget, backEdg
       replaceLabelsUnderMovedRoutes(coordMap, allEdges, beforeCentring, laneLines);
     }
   }
+  // Of the message flows, routed below: see there.
+  const routeOpts = { alignParticipantPorts: opts.alignParticipantPorts ?? (CFG.layout?.alignParticipantPorts !== false) };
   if (refine.edgeLabelCollisionRepair) {
     repairEdgeLabels(coordMap, {
       maxShift: CFG.visualRefinement?.edgeLabelMaxShift ?? 25,
       laneLines,
       frames: new Set(allNodes.filter(n => n.isExpanded || n.type === 'group').map(n => n.id)),
+      laterRoutes: messageRoutesAhead(coordMap, lc, routeOpts),
     });
   }
 
@@ -334,7 +347,6 @@ async function layoutRun(lc, opts, refine, { shareBands, sideBendBudget, backEdg
   // layout.alignParticipantPorts (on by default): a flow to or from a participant docks level with
   // its other end instead of at the middle of the participant's band; `false` (option, view
   // `centered-ports` or config.json) gives the middle docking back.
-  const routeOpts = { alignParticipantPorts: opts.alignParticipantPorts ?? (CFG.layout?.alignParticipantPorts !== false) };
   routeMessageFlows(coordMap, lc, routeOpts);
 
   // Message-flow label repair (repairMessageFlowLabels, #88): routeMessageFlows placed each label
