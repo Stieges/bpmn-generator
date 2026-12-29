@@ -85,7 +85,8 @@ function attachedSpaceOf(lc, inGraph) {
     events.forEach((ev, i) => {
       const own = stacks.get(ev.id);
       below = Math.max(below, SHAPE[ev.type].h / 2 + (own?.h ?? 0));
-      // Off the shape's middle, by its slot on the bottom edge (placeBoundaryEvents).
+      // Off the shape's middle, by its slot in the even spread. placeBoundaryEvents may move it off a
+      // marker afterwards; that is not counted here.
       const offCentre = Math.abs((i + 1) / (events.length + 1) - 0.5) * (SHAPE[nodes.get(id)?.type] ?? SHAPE.task).w;
       if (own) w = Math.max(w, own.w + 2 * offCentre);
     });

@@ -3,7 +3,8 @@
  * Translates raw ELK layout output into absolute coordinates for rendering.
  */
 
-import { isEvent, isGateway, isBoundaryEvent, isArtifact, CONTAINER_TYPES } from './types.js';
+import { isEvent, isGateway, isBoundaryEvent, isArtifact } from './types.js';
+import { taskMarkerSpans } from './icons.js';
 import { SHAPE, LANE_HEADER_W, LANE_PADDING, LABEL_DISTANCE, EXTERNAL_LABEL_H, POOL_GAP, MESSAGE_FLOW_FAN, ARTIFACT_GAP } from './constants.js';
 import { CFG } from '../shared/utils.js';
 import { identifyHappyPathNodes, resolveLaneId, assignEdgeIds, flattenLanes, hasNestedLanes } from './topology.js';
@@ -897,8 +898,9 @@ const BESIDE_GAP = 4;
  * beside the node's vertical centre line, which is where a flow leaving or entering through the
  * bottom runs. A boundary event on its host's bottom edge has two more, left and right: beside its
  * lower half, right under the host, where a lane border or a flow turning off just below the event
- * does not reach. Same box format as nodeLabelBox. Empty for a node without an external label, and
- * for a data object or store, whose label never moves.
+ * does not reach; they are marked `lastResort` (placeNodeLabelsAvoidingFlows). Same box format as
+ * nodeLabelBox. Empty for a node without an external label, and for a data object or store, whose
+ * label never moves.
  */
 function nodeLabelCandidates(node, c, hostC = null) {
   if (!c || !(isEvent(node.type) || isGateway(node.type))) return [];
@@ -922,8 +924,8 @@ function nodeLabelCandidates(node, c, hostC = null) {
     { side: 'right-below', box: { x: cx + LABEL_DISTANCE, y: below.y, w, h, lines } },
     { side: 'left-below', box: { x: cx - LABEL_DISTANCE - w, y: below.y, w, h, lines } },
     ...(hostC ? [
-      { side: 'left', box: { x: c.x - BESIDE_GAP - w, y: hostC.y + hostC.h + BESIDE_GAP, w, h, lines } },
-      { side: 'right', box: { x: c.x + c.w + BESIDE_GAP, y: hostC.y + hostC.h + BESIDE_GAP, w, h, lines } },
+      { side: 'left', lastResort: true, box: { x: c.x - BESIDE_GAP - w, y: hostC.y + hostC.h + BESIDE_GAP, w, h, lines } },
+      { side: 'right', lastResort: true, box: { x: c.x + c.w + BESIDE_GAP, y: hostC.y + hostC.h + BESIDE_GAP, w, h, lines } },
     ] : []),
   ];
 }
@@ -946,6 +948,8 @@ function boxesOverlap(a, b) {
  * A shape counts as in the way unless it is a container of the node (expanded subprocess, group)
  * that wraps the candidate whole; a boundary event's host therefore always does. No free candidate:
  * the default box stays, so the result is never worse than without the pass.
+ * The `lastResort` candidates are offered in a second pass, to the labels that found no free one
+ * among the others after every label had its turn, so that they take no place from a later label.
  *
  * Runs after routeMessageFlows (layout-stage.js), because a message flow's port at a node's bottom is
  * only known then. That does not break "message flows last": a label box is not route geometry and
@@ -1031,6 +1035,11 @@ function placeNodeLabelsAvoidingFlows(coordMap, lc) {
     });
 
   let out = current;
+  const move = (id, box) => {
+    if (out === current) out = idMap(current);
+    out[id] = box;
+  };
+  const stuck = [];                                   // labels with last-resort places still to try
   for (const proc of processes) {
     const procRegion = regionOf(proc);
     for (const node of flattenProcessNodes(proc.nodes)) {
@@ -1048,11 +1057,14 @@ function placeNodeLabelsAvoidingFlows(coordMap, lc) {
         && !shapes.some(([id, s]) => boxesOverlap(s, box) && !(id !== node.id && boxWithin(s, c) && boxWithin(s, box)))
         && !Object.entries(out).some(([id, L]) => id !== node.id && boxesOverlap(L, box))
         && !edgeBoxes.some(b => boxesOverlap(b, box));
-      const pick = candidates.find(k => free(k.box));
-      if (!pick || pick === candidates[0]) continue;
-      if (out === current) out = idMap(current);
-      out[node.id] = pick.box;
+      const pick = candidates.find(k => !k.lastResort && free(k.box));
+      if (!pick) stuck.push({ id: node.id, free, places: candidates.filter(k => k.lastResort) });
+      else if (pick !== candidates[0]) move(node.id, pick.box);
     }
+  }
+  for (const { id, free, places } of stuck) {
+    const pick = places.find(k => free(k.box));
+    if (pick) move(id, pick.box);
   }
   return out;
 }
@@ -2090,18 +2102,8 @@ function findNodeInAllProcesses(nodeId, processes) {
   return null;
 }
 
-/** Px from the middle of a host's bottom edge within which a boundary event's centre covers a marker there. */
-const MARKER_CLEARANCE = 25;
-
-/**
- * Does an activity draw a marker at the middle of its bottom edge: the "+" of a collapsed container or
- * call activity, loop, multi-instance, compensation, ad hoc? The same conditions as renderShape in svg.js.
- */
-function hasBottomMarker(n) {
-  if (!n) return false;
-  const collapsed = (CONTAINER_TYPES.has(n.type) || n.type === 'callActivity') && !(n.isExpanded && n.nodes?.length);
-  return collapsed || !!(n.loopType || n.multiInstance || n.isCompensation || n.isAdHoc);
-}
+/** Px a boundary event may reach into a marker without covering it: touching edges. */
+const MARKER_TOUCH = 1;
 
 /**
  * Position boundary events on the border of their host activity.
@@ -2124,9 +2126,9 @@ function hasBottomMarker(n) {
  * positions there predate the restacking. An event without an outgoing
  * flow stays at the bottom. Several events
  * on one host are spread evenly across their side, each side on its own. Where
- * that would put one on the marker a host draws at the middle of its bottom edge
- * (hasBottomMarker), the bottom uses the slots of the top edge, which leave the
- * middle to something else.
+ * that covers markers the host draws on its bottom edge (taskMarkerSpans), the
+ * bottom takes the slots of the top edge instead, if the events fit side by side
+ * on them, cover fewer markers there and cover none the even spread leaves free.
  *
  * Mutates `coords` in place. Hosts without coordinates are skipped, which
  * leaves the boundary event unplaced rather than placing it at (0,0).
@@ -2175,6 +2177,12 @@ function placeBoundaryEvents(coords, allProcesses) {
     return tgt.y + tgt.h <= host.y ? 'top' : 'bottom';
   };
 
+  // Do events on these slots stand side by side without touching?
+  const fit = (events, slots, host) => {
+    const widest = Math.max(...events.map(ev => (SHAPE[ev.type] || { w: 36 }).w));
+    return slots.every((s, i) => i === 0 || (s - slots[i - 1]) * host.w >= widest + BOUNDARY_EVENT_GAP);
+  };
+
   // Where the events on a host's top edge go, as fractions of its width, in `events` order (which
   // this sorts by target x, so their flows do not cross each other on the way up). The middle of
   // the top edge is where a flow coming down into the host docks (§5.2 enters a target at the
@@ -2187,14 +2195,33 @@ function placeBoundaryEvents(coords, allProcesses) {
     const tx = (ev) => { const t = coords[targetOf[ev.id]]; return t ? t.x + t.w / 2 : cx; };
     events.sort((a, b) => tx(a) - tx(b));
     const n = events.length;
-    const widest = Math.max(...events.map(ev => (SHAPE[ev.type] || { w: 36 }).w));
-    const fits = (slots) => slots.every((s, i) => i === 0 || (s - slots[i - 1]) * host.w >= widest + BOUNDARY_EVENT_GAP);
+    const fits = (slots) => fit(events, slots, host);
     const half = (from) => events.map((_, i) => from + 0.5 * (i + 1) / (n + 1));
     const all = Array.from({ length: n + 1 }, (_, k) => (k + 1) / (n + 2));
     const whole = all.sort((a, b) => Math.abs(b - 0.5) - Math.abs(a - 0.5)).slice(0, n).sort((a, b) => a - b);
     if (events.every(ev => tx(ev) >= cx) && fits(half(0.5))) return half(0.5);
     if (events.every(ev => tx(ev) < cx) && fits(half(0))) return half(0);
     return whole;
+  };
+
+  // The bottom edge: `evenly`, or the top edge's slots where those uncover markers of the host
+  // without hiding another one or putting the events on one another. `events` is left as it is; the
+  // accepted slots come with the order they are meant for.
+  const clearOfMarkers = (events, evenly, host, node) => {
+    const markers = node ? taskMarkerSpans(node) : [];
+    const covered = (slots) => markers.map(m => slots.some((s, i) => {
+      const half = (SHAPE[events[i].type] || { w: 36 }).w / 2;
+      const x = (s - 0.5) * host.w;
+      return Math.min(x + half, m.x1) - Math.max(x - half, m.x0) > MARKER_TOUCH;
+    }));
+    const now = covered(evenly);
+    const order = [...events];
+    const slots = topEdgeSlots(order, host);
+    const then = covered(slots);
+    const better = fit(order, slots, host)
+      && then.every((c, i) => !c || now[i])
+      && then.filter(Boolean).length < now.filter(Boolean).length;
+    return better ? { order, slots } : { order: events, slots: evenly };
   };
 
   // Maps each placed event to its host. A Set of ids would be enough to know
@@ -2207,11 +2234,11 @@ function placeBoundaryEvents(coords, allProcesses) {
     const sides = { top: [], bottom: [] };
     for (const ev of events) sides[sideFor(ev, host)].push(ev);
     for (const [side, onSide] of Object.entries(sides)) {
-      const evenly = onSide.map((_, i) => (i + 1) / (onSide.length + 1));
-      // The middle of the bottom edge belongs to the marker of the host, where it has one.
-      const onMarker = hasBottomMarker(nodeById[hostId]) && evenly.some(s => Math.abs(s - 0.5) * host.w < MARKER_CLEARANCE);
-      const slots = side === 'top' || onMarker ? topEdgeSlots(onSide, host) : evenly;
-      onSide.forEach((ev, i) => {
+      let order = onSide;
+      let slots = onSide.map((_, i) => (i + 1) / (onSide.length + 1));
+      if (side === 'top') slots = topEdgeSlots(onSide, host);
+      else ({ order, slots } = clearOfMarkers(onSide, slots, host, nodeById[hostId]));
+      order.forEach((ev, i) => {
         const sz = SHAPE[ev.type] || { w: 36, h: 36 };
         coords[ev.id] = {
           x: host.x + host.w * slots[i] - sz.w / 2,

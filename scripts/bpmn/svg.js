@@ -4,13 +4,13 @@
  */
 
 import { assignEdgeIds, resolveFlowSemantics, flattenLanes } from './topology.js';
-import { isEvent, isGateway, isActivity, isDataArtifact, nodeFieldSpec, writesIsInterrupting, CONTAINER_TYPES } from './types.js';
+import { isEvent, isGateway, isActivity, isDataArtifact, nodeFieldSpec, writesIsInterrupting } from './types.js';
 import { CLR as CLR_CONFIG, SW, SYM, LANE_HEADER_W, TASK_RX, INNER_OUTER_GAP, FIRST_BASELINE } from './constants.js';
 import { esc, rn } from '../shared/utils.js';
 import { edgeLabelBox, edgeLabelTextStyle, edgeLabelLayout, textAnnotationTextStyle } from './coordinates.js';
 
 import {
-  renderEventMarker, resolvedMarkerOf, renderTaskIcon, renderTaskMarkers, renderGatewaySymbol,
+  renderEventMarker, resolvedMarkerOf, renderTaskIcon, renderTaskMarkers, renderGatewaySymbol, isCollapsedActivity,
   renderDataObjectShape, renderDataStoreShape, renderTextAnnotationShape,
 } from './icons.js';
 import { idMap } from '../shared/id-map.js';
@@ -524,8 +524,8 @@ function renderGateway(node, c, tx, ty, label) {
 
 // ── Activities (OMG spec §10.3) — `renderTask`, `renderSubProcess`, 'bpmn:Transaction',
 // 'bpmn:CallActivity' ─────────────────────────────────────────────────────────────────────────────
-// A collapsed container or call activity gets the [+] (`renderSubProcess`, also behind 'bpmn:CallActivity').
-const isCollapsedContainerType = (type) => CONTAINER_TYPES.has(type) || type === 'callActivity';
+// A collapsed container or call activity gets the [+] (`renderSubProcess`, also behind
+// 'bpmn:CallActivity'): isCollapsedActivity in icons.js.
 
 function renderActivity(node, c, tx, ty) {
   const type = node.type || 'task';
@@ -566,7 +566,7 @@ function renderActivity(node, c, tx, ty) {
   o.push(...centredText(node.name || '', x, y, w, h, st, CLR.label, st.padding, { id: node.id, kind: 'activity' }));
 
   const icon = renderTaskIcon(type, node, node.color) ?? '';
-  const markers = renderTaskMarkers(node, w, h, { collapsed: isCollapsedContainerType(type) }, node.color);
+  const markers = renderTaskMarkers(node, w, h, { collapsed: isCollapsedActivity(node) }, node.color);
   if (icon || markers) o.push(`<g transform="translate(${x},${y})">${icon}${markers}</g>`);
 
   return o.join('\n');
