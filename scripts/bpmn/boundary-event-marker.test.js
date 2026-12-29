@@ -1,12 +1,14 @@
 /**
  * A boundary event on the bottom edge of its host must not cover the markers the host draws there
  * (the "+" of a collapsed subprocess or call activity, loop, multi-instance, compensation, ad hoc).
- * Events move off the markers only where they then stand side by side and cover fewer of them,
- * none of them newly; otherwise, and on hosts without a marker, they stay spread evenly.
+ * Events move off the markers only where they then stand side by side, hide no marker more than the
+ * even spread does and hide less in all; the side of their targets is tried first, then the mirrored
+ * one. Otherwise, and on hosts without a marker, they stay spread evenly.
  */
 import { describe, test, expect } from '@jest/globals';
 import { runPipeline } from './pipeline.js';
 import { taskMarkerSpans, renderTaskMarkers } from './icons.js';
+import { slotsClearOfMarkers } from './coordinates.js';
 
 const EVENTS = ['Book missing', 'Card expired', 'Reader absent', 'Shelf locked', 'Copy damaged'];
 
@@ -58,6 +60,40 @@ const inside = {
   edges: [{ id: 'g1', source: 'i0', target: 'i1' }, { id: 'g2', source: 'i1', target: 'i2' }],
 };
 
+/** The x-coordinates a path draws over (not those it only moves to): `m`, `l`, `c`, `z`, curves sampled. */
+function pathXs(d) {
+  const xs = [];
+  const tokens = d.match(/[a-z]|-?(?:\d*\.)?\d+(?:e-?\d+)?/gi);
+  let x = 0, y = 0, start = null, command = '', i = 0;
+  const next = () => Number(tokens[i++]);
+  while (i < tokens.length) {
+    if (/[a-z]/i.test(tokens[i])) command = tokens[i++];
+    if (command === 'z') { [x, y] = start; continue; }
+    if (command === 'm' || command === 'M' || command === 'l') {
+      const dx = next(), dy = next();
+      if (command === 'M') { x = dx; y = dy; } else { x += dx; y += dy; }
+      if (command !== 'l') { start = [x, y]; command = 'l'; } else xs.push(x - dx, x);
+    } else if (command === 'c') {
+      const [x1, , x2, , x3, y3] = [next(), next(), next(), next(), next(), next()];
+      for (let k = 0; k <= 200; k++) {
+        const t = k / 200;
+        xs.push(x + 3 * (1 - t) ** 2 * t * x1 + 3 * (1 - t) * t ** 2 * x2 + t ** 3 * x3);
+      }
+      x += x3; y += y3;
+    } else throw new Error(`path command ${command}`);
+  }
+  return xs;
+}
+
+/** Each drawn marker's x-extent from the middle of a 100 px activity, from its paths and rect. */
+function drawnExtents(svg) {
+  return [...svg.matchAll(/<g data-marker="([^"]+)">(.*?)<\/g>/gs)].map(([, name, body]) => {
+    const xs = [...body.matchAll(/ d="([^"]+)"/g)].flatMap(([, d]) => pathXs(d));
+    for (const [, x, w] of body.matchAll(/<rect x="([^"]+)"[^>]*? width="([^"]+)"/g)) xs.push(Number(x), Number(x) + Number(w));
+    return { name, x0: Math.min(...xs) - 50, x1: Math.max(...xs) - 50 };
+  });
+}
+
 describe('taskMarkerSpans: where an activity draws its bottom markers', () => {
   const spans = (node) => taskMarkerSpans(node).map(m => [m.name, Math.round(m.x0 * 10) / 10, Math.round(m.x1 * 10) / 10]);
 
@@ -76,15 +112,33 @@ describe('taskMarkerSpans: where an activity draws its bottom markers', () => {
 
   test('several markers stand side by side, as drawn', () => {
     expect(spans({ type: 'subProcess', isCompensation: true, isAdHoc: true, loopType: 'standard' }))
-      .toEqual([['sub-process', -7.5, 6.5], ['compensation', -43, -29], ['adhoc', 10.8, 25.1], ['loop', -24.4, -11.6]]);
+      .toEqual([['sub-process', -7.5, 6.5], ['compensation', -43, -29], ['adhoc', 10.8, 25.8], ['loop', -24.4, -11.6]]);
     // A task: compensation makes room for the ad-hoc tilde and again for a loop.
-    expect(spans({ type: 'task', isCompensation: true, isAdHoc: true })).toEqual([['compensation', -25, -11], ['adhoc', -7.2, 7.1]]);
+    expect(spans({ type: 'task', isCompensation: true, isAdHoc: true })).toEqual([['compensation', -25, -11], ['adhoc', -7.2, 7.8]]);
     expect(spans({ type: 'task', isCompensation: true, isAdHoc: true, multiInstance: 'parallel' }))
-      .toEqual([['compensation', -43, -29], ['adhoc', -7.2, 7.1], ['parallel', -21, -15]]);
+      .toEqual([['compensation', -43, -29], ['adhoc', -7.2, 7.8], ['parallel', -21, -15]]);
     // The same list draws them: the [+] and the sequential bars start where their spans do.
     const svg = renderTaskMarkers({ multiInstance: 'sequential' }, 100, 80, { collapsed: true });
     expect(svg).toContain('<rect x="42.5"');
     expect(svg).toMatch(/data-marker="sequential"><path d="m29,/);
+  });
+
+  test.each([false, true])('the spans are the x-extents of what is drawn (collapsed: %s)', (collapsed) => {
+    const host = collapsed ? { type: 'subProcess' } : { type: 'task' };
+    const seen = new Set();
+    for (const isCompensation of [false, true]) for (const isAdHoc of [false, true])
+      for (const loop of [{}, { loopType: 'standard' }, { multiInstance: 'parallel' }, { multiInstance: 'sequential' }]) {
+        const node = { ...host, isCompensation, isAdHoc, ...loop };
+        const drawn = drawnExtents(renderTaskMarkers(node, 100, 80, { collapsed }));
+        const listed = taskMarkerSpans(node);
+        expect(listed.map(m => m.name)).toEqual(drawn.map(m => m.name));
+        listed.forEach((m, i) => {
+          seen.add(m.name);
+          expect(Math.abs(m.x0 - drawn[i].x0)).toBeLessThanOrEqual(0.1);
+          expect(Math.abs(m.x1 - drawn[i].x1)).toBeLessThanOrEqual(0.1);
+        });
+      }
+    expect(seen.size).toBe(collapsed ? 6 : 5);
   });
 });
 
@@ -100,7 +154,6 @@ describe('a boundary event keeps clear of its host\'s bottom markers', () => {
     ['sequential multi-instance', { multiInstance: 'sequential' }],
     ['multi-instance, object form', { multiInstance: { type: 'sequential' } }],
     ['compensation', { isCompensation: true }],
-    ['ad hoc', { type: 'subProcess', isAdHoc: true }],
     ['collapsed subprocess with loop', { type: 'subProcess', loopType: 'standard' }],
     ['task with compensation and loop', { isCompensation: true, loopType: 'standard' }],
   ])('%s: the event sits right of the middle, towards its target', async (_, host) => {
@@ -111,11 +164,20 @@ describe('a boundary event keeps clear of its host\'s bottom markers', () => {
     expect(await offsets({ type: 'callActivity' }, 1, { back: true })).toEqual([-25]);
   });
 
-  test('a place that would cover a marker the middle leaves free is not taken', async () => {
-    // Compensation stands at -43..-29, clear of the middle and under the left place.
+  test.each([
+    ['collapsed ad-hoc subprocess, target right: the tilde is on the right', { type: 'subProcess', isAdHoc: true }, false, -25],
+    ['call activity with compensation, target left', { type: 'callActivity', isCompensation: true }, true, 25],
+    ['subprocess with loop, target left', { type: 'subProcess', loopType: 'standard' }, true, 25],
+    ['task with compensation and loop, target left', { isCompensation: true, loopType: 'standard' }, true, 25],
+  ])('%s: the event takes the free side', async (_, host, back, expected) => {
+    expect(await offsets(host, 1, { back })).toEqual([expected]);
+  });
+
+  test('a place on either side would hide some marker more: the middle, as before', async () => {
+    // Compensation is clear of the middle and under the left place, the tilde mostly under the right one.
     const host = { type: 'subProcess', isCompensation: true, isAdHoc: true, loopType: 'standard' };
     expect(await offsets(host, 1, { back: true })).toEqual([0]);
-    expect(await offsets(host)).toEqual([25]);
+    expect(await offsets(host)).toEqual([0]);
   });
 
   test('two events: none on the marker, none on the other', async () => {
@@ -151,5 +213,48 @@ describe('a boundary event keeps clear of its host\'s bottom markers', () => {
     expect(w / 6).toBeGreaterThan(24);
     expect(w / 6).toBeLessThan(40);
     expect(await offsets(narrow, 4, { back: true })).toEqual(evenly(4, w));
+  });
+});
+
+describe('slotsClearOfMarkers: which places are taken', () => {
+  const marker = (x0, x1) => ({ x0, x1 });
+  // One event of 36 px on a 100 px activity: the middle hides -18..18, the places hide 7..43 and -43..-7.
+  const pick = (markers) => slotsClearOfMarkers(markers, [0.5], [0.75], 100, 36);
+
+  test('the target side first, the mirrored one where only that is free', () => {
+    expect(pick([marker(-3, 3)])).toEqual([0.75]);
+    expect(pick([marker(10, 14)])).toEqual([0.25]);
+  });
+
+  test('nothing to gain, and no marker: the even spread', () => {
+    expect(pick([])).toEqual([0.5]);
+    expect(pick([marker(-45, -35)])).toEqual([0.5]);
+  });
+
+  test('a marker the middle hides in part must not get hidden more', () => {
+    // Right hides 16..30 whole, left the other marker: 12 of 12 px where the middle hid 2.
+    expect(pick([marker(16, 30), marker(-28, -16)])).toEqual([0.5]);
+  });
+
+  test('neither side is clear: the one that hides least, the target side on a tie', () => {
+    expect(pick([marker(-15, 15), marker(8, 12), marker(-10, -8)])).toEqual([0.25]);
+    expect(pick([marker(-15, 15)])).toEqual([0.75]);
+  });
+
+  test('a side that is clear wins over the target side that hides a little', () => {
+    expect(pick([marker(-5, 9)])).toEqual([0.25]);
+  });
+
+  test('places on which the events would touch are not taken', () => {
+    expect(slotsClearOfMarkers([marker(-3, 3)], [0.25, 0.5, 0.75], [0.6, 0.8, 0.9], 100, 36)).toEqual([0.25, 0.5, 0.75]);
+  });
+
+  test('the mirrored places keep the order along the edge', () => {
+    expect(slotsClearOfMarkers([marker(30, 60)], [0.4, 0.6], [0.6, 0.85], 200, 36)).toEqual([0.15, 0.4].map(x => expect.closeTo(x)));
+  });
+
+  test('two events hide a marker together, each part counted once', () => {
+    // Evenly, both events overlap the marker: it has 8 px hidden, not 16, so places that hide 8 gain nothing.
+    expect(slotsClearOfMarkers([marker(-4, 4)], [0.45, 0.55], [0.1, 0.5], 100, 36)).toEqual([0.45, 0.55]);
   });
 });

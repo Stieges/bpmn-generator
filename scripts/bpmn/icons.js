@@ -209,7 +209,7 @@ const MARKER_NAME = {
 /** Per marker: the key of its offset, and how far its symbol (pathmap.js) reaches from there in x. */
 const MARKER_X = {
   SubProcessMarker: ['subProcess', 0, 14], ParallelMarker: ['parallel', 3, 9], SequentialMarker: ['seq', 0, 10],
-  CompensationMarker: ['compensation', 0, 14], LoopMarker: ['loop', -6.4, 6.4], AdhocMarker: ['adhoc', 0.8, 15.1],
+  CompensationMarker: ['compensation', 0, 14], LoopMarker: ['loop', -6.4, 6.4], AdhocMarker: ['adhoc', 0.8, 15.84],
 };
 
 /**
