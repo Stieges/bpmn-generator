@@ -2102,8 +2102,50 @@ function findNodeInAllProcesses(nodeId, processes) {
   return null;
 }
 
-/** Px a boundary event may reach into a marker without covering it: touching edges. */
+/** Minimum free space (px) between two boundary events side by side on a host's edge. */
+const BOUNDARY_EVENT_GAP = 4;
+
+/** Px a boundary event may reach into a marker without hiding any of it: touching edges. */
 const MARKER_TOUCH = 1;
+
+/** Px of the marker `{ x0, x1 }` hidden by events `width` px wide centred on `centres`. */
+function hiddenPx({ x0, x1 }, centres, width) {
+  const parts = centres.map(x => [Math.max(x - width / 2, x0), Math.min(x + width / 2, x1)])
+    .filter(([from, to]) => to - from > MARKER_TOUCH)
+    .sort((a, b) => a[0] - b[0]);
+  let sum = 0, end = -Infinity;
+  for (const [from, to] of parts) {
+    sum += Math.max(0, to - Math.max(from, end));
+    end = Math.max(end, to);
+  }
+  return sum;
+}
+
+/**
+ * Where the events on a host's bottom edge go, as fractions of its width `hostW`, ascending or as
+ * `evenly` has them. `markers` are the host's (taskMarkerSpans), `eventW` the widest event's width.
+ * Tried are `target`, the slots towards the events' targets, and their mirror image; acceptable is
+ * one on which the events stand side by side, no marker gets more px hidden than with `evenly` and
+ * fewer are hidden in all. The acceptable one that hides least wins, `target` on a tie; with none,
+ * `evenly` itself is returned.
+ */
+function slotsClearOfMarkers(markers, evenly, target, hostW, eventW) {
+  const hidden = (slots) => markers.map(m => hiddenPx(m, slots.map(s => (s - 0.5) * hostW), eventW));
+  const total = (px) => px.reduce((a, b) => a + b, 0);
+  const EPS = 1e-6;
+  const now = hidden(evenly);
+  let best = evenly, least = total(now);
+  for (const slots of [target, target.map(s => 1 - s).reverse()]) {
+    const then = hidden(slots);
+    if (slots.every((s, i) => i === 0 || (s - slots[i - 1]) * hostW >= eventW + BOUNDARY_EVENT_GAP)
+      && then.every((px, i) => px <= now[i] + EPS)
+      && total(then) < least - EPS) {
+      best = slots;
+      least = total(then);
+    }
+  }
+  return best;
+}
 
 /**
  * Position boundary events on the border of their host activity.
@@ -2126,17 +2168,15 @@ const MARKER_TOUCH = 1;
  * positions there predate the restacking. An event without an outgoing
  * flow stays at the bottom. Several events
  * on one host are spread evenly across their side, each side on its own. Where
- * that covers markers the host draws on its bottom edge (taskMarkerSpans), the
- * bottom takes the slots of the top edge instead, if the events fit side by side
- * on them, cover fewer markers there and cover none the even spread leaves free.
+ * that hides markers the host draws on its bottom edge (taskMarkerSpans), the
+ * bottom takes the slots of the top edge or their mirror image instead, where
+ * that hides less of them (slotsClearOfMarkers).
  *
  * Mutates `coords` in place. Hosts without coordinates are skipped, which
  * leaves the boundary event unplaced rather than placing it at (0,0).
  *
  * @returns Map of each placed boundary event's id to its host's id
  */
-/** Minimum free space (px) between two boundary events side by side on a host's top edge. */
-const BOUNDARY_EVENT_GAP = 4;
 
 function placeBoundaryEvents(coords, allProcesses) {
   const byHost = idMap();
@@ -2177,12 +2217,6 @@ function placeBoundaryEvents(coords, allProcesses) {
     return tgt.y + tgt.h <= host.y ? 'top' : 'bottom';
   };
 
-  // Do events on these slots stand side by side without touching?
-  const fit = (events, slots, host) => {
-    const widest = Math.max(...events.map(ev => (SHAPE[ev.type] || { w: 36 }).w));
-    return slots.every((s, i) => i === 0 || (s - slots[i - 1]) * host.w >= widest + BOUNDARY_EVENT_GAP);
-  };
-
   // Where the events on a host's top edge go, as fractions of its width, in `events` order (which
   // this sorts by target x, so their flows do not cross each other on the way up). The middle of
   // the top edge is where a flow coming down into the host docks (§5.2 enters a target at the
@@ -2195,7 +2229,8 @@ function placeBoundaryEvents(coords, allProcesses) {
     const tx = (ev) => { const t = coords[targetOf[ev.id]]; return t ? t.x + t.w / 2 : cx; };
     events.sort((a, b) => tx(a) - tx(b));
     const n = events.length;
-    const fits = (slots) => fit(events, slots, host);
+    const widest = Math.max(...events.map(ev => (SHAPE[ev.type] || { w: 36 }).w));
+    const fits = (slots) => slots.every((s, i) => i === 0 || (s - slots[i - 1]) * host.w >= widest + BOUNDARY_EVENT_GAP);
     const half = (from) => events.map((_, i) => from + 0.5 * (i + 1) / (n + 1));
     const all = Array.from({ length: n + 1 }, (_, k) => (k + 1) / (n + 2));
     const whole = all.sort((a, b) => Math.abs(b - 0.5) - Math.abs(a - 0.5)).slice(0, n).sort((a, b) => a - b);
@@ -2204,24 +2239,16 @@ function placeBoundaryEvents(coords, allProcesses) {
     return whole;
   };
 
-  // The bottom edge: `evenly`, or the top edge's slots where those uncover markers of the host
-  // without hiding another one or putting the events on one another. `events` is left as it is; the
-  // accepted slots come with the order they are meant for.
+  // The bottom edge: `evenly`, or the places slotsClearOfMarkers picks among the top edge's slots
+  // and their mirror image. `events` is left as it is; other slots come with the order they are
+  // meant for, by target x, so that the flows do not cross.
   const clearOfMarkers = (events, evenly, host, node) => {
     const markers = node ? taskMarkerSpans(node) : [];
-    const covered = (slots) => markers.map(m => slots.some((s, i) => {
-      const half = (SHAPE[events[i].type] || { w: 36 }).w / 2;
-      const x = (s - 0.5) * host.w;
-      return Math.min(x + half, m.x1) - Math.max(x - half, m.x0) > MARKER_TOUCH;
-    }));
-    const now = covered(evenly);
     const order = [...events];
-    const slots = topEdgeSlots(order, host);
-    const then = covered(slots);
-    const better = fit(order, slots, host)
-      && then.every((c, i) => !c || now[i])
-      && then.filter(Boolean).length < now.filter(Boolean).length;
-    return better ? { order, slots } : { order: events, slots: evenly };
+    const target = topEdgeSlots(order, host);
+    const widest = Math.max(...events.map(ev => (SHAPE[ev.type] || { w: 36 }).w));
+    const slots = slotsClearOfMarkers(markers, evenly, target, host.w, widest);
+    return slots === evenly ? { order: events, slots } : { order, slots };
   };
 
   // Maps each placed event to its host. A Set of ids would be enough to know
@@ -3216,4 +3243,4 @@ function besideDistance(L, a, b, horizontal) {
   return Math.hypot(L.x - a.x, dy);
 }
 
-export { buildCoordinateMap, artifactRoom, artifactSize, artifactPartners, dataRefSlot, textAnnotationTextStyle, placeNodeLabels, placeNodeLabelsAvoidingFlows, nodeLabelCandidates, enforceOrthogonal, findNodeInAllProcesses, clipOrthogonal, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, unclearMessageFlowLabels, participantHeaders, participantOutlines, participantBoxes, computeSequenceFlowLabel, edgeLabelLayout, edgeLabelTextStyle, edgeLabelBox, labelBounds, placeEdgeLabel, labelHitsRoute, boxWithin, boxCrossesLines, innerLaneLines, flattenProcessNodes, flattenProcessEdges, messageFlowKey };
+export { buildCoordinateMap, artifactRoom, artifactSize, artifactPartners, dataRefSlot, textAnnotationTextStyle, placeNodeLabels, placeNodeLabelsAvoidingFlows, nodeLabelCandidates, slotsClearOfMarkers, enforceOrthogonal, findNodeInAllProcesses, clipOrthogonal, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, unclearMessageFlowLabels, participantHeaders, participantOutlines, participantBoxes, computeSequenceFlowLabel, edgeLabelLayout, edgeLabelTextStyle, edgeLabelBox, labelBounds, placeEdgeLabel, labelHitsRoute, boxWithin, boxCrossesLines, innerLaneLines, flattenProcessNodes, flattenProcessEdges, messageFlowKey };
