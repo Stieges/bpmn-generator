@@ -888,11 +888,16 @@ function placeNodeLabels(coords, lc) {
 // Node labels that keep clear of flows (layout.nodeLabelsAvoidFlows, on by default)
 // ─────────────────────────────────────────────────────────────────────
 
+/** Px between a boundary event's label beside it and the event, and between that label and the host. */
+const BESIDE_GAP = 4;
+
 /**
  * Where an event's or a gateway's label may go, in order of preference: below (the default box of
  * nodeLabelBox), above, right-below, left-below. Right-/left-below hang `layout.labelDistance` px
  * beside the node's vertical centre line, which is where a flow leaving or entering through the
- * bottom runs. Same box format as nodeLabelBox. Empty for a node without an external label, and
+ * bottom runs. A boundary event on its host's bottom edge has two more, left and right: beside its
+ * lower half, right under the host, where a lane border or a flow turning off just below the event
+ * does not reach. Same box format as nodeLabelBox. Empty for a node without an external label, and
  * for a data object or store, whose label never moves.
  */
 function nodeLabelCandidates(node, c, hostC = null) {
@@ -916,6 +921,10 @@ function nodeLabelCandidates(node, c, hostC = null) {
     { side: 'above', box: { x: cx - w / 2, y: c.y - LABEL_DISTANCE - h, w, h, lines } },
     { side: 'right-below', box: { x: cx + LABEL_DISTANCE, y: below.y, w, h, lines } },
     { side: 'left-below', box: { x: cx - LABEL_DISTANCE - w, y: below.y, w, h, lines } },
+    ...(hostC ? [
+      { side: 'left', box: { x: c.x - BESIDE_GAP - w, y: hostC.y + hostC.h + BESIDE_GAP, w, h, lines } },
+      { side: 'right', box: { x: c.x + c.w + BESIDE_GAP, y: hostC.y + hostC.h + BESIDE_GAP, w, h, lines } },
+    ] : []),
   ];
 }
 

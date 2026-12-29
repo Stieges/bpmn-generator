@@ -1,19 +1,19 @@
 {
   "all-element-classes.json × default": {
-    "xml": "d0a900e57ccf1a0b7c5776c477fd605b8eead5f2ede22d8a7eef438c6c49886a",
-    "svg": "e7d9d961d6e5016f99169e7385d2b5845b601b9a8f291f15b2e8abaffceb2b72"
+    "xml": "7b8a888dfe79cf6b542aa4454d997f48af1052a78cb8fc6390c503e090717e8a",
+    "svg": "fd838ccf5c6e993d35c845e0cea201835e5a47955899f6d3cb4eba7d8b96388e"
   },
   "all-element-classes.json × no-refine": {
-    "xml": "a4a8a1d33a207b012481492294cd25dcc45d5d68dfc2f08d5aa13506fa677d1e",
-    "svg": "390b01ba0b8795eb7b3a57f3c0361ecc05f044e6d0d11c42ada4dd80f38175d0"
+    "xml": "1ba928ef89432b4046064fde2c15b512852076e68c66d5b6fd1fa1eebf56eb9e",
+    "svg": "02d3de5bf2685995ced7285d06c787f467560afa76cb99613f98f1f2657b4627"
   },
   "all-element-classes.json × refine": {
-    "xml": "d0a900e57ccf1a0b7c5776c477fd605b8eead5f2ede22d8a7eef438c6c49886a",
-    "svg": "e7d9d961d6e5016f99169e7385d2b5845b601b9a8f291f15b2e8abaffceb2b72"
+    "xml": "7b8a888dfe79cf6b542aa4454d997f48af1052a78cb8fc6390c503e090717e8a",
+    "svg": "fd838ccf5c6e993d35c845e0cea201835e5a47955899f6d3cb4eba7d8b96388e"
   },
   "all-element-classes.json × refine+wrap": {
-    "xml": "d0a900e57ccf1a0b7c5776c477fd605b8eead5f2ede22d8a7eef438c6c49886a",
-    "svg": "e7d9d961d6e5016f99169e7385d2b5845b601b9a8f291f15b2e8abaffceb2b72"
+    "xml": "7b8a888dfe79cf6b542aa4454d997f48af1052a78cb8fc6390c503e090717e8a",
+    "svg": "fd838ccf5c6e993d35c845e0cea201835e5a47955899f6d3cb4eba7d8b96388e"
   },
   "artifacts-laneless-pool.json × default": {
     "xml": "c86e48f2eee66fd5c9c28964cfdc1b927f10c3057957f833a96413986d202413",
@@ -160,20 +160,20 @@
     "svg": "7195fdb10b75bb06587fd4fac27564a5c33a77237d2a48b8af56ee02cb996a11"
   },
   "example-rechnungspruefung.json × default": {
-    "xml": "1fef8f256b55f6bbef6446642f9ab7a1b335501838ce76a7bcf3aa5e88e0452b",
-    "svg": "f0c442c3eac5e6a3488560026e3f4f755d5259639c14bccc05c2113f93db6da5"
+    "xml": "f73a131c0dc214b12288a3aca4e65148071ed6d77cd684143940098957d2b3be",
+    "svg": "2d12789d98fdb2142ad4a4ebfb974378972f8b61bbc64b6633c330d38acb5ce7"
   },
   "example-rechnungspruefung.json × no-refine": {
     "xml": "8bfdfb84f854ee252f43596701ec9a3f378cfc5fc2aac844d533777dfe25e596",
     "svg": "90eda457e71ba6215dd4d3f1ce49bfc0b9b084a53adb1158855f1d88fc8ac247"
   },
   "example-rechnungspruefung.json × refine": {
-    "xml": "1fef8f256b55f6bbef6446642f9ab7a1b335501838ce76a7bcf3aa5e88e0452b",
-    "svg": "f0c442c3eac5e6a3488560026e3f4f755d5259639c14bccc05c2113f93db6da5"
+    "xml": "f73a131c0dc214b12288a3aca4e65148071ed6d77cd684143940098957d2b3be",
+    "svg": "2d12789d98fdb2142ad4a4ebfb974378972f8b61bbc64b6633c330d38acb5ce7"
   },
   "example-rechnungspruefung.json × refine+wrap": {
-    "xml": "1fef8f256b55f6bbef6446642f9ab7a1b335501838ce76a7bcf3aa5e88e0452b",
-    "svg": "f0c442c3eac5e6a3488560026e3f4f755d5259639c14bccc05c2113f93db6da5"
+    "xml": "f73a131c0dc214b12288a3aca4e65148071ed6d77cd684143940098957d2b3be",
+    "svg": "2d12789d98fdb2142ad4a4ebfb974378972f8b61bbc64b6633c330d38acb5ce7"
   },
   "example-schadenmeldung.json × default": {
     "xml": "b86d33a14dfbf01157ea11e489b5e3b2195fa28d81c983601b47b95ac0d9dbdb",
@@ -192,20 +192,20 @@
     "svg": "4ab97210e54427620ea4bc9c393116fe643a01ac8ea0206c2d1473c10bdf0898"
   },
   "example-urlaubsantrag.json × default": {
-    "xml": "b00df88e97ab7d4e0f8802c4a7714a42d6535e082e136edc74dd676615c456a3",
-    "svg": "0a6e21c90e009133ca4a84f7d0fe20f7e5eddc98df9a976d92e7aa021e15e734"
+    "xml": "84e57ea9ee271c684a87283ca81f56f95b8c88e075771a01c06ab75567b13e93",
+    "svg": "c4f684b08cc72c376091045989e315044c74f611c003a797609d3f7aaa9b3668"
   },
   "example-urlaubsantrag.json × no-refine": {
     "xml": "2d457cad262caf147f928b04b4021975e452a04ac1b3f5b85707c7e525249020",
     "svg": "91273930498bf510b3f41e6552b466117297d0187965b012566b1014e0fd2bd9"
   },
   "example-urlaubsantrag.json × refine": {
-    "xml": "b00df88e97ab7d4e0f8802c4a7714a42d6535e082e136edc74dd676615c456a3",
-    "svg": "0a6e21c90e009133ca4a84f7d0fe20f7e5eddc98df9a976d92e7aa021e15e734"
+    "xml": "84e57ea9ee271c684a87283ca81f56f95b8c88e075771a01c06ab75567b13e93",
+    "svg": "c4f684b08cc72c376091045989e315044c74f611c003a797609d3f7aaa9b3668"
   },
   "example-urlaubsantrag.json × refine+wrap": {
-    "xml": "b00df88e97ab7d4e0f8802c4a7714a42d6535e082e136edc74dd676615c456a3",
-    "svg": "0a6e21c90e009133ca4a84f7d0fe20f7e5eddc98df9a976d92e7aa021e15e734"
+    "xml": "84e57ea9ee271c684a87283ca81f56f95b8c88e075771a01c06ab75567b13e93",
+    "svg": "c4f684b08cc72c376091045989e315044c74f611c003a797609d3f7aaa9b3668"
   },
   "expanded-subprocess.json × default": {
     "xml": "0afdfd223c286cc9c4b10a3ef55839ef8a990a33f7e86210e7faf2657d7aa80e",

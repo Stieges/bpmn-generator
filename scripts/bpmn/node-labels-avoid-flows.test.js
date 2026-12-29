@@ -56,6 +56,19 @@ describe('nodeLabelCandidates', () => {
     expect(left.box).toMatchObject({ x: 25 - d - w, y: below.box.y, w, h });
     expect(new Set([below, above, right, left].map(k => k.box.lines))).toEqual(new Set([below.box.lines]));
   });
+  test('a boundary event on the bottom edge has two more, beside it right under the host', () => {
+    const node = { id: 'b', type: 'boundaryEvent', attachedTo: 'h', name: 'Late' };
+    const host = { x: 0, y: 0, w: 100, h: 80 };
+    const c = { x: 32, y: 62, w: 36, h: 36 };
+    const all = nodeLabelCandidates(node, c, host);
+    expect(all.map(k => k.side)).toEqual(['below', 'above', 'right-below', 'left-below', 'left', 'right']);
+    const [left, right] = all.slice(4);
+    expect(left.box.x + left.box.w).toBeLessThan(c.x);
+    expect(right.box.x).toBeGreaterThan(c.x + c.w);
+    for (const { box } of [left, right]) expect(box.y).toBeGreaterThan(host.y + host.h);
+    // On the top edge nothing is added.
+    expect(nodeLabelCandidates(node, { ...c, y: -18 }, host).map(k => k.side)).toEqual(['above', 'right-above', 'left-above']);
+  });
   test('a task, a nameless gateway and a data object have none', () => {
     const c = { x: 0, y: 0, w: 50, h: 50 };
     expect(nodeLabelCandidates({ type: 'task', name: 'A' }, c)).toEqual([]);
@@ -248,6 +261,21 @@ describe('placeNodeLabelsAvoidingFlows — on hand-built geometry', () => {
     expect(sideOf(lc, cm, 'b', placeNodeLabelsAvoidingFlows(cm, lc).b)).toBe('right-below');
   });
 
+  test('a boundary event with a lane border close below its host: the label goes beside it instead of on the border', () => {
+    const lc = { id: 'P', lanes: [{ id: 'A', name: 'A' }, { id: 'B', name: 'B' }],
+      nodes: [{ id: 'h', type: 'task', name: 'Work', lane: 'A' }, { id: 'b', type: 'boundaryEvent', attachedTo: 'h', name: 'Late', lane: 'A' },
+        { id: 't', type: 'task', lane: 'B' }], edges: [{ id: 'e', source: 'b', target: 't' }] };
+    const cm = withLabels({
+      coords: { h: { x: 100, y: 20, w: 100, h: 80 }, b: { x: 132, y: 82, w: 36, h: 36 }, t: { x: 300, y: 160, w: 100, h: 80 } },
+      edgeCoords: { e: [P(150, 118), P(150, 200), P(300, 200)] },
+      laneCoords: { A: { x: 30, y: 0, w: 500, h: 131 }, B: { x: 30, y: 131, w: 500, h: 144 } },
+      poolCoords: { _singlePool: { x: 0, y: 0, w: 530, h: 275 } },
+    }, lc);
+    const node = lc.nodes[1];
+    const box = placeNodeLabelsAvoidingFlows(cm, lc).b;
+    expect(nodeLabelCandidates(node, cm.coords.b, cm.coords.h).find(k => JSON.stringify(k.box) === JSON.stringify(box))?.side).toBe('left');
+  });
+
   test('an expanded subprocess wrapping the node and the candidate is no obstacle', () => {
     const { lc: inner, cm } = sf3();
     const lc = { id: 'P', nodes: [{ id: 'sp', type: 'subProcess', isExpanded: true, nodes: inner.nodes, edges: inner.edges }], edges: [] };
@@ -400,7 +428,7 @@ describe('placeNodeLabelsAvoidingFlows — in the pipeline', () => {
           // A boundary event on its host's top edge has its own candidate list, `above` first.
           const cands = nodeLabelCandidates(node, cm.coords[id], node.attachedTo ? cm.coords[node.attachedTo] : null);
           const side = cands.find(k => JSON.stringify(k.box) === JSON.stringify(L))?.side;
-          expect(`${f} ${id}: ${side}`).toMatch(/: (above|right-below|left-below|right-above|left-above)$/);
+          expect(`${f} ${id}: ${side}`).toMatch(/: (above|right-below|left-below|right-above|left-above|left|right)$/);
           expect(side).not.toBe(cands[0].side);
           expect(`${f} ${id}: ${Object.entries(cm.edgeCoords).filter(([, pts]) => labelHitsRoute(L, pts)).map(([k]) => k)}`).toBe(`${f} ${id}: `);
           const over = (b) => L.x < b.x + b.w && b.x < L.x + L.w && L.y < b.y + b.h && b.y < L.y + L.h;
