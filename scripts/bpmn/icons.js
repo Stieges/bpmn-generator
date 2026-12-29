@@ -18,6 +18,7 @@
 import { CLR } from './constants.js';
 import { esc } from '../shared/utils.js';
 import { scaledPath, num } from './pathmap.js';
+import { CONTAINER_TYPES } from './types.js';
 // A cycle with naming/index.js (it imports `inferEventMarker`): both sides use the other's binding
 // inside functions only, never while the module is evaluated.
 import { namingFor } from './naming/index.js';
@@ -192,8 +193,8 @@ function renderTaskIcon(type, node = {}, col) {
 // ─────────────────────────────────────────────────────────────────────
 
 const MARKER = {
-  SubProcessMarker: (w, h, o, p) => `<rect x="${num(w / 2 - 7.5)}" y="${num(h - 20)}" width="14" height="14" fill="${p.F}" stroke="${p.S}" stroke-width="1"/>`
-    + p.path(scaledPath('MARKER_SUB_PROCESS', { abspos: { x: w / 2 - 7.5, y: h - 20 } }), { fill: p.F }),
+  SubProcessMarker: (w, h, o, p) => `<rect x="${num(w / 2 + o.subProcess)}" y="${num(h - 20)}" width="14" height="14" fill="${p.F}" stroke="${p.S}" stroke-width="1"/>`
+    + p.path(scaledPath('MARKER_SUB_PROCESS', { abspos: { x: w / 2 + o.subProcess, y: h - 20 } }), { fill: p.F }),
   ParallelMarker: (w, h, o, p) => p.path(scaledPath('MARKER_PARALLEL', { abspos: { x: w / 2 + o.parallel, y: h - 20 } }), { fill: p.F }),
   SequentialMarker: (w, h, o, p) => p.path(scaledPath('MARKER_SEQUENTIAL', { abspos: { x: w / 2 + o.seq, y: h - 19 } }), { fill: p.F }),
   CompensationMarker: (w, h, o, p) => p.path(scaledPath('MARKER_COMPENSATION', { abspos: { x: w / 2 + o.compensation, y: h - 13 } }), { fill: p.F, sw: 1 }),
@@ -205,18 +206,29 @@ const MARKER_NAME = {
   SubProcessMarker: 'sub-process', ParallelMarker: 'parallel', SequentialMarker: 'sequential',
   CompensationMarker: 'compensation', LoopMarker: 'loop', AdhocMarker: 'adhoc',
 };
+/** Per marker: the key of its offset, and how far its symbol (pathmap.js) reaches from there in x. */
+const MARKER_X = {
+  SubProcessMarker: ['subProcess', 0, 14], ParallelMarker: ['parallel', 3, 9], SequentialMarker: ['seq', 0, 10],
+  CompensationMarker: ['compensation', 0, 14], LoopMarker: ['loop', -6.4, 6.4], AdhocMarker: ['adhoc', 0.8, 15.1],
+};
 
 /**
- * The bottom markers of a `w`×`h` activity, in bpmn-js's order and at its offsets
- * (`renderTaskMarkers`). `collapsed` adds the [+] of a collapsed subprocess, transaction or call
- * activity. Each marker is one `<g data-marker="…">`, bpmn-js's `data-marker` names.
- * `isAdHoc` draws the tilde although the XML cannot carry it yet (#99).
+ * Is an activity drawn closed, with the [+]: a subprocess, transaction, ad-hoc subprocess or call
+ * activity that is not expanded around content?
  */
-function renderTaskMarkers(node, w, h, { collapsed = false } = {}, col) {
-  const p = drawers(col);
+function isCollapsedActivity(node) {
+  return CONTAINER_TYPES.has(node.type) && !(node.isExpanded && node.nodes?.length);
+}
+
+/**
+ * The bottom markers of an activity, in bpmn-js's order, and their offsets from the middle of the
+ * bottom edge. The one list both the drawing (renderTaskMarkers) and the placement of boundary
+ * events (taskMarkerSpans) go by.
+ */
+function taskMarkers(node, collapsed) {
   const markers = collapsed ? ['SubProcessMarker'] : [];
   const o = collapsed
-    ? { seq: -21, parallel: -22, compensation: -25, loop: -18, adhoc: 10 }
+    ? { subProcess: -7.5, seq: -21, parallel: -22, compensation: -25, loop: -18, adhoc: 10 }
     : { seq: -5, parallel: -6, compensation: -7, loop: 0, adhoc: -8 };
   if (node.isCompensation) markers.push('CompensationMarker');
   if (node.isAdHoc) {
@@ -231,6 +243,30 @@ function renderTaskMarkers(node, w, h, { collapsed = false } = {}, col) {
     markers.push(loop === 'loop' ? 'LoopMarker' : loop === 'seq' ? 'SequentialMarker' : 'ParallelMarker');
   }
   if (markers.includes('CompensationMarker') && markers.length === 1) o.compensation = -8;
+  return { markers, o };
+}
+
+/**
+ * Where an activity's bottom markers are in x, as `{ name, x0, x1 }` in px from the middle of its
+ * bottom edge; `[]` for an activity without one.
+ */
+function taskMarkerSpans(node) {
+  const { markers, o } = taskMarkers(node, isCollapsedActivity(node));
+  return markers.map((m) => {
+    const [key, from, to] = MARKER_X[m];
+    return { name: MARKER_NAME[m], x0: o[key] + from, x1: o[key] + to };
+  });
+}
+
+/**
+ * The bottom markers of a `w`×`h` activity, in bpmn-js's order and at its offsets
+ * (`renderTaskMarkers`). `collapsed` adds the [+] of a collapsed subprocess, transaction or call
+ * activity. Each marker is one `<g data-marker="…">`, bpmn-js's `data-marker` names.
+ * `isAdHoc` draws the tilde although the XML cannot carry it yet (#99).
+ */
+function renderTaskMarkers(node, w, h, { collapsed = false } = {}, col) {
+  const p = drawers(col);
+  const { markers, o } = taskMarkers(node, collapsed);
   return markers.map((m) => `<g data-marker="${MARKER_NAME[m]}">${MARKER[m](w, h, o, p)}</g>`).join('');
 }
 const mi = (v) => (typeof v === 'string' ? v : v?.type);
@@ -298,6 +334,6 @@ function renderTextAnnotationShape(w, h, { sw = 2 } = {}, col) {
 }
 
 export {
-  renderEventMarker, inferEventMarker, markerOf, resolvedMarkerOf, renderTaskIcon, renderTaskMarkers, renderGatewaySymbol,
-  renderDataObjectShape, renderDataStoreShape, renderTextAnnotationShape,
+  renderEventMarker, inferEventMarker, markerOf, resolvedMarkerOf, renderTaskIcon, renderTaskMarkers, taskMarkerSpans, isCollapsedActivity,
+  renderGatewaySymbol, renderDataObjectShape, renderDataStoreShape, renderTextAnnotationShape,
 };

@@ -276,6 +276,23 @@ describe('placeNodeLabelsAvoidingFlows — on hand-built geometry', () => {
     expect(nodeLabelCandidates(node, cm.coords.b, cm.coords.h).find(k => JSON.stringify(k.box) === JSON.stringify(box))?.side).toBe('left');
   });
 
+  test('the place beside a boundary event is a last resort: a later label keeps the place it has among the others', () => {
+    // Every other place of "Late" is taken, so it may go beside its event. The place left of it is
+    // where the label of the reminder below, placed after it, belongs (above its event).
+    const lc = { id: 'P', nodes: [{ id: 'h', type: 'task', name: 'Fetch book' }, { id: 'b', type: 'boundaryEvent', attachedTo: 'h', name: 'Late' },
+      { id: 'r', type: 'intermediateCatchEvent', name: 'Reminder due' }, { id: 't', type: 'task' }, { id: 'u', type: 'task' }],
+    edges: [{ id: 'e', source: 'b', target: 't' }, { id: 'f', source: 'r', target: 'u' }] };
+    const cm = withLabels({
+      coords: { h: { x: 0, y: 0, w: 100, h: 80 }, b: { x: 32, y: 62, w: 36, h: 36 }, r: { x: -28, y: 105, w: 36, h: 36 },
+        t: { x: 200, y: 70, w: 100, h: 80 }, u: { x: 60, y: 200, w: 100, h: 80 } },
+      edgeCoords: { e: [P(50, 98), P(50, 115), P(200, 115)], other: [P(2, 115), P(50, 115)], f: [P(-10, 141), P(-10, 240), P(60, 240)] },
+    }, lc);
+    const labels = placeNodeLabelsAvoidingFlows(cm, lc);
+    const side = (id) => nodeLabelCandidates(lc.nodes.find(n => n.id === id), cm.coords[id], id === 'b' ? cm.coords.h : null)
+      .find(k => JSON.stringify(k.box) === JSON.stringify(labels[id]))?.side;
+    expect([side('r'), side('b')]).toEqual(['above', 'right']);
+  });
+
   test('an expanded subprocess wrapping the node and the candidate is no obstacle', () => {
     const { lc: inner, cm } = sf3();
     const lc = { id: 'P', nodes: [{ id: 'sp', type: 'subProcess', isExpanded: true, nodes: inner.nodes, edges: inner.edges }], edges: [] };
