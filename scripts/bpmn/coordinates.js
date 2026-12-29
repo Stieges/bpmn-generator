@@ -3,7 +3,7 @@
  * Translates raw ELK layout output into absolute coordinates for rendering.
  */
 
-import { isEvent, isGateway, isBoundaryEvent, isArtifact } from './types.js';
+import { isEvent, isGateway, isBoundaryEvent, isArtifact, CONTAINER_TYPES } from './types.js';
 import { SHAPE, LANE_HEADER_W, LANE_PADDING, LABEL_DISTANCE, EXTERNAL_LABEL_H, POOL_GAP, MESSAGE_FLOW_FAN, ARTIFACT_GAP } from './constants.js';
 import { CFG } from '../shared/utils.js';
 import { identifyHappyPathNodes, resolveLaneId, assignEdgeIds, flattenLanes, hasNestedLanes } from './topology.js';
@@ -2081,6 +2081,19 @@ function findNodeInAllProcesses(nodeId, processes) {
   return null;
 }
 
+/** Px from the middle of a host's bottom edge within which a boundary event's centre covers a marker there. */
+const MARKER_CLEARANCE = 25;
+
+/**
+ * Does an activity draw a marker at the middle of its bottom edge: the "+" of a collapsed container or
+ * call activity, loop, multi-instance, compensation, ad hoc? The same conditions as renderShape in svg.js.
+ */
+function hasBottomMarker(n) {
+  if (!n) return false;
+  const collapsed = (CONTAINER_TYPES.has(n.type) || n.type === 'callActivity') && !(n.isExpanded && n.nodes?.length);
+  return collapsed || !!(n.loopType || n.multiInstance || n.isCompensation || n.isAdHoc);
+}
+
 /**
  * Position boundary events on the border of their host activity.
  *
@@ -2101,7 +2114,10 @@ function findNodeInAllProcesses(nodeId, processes) {
  * host or target without a lane in a process that has lanes — because ELK's
  * positions there predate the restacking. An event without an outgoing
  * flow stays at the bottom. Several events
- * on one host are spread evenly across their side, each side on its own.
+ * on one host are spread evenly across their side, each side on its own. Where
+ * that would put one on the marker a host draws at the middle of its bottom edge
+ * (hasBottomMarker), the bottom uses the slots of the top edge, which leave the
+ * middle to something else.
  *
  * Mutates `coords` in place. Hosts without coordinates are skipped, which
  * leaves the boundary event unplaced rather than placing it at (0,0).
@@ -2182,7 +2198,10 @@ function placeBoundaryEvents(coords, allProcesses) {
     const sides = { top: [], bottom: [] };
     for (const ev of events) sides[sideFor(ev, host)].push(ev);
     for (const [side, onSide] of Object.entries(sides)) {
-      const slots = side === 'top' ? topEdgeSlots(onSide, host) : onSide.map((_, i) => (i + 1) / (onSide.length + 1));
+      const evenly = onSide.map((_, i) => (i + 1) / (onSide.length + 1));
+      // The middle of the bottom edge belongs to the marker of the host, where it has one.
+      const onMarker = hasBottomMarker(nodeById[hostId]) && evenly.some(s => Math.abs(s - 0.5) * host.w < MARKER_CLEARANCE);
+      const slots = side === 'top' || onMarker ? topEdgeSlots(onSide, host) : evenly;
       onSide.forEach((ev, i) => {
         const sz = SHAPE[ev.type] || { w: 36, h: 36 };
         coords[ev.id] = {
