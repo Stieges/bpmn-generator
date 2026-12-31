@@ -4386,6 +4386,25 @@ describe('cycleBreaking', () => {
   });
 });
 
+describe('Miragon flow sides in views', () => {
+  const view = {
+    view: 'miragon', version: '1.0',
+    layout: { miragonFlowSides: true, cycleBreaking: 'depth-first', sideBendBudget: 4 },
+  };
+
+  test('a rerouted return leaves its activity to the right', async () => {
+    const { exitSide } = await import('./bend-rule.js');
+    const { coordMap } = await runPipeline(loadFixture('fernleihe-schleife.json'), { view });
+    expect(exitSide(coordMap.edgeCoords.f11)).toBe('right');
+  }, 30_000);
+
+  test('a forward cross-lane route retains its left entry', async () => {
+    const { entrySide } = await import('./bend-rule.js');
+    const { coordMap } = await runPipeline(loadFixture('example-onboarding.json'), { view });
+    expect(entrySide(coordMap.edgeCoords.f510)).toBe('left');
+  }, 30_000);
+});
+
 describe('layerSpacing', () => {
   const view = { view: 'probe', version: '1.0', layout: { layerSpacing: 110 } };
   const xmlOf = async (opts) => (await runPipeline(loadFixture('simple-approval.json'), opts)).bpmnXml;

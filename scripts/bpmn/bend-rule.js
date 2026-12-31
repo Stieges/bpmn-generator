@@ -565,7 +565,7 @@ function analyticShapes(s, out, t, inn, limits) {
   return res;
 }
 
-function makeChecker(entry, entries, ctx, cfg, footprint = null) {
+function makeChecker(entry, entries, ctx, cfg, footprint, guardNeighbours) {
   const { limits, guards } = cfg;
   const curPts = entry.points;
   const sb = ctx.coords[entry.source], tb = ctx.coords[entry.target];
@@ -588,7 +588,7 @@ function makeChecker(entry, entries, ctx, cfg, footprint = null) {
     thru: through ? collinearOverlap(entry, curPts, through, limits.collinearPx) : 0,
     hug: laneLineHug(curPts, lines, limits.laneLineHugPx),
     cross: crossings(entry, curPts, entries),
-    neighbours: cfg.miragonFlowSides ? crossingsWithNeighbours(entry, curPts, entries) : 0,
+    neighbours: guardNeighbours ? crossingsWithNeighbours(entry, curPts, entries) : 0,
     over: collinearOverlap(entry, curPts, entries, limits.collinearPx),
     crowd: guards.crowding ? crowdPairs(entry, curPts, entries, limits.crowdingPx) : 0,
     side: guards.sideConflicts ? sideConflicts(entry, curPts, entries) : 0,
@@ -610,7 +610,7 @@ function makeChecker(entry, entries, ctx, cfg, footprint = null) {
     for (const s of S) for (const o of obstacles) if (!segmentClearOfBox(s, o, limits.shapeClearance)) return false;
     if (laneLineHug(pts, lines, limits.laneLineHugPx) > cur.hug + EPS) return false;
     if (crossings(entry, pts, entries) > cur.cross) return false;
-    if (cfg.miragonFlowSides && crossingsWithNeighbours(entry, pts, entries) > cur.neighbours) return false;
+    if (guardNeighbours && crossingsWithNeighbours(entry, pts, entries) > cur.neighbours) return false;
     if (collinearOverlap(entry, pts, entries, limits.collinearPx) > cur.over + EPS) return false;
     if (through && collinearOverlap(entry, pts, through, limits.collinearPx) > cur.thru + EPS) return false;
     if (guards.crowding && crowdPairs(entry, pts, entries, limits.crowdingPx) > cur.crowd) return false;
@@ -631,11 +631,11 @@ function makeChecker(entry, entries, ctx, cfg, footprint = null) {
  * `maxBends` instead, as { all: [{ pts, moved }] } or null, and asks the router even when an analytic
  * shape qualifies: the staircase with three bends that enters from the left is a router route.
  */
-function search(entry, entries, ctx, cfg, { maxBends = Infinity, targetSide = null, footprint = null, routeCache = null, allLevels = false } = {}) {
+function search(entry, entries, ctx, cfg, { maxBends = Infinity, targetSide = null, footprint = null, routeCache = null, allLevels = false, guardNeighbours = false } = {}) {
   const cur = entry.points;
   const curSegs = segsOf(cur);
   if (!curSegs.length) return null;
-  const { check, obstacles, sb, tb } = makeChecker(entry, entries, ctx, cfg, footprint);
+  const { check, obstacles, sb, tb } = makeChecker(entry, entries, ctx, cfg, footprint, guardNeighbours);
   const mfGuard = cfg.guards.messageFlowPorts;
   const centre = (b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
   const margin = cfg.limits.portCornerMarginPx;
@@ -694,7 +694,6 @@ function search(entry, entries, ctx, cfg, { maxBends = Infinity, targetSide = nu
 function resolveConfig(opts) {
   return {
     limits: bendRuleLimits(opts.limits),
-    miragonFlowSides: opts.miragonFlowSides === true,
     guards: { ...DEFAULT_GUARDS, ...(opts.guards ?? {}) },
     stubPx: CFG.layout?.endStubPx ?? 15,
     alongMinPx: CFG.layout?.alongOutlineMinPx ?? 5,
@@ -768,14 +767,17 @@ export function applyBendRule(coordMap, lc, opts = {}) {
       const curBends = bendCount(en.points), curPenalty = sidePenalty(en.points, en, ctx, preferences);
       const routeCache = skip ? memo.routes : null;
       const extraBends = extraSideBends(en, preferences, opts, budget);
-      const r = search(en, entries, ctx, cfg, { maxBends: curBends, footprint, routeCache });
+      const preference = preferences.get(en.id);
+      // Protect the detours from crossing a sibling without discarding existing forward routes.
+      const guardNeighbours = preference?.returns || preference?.bypass;
+      const r = search(en, entries, ctx, cfg, { maxBends: curBends, footprint, routeCache, guardNeighbours });
       let best = r && bestOf(r.cands, en);
       if (best && !(r.minBends < curBends || best.score[0] < curPenalty)) best = null;
       // A forward flow under a budget never trades a side for a bend.
       if (best && extraBends > 0 && best.score[0] > curPenalty) best = null;
       if (!best && extraBends > 0 && curPenalty > 0) {
         const cap = (opts.baseBends?.get(en.id) ?? curBends) + extraBends;
-        const wide = cap > curBends ? search(en, entries, ctx, cfg, { maxBends: cap, footprint, routeCache, allLevels: true }) : null;
+        const wide = cap > curBends ? search(en, entries, ctx, cfg, { maxBends: cap, footprint, routeCache, allLevels: true, guardNeighbours }) : null;
         best = wide && bestOf(wide.all.filter((c) => sidePenalty(c.pts, en, ctx, preferences) < curPenalty), en);
         opts.trace?.({ id: en.id, hadBase: r !== null, replaced: Boolean(best) });
       }
@@ -902,10 +904,11 @@ export function bendMetrics(coordMap, lc, opts = {}) {
     if (!inScope(en, ctx.coords)) continue;
     scope++;
     const bends = bendCount(en.points);
-    const r = search(en, entries, ctx, cfg, { maxBends: bends });
+    const preference = preferences.get(en.id);
+    const guardNeighbours = preference?.returns || preference?.bypass;
+    const r = search(en, entries, ctx, cfg, { maxBends: bends, guardNeighbours });
     const minBends = r ? Math.min(r.minBends, bends) : bends;
     // Bends the budget bought: every route with the fewest bends would face more ends against the flow.
-    const preference = preferences.get(en.id);
     const extraBends = extraSideBends(en, preferences, opts, budget);
     const bought = extraBends > 0 && r && bends > minBends
       && r.cands.every((c) => sidePenalty(c.pts, en, ctx, preferences) > sidePenalty(en.points, en, ctx, preferences));
@@ -913,7 +916,7 @@ export function bendMetrics(coordMap, lc, opts = {}) {
     let againstFlow = false;
     const targetSide = preference?.returns ? 'right' : 'left';
     if (hasFlowDirection(ctx, en.target) && entrySide(en.points) !== targetSide) {
-      againstFlow = !!search(en, entries, ctx, cfg, { maxBends: bends, targetSide });
+      againstFlow = !!search(en, entries, ctx, cfg, { maxBends: bends, targetSide, guardNeighbours });
     }
     avoidableBends += avoidable;
     if (avoidable) avoidableEdges++;
