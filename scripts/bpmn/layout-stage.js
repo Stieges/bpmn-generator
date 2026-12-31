@@ -118,14 +118,14 @@ async function layoutRun(lc, opts, refine, { shareBands, sideBendBudget, backEdg
   // messages sit next to each other; 'declared' keeps the input order.
   const poolOrder = opts.poolOrder ?? CFG.layout?.poolOrder ?? 'auto';
 
-  const { elkWrapping, cycleBreaking, layerSpacing } = opts;
+  const { elkWrapping, cycleBreaking, layerSpacing, crossLaneSinkOrdering } = opts;
   const reserveAttachedSpace = opts.reserveAttachedSpace === true;
   const allNodes = allProcesses.flatMap(p => flattenProcessNodes(p.nodes));
   let lowered = false;
   const layOut = async (containerRoom) => {
     for (const n of withoutLane) delete n.lane;
     const graph = logicCoreToElk(lc,
-      { elkWrapping, poolOrder, cycleBreaking, layerSpacing, reserveAttachedSpace, containerRoom, shareBands });
+      { elkWrapping, poolOrder, cycleBreaking, layerSpacing, crossLaneSinkOrdering, reserveAttachedSpace, containerRoom, shareBands });
     lowered ||= graph._sharedBands === true;
     const elkResult = await runElkLayout(graph);
     return { elkResult, coordMap: buildCoordinateMap(elkResult, lc, { relaid: containerRoom !== undefined }) };
