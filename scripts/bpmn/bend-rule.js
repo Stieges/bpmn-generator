@@ -617,7 +617,7 @@ function makeChecker(entry, entries, ctx, cfg, footprint, guardNeighbours) {
  * `maxBends` instead, as { all: [{ pts, moved }] } or null, and asks the router even when an analytic
  * shape qualifies: the staircase with three bends that enters from the left is a router route.
  */
-function search(entry, entries, ctx, cfg, { maxBends = Infinity, targetSide = null, footprint = null, routeCache = null, allLevels = false, guardNeighbours = false } = {}) {
+function search(entry, entries, ctx, cfg, { maxBends = Infinity, targetSide = null, footprint = null, routeCache = null, allLevels = false, guardNeighbours = false, forwardStaircase = false } = {}) {
   const cur = entry.points;
   const curSegs = segsOf(cur);
   if (!curSegs.length) return null;
@@ -645,7 +645,7 @@ function search(entry, entries, ctx, cfg, { maxBends = Infinity, targetSide = nu
   }
   // Keep the first vertical leg when it can turn into an approach from the left.
   // The obstacle router has one preferred route per pair of ports and can miss this corridor.
-  if (allLevels && maxBends >= 3 && !isGateway(ctx.typeOf[entry.target]) && entrySide(cur) !== 'left') {
+  if (forwardStaircase && maxBends >= 3 && !isGateway(ctx.typeOf[entry.target]) && entrySide(cur) !== 'left') {
     const source = sPorts[0];
     const x = tb.x - 2 * cfg.stubPx;
     if (source.dir[0] === 0 && x > source.p.x + cfg.stubPx) {
@@ -780,7 +780,10 @@ export function applyBendRule(coordMap, lc, opts = {}) {
       if (best && extraBends > 0 && best.score[0] > curPenalty) best = null;
       if (!best && extraBends > 0 && curPenalty > 0) {
         const cap = (opts.baseBends?.get(en.id) ?? curBends) + extraBends;
-        const wide = cap > curBends ? search(en, entries, ctx, cfg, { maxBends: cap, footprint, routeCache, allLevels: true, guardNeighbours }) : null;
+        const forwardStaircase = opts.miragonFlowSides === true && !preference?.returns && !preference?.bypass;
+        const wide = cap > curBends ? search(en, entries, ctx, cfg, {
+          maxBends: cap, footprint, routeCache, allLevels: true, guardNeighbours, forwardStaircase,
+        }) : null;
         best = wide && bestOf(wide.all.filter((c) => sidePenalty(c.pts, en, ctx, preferences) < curPenalty), en);
         opts.trace?.({ id: en.id, hadBase: r !== null, replaced: Boolean(best) });
       }

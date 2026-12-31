@@ -302,7 +302,8 @@ Set `layout.miragonFlowSides: true` in a view to prefer right-side re-entry for 
 into activities or events and vertical exits from gateways. A return flow can add up to six
 bends if the route clears the
 existing geometry guards. Pair this with `layout.cycleBreaking: "depth-first"` to lay out the
-forward path of a loop from left to right. The default is false.
+forward path of a loop from left to right. A positive `layout.sideBendBudget` also lets this view
+try a staircase into the left side of a forward target. The default is false.
 
 A view may also carry `hide` (format 2.x models only), which leaves steps out of the diagram: `/generate` and `/orchestrate` apply it, `/validate` accepts it and derives nothing from it, and a 1.x model refuses it with `view_error`. Its hints are `H22`, `H23` and `H24`, and the import notice of such a diagram is `N02` (see "Message codes" and `references/logic-core-schema.md`, "Hiding steps").
 
