@@ -77,7 +77,6 @@ import { isMainModule } from '../shared/entry-point.js';
 import { isEvent, isGateway } from '../bpmn/types.js';
 import { CFG } from '../shared/utils.js';
 import { flowMetrics, flowDirectionMetrics, sideMetrics, buildFlowContext } from './flow-metrics.mjs';
-import { crossingsWithNeighbours } from '../bpmn/edge-simplify.js';
 import { sideBendBudgetOf } from '../bpmn/bend-rule.js';
 import { loadView, resolveViewOptions } from '../shared/view.js';
 import { edgeLabelBox, labelHitsRoute, boxWithin, flattenProcessNodes } from '../bpmn/coordinates.js';
@@ -428,13 +427,6 @@ function alignabilityOf(edge, coords, ctx) {
 // Metrics over a coordMap-shaped {coords, edgeCoords} plus an edge list
 // ─────────────────────────────────────────────────────────────────────────
 
-function adjacentCrossings(edgeList, edgeCoords) {
-  const edges = edgeList.filter((e) => edgeCoords[e.id]?.length >= 2)
-    .map((e) => ({ ...e, points: edgeCoords[e.id] }));
-  return edges.reduce((count, edge, index) =>
-    count + crossingsWithNeighbours(edge, edge.points, edges.slice(index + 1)), 0);
-}
-
 function computeMetrics(coords, edgeCoords, edgeList, alignCtx) {
   const edges = edgeList
     .filter((e) => edgeCoords[e.id] && edgeCoords[e.id].length >= 2)
@@ -674,13 +666,11 @@ export async function measureLayout(input, opts = {}, lc = input) {
   const edgeList = collectAllEdges(lc);
   const cm = r.coordMap;
   const f = flowMetrics(cm, lc);
-  const { sideBendBudget: viewBudget, miragonFlowSides } = resolveViewOptions(opts.view == null ? null : loadView(opts.view), opts);
-  const sideBendBudget = sideBendBudgetOf(viewBudget);
+  const sideBendBudget = sideBendBudgetOf(resolveViewOptions(opts.view == null ? null : loadView(opts.view), opts).sideBendBudget);
   const diCodes = {};
   for (const i of r.diagnostics?.issues || []) diCodes[i.code] = (diCodes[i.code] || 0) + 1;
   return {
     crossings: computeMetrics(cm.coords, cm.edgeCoords, edgeList, buildAlignContext(lc)).crossings,
-    ...(miragonFlowSides && { adjacentCrossings: adjacentCrossings(edgeList, cm.edgeCoords) }),
     alongBorder: edgeEndsAlongBorder(cm.coords, cm.edgeCoords, edgeList),
     laneGaps: laneGaps(cm, lc),
     mfThroughNodes: messageFlowThroughNodes(cm, lc),
@@ -689,7 +679,7 @@ export async function measureLayout(input, opts = {}, lc = input) {
     labels: edgeLabelHits(cm, lc),
     flow: { hug: f.seq.laneLineHug, bendsMax: f.seq.bendsMax, crowd: f.seq.crowd.pairs, mfCrowd: f.mf.crowd.pairs,
       offOver5: f.seq.endOffOver5 + f.mf.endOffOver5, overlapLen: f.overlapLen },
-    direction: flowDirectionMetrics(cm, lc, { limits: { sideBendBudget }, backEdgeIds: backEdgeIdsOf(lc), miragonFlowSides }),
+    direction: flowDirectionMetrics(cm, lc, { limits: { sideBendBudget }, backEdgeIds: backEdgeIdsOf(lc) }),
     sides: sideMetrics(cm, lc),
     leftward: forwardLeftwardFlows(cm, lc),
     diCodes,

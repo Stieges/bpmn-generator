@@ -4317,39 +4317,6 @@ describe('CLI layout-switch flags', () => {
   }, 60_000);
 });
 
-const reviewLoop = () => ({
-  id: 'review_loop',
-  name: 'Review Loop',
-  lanes: [
-    { id: 'lane_author', name: 'Author' },
-    { id: 'lane_office', name: 'Review Office' },
-    { id: 'lane_reviewer', name: 'Reviewer' },
-  ],
-  nodes: [
-    { id: 'Start', type: 'startEvent', name: 'Start', lane: 'lane_office' },
-    { id: 'T21', type: 'userTask', name: 'Prepare Review', lane: 'lane_office' },
-    { id: 'T22', type: 'userTask', name: 'Verify Roster', lane: 'lane_author' },
-    { id: 'T23', type: 'userTask', name: 'Send Review Request', lane: 'lane_author' },
-    { id: 'T24', type: 'userTask', name: 'Collect Feedback', lane: 'lane_reviewer' },
-    { id: 'T25', type: 'userTask', name: 'Finalize Review', lane: 'lane_author' },
-    { id: 'GW', type: 'exclusiveGateway', name: 'Review closed?', lane: 'lane_author' },
-    { id: 'T26', type: 'userTask', name: 'Send Approval', lane: 'lane_author' },
-    { id: 'End', type: 'endEvent', name: 'End', lane: 'lane_author' },
-  ],
-  edges: [
-    { id: 'e0', source: 'Start', target: 'T21' },
-    { id: 'e1', source: 'T21', target: 'T22' },
-    { id: 'e2', source: 'T22', target: 'T23' },
-    { id: 'e3', source: 'T23', target: 'T24' },
-    { id: 'e4', source: 'T24', target: 'T25' },
-    { id: 'e5', source: 'T25', target: 'GW' },
-    { id: 'e6', source: 'GW', target: 'T26', label: 'Yes', isHappyPath: true },
-    { id: 'e7', source: 'GW', target: 'T21', label: 'Restart review' },
-    { id: 'e8', source: 'GW', target: 'T24', label: 'More feedback', isDefault: true },
-    { id: 'e9', source: 'T26', target: 'End' },
-  ],
-});
-
 describe('cycleBreaking', () => {
   const view = { view: 'probe', version: '1.0', layout: { cycleBreaking: 'depth-first' } };
   const xmlOf = async (name, opts) => (await runPipeline(loadFixture(name), opts)).bpmnXml;
@@ -4366,43 +4333,12 @@ describe('cycleBreaking', () => {
     expect(await xmlOf('example-schadenmeldung.json', { view, cycleBreaking: 'model-order-greedy' })).toBe(plain);
   });
 
-
-  test('two cross-lane returns keep the review gateway after its forward chain', async () => {
-    const { coordMap } = await runPipeline(reviewLoop(), { view: loadNamedView('schleifen-vorwaerts') });
-    const { coords, edgeCoords } = coordMap;
-    expect(coords.GW.x).toBeGreaterThan(coords.T25.x);
-    expect(coords.T26.x).toBeGreaterThan(coords.GW.x);
-    expect(coords.T21.x).toBeLessThan(coords.T25.x);
-    expect(coords.T24.x).toBeLessThan(coords.T25.x);
-    expect(edgeCoords.e7.length).toBeGreaterThan(1);
-    expect(edgeCoords.e8.length).toBeGreaterThan(1);
-  });
-
   test('two entries into the loop: schleifen-vorwaerts leaves no forward flow leftward', async () => {
     const lc = loadFixture('sichten/fernleihe-zwei-einstiege.json');
     const r = await runPipeline(structuredClone(lc), { view: loadNamedView('schleifen-vorwaerts') });
     expect(forwardLeftwardFlows(r.coordMap, lc)).toEqual([]);
     expect([...backEdgeIdsOf(lc)]).toEqual(['f11']);
   });
-});
-
-describe('Miragon flow sides in views', () => {
-  const view = {
-    view: 'miragon', version: '1.0',
-    layout: { miragonFlowSides: true, cycleBreaking: 'depth-first', sideBendBudget: 4 },
-  };
-
-  test('a rerouted return leaves its activity to the right', async () => {
-    const { exitSide } = await import('./bend-rule.js');
-    const { coordMap } = await runPipeline(loadFixture('fernleihe-schleife.json'), { view });
-    expect(exitSide(coordMap.edgeCoords.f11)).toBe('right');
-  }, 30_000);
-
-  test('a forward cross-lane route retains its left entry', async () => {
-    const { entrySide } = await import('./bend-rule.js');
-    const { coordMap } = await runPipeline(loadFixture('example-onboarding.json'), { view });
-    expect(entrySide(coordMap.edgeCoords.f510)).toBe('left');
-  }, 30_000);
 });
 
 describe('layerSpacing', () => {

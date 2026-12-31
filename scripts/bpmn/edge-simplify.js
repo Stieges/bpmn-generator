@@ -1420,7 +1420,7 @@ const LONG_BACK_EDGE_PX = 300;
  * segments counts (no shared end, no T-touch), which two flows of one gateway can only get by being
  * routed across each other: when snapGatewayTips hands one of them to a perpendicular vertex.
  */
-export function crossingsWithNeighbours(entry, points, others) {
+function crossingsWithNeighbours(entry, points, others) {
   let n = 0;
   const proper = (p1, p2, p3, p4) => {
     const o = [orientation(p1, p2, p3), orientation(p1, p2, p4), orientation(p3, p4, p1), orientation(p3, p4, p2)];
