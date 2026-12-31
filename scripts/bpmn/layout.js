@@ -9,7 +9,7 @@ import { artifactSize, artifactPartners, dataRefSlot } from './coordinates.js';
 import { CFG } from '../shared/utils.js';
 import { boundText } from '../shared/safe-text.js';
 import ELK from 'elkjs/lib/elk.bundled.js';
-import { preprocessLogicCore, assignEdgeIds, laneNestingDepth } from './topology.js';
+import { preprocessLogicCore, assignEdgeIds, flattenLanes, laneNestingDepth, resolveLaneId } from './topology.js';
 import { idMap } from '../shared/id-map.js';
 
 /**
@@ -26,10 +26,11 @@ function logicCoreToElk(lc, opts = {}) {
   // Decide if wrapping should be applied at the current subgraph level
   const wrappingOpts = resolveWrappingOpts(lc, opts);
   const layered = layeredOverrides(opts);
+  const crossLaneSinkOrdering = opts.crossLaneSinkOrdering === true;
 
   const graph = lc.pools && lc.pools.length > 0
-    ? buildMultiPoolElk(lc, wrappingOpts, dataRowsOf(lc), layered)
-    : buildSingleProcessElk(lc, wrappingOpts, dataRowsOf(lc), layered);
+    ? buildMultiPoolElk(lc, wrappingOpts, dataRowsOf(lc), layered, crossLaneSinkOrdering)
+    : buildSingleProcessElk(lc, wrappingOpts, dataRowsOf(lc), layered, crossLaneSinkOrdering);
   // Under the key, what hangs under a child is in that child's box, so the band only holds the rest.
   if (opts.reserveAttachedSpace === true) reserveAttachedSpace(graph, lc);
   else if (opts.shareBands !== false) shareArtifactBands(graph, lc);
@@ -251,7 +252,7 @@ function resolveWrappingOpts(lc, opts) {
   };
 }
 
-function buildSingleProcessElk(proc, wrappingOpts = {}, dataRows = dataRowsOf(proc), layered = {}) {
+function buildSingleProcessElk(proc, wrappingOpts = {}, dataRows = dataRowsOf(proc), layered = {}, crossLaneSinkOrdering = false) {
   const nodes = proc.nodes || [];
   const edges = proc.edges || [];
   const lanes = proc.lanes || [];
@@ -259,7 +260,7 @@ function buildSingleProcessElk(proc, wrappingOpts = {}, dataRows = dataRowsOf(pr
   const hasPools = lanes.length > 0;
 
   if (hasPools) {
-    return buildLanedProcessElk(proc, wrappingOpts, dataRows, layered);
+    return buildLanedProcessElk(proc, wrappingOpts, dataRows, layered, crossLaneSinkOrdering);
   }
 
   return {
@@ -299,10 +300,58 @@ function buildElkEdges(nodes, edges) {
     .map((e, i) => buildElkEdge(e, i));
 }
 
-function buildLanedProcessElk(proc, wrappingOpts = {}, dataRows = dataRowsOf(proc), layered = {}) {
+/**
+ * Order a split's links by the visual lane of their targets in the ELK graph only.
+ * The authored sequence-flow order still decides which flow is inferred to be the default.
+ * A terminal flow node reached through a handoff into the last lane without a start can share
+ * the last layer with end events. A node with an outgoing flow keeps ELK's normal layering.
+ */
+function crossLaneOrder(proc) {
+  const lanes = flattenLanes(proc.lanes).filter(lane => !lane.children?.length);
+  const nodes = proc.nodes ?? [];
+  const laneRank = new Map(lanes.map((lane, index) => [lane.id, index]));
+  const laneOf = new Map(nodes.map(node => [node.id, resolveLaneId(proc, node)]));
+  const gateways = new Set(nodes.filter(node => isGateway(node.type)).map(node => node.id));
+  const outgoing = new Map();
+  for (const edge of proc.edges ?? []) {
+    if (!outgoing.has(edge.source)) outgoing.set(edge.source, []);
+    outgoing.get(edge.source).push(edge);
+  }
+
+  const rank = (edge) => laneRank.get(laneOf.get(edge.target)) ?? Infinity;
+  const ordered = new Map();
+  for (const [source, edges] of outgoing) {
+    if (!gateways.has(source) || edges.length < 2) continue;
+    ordered.set(source, [...edges].sort((a, b) => rank(a) - rank(b)
+      || Number(Boolean(b.isHappyPath)) - Number(Boolean(a.isHappyPath))).values());
+  }
+  const edges = (proc.edges ?? []).map(edge => ordered.get(edge.source)?.next().value ?? edge);
+
+  const last = new Set();
+  const sinkLane = lanes.at(-1)?.id;
+  if (sinkLane === undefined || nodes.some(node => node.type === 'startEvent' && laneOf.get(node.id) === sinkLane)) {
+    return { edges, last };
+  }
+  const queue = (proc.edges ?? []).filter(({ source, target }) =>
+    laneRank.has(laneOf.get(source)) && laneOf.get(source) !== sinkLane && laneOf.get(target) === sinkLane)
+    .map(edge => edge.target);
+  const visited = new Set(queue);
+  for (let i = 0; i < queue.length; i++) {
+    const id = queue[i], outs = outgoing.get(id) ?? [];
+    if (!outs.length) last.add(id);
+    for (const { target } of outs) {
+      if (laneOf.get(target) !== sinkLane || visited.has(target)) continue;
+      visited.add(target);
+      queue.push(target);
+    }
+  }
+  return { edges, last };
+}
+
+function buildLanedProcessElk(proc, wrappingOpts = {}, dataRows = dataRowsOf(proc), layered = {}, crossLaneSinkOrdering = false) {
   const nodes = proc.nodes || [];
   const edges = proc.edges || [];
-  const lanes = proc.lanes || [];
+  const laneOrder = crossLaneSinkOrdering ? crossLaneOrder(proc) : null;
 
   // ═══════════════════════════════════════════════════════════════
   // FLAT LAYOUT APPROACH — one axis each:
@@ -324,7 +373,12 @@ function buildLanedProcessElk(proc, wrappingOpts = {}, dataRows = dataRowsOf(pro
     .map(n => buildElkNode(n, dataRows, layered));
 
   // ALL edges (intra-lane + cross-lane) in one flat list
-  const flatEdges = buildElkEdges(nodes, edges);
+  const flatEdges = buildElkEdges(nodes, laneOrder?.edges ?? edges);
+  if (laneOrder) {
+    for (const child of flatChildren) {
+      if (laneOrder.last.has(child.id)) child.properties['elk.layered.layerConstraint'] = 'LAST';
+    }
+  }
 
   return {
     id: 'pool',
@@ -346,7 +400,7 @@ function buildLanedProcessElk(proc, wrappingOpts = {}, dataRows = dataRowsOf(pro
   };
 }
 
-function buildMultiPoolElk(lc, wrappingOpts = {}, dataRows = dataRowsOf(lc), layered = {}) {
+function buildMultiPoolElk(lc, wrappingOpts = {}, dataRows = dataRowsOf(lc), layered = {}, crossLaneSinkOrdering = false) {
   const pools = lc.pools || [];
   const collapsedPools = lc.collapsedPools || [];
   const poolElkChildren = [];
@@ -359,7 +413,7 @@ function buildMultiPoolElk(lc, wrappingOpts = {}, dataRows = dataRowsOf(lc), lay
         // (it is also used as a standalone root). Spreading it after `id`
         // would give every laned pool the same ELK id and collapse them
         // onto identical coordinates.
-        ...buildLanedProcessElk(pool, wrappingOpts, dataRows, layered),
+        ...buildLanedProcessElk(pool, wrappingOpts, dataRows, layered, crossLaneSinkOrdering),
         id: pool.id,
         labels: [{ text: pool.name || pool.id }],
       });
