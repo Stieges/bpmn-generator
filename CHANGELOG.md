@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Of the shipped examples and fixtures none changes without a view. With `--view=lint-sauber` five change (`bibliothek-ausleihe-gemischt`, `example-bestellung-versand`, `example-onboarding`, `example-rechnungspruefung`, `raumbuchung-gemischt-parallel`), with `--view=explicit-joins` the three `example-` ones of these.
   - This holds for the pass itself, not for every number of the finished diagram: the later repair of flows that still have a finding sees the new docks and may choose another route, which can share a vertex with another flow or cross one more.
 
+### Security
+
+- Lockfile: `js-yaml` 4.3.2 → 4.3.3, for a high advisory (GHSA-2xrw-5p2q-h55j). It reaches the tree through Jest (dev only, not shipped). No source change.
+
 ## [4.1.0] - 2026-12-24
 
 New since 4.0.0: rule sets (switch rules, set severities and parameters, add data rules and language packs), the
