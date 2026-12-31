@@ -258,9 +258,10 @@ describe('the hints H15 to H18 together', () => {
     nodes.splice(nodes.length - 1, 0, {
       id: 'rt', type: 'receiveTask', name: 'Bestätigung empfangen', assignments: [{ type: 'D', actor: 'zahlung' }],
     });
-    const edges = base.edges.filter((e) => !(e.source === 'zahlen' && e.target === 'end'));
+    const edges = base.edges.filter((e) => !(e.source === 'zahlen' && e.target === 'end'))
+      .map(e => e.source === 'rueck' && e.target === 'zahlen' ? { ...e, isDefault: true } : e);
     edges.push({ source: 'zahlen', target: 'rt' }, { id: 'f_rt', source: 'rt', target: 'end' },
-      { id: 'f_loop', source: 'rueck', target: 'pruefen' });
+      { id: 'f_loop', source: 'rueck', target: 'pruefen', condition: 'Weitere Rückfrage nötig' });
     return {
       $schemaVersion: '2.0', catalog: 'bestellung-catalog.json',
       pools: [{ id: base.id, name: base.name, nodes, edges }],
