@@ -299,8 +299,8 @@ message names `/layout/sideBendBudget`. Over the example models, 2 and 4 gave th
 the value of the shipped view `seitenregel`.
 
 Set `layout.miragonFlowSides: true` in a view to prefer right-side re-entry for return flows
-into activities or events and vertical exits from gateways. A return flow can add up to six
-bends if the route clears the
+into activities or events, vertical gateway exits on return flows, and matching top or bottom
+tips for gateway bypasses. A return or bypass can add up to six bends if the route clears the
 existing geometry guards. Pair this with `layout.cycleBreaking: "depth-first"` to lay out the
 forward path of a loop from left to right. The default is false.
 

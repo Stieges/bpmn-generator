@@ -60,7 +60,8 @@
  * left in a turn of four bends round its own shapes.
  *
  * With miragonFlowSides, return flows prefer a vertical gateway exit and right-side re-entry
- * into an activity or event. A return flow may add up to six bends within the same guards.
+ * into an activity or event. A gateway bypass beside an alternate path through a step can
+ * choose matching vertical tips. Either may add up to six bends, within the same guards.
  *
  * Where it runs (layout-stage.js): after every pass that moves a shape or a route — lane compaction, its
  * re-route and the stuck-end pass — so it judges final geometry; before edge-label repair and
@@ -461,23 +462,36 @@ const MIRAGON_EXTRA_BENDS = 6;
 function sidePreferences(entries, ctx, opts) {
   const preferred = new Map();
   if (!opts.miragonFlowSides) return preferred;
+
+  const incoming = new Map(), outgoing = new Map();
   for (const edge of entries) {
-    preferred.set(edge.id, {
-      sourceGateway: !hasFlowDirection(ctx, edge.source),
-      targetGateway: !hasFlowDirection(ctx, edge.target),
-      returns: opts.backEdgeIds?.has(edge.id) ?? false,
-    });
+    if (!incoming.has(edge.target)) incoming.set(edge.target, []);
+    if (!outgoing.has(edge.source)) outgoing.set(edge.source, []);
+    incoming.get(edge.target).push(edge);
+    outgoing.get(edge.source).push(edge);
+  }
+  for (const edge of entries) {
+    const sourceGateway = !hasFlowDirection(ctx, edge.source);
+    const targetGateway = !hasFlowDirection(ctx, edge.target);
+    const returns = opts.backEdgeIds?.has(edge.id) ?? false;
+    const sourceBox = ctx.coords[edge.source], targetBox = ctx.coords[edge.target];
+    const aligned = sourceBox && targetBox && sourceBox.x < targetBox.x
+      && Math.abs(sourceBox.y + sourceBox.h / 2 - targetBox.y - targetBox.h / 2) < EPS;
+    const bypass = !returns && sourceGateway && targetGateway && aligned
+      && outgoing.get(edge.source).some((branch) => branch !== edge
+        && incoming.get(edge.target).some((join) => join !== edge && join.source === branch.target));
+    preferred.set(edge.id, { sourceGateway, targetGateway, returns, bypass });
   }
   return preferred;
 }
 
 function extraSideBends(entry, preferences, opts, forwardBudget) {
   const preference = preferences.get(entry.id);
-  if (preference?.returns) return MIRAGON_EXTRA_BENDS;
+  if (preference?.returns || preference?.bypass) return MIRAGON_EXTRA_BENDS;
   return opts.backEdgeIds?.has(entry.id) ? 0 : forwardBudget;
 }
 
-/** One penalty per end that faces against the flow, plus mismatched tips on a gateway return. */
+/** One penalty per end that faces against the flow, plus a mismatched bypass if enabled. */
 function sidePenalty(pts, entry, ctx, preferences) {
   const exit = exitSide(pts), enter = entrySide(pts);
   const preference = preferences.get(entry.id);
@@ -485,10 +499,10 @@ function sidePenalty(pts, entry, ctx, preferences) {
     return Number(hasFlowDirection(ctx, entry.target) && enter !== 'left')
       + Number(!ctx.attached.has(entry.source) && hasFlowDirection(ctx, entry.source) && exit !== 'right');
   }
-  const { sourceGateway, targetGateway, returns } = preference;
+  const { sourceGateway, targetGateway, returns, bypass } = preference;
   const wrongExit = sourceGateway ? (returns ? !isVerticalSide(exit) : exit === 'left') : exit !== 'right';
   const wrongEntry = targetGateway ? enter === (returns ? 'left' : 'right') : enter !== (returns ? 'right' : 'left');
-  const mismatchedTips = returns && sourceGateway && targetGateway;
+  const mismatchedTips = bypass || (returns && sourceGateway && targetGateway);
   return Number(!ctx.attached.has(entry.source) && wrongExit) + Number(wrongEntry)
     + Number(mismatchedTips && (!isVerticalSide(exit) || enter !== exit));
 }
@@ -714,7 +728,7 @@ function lexCompare(x, y) {
  * @param {object} [opts.limits] overrides of bendRuleLimits()
  * @param {Map<string, number>} [opts.baseBends] bends per edge id the side bend budget counts from (default: the current ones)
  * @param {Set<string>} [opts.backEdgeIds] structural return flows (topology.js backEdgeIdsOf)
- * @param {boolean} [opts.miragonFlowSides] prefer right-side re-entry on return flows
+ * @param {boolean} [opts.miragonFlowSides] prefer return-side and gateway-bypass docking
  * @param {object} [opts.guards] guards to switch off — tests only
  * @param {(event: { id: string, hadBase: boolean, replaced: boolean }) => void} [opts.trace] called for each
  *   flow the budget looks at; `hadBase`: a route with no more bends than now was admissible — tests only
@@ -755,7 +769,7 @@ export function applyBendRule(coordMap, lc, opts = {}) {
       const extraBends = extraSideBends(en, preferences, opts, budget);
       const preference = preferences.get(en.id);
       // Protect the detours from crossing a sibling without discarding existing forward routes.
-      const guardNeighbours = preference?.returns;
+      const guardNeighbours = preference?.returns || preference?.bypass;
       const r = search(en, entries, ctx, cfg, { maxBends: curBends, footprint, routeCache, guardNeighbours });
       let best = r && bestOf(r.cands, en);
       if (best && !(r.minBends < curBends || best.score[0] < curPenalty)) best = null;
@@ -891,7 +905,7 @@ export function bendMetrics(coordMap, lc, opts = {}) {
     scope++;
     const bends = bendCount(en.points);
     const preference = preferences.get(en.id);
-    const guardNeighbours = preference?.returns;
+    const guardNeighbours = preference?.returns || preference?.bypass;
     const r = search(en, entries, ctx, cfg, { maxBends: bends, guardNeighbours });
     const minBends = r ? Math.min(r.minBends, bends) : bends;
     // Bends the budget bought: every route with the fewest bends would face more ends against the flow.

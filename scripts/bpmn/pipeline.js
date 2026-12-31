@@ -248,7 +248,7 @@ function workflowNetStopLines(validation) {
  * @param {'model-order-greedy'|'depth-first'} [opts.cycleBreaking] - how ELK breaks cycles, on every process and expanded subprocess; normally set by a view (`layout.cycleBreaking`). Default: config.json -> elk.layered (model-order-greedy)
  * @param {number} [opts.layerSpacing] - px between two ELK layers, 20 to 400, on every process and expanded subprocess; normally set by a view (`layout.layerSpacing`). Default: config.json -> elk.layered (80)
  * @param {number} [opts.sideBendBudget] - bends a forward sequence flow may take beyond those it had before the bend rule, to leave right and enter left (bend-rule.js), 0 to 4; normally set by a view (`layout.sideBendBudget`). Default: config.json -> layout.bendRuleLimits.sideBendBudget (0)
- * @param {boolean} [opts.miragonFlowSides] - prefer right-side re-entry for return flows. Default: false
+ * @param {boolean} [opts.miragonFlowSides] - prefer right-side re-entry for return flows and matching vertical tips for gateway bypasses. Default: false
  * @param {boolean} [opts.reserveAttachedSpace] - the layout keeps room for the artifacts linked to a step (notes, data objects) and for the lower half of its boundary events, and a boundary flow drawn along its host's edge is re-routed (that part belongs to `foreignShapeRepair`); normally set by a view (`layout.reserveAttachedSpace`). Default: false
  * @param {string} [opts.mode='document'] - 'document' (IST, faithful) or 'optimize'/'soll' (enables the Optimization Advisory layer)
  * @param {string|object} [opts.ruleProfile] - Base rule profile (path or object); mode augments it
