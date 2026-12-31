@@ -606,6 +606,23 @@ function search(entry, entries, ctx, cfg, { maxBends = Infinity, targetSide = nu
       byLevel.get(b).push({ pts, moved: (s.moved ? 1 : 0) + (t.moved ? 1 : 0) });
     }
   }
+  // Keep the first vertical leg when it can turn into an approach from the left.
+  // The obstacle router has one preferred route per pair of ports and can miss this corridor.
+  if (allLevels && maxBends >= 3 && !isGateway(ctx.typeOf[entry.target]) && entrySide(cur) !== 'left') {
+    const source = sPorts[0];
+    const x = tb.x - 2 * cfg.stubPx;
+    if (source.dir[0] === 0 && x > source.p.x + cfg.stubPx) {
+      const corridorYs = new Set([cur[1].y, (sb.y + sb.h + tb.y) / 2, (sb.y + tb.y + tb.h) / 2]);
+      for (const target of tPorts.filter((port) => port.side === 'left')) {
+        for (const y of corridorYs) {
+          const pts = withoutCollinear([source.p, { x: source.p.x, y }, { x, y }, { x, y: target.p.y }, target.p]);
+          if (bendCount(pts) !== 3 || !check(pts, source.dir, target.dir)) continue;
+          if (!byLevel.has(3)) byLevel.set(3, []);
+          byLevel.get(3).push({ pts, moved: Number(target.moved) });
+        }
+      }
+    }
+  }
   const levels = [...byLevel.keys()].sort((a, b) => a - b);
   if (levels.length && !allLevels) return { minBends: levels[0], cands: byLevel.get(levels[0]) };
   const analytic = levels.flatMap((b) => byLevel.get(b));
