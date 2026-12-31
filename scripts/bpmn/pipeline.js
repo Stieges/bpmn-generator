@@ -40,7 +40,7 @@ import { resolvedSetOf } from '../shared/rule-profile.js';
 import { resolveRuleSet, profileOrRuleSet, ruleSetOptions, ruleSetFromFlags, fingerprintPart, RuleSetRejectedError } from '../shared/rule-sets.js';
 import { isArtifact } from './types.js';
 import { poolPrefix } from './pool-prefix.js';
-import { inferGatewayDirections, sortNodesTopologically, orderLanesByFlow, preprocessLogicCore, identifyHappyPathNodes, normalizeEdgeIds } from './topology.js';
+import { inferGatewayDirections, sortNodesTopologically, orderLanesByFlow, preprocessLogicCore, identifyHappyPathNodes, normalizeEdgeIds, implicitParallelSplits } from './topology.js';
 import { logicCoreToElk, runElkLayout } from './layout.js';
 import { buildCoordinateMap, enforceOrthogonal, clipOrthogonal, messageFlowKey } from './coordinates.js';
 import { checkDiagramIntegrity, formatDiWarnings, classifyUnavoidableDi05 } from './di-check.js';
@@ -381,6 +381,12 @@ async function runWithControls(logicCore, callerOpts, controls = null) {
   // Deep clone (no mutation of the caller's object) that also gives every id-less edge its id,
   // once, before validation, the net check and layout: nothing downstream invents one (#64).
   let lc = normalizeEdgeIds(source);
+
+  if (opts._strictCli) {
+    const splitErrors = implicitParallelSplits(lc).map((id) =>
+      `--strict: Node "${id}" has multiple unconditional outgoing flows. Use an explicit parallel gateway before those branches.`);
+    if (splitErrors.length) return blocked(splitErrors, undefined, v2 ? errorFindings(splitErrors) : undefined);
+  }
 
   // Decision tables into Business Rule Task documentation — only when the caller supplies the
   // decision models (cross/decision-doc.js). Text, never geometry; without `decisions` nothing
@@ -1090,6 +1096,7 @@ async function main() {
   // config.json -> visualRefinement decide. --wrap likewise only ever asks for wrapping; the
   // config default (layout.elkWrapping) decides otherwise.
   const refineOpts = {
+    ...(strict && { _strictCli: true }),
     ...(refine ? { visualRefinement: true } : noRefine ? { visualRefinement: false } : {}),
     ...(wrap ? { elkWrapping: 'auto' } : {}),
     ...switchOpts,
