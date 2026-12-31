@@ -507,3 +507,19 @@ describe('the memo: a flow that moves away frees another flow\'s straight route'
     expect(applyBendRule({ ...moved }, lc, { memo })).toEqual(want);
   });
 });
+
+describe('Miragon flow sides', () => {
+  test('a return can re-enter an activity from the right without changing the default rule', () => {
+    const lc = {
+      id: 'return', nodes: [{ id: 'a', type: 'task' }, { id: 'b', type: 'task' }],
+      edges: [{ id: 'back', source: 'b', target: 'a' }],
+    };
+    const cm = {
+      coords: { a: { x: 0, y: 10, w: 100, h: 80 }, b: { x: 300, y: 130, w: 100, h: 80 } },
+      edgeCoords: { back: [P(300, 170), P(258, 170), P(258, 50), P(100, 50)] },
+    };
+    const opts = { backEdgeIds: new Set(['back']) };
+    expect(entrySide(applyBendRule(cm, lc, opts).back)).toBe('bottom');
+    expect(entrySide(applyBendRule(cm, lc, { ...opts, miragonFlowSides: true }).back)).toBe('right');
+  });
+});
