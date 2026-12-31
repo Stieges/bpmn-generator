@@ -11,6 +11,7 @@ an IT system, or which BPMN construct fits a situation. The short version lives 
 - [Which construct when](#which-construct-when)
 - [Naming conventions per language](#naming-conventions-per-language)
 - [Long compound names](#long-compound-names)
+- [Practical pitfalls](#practical-pitfalls)
 
 ## How to advise
 
@@ -192,3 +193,43 @@ the label and the word; shortening the word helps as well.
 bpmn.io and the Camunda Modeler lay out a name themselves when they open the file, and may still cut
 a word there as before; a soft hyphen you wrote helps in them too, the hyphenation of the language
 does not (the generator keeps it out of the `.bpmn`).
+
+## Practical pitfalls
+
+Traps that surface when a real process is modelled, each reproduced with 4.1.0 and the unreleased
+changes after it. Commands run from `scripts/`: `node bpmn/pipeline.js <input.json> <out>`.
+
+- **A long backward edge can turn the layout around.** When "rework" returns to a step far upstream,
+  later steps can land left of the start and flows share lines, although `--strict` passes. Try
+  `--view=schleifen-vorwaerts` (the closing flow may run long), or break the edge with a **link event
+  pair**: an `intermediateThrowEvent` where the flow leaves, an `intermediateCatchEvent` with a flow
+  to the target, both with `"marker": "link"` and the same `linkName`. A matching pair passes
+  `--strict`. A short loop to the previous step keeps the reading direction.
+- **A backward edge into an AND split deadlocks.** The default run stays silent; the workflow-net
+  check (a rule set with `layers.workflow_net`, see `references/cli.md`) reports `Deadlock state
+  reachable`. `--view=lint-sauber` does not repair it: it draws a second AND join in front. Put an
+  **exclusive merge gateway before the split** and send both edges into it.
+- **`--drill-down` drops the roles.** A subprocess cannot have `lanes`; each sub-diagram is one pool
+  with a single lane named after the subprocess. For a detail model with roles, write a separate
+  Logic-Core. Without `"isExpanded": true` you get `1 parent + 0 subprocess diagram(s)` and exit 0.
+- **`--drill-down` ignores `--strict`.** It prints no rule or diagram warnings, writes the files and
+  exits 0 on a model that `--strict` refuses without it. Run it once with `--strict` and without
+  `--drill-down` first.
+- **A message flow from or to a subprocess is a spec warning**, one per flow; `--strict` refuses it.
+  Point the flow at a send/receive task or a message start/end event inside, or at a collapsed pool.
+  With `--drill-down`, a flow to a step inside is refused (`unknown source` or `unknown target`). If
+  an overview needs the flow on the subprocess, run without `--strict` and state the exception.
+- **Event names give markers.** Without a `language`, words such as "Frist", "Deadline", "message",
+  "error" or "cancel" mark **every** event type, so an end event "Order cancelled" gets a cancel
+  marker that BPMN allows only in a transaction. Declare `"language"` (keywords of that language,
+  legal places only, reported as `H10`) or set `"marker": "none"` on a plain event.
+- **IDs take no umlauts, spaces or dots** (`^[a-zA-Z_][a-zA-Z0-9_-]*$`; the schema gate stops the
+  run). Do not replace umlauts across the whole JSON: that hits `name` and `label` too.
+- **Message cycles cross a pool (DI05).** With A → B → C → A one flow passes the pool between, in any
+  order. A 1.x model then fails `--strict`: run without it and list the flows as an exception. A
+  format 2.x model passes and names them in hint `H15`.
+- **Associations sit at the top level of the Logic-Core**, next to `pools`; inside a pool the schema
+  gate refuses them. An expanded pool name over 25 characters draws M10.
+- **Look at the drawing.** `--strict` does not see flows lying on top of each other, and label hints
+  (`H16`, `H18`) never fail it. Open the SVG, or add `--png` (optional renderer, see
+  `references/cli.md`), after every change.
