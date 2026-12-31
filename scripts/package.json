@@ -1,6 +1,6 @@
 {
   "name": "bpmn-generator",
-  "version": "4.0.0-rc.2",
+  "version": "4.1.0",
   "description": "Enterprise BPMN 2.0 Generator — JSON Logic-Core → ElkJS Layout → OMG-compliant XML + SVG",
   "type": "module",
   "license": "MIT",
@@ -35,9 +35,13 @@
     "shared/",
     "config.json",
     "THIRD_PARTY_NOTICES.md",
+    "LICENSE",
     "agents/",
     "references/",
-    "!**/*.test.js"
+    "fonts/",
+    "!**/*.test.js",
+    "!evaluate-slm.js",
+    "!prepare-training-data.js"
   ],
   "exports": {
     ".": "./bpmn/pipeline.js",
@@ -50,27 +54,34 @@
     "generate": "node bpmn/pipeline.js",
     "test": "node --experimental-vm-modules node_modules/.bin/jest --no-cache",
     "docs-gate": "node ../.github/scripts/docs-gate.mjs",
+    "bench:stages": "node bench/stage-matrix.mjs",
     "build:skill": "node build-skill.mjs",
     "demo": "AUDIT_LOG_PATH=./audit/bpmn-generator.jsonl node http-server.js",
     "prepack": "node prepack-copy-references.mjs",
     "postpack": "node postpack-clean-references.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "bpmn-moddle": "^10.3.1",
     "dmn-moddle": "^12.2.1",
-    "elkjs": "^0.12.0"
+    "elkjs": "^0.12.1"
   },
   "devDependencies": {
     "@jest/globals": "^30.5.2",
     "bpmn-auto-layout": "^1.3.0",
+    "bpmnlint": "12.2.0",
     "jest": "^30.5.2"
   },
   "overrides": {
     "@istanbuljs/load-nyc-config": {
       "js-yaml": "^4.1.1"
-    }
+    },
+    "minimatch": "^11.0.1",
+    "cross-spawn": "^7.1.1"
+  },
+  "optionalDependencies": {
+    "@resvg/resvg-wasm": "2.6.2"
   }
 }

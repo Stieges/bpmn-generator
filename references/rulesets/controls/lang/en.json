@@ -1,0 +1,14 @@
+{
+  "language": "en",
+  "version": "4.1.0",
+  "add": {
+    "approvalWords": [
+      "approve",
+      "approval",
+      "authorize",
+      "authorise",
+      "authorization",
+      "authorisation"
+    ]
+  }
+}

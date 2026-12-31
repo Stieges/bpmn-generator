@@ -33,7 +33,9 @@
  *     (crowdingPx, as scripts/bench/flow-metrics.mjs counts it), hits on external node labels
  *     (coordMap.nodeLabels), side conflicts (in and out on the same side of a node), shared ports
  *     (two flows out of — or into — one gateway/event side, or one rectangle point), and overlap
- *     with the line a message flow will take at a message-flow node's centre;
+ *     with the line a message flow will take at a message-flow node's centre; in a process with
+ *     nested lanes also the collinear overlap with the flows it meets end to end — the ones that
+ *     leave its target or enter its source — taken on its own (see `through` in makeChecker);
  *  7. length at most lengthFactor × the current length + lengthSlackPx;
  *  8. at a node carrying a message flow, no NEW port on top or bottom — routeMessageFlows runs after
  *     this pass and docks there; this holds for projection ports as well.
@@ -49,7 +51,15 @@
  * each replacement lowers 3 × bends + side penalty of one edge and touches no other edge's, so it
  * ends — which makes it idempotent: a second run finds nothing to do.
  *
- * Where it runs (pipeline.js): after every pass that moves a shape or a route — lane compaction, its
+ * The side bend budget (bendRuleLimits.sideBendBudget, 0 as shipped) turns the order round for forward
+ * flows, the ones not in `backEdgeIds`: the sides first, then the bends. Such a flow may take up to
+ * that many bends more than `baseBends` gives it (its bends before the pass, so a second run of the
+ * pass adds none) for a lower side penalty, and it gives up no side for fewer bends. Every condition above
+ * holds for these routes too. Each replacement then lowers the pair (side penalty, bends) of that flow,
+ * so the pass still ends. A back edge keeps the rule above: with a budget it would leave right and enter
+ * left in a turn of four bends round its own shapes.
+ *
+ * Where it runs (layout-stage.js): after every pass that moves a shape or a route — lane compaction, its
  * re-route and the stuck-end pass — so it judges final geometry; before edge-label repair and
  * routeMessageFlows. Switched by layout.bendRule (default on).
  *
@@ -66,6 +76,8 @@ import { CFG } from '../shared/utils.js';
 // ten times slower under test than under node. Same object, so no behaviour change.
 const Math = globalThis.Math;
 import { isEvent, isGateway } from './types.js';
+import { hasNestedLanes, leafLaneBands } from './topology.js';
+import { idMap } from '../shared/id-map.js';
 
 const DEFAULT_LIMITS = Object.freeze({
   shapeClearance: 8,
@@ -79,6 +91,7 @@ const DEFAULT_LIMITS = Object.freeze({
   messageFlowLinePx: 3,
   collinearPx: 4,
   portCornerMarginPx: 15,
+  sideBendBudget: 0,
 });
 
 /**
@@ -93,6 +106,16 @@ const DEFAULT_GUARDS = Object.freeze({
 /** The limits in effect: config.json → layout.bendRuleLimits over the defaults, `over` last. */
 export function bendRuleLimits(over = {}) {
   return { ...DEFAULT_LIMITS, ...(CFG.layout?.bendRuleLimits ?? {}), ...over };
+}
+
+const MAX_SIDE_BEND_BUDGET = 4;
+/** The side bend budget in effect: `value`, or the configured one when it is undefined. */
+export function sideBendBudgetOf(value) {
+  const budget = value === undefined ? bendRuleLimits().sideBendBudget : value;
+  if (!Number.isInteger(budget) || budget < 0 || budget > MAX_SIDE_BEND_BUDGET) {
+    throw new RangeError(`sideBendBudget must be an integer from 0 to ${MAX_SIDE_BEND_BUDGET} (got ${typeof budget === 'number' ? budget : JSON.stringify(budget)})`);
+  }
+  return budget;
 }
 
 const EPS = 1e-6;
@@ -308,7 +331,9 @@ function sideConflicts(entry, pts, entries) {
  * 12.5 px apart, read as one bundle (rechnungspruefung, "Betrag über 10.000 EUR?") and put one
  * branch's label on the other's line; on a rectangle it is the endpoint itself (within collinearPx),
  * since two ports on one side of a task are fine. Flows in opposite directions on one side are
- * sideConflicts' business.
+ * sideConflicts' business. snapGatewayTips (edge-simplify.js), which runs after this pass, keeps the
+ * same reading: it separates the flows of one side onto different vertices, so this guard and that
+ * pass agree on what counts as one side.
  */
 function sharedPorts(entry, pts, entries, ctx, tolerance) {
   const same = (node, p, side, q, qSide) => (ctx.shapeOf(node) === 'rect'
@@ -368,7 +393,7 @@ export function sequenceFlowsOf(lc) {
 
 function buildContext(coordMap, lc) {
   const procs = lc.pools ? lc.pools : [lc];
-  const typeOf = {}, partOf = {}, attached = new Set(), expanded = new Set(), groups = new Set();
+  const typeOf = idMap(), partOf = idMap(), attached = new Set(), expanded = new Set(), groups = new Set();
   for (const p of procs) {
     const pid = p.id ?? '_singlePool';
     const walk = (nodes) => {
@@ -385,16 +410,20 @@ function buildContext(coordMap, lc) {
   for (const g of lc.groups || []) groups.add(g.id);
   const shapeOf = (id) => (isEvent(typeOf[id]) ? 'circle' : isGateway(typeOf[id]) ? 'diamond' : 'rect');
   // Region of each participant (its lane stack, else its pool body right of the header) and its inner lane lines.
-  const regionOf = {}, linesOf = {};
+  const regionOf = idMap(), linesOf = idMap(), nestedOf = idMap();
   for (const p of procs) {
     const pid = p.id ?? '_singlePool';
+    nestedOf[pid] = hasNestedLanes(p);
     const bands = (p.lanes || []).map((l) => coordMap.laneCoords?.[l.id]).filter(Boolean).sort((a, b) => a.y - b.y);
     const pc = coordMap.poolCoords?.[pid] ?? coordMap.poolCoords?._singlePool;
     if (bands.length) {
       const x = Math.min(...bands.map((b) => b.x)), y = bands[0].y;
       const last = bands[bands.length - 1];
       regionOf[pid] = { x, y, w: Math.max(...bands.map((b) => b.x + b.w)) - x, h: last.y + last.h - y };
-      linesOf[pid] = bands.slice(1).map((b) => b.y);
+      // Nested lanes: the region is the top-level stack as above, the lines are the leaf bands'.
+      linesOf[pid] = hasNestedLanes(p)
+        ? leafLaneBands(p, coordMap.laneCoords).sort((a, b) => a.y - b.y).slice(1).map((b) => b.y)
+        : bands.slice(1).map((b) => b.y);
     } else if (pc) {
       const hw = pc.laneHeaderWidth ?? 0;
       regionOf[pid] = { x: pc.x + hw, y: pc.y, w: pc.w - hw, h: pc.h };
@@ -403,7 +432,7 @@ function buildContext(coordMap, lc) {
   }
   const mfNodes = new Set((lc.messageFlows || []).flatMap((m) => [m.source, m.target]));
   const labelBoxes = Object.values(coordMap.nodeLabels ?? {});
-  return { coords: coordMap.coords, labelBoxes, mfNodes, typeOf, partOf, attached, expanded, groups, shapeOf, regionOf, linesOf };
+  return { coords: coordMap.coords, labelBoxes, mfNodes, typeOf, partOf, attached, expanded, groups, shapeOf, regionOf, linesOf, nestedOf };
 }
 
 function regionFor(entry, ctx) {
@@ -487,7 +516,7 @@ function analyticShapes(s, out, t, inn, limits) {
   return res;
 }
 
-function makeChecker(entry, entries, ctx, cfg) {
+function makeChecker(entry, entries, ctx, cfg, footprint = null) {
   const { limits, guards } = cfg;
   const curPts = entry.points;
   const sb = ctx.coords[entry.source], tb = ctx.coords[entry.target];
@@ -497,8 +526,17 @@ function makeChecker(entry, entries, ctx, cfg) {
   const obstacles = Object.entries(ctx.coords)
     .filter(([id, b]) => id !== entry.source && id !== entry.target && !ctx.groups.has(id) && !contains(b, sb) && !contains(b, tb))
     .map(([, b]) => b);
+  // Nested lanes only (a flat process runs without it): the flows this one meets end to end, i.e.
+  // those leaving its target or entering its source. The total in `over` lets a route trade overlap
+  // with one flow for more with another; with the taller, uncompacted bands of a nested process that
+  // trade made the flow into a task run on the very leg the task's outgoing flow leaves by, the
+  // arrow of one on the line of the other. Their share may not grow either.
+  const through = ctx.nestedOf[ctx.partOf[entry.source]]
+    ? entries.filter((o) => o.id !== entry.id && (o.source === entry.target || o.target === entry.source))
+    : null;
   const cur = {
     len: pathLen(curPts),
+    thru: through ? collinearOverlap(entry, curPts, through, limits.collinearPx) : 0,
     hug: laneLineHug(curPts, lines, limits.laneLineHugPx),
     cross: crossings(entry, curPts, entries),
     over: collinearOverlap(entry, curPts, entries, limits.collinearPx),
@@ -510,6 +548,7 @@ function makeChecker(entry, entries, ctx, cfg) {
   };
   // Cheap geometric tests first, the ones comparing against every other route last.
   const check = (pts, outDir, inDir) => {
+    if (footprint) addToFootprint(footprint, pts);
     if (!isOrthogonal(pts)) return false;
     const S = segsOf(pts);
     if (!S.length) return false;
@@ -522,6 +561,7 @@ function makeChecker(entry, entries, ctx, cfg) {
     if (laneLineHug(pts, lines, limits.laneLineHugPx) > cur.hug + EPS) return false;
     if (crossings(entry, pts, entries) > cur.cross) return false;
     if (collinearOverlap(entry, pts, entries, limits.collinearPx) > cur.over + EPS) return false;
+    if (through && collinearOverlap(entry, pts, through, limits.collinearPx) > cur.thru + EPS) return false;
     if (guards.crowding && crowdPairs(entry, pts, entries, limits.crowdingPx) > cur.crowd) return false;
     if (guards.sideConflicts && sideConflicts(entry, pts, entries) > cur.side) return false;
     if (guards.sharedPorts && sharedPorts(entry, pts, entries, ctx, limits.collinearPx) > cur.ports) return false;
@@ -536,12 +576,15 @@ function makeChecker(entry, entries, ctx, cfg) {
  * Admissible routes for one edge at the lowest bend count found, at most `maxBends`: the analytic
  * 0/1/2-bend shapes first, the orthogonal router only when none of them qualifies. `targetSide`
  * restricts the target port to one entry side. Returns { minBends, cands: [{ pts, moved }] } or null.
+ * With `allLevels` (the side bend budget) it returns the admissible routes of every bend count up to
+ * `maxBends` instead, as { all: [{ pts, moved }] } or null, and asks the router even when an analytic
+ * shape qualifies: the staircase with three bends that enters from the left is a router route.
  */
-function search(entry, entries, ctx, cfg, { maxBends = Infinity, targetSide = null } = {}) {
+function search(entry, entries, ctx, cfg, { maxBends = Infinity, targetSide = null, footprint = null, routeCache = null, allLevels = false } = {}) {
   const cur = entry.points;
   const curSegs = segsOf(cur);
   if (!curSegs.length) return null;
-  const { check, obstacles, sb, tb } = makeChecker(entry, entries, ctx, cfg);
+  const { check, obstacles, sb, tb } = makeChecker(entry, entries, ctx, cfg, footprint);
   const mfGuard = cfg.guards.messageFlowPorts;
   const centre = (b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
   const margin = cfg.limits.portCornerMarginPx;
@@ -564,20 +607,33 @@ function search(entry, entries, ctx, cfg, { maxBends = Infinity, targetSide = nu
     }
   }
   const levels = [...byLevel.keys()].sort((a, b) => a - b);
-  if (levels.length) return { minBends: levels[0], cands: byLevel.get(levels[0]) };
-  if (maxBends <= 2 || !cfg.router) return null;
+  if (levels.length && !allLevels) return { minBends: levels[0], cands: byLevel.get(levels[0]) };
+  const analytic = levels.flatMap((b) => byLevel.get(b));
+  if (maxBends <= 2 || !cfg.router) return analytic.length ? { all: analytic } : null;
 
   const routed = [];
   for (const s of sPorts) for (const t of tPorts) {
     const s1 = { x: s.p.x + s.dir[0] * cfg.stubPx, y: s.p.y + s.dir[1] * cfg.stubPx };
     const e1 = { x: t.p.x - t.dir[0] * cfg.stubPx, y: t.p.y - t.dir[1] * cfg.stubPx };
-    const mid = routeAroundObstacles(s1, dirName(s.dir), e1, dirName(t.dir), [...obstacles, sb, tb],
-      { maxGridPoints: cfg.routerMaxGridPoints });
+    // The router sees node boxes only, never another route: its answer for one flow and one pair of
+    // ports holds for as long as the boxes do (routeCache, kept with the memo of applyBendRule).
+    const key = routeCache && JSON.stringify([entry.source, entry.target, s1, dirName(s.dir), e1, dirName(t.dir)]);
+    let mid;
+    if (routeCache?.has(key)) mid = routeCache.get(key)?.map((q) => ({ ...q })) ?? null;
+    else {
+      mid = routeAroundObstacles(s1, dirName(s.dir), e1, dirName(t.dir), [...obstacles, sb, tb],
+        { maxGridPoints: cfg.routerMaxGridPoints });
+      routeCache?.set(key, mid && mid.map((q) => ({ ...q })));
+    }
     if (!mid) continue;
     const pts = withoutCollinear([s.p, ...mid, t.p]);
     const b = bendCount(pts);
     if (b > maxBends || !check(pts, s.dir, t.dir)) continue;
     routed.push({ pts, b, moved: (s.moved ? 1 : 0) + (t.moved ? 1 : 0) });
+  }
+  if (allLevels) {
+    const all = [...analytic, ...routed.map(({ pts, moved }) => ({ pts, moved }))];
+    return all.length ? { all } : null;
   }
   if (!routed.length) return null;
   const m = Math.min(...routed.map((r) => r.b));
@@ -619,49 +675,163 @@ function lexCompare(x, y) {
  * @param {object[]} [opts.edges] the sequence flows to consider, in order (default: every one of `lc`)
  * @param {Set<string>} [opts.skipIds] edge ids never touched and never counted (associations)
  * @param {object} [opts.limits] overrides of bendRuleLimits()
+ * @param {Map<string, number>} [opts.baseBends] bends per edge id the side bend budget counts from (default: the current ones)
+ * @param {Set<string>} [opts.backEdgeIds] the edges the side bend budget leaves out (topology.js backEdgeIdsOf)
  * @param {object} [opts.guards] guards to switch off — tests only
+ * @param {(event: { id: string, hadBase: boolean, replaced: boolean }) => void} [opts.trace] called for each
+ *   flow the budget looks at; `hadBase`: a route with no more bends than now was admissible — tests only
+ * @param {object|false} [opts.memo] an object kept across calls on the same layout (start with `{}`):
+ *   searches that cannot have a different answer since the last call are skipped (see below);
+ *   `false` runs every search — the reference the skip is tested against
  */
 export function applyBendRule(coordMap, lc, opts = {}) {
   const cfg = resolveConfig(opts);
   const ctx = buildContext(coordMap, lc);
   const entries = entriesOf(coordMap, opts.edges ?? sequenceFlowsOf(lc), opts.skipIds ?? new Set());
+  const budget = cfg.limits.sideBendBudget;
+  // opts.memo false: every search runs (tests compare against it); anything else skips, see below.
+  const skip = opts.memo !== false;
+  const memo = openMemo(opts.memo || {}, coordMap, lc, opts, entries, budget);
+  const reach = Math.max(cfg.limits.crowdingPx, cfg.limits.collinearPx) + 1;
   const changed = new Map();
+  /** The preferred route of `cands`: side penalty, bends, then the ties (file head, "Choice"); null for none. */
+  const bestOf = (cands, en) => cands.map((c) => {
+    const S = segsOf(c.pts), a = c.pts[0], z = c.pts[c.pts.length - 1];
+    let offCentre = 0;
+    if (S.length === 3) {
+      const m = S[1];
+      offCentre = Math.abs(m[0].x - m[1].x) < EPS ? Math.abs(m[0].x - (a.x + z.x) / 2) : Math.abs(m[0].y - (a.y + z.y) / 2);
+    }
+    return { pts: c.pts, score: [sidePenalty(c.pts, en, ctx), bendCount(c.pts), crossings(en, c.pts, entries), c.moved, Math.round(pathLen(c.pts)), offCentre] };
+  }).sort((x, y) => lexCompare(x.score, y.score))[0] ?? null;
   let progress = true;
   while (progress) {
     progress = false;
     for (const en of entries) {
       if (!inScope(en, ctx.coords)) continue;
+      if (skip && unaffected(memo, en, reach)) continue;
+      const footprint = footprintOf(en.points);
       const curBends = bendCount(en.points), curPenalty = sidePenalty(en.points, en, ctx);
-      const r = search(en, entries, ctx, cfg, { maxBends: curBends });
-      if (!r) continue;
-      const scored = r.cands.map((c) => {
-        const S = segsOf(c.pts), a = c.pts[0], z = c.pts[c.pts.length - 1];
-        let offCentre = 0;
-        if (S.length === 3) {
-          const m = S[1];
-          offCentre = Math.abs(m[0].x - m[1].x) < EPS ? Math.abs(m[0].x - (a.x + z.x) / 2) : Math.abs(m[0].y - (a.y + z.y) / 2);
-        }
-        return { pts: c.pts, score: [sidePenalty(c.pts, en, ctx), crossings(en, c.pts, entries), c.moved, Math.round(pathLen(c.pts)), offCentre] };
-      });
-      scored.sort((x, y) => lexCompare(x.score, y.score));
-      const best = scored[0];
-      if (r.minBends < curBends || (r.minBends === curBends && best.score[0] < curPenalty)) {
+      const routeCache = skip ? memo.routes : null;
+      const forward = budget > 0 && !opts.backEdgeIds?.has(en.id);
+      const r = search(en, entries, ctx, cfg, { maxBends: curBends, footprint, routeCache });
+      let best = r && bestOf(r.cands, en);
+      if (best && !(r.minBends < curBends || best.score[0] < curPenalty)) best = null;
+      // A forward flow under a budget never trades a side for a bend.
+      if (best && forward && best.score[0] > curPenalty) best = null;
+      if (!best && forward && curPenalty > 0) {
+        const cap = (opts.baseBends?.get(en.id) ?? curBends) + budget;
+        const wide = cap > curBends ? search(en, entries, ctx, cfg, { maxBends: cap, footprint, routeCache, allLevels: true }) : null;
+        best = wide && bestOf(wide.all.filter((c) => sidePenalty(c.pts, en, ctx) < curPenalty), en);
+        opts.trace?.({ id: en.id, hadBase: r !== null, replaced: Boolean(best) });
+      }
+      if (best) {
+        logChange(memo, en, en.points, best.pts);
+        memo.evals.delete(en.id);
         en.points = best.pts;
         changed.set(en.id, best.pts);
         progress = true;
-      }
+      } else memo.evals.set(en.id, { sig: sigOf(en.points), fp: footprint, logLen: memo.log.length });
     }
   }
+  closeMemo(memo, entries);
   if (!changed.size) return coordMap.edgeCoords;
-  const out = { ...coordMap.edgeCoords };
+  const out = idMap(coordMap.edgeCoords);
   for (const [id, p] of changed) out[id] = p;
   return out;
+}
+
+// ── Skipping a search whose answer cannot have changed ─────────────────────────────────────────
+//
+// A search for one flow reads the other flows in exactly these ways (makeChecker, the score):
+// segment intersections (crossings), parallel segments closer than collinearPx (collinearOverlap)
+// or crowdingPx (crowdPairs), and, at a node the two flows share, the other flow's end there — its
+// point and the side it runs through (sideConflicts, sharedPorts). Everything else it reads — node
+// boxes, lanes, node labels, the configuration — is fixed while the routes change. So when a
+// flow's search found nothing better, and since then only flows changed whose ends at a node it
+// shares stayed put and whose old and new segments all stay more than `reach` px clear of every
+// segment that search looked at (its footprint: the current route and every candidate checked),
+// the search would run on the same inputs and find nothing better again: it is skipped. That holds
+// from one sweep to the next and, through `opts.memo`, from one call to the next on the same layout
+// (the pipeline's rerun after snapGatewayTips, which moves a few gateway flows). The routes come out
+// the same as without the skip; only searches that cannot change them are left out. The wider search of
+// the side bend budget writes into the same footprint, so all of this holds for it as well.
+
+const sigOf = (pts) => JSON.stringify(pts);
+function footprintOf(pts) {
+  const fp = { box: { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, segs: [] };
+  addToFootprint(fp, pts);
+  return fp;
+}
+function addToFootprint(fp, pts) {
+  const b = fp.box;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    if (p.x < b.x0) b.x0 = p.x;
+    if (p.x > b.x1) b.x1 = p.x;
+    if (p.y < b.y0) b.y0 = p.y;
+    if (p.y > b.y1) b.y1 = p.y;
+    if (i) {
+      const q = pts[i - 1];
+      fp.segs.push({ x0: Math.min(p.x, q.x), y0: Math.min(p.y, q.y), x1: Math.max(p.x, q.x), y1: Math.max(p.y, q.y) });
+    }
+  }
+}
+const boxesMeet = (a, b, d) => a.x0 - d <= b.x1 && b.x0 - d <= a.x1 && a.y0 - d <= b.y1 && b.y0 - d <= a.y1;
+const samePt = (p, q) => p.x === q.x && p.y === q.y;
+
+/** The memo for this call: emptied when the layout it was filled on differs (boxes, lanes, node
+ *  labels, options, the set of flows, under a side bend budget its base bends and back edges); every
+ *  route that differs from what the last call left is logged as a change. */
+function openMemo(memo, coordMap, lc, opts, entries, budget) {
+  const key = JSON.stringify([coordMap.coords, coordMap.laneCoords ?? null, coordMap.poolCoords ?? null,
+    coordMap.nodeLabels ?? null, opts.limits ?? null, opts.guards ?? null, entries.map((e) => e.id),
+    CFG.layout?.orthogonalRouterEnabled ?? null, CFG.layout?.orthogonalRouterMaxGridPoints ?? null, CFG.layout?.endStubPx ?? null,
+    budget > 0 ? [budget, [...(opts.baseBends ?? [])], [...(opts.backEdgeIds ?? [])]] : null]);
+  if (memo.key !== key || memo.lc !== lc) {
+    memo.key = key; memo.lc = lc;
+    memo.evals = new Map(); memo.log = []; memo.seen = new Map(); memo.routes = new Map();
+  }
+  for (const en of entries) {
+    const prev = memo.seen.get(en.id);
+    if (prev && prev.sig !== sigOf(en.points)) logChange(memo, en, prev.pts, en.points);
+  }
+  return memo;
+}
+function closeMemo(memo, entries) {
+  memo.seen = new Map(entries.map((en) => [en.id, { pts: en.points, sig: sigOf(en.points) }]));
+}
+function logChange(memo, en, before, after) {
+  const fp = footprintOf(before);
+  addToFootprint(fp, after);
+  memo.log.push({
+    id: en.id, source: en.source, target: en.target, fp,
+    startMoved: !samePt(before[0], after[0]) || exitSide(before) !== exitSide(after),
+    endMoved: !samePt(before[before.length - 1], after[after.length - 1]) || entrySide(before) !== entrySide(after),
+  });
+}
+function unaffected(memo, en, reach) {
+  const rec = memo.evals.get(en.id);
+  if (!rec || rec.sig !== sigOf(en.points)) return false;
+  const at = (node) => node === en.source || node === en.target;
+  for (let i = rec.logLen; i < memo.log.length; i++) {
+    const c = memo.log[i];
+    if (c.id === en.id || (at(c.source) && c.startMoved) || (at(c.target) && c.endMoved)) return false;
+    if (!boxesMeet(c.fp.box, rec.fp.box, reach)) continue;
+    for (const s of c.fp.segs) {
+      if (!boxesMeet(s, rec.fp.box, reach)) continue;
+      for (const q of rec.fp.segs) if (boxesMeet(s, q, reach)) return false;
+    }
+  }
+  return true;
 }
 
 /**
  * The measure, on any coordMap (the final one included): per sequence flow the current bends, the
  * fewest bends of an admissible route, and whether it enters an activity/event against the flow
- * although an admissible left entry with no more bends exists.
+ * although an admissible left entry with no more bends exists. Under a side bend budget
+ * (`opts.limits.sideBendBudget`, with `opts.backEdgeIds` left out of it) up to that many bends of a
+ * flow are not avoidable where every route with the fewest bends would give up a side.
  *
  * @returns {{ scope: number, avoidableBends: number, avoidableEdges: number, againstFlowEntries: number,
  *   perEdge: Object<string, { bends: number, minBends: number, entry: string|null, againstFlow: boolean }> }}
@@ -670,7 +840,8 @@ export function bendMetrics(coordMap, lc, opts = {}) {
   const cfg = resolveConfig(opts);
   const ctx = buildContext(coordMap, lc);
   const entries = entriesOf(coordMap, opts.edges ?? sequenceFlowsOf(lc), opts.skipIds ?? new Set());
-  const perEdge = {};
+  const budget = cfg.limits.sideBendBudget;
+  const perEdge = idMap();
   let scope = 0, avoidableBends = 0, avoidableEdges = 0, againstFlowEntries = 0;
   for (const en of entries) {
     if (!inScope(en, ctx.coords)) continue;
@@ -678,12 +849,16 @@ export function bendMetrics(coordMap, lc, opts = {}) {
     const bends = bendCount(en.points);
     const r = search(en, entries, ctx, cfg, { maxBends: bends });
     const minBends = r ? Math.min(r.minBends, bends) : bends;
+    // Bends the budget bought: every route with the fewest bends would face more ends against the flow.
+    const bought = budget > 0 && r && bends > minBends && !opts.backEdgeIds?.has(en.id)
+      && r.cands.every((c) => sidePenalty(c.pts, en, ctx) > sidePenalty(en.points, en, ctx));
+    const avoidable = Math.max(0, bends - minBends - (bought ? budget : 0));
     let againstFlow = false;
     if (hasFlowDirection(ctx, en.target) && entrySide(en.points) !== 'left') {
       againstFlow = !!search(en, entries, ctx, cfg, { maxBends: bends, targetSide: 'left' });
     }
-    avoidableBends += bends - minBends;
-    if (bends > minBends) avoidableEdges++;
+    avoidableBends += avoidable;
+    if (avoidable) avoidableEdges++;
     if (againstFlow) againstFlowEntries++;
     perEdge[en.id] = { bends, minBends, entry: entrySide(en.points), againstFlow };
   }

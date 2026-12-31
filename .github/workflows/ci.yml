@@ -39,6 +39,15 @@ jobs:
       - name: Install xmllint
         run: sudo apt-get update && sudo apt-get install -y libxml2-utils
 
+      - name: Cache BPMN XSD
+        uses: actions/cache@v4
+        with:
+          path: references/omg-spec/normative/*.xsd
+          key: bpmn-xsd-20100501-${{ hashFiles('.github/scripts/fetch-bpmn-xsd.mjs') }}
+
+      - name: Fetch BPMN XSD
+        run: node .github/scripts/fetch-bpmn-xsd.mjs
+
       - name: Run tests
         working-directory: scripts
         run: npm test
@@ -46,3 +55,10 @@ jobs:
       - name: Smoke test — generate BPMN + SVG
         working-directory: scripts
         run: node bpmn/pipeline.js ../tests/fixtures/simple-approval.json /tmp/smoke-test
+
+      - name: Smoke test — PNG preview
+        working-directory: scripts
+        run: |
+          node bpmn/pipeline.js ../tests/fixtures/wide-pipeline.json /tmp/smoke-png --png
+          test -s /tmp/smoke-png.png
+          ls /tmp/smoke-png.part-*-of-*.png

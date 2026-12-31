@@ -1,0 +1,27 @@
+{
+  "id": "D08",
+  "title": {
+    "de": "Aggregation nur mit COLLECT",
+    "en": "Aggregation only with COLLECT"
+  },
+  "category": "technical",
+  "notation": "DMN",
+  "layer": "semantics",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "D08"
+  },
+  "description": {
+    "de": "Eine Entscheidungstabelle nennt nur dann eine Aggregation (`aggregation`, zum Beispiel SUM), wenn ihre Trefferrichtlinie COLLECT ist. Bei anderen Trefferrichtlinien bleibt die Angabe ohne Wirkung.",
+    "en": "A decision table names an aggregation (`aggregation`, such as SUM) only if its hit policy is COLLECT. With other hit policies the value has no effect."
+  },
+  "source": [
+    {
+      "ref": {
+        "xsd": "tDecisionTable/@aggregation : tBuiltinAggregator",
+        "omg": "DMN 1.3 §8.2.11"
+      }
+    }
+  ]
+}

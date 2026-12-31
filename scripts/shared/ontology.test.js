@@ -58,7 +58,7 @@ describe('rules in the ontology', () => {
 
   test.each(['ERROR', 'WARNING', 'INFO', 'ADVISORY', 'OFF'])('severity %s is a vocabulary entry rules can point at', (name) => {
     expect(VOCABULARY.severities.map((s) => s.name)).toContain(name);
-    expect(raw()['@graph'].some((e) => e['@type'] === 'bg:Rule' && e.defaultSeverity === `bg:severity-${name}`)).toBe(true);
+    if (name !== 'OFF') expect(raw()['@graph'].some((e) => e['@type'] === 'bg:Rule' && e.defaultSeverity === `bg:severity-${name}`)).toBe(true);
   });
 
   test('ERROR, WARNING, INFO point at SHACL as a hint only; ADVISORY and OFF do not', () => {
@@ -67,8 +67,8 @@ describe('rules in the ontology', () => {
     expect(readFileSync(ontologyPath(), 'utf8')).not.toMatch(/equivalentClass|exactMatch|sameAs/);
   });
 
-  test('M05/M06 are OFF and O01–O04 ADVISORY', () => {
-    expect(['M05', 'M06'].map((id) => rule(id).defaultSeverity)).toEqual(['OFF', 'OFF']);
+  test('M05/M06 are WARNING and O01–O04 ADVISORY', () => {
+    expect(['M05', 'M06'].map((id) => rule(id).defaultSeverity)).toEqual(['WARNING', 'WARNING']);
     expect(['O01', 'O02', 'O03', 'O04'].map((id) => rule(id).defaultSeverity)).toEqual(Array(4).fill('ADVISORY'));
   });
 
@@ -84,11 +84,12 @@ describe('rules in the ontology', () => {
     expect(validateOntology(o).join(' ')).toMatch(/additional properties.*\[bg:rule-S01\]/);
   });
 
-  test('rule counts per rule set: BPMN 42/5, DMN 19/3, cross-notation 2/1; scenario = SC01–SC06', () => {
+  test('rule counts per rule set: BPMN 42/5, DMN 19/3, cross-notation 2/1, controls 1/1; scenario = SC01–SC06', () => {
     const count = (rs) => [VOCABULARY.ruleSets[rs].rules.length, VOCABULARY.ruleSets[rs].layers.length];
     expect(count('BPMN')).toEqual([42, 5]);
     expect(count('DMN')).toEqual([19, 3]);
     expect(count(CROSS_NOTATION)).toEqual([2, 1]);
+    expect(count('controls')).toEqual([1, 1]);
     const scenario = VOCABULARY.rules.filter((r) => r.runsIn === 'scenario');
     expect(scenario.map((r) => r.id).sort()).toEqual(['SC01', 'SC02', 'SC03', 'SC04', 'SC05', 'SC06']);
     expect(scenario.map((r) => r.ruleSet).sort()).toEqual(['BPMN', 'BPMN', 'DMN', 'DMN', CROSS_NOTATION, CROSS_NOTATION].sort());
@@ -312,7 +313,7 @@ describe('DMN vocabulary', () => {
 
   test('the BPMN views are unchanged by the DMN vocabulary', () => {
     expect(VOCABULARY.nodeTypeNames()).toHaveLength(26);
-    expect(VOCABULARY.markerNames()).toHaveLength(12);
+    expect(VOCABULARY.markerNames()).toHaveLength(13);   // the 12 event symbols and `none`
     expect(VOCABULARY.definitionKinds).toHaveLength(4);
     const dmnNames = new Set(VOCABULARY.dmnTerms.map((t) => t.name));
     expect(VOCABULARY.nodeTypeNames().filter((n) => dmnNames.has(n))).toEqual([]);
@@ -337,4 +338,12 @@ describe('DMN vocabulary', () => {
     expect(dmn.length).toBe(6);
     for (const n of dmn.filter((v) => v !== 'DecisionCore')) expect(dcSchema.$defs).toHaveProperty(n);
   });
+});
+
+test('a rule of a shipped set and its layer carry the same set', () => {
+  const o = raw();
+  delete entry(o, 'bg:rule-K01').set;
+  expect(checkReferences(o)).toEqual(['rule K01 (bg:rule-K01) belongs to no shipped set of its own, but layer bg:layer-BPMN-controls to rule set controls']);
+  entry(o, 'bg:rule-K01').set = 'generator-bpmn';
+  expect(validateOntology(o).join(' ')).toMatch(/set must match pattern.*\[bg:rule-K01\]/);
 });

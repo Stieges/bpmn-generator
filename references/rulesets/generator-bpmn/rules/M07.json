@@ -1,0 +1,26 @@
+{
+  "id": "M07",
+  "title": {
+    "de": "OR-Gateways vermeiden",
+    "en": "Avoid OR gateways"
+  },
+  "category": "symbol",
+  "notation": "BPMN",
+  "layer": "style",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "M07"
+  },
+  "description": {
+    "de": "Das Modell verwendet auf der obersten Ebene kein inklusives Gateway (OR). Es ist fehleranfällig; ein exklusives oder ein paralleles Gateway ist eindeutiger.",
+    "en": "The model uses no inclusive gateway (OR) at the top level. It is error-prone; an exclusive or a parallel gateway is clearer."
+  },
+  "source": [
+    {
+      "ref": {
+        "pmg": "G5"
+      }
+    }
+  ]
+}

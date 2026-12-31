@@ -24,6 +24,7 @@ import { readFileSync, writeFileSync } from 'fs';
 import { resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { isMainModule } from '../shared/entry-point.js';
+import { modelFormat, validateModelSchema, formatV2RefusalMessage } from './schema-gate.js';
 import {
   previewParallelize, applyParallelize,
   previewMergeTasks, applyMergeTasks,
@@ -156,7 +157,7 @@ function usage() {
 
 export function main(argv = process.argv.slice(2)) {
   const [inputArg, transform] = argv;
-  if (!inputArg || !transform || !TRANSFORMS[transform]) {
+  if (!inputArg || !transform || !Object.hasOwn(TRANSFORMS, transform)) {
     console.error(usage());
     process.exit(1);
   }
@@ -166,6 +167,12 @@ export function main(argv = process.argv.slice(2)) {
     lc = JSON.parse(readFileSync(resolve(inputArg), 'utf8'));
   } catch (e) {
     console.error(`✗ Eingabe konnte nicht gelesen werden: ${e.message}`);
+    process.exit(1);
+  }
+  if (modelFormat(lc) === '2') {
+    // A model of a supported 2.x version is not accepted here (F03, German text as before); any other 2.x value names itself (F02).
+    const code = validateModelSchema(lc).errors[0].code;
+    console.error(code === 'F03' ? '✗ [F03] Format 2.0 wird hier noch nicht angenommen.' : `✗ [${code}] ${formatV2RefusalMessage(lc)}`);
     process.exit(1);
   }
 

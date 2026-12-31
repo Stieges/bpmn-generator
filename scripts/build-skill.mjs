@@ -20,7 +20,12 @@ const outPath = join(repoRoot, outName);
 // `export … from`, and `import('./x.js')` with a literal), plus config.json and package.json,
 // which shared/utils.js and shared/version.js read at runtime. references/*.md|json|jsonld (no
 // omg-spec/, no review-set/) ship as before: resource-paths.js resolves the schemas, the prompt
-// template and the ontology from there.
+// template and the ontology from there. views/*.json ship beside scripts/, so a named view
+// (`--view=rollen`, which SKILL.md and references/cli.md tell the skill to use) resolves through
+// the same sibling-directory lookup as in a checkout (resource-paths.js `viewsDirPath`): without
+// them every such command failed with "named views need a repository checkout". rules/ does not
+// ship: the CLIs take no profile name, no shipped view names one, and SKILL.md promises none.
+// LICENSE ships at the root of the bundle.
 //
 // Why a closure rather than "every .js except agents/ and robustness/": that rule bundled
 // orchestrator.js, http-server.js and mcp-bpmn-server.js, all three of which import agents/, so
@@ -104,6 +109,23 @@ export function reachableModules(scriptsDir, entries) {
   return [...seen].map(a => toPosix(relative(scriptsDir, a))).sort();
 }
 
+// Files the bundle ships that no import reaches, relative to scripts/. A font is read at run
+// time by path (`--png`), so it is never in the static import closure and has to be listed
+// explicitly. Its licence travels with it, and the notices of the code derived from bpmn-js, dmn-js and
+// diagram-js with that code.
+export const SKILL_ASSET_FILES = ['fonts/Arimo-Regular.ttf', 'fonts/OFL.txt', 'THIRD_PARTY_NOTICES.md'];
+
+// Files the bundle ships from the repository root, next to SKILL.md.
+export const SKILL_ROOT_FILES = ['LICENSE'];
+
+/** The view files of `viewsDir` (top level, `.json` only), sorted; none when the directory is absent. */
+export function viewFiles(viewsDir) {
+  if (!existsSync(viewsDir)) return [];
+  return readdirSync(viewsDir)
+    .filter(name => name.endsWith('.json') && statSync(join(viewsDir, name)).isFile())
+    .sort();
+}
+
 /** The bundle's file list, relative to the repo root, POSIX separators. */
 export function collectIncludes(root = repoRoot) {
   const scriptsDir = join(root, 'scripts');
@@ -119,10 +141,22 @@ export function collectIncludes(root = repoRoot) {
     throw new Error(`build-skill: the skill's entry points (${entries.join(', ')}) reach modules ` +
       `the bundle excludes: ${refused.join(', ')}`);
   }
+  for (const asset of SKILL_ASSET_FILES) {
+    if (!existsSync(join(scriptsDir, asset))) {
+      throw new Error(`build-skill: ${asset} is listed in SKILL_ASSET_FILES but does not exist`);
+    }
+  }
+  for (const file of SKILL_ROOT_FILES) {
+    if (!existsSync(join(root, file))) {
+      throw new Error(`build-skill: ${file} is listed in SKILL_ROOT_FILES but does not exist`);
+    }
+  }
   return [
     'SKILL.md',
-    ...[...modules, 'config.json', 'package.json'].map(rel => `scripts/${rel}`),
+    ...SKILL_ROOT_FILES,
+    ...[...modules, 'config.json', 'package.json', ...SKILL_ASSET_FILES].map(rel => `scripts/${rel}`),
     ...references.map(f => toPosix(relative(root, f))),
+    ...viewFiles(join(root, 'views')).map(name => `views/${name}`),
   ];
 }
 

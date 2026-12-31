@@ -8,6 +8,7 @@
  */
 
 import { extractPromptSection } from './prompt-sections.js';
+import { languageTag, modelLanguage, namingFor, languageName } from '../bpmn/naming/index.js';
 
 let _promptSections = null;
 
@@ -21,18 +22,36 @@ function loadPromptSections() {
   return _promptSections;
 }
 
+// One last line that keeps the declared language of a model. A NamingDataError of a broken
+// BPMN_NAMING file is not caught here: it is the same defect the rules report.
+function languageLine(logicCore) {
+  const tag = languageTag(logicCore);
+  if (tag === null) return '';
+  const strategy = namingFor(modelLanguage(logicCore));
+  const line = strategy
+    ? `The labels of this model are in ${languageName(modelLanguage(logicCore))} (language "${tag}"): name tasks like "${strategy.examples.task}" and keep the "language" field unchanged.`
+    : `The labels of this model are in the language "${tag}": keep them in that language and keep the "language" field unchanged.`;
+  return `\n${line}`;
+}
+
 function detectMode(state) {
   if (state.layoutFeedback?.length > 0) return 'amend';
   if (state.reviewIssues?.length > 0 && state.logicCore) return 'refine';
   return 'extract';
 }
 
-function buildPrompt(state) {
+/**
+ * The template with its placeholders filled in one pass: a value is text, so neither `$'` nor a
+ * placeholder in it (a name in the model can say anything) is read as one.
+ */
+const fill = (template, values) => template.replace(/\{\{([A-Z_]+)\}\}/g, (token, key) => (Object.hasOwn(values, key) ? values[key] : token));
+
+export function buildPrompt(state) {
   const sections = loadPromptSections();
   const mode = detectMode(state);
 
   if (mode === 'extract') {
-    const systemPrompt = sections.masterExtraction.replace('{{USER_TEXT}}', '');
+    const systemPrompt = fill(sections.masterExtraction, { USER_TEXT: '' });
     const userPrompt = state.userText;
     return { systemPrompt, userPrompt, mode };
   }
@@ -41,20 +60,16 @@ function buildPrompt(state) {
     const issueText = state.reviewIssues
       .map(i => `[${i.severity}] ${i.problem}`)
       .join('\n');
-    const systemPrompt = sections.refinement
-      .replace('{{ISSUES}}', issueText)
-      .replace('{{CURRENT_JSON}}', JSON.stringify(state.logicCore, null, 2));
-    return { systemPrompt, userPrompt: 'Fix the issues listed above.', mode };
+    const systemPrompt = fill(sections.refinement, { ISSUES: issueText, CURRENT_JSON: JSON.stringify(state.logicCore, null, 2) });
+    return { systemPrompt: systemPrompt + languageLine(state.logicCore), userPrompt: 'Fix the issues listed above.', mode };
   }
 
   // amend
   const feedbackText = state.layoutFeedback
     .map(f => `- ${f.issue}: ${f.suggestion}`)
     .join('\n');
-  const systemPrompt = sections.amendment
-    .replace('{{CURRENT_JSON}}', JSON.stringify(state.logicCore, null, 2))
-    .replace('{{CHANGE_DESCRIPTION}}', feedbackText);
-  return { systemPrompt, userPrompt: 'Apply the layout improvements above.', mode };
+  const systemPrompt = fill(sections.amendment, { CURRENT_JSON: JSON.stringify(state.logicCore, null, 2), CHANGE_DESCRIPTION: feedbackText });
+  return { systemPrompt: systemPrompt + languageLine(state.logicCore), userPrompt: 'Apply the layout improvements above.', mode };
 }
 
 function extractJson(text) {
@@ -95,6 +110,12 @@ export async function modelerAgent(state) {
   });
 
   const logicCore = extractJson(raw);
+  // The Modeler keeps the declared language of the model; a language it changed is judged downstream.
+  if (mode !== 'extract') {
+    const tag = languageTag(state.logicCore);
+    if (tag !== null && logicCore && typeof logicCore === 'object' && !Array.isArray(logicCore)
+      && !Object.hasOwn(logicCore, 'language')) logicCore.language = tag;
+  }
 
   return { logicCore, mode };
 }

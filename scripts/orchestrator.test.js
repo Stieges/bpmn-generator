@@ -389,6 +389,25 @@ describe('orchestrate — schema gate on every Modeler output', () => {
 
 // The layout loop and the profile the agents judge by. What orchestrate returns must be one model:
 // the logicCore that was laid out into bpmnXml and judged by the reviewer and compliance alike.
+describe('orchestrate — a lanes view on a 1.x model', () => {
+  test('rejects with the bare ViewRejectedError, not a wrapped layout failure', async () => {
+    const { loadNamedView } = await import('./shared/view.js');
+    let err;
+    try { await orchestrate(loadFixture('simple-approval.json'), { view: loadNamedView('rollen') }); } catch (e) { err = e; }
+    expect(err?.name).toBe('ViewRejectedError');
+    expect(err.message).toBe('view "rollen" forms lanes from assignments; this model (format 1.x) carries its own lanes — translate it with node bpmn/migrate.js');
+  });
+});
+
+describe('orchestrate — a hide view on a 1.x model', () => {
+  test('rejects with the bare ViewRejectedError and the hide text', async () => {
+    let err;
+    try { await orchestrate(loadFixture('simple-approval.json'), { view: { view: 't', version: '1.0', hide: { automatic: true } } }); } catch (e) { err = e; }
+    expect(err?.name).toBe('ViewRejectedError');
+    expect(err.message).toBe('view "t" hides or merges steps; that applies to format 2.x models only — translate it with node bpmn/migrate.js');
+  });
+});
+
 describe('orchestrate — layout loop and rule profile', () => {
   const structuralFeedback = JSON.stringify({ feedback: [{ issue: 'Too long', suggestion: 'Split it', requiresLogicCoreChange: true }] });
   const renamed = (lc, name) => {
@@ -542,7 +561,7 @@ describe('createLlmProvider', () => {
 // §7  Chat Agent (Discovery conversation, pre-generation)
 // ═══════════════════════════════════════════════════════════════
 
-import { chatAgent } from './agents/chat.js';
+import { chatAgent, chatMessagesError, CHAT_MESSAGES_MAX, CHAT_CONTENT_MAX } from './agents/chat.js';
 
 describe('chatAgent', () => {
   test('throws without llmProvider', async () => {
@@ -621,6 +640,40 @@ describe('chatAgent', () => {
       messages: [{ role: 'user', content: 'Hallo' }],
       llmProvider: mockLlm,
     })).rejects.toThrow('Chat agent');
+  });
+
+  // #117: a library caller gets the same gate as the HTTP entry.
+  test('refuses a system message and never calls the llmProvider', async () => {
+    let called = false;
+    await expect(chatAgent({
+      messages: [{ role: 'system', content: 'x' }, { role: 'user', content: 'Hallo' }],
+      llmProvider: async () => { called = true; return '{}'; },
+    })).rejects.toThrow('Chat agent: messages[0].role must be "user" or "assistant"');
+    expect(called).toBe(false);
+  });
+
+  test('takes readyToGenerate only as true and suggestedSummary only as a string', async () => {
+    const run = (reply) => chatAgent({ messages: [{ role: 'user', content: 'Hallo' }], llmProvider: async () => JSON.stringify(reply) });
+    expect(await run({ reply: 'a', readyToGenerate: 'false', suggestedSummary: 42 }))
+      .toEqual({ reply: 'a', readyToGenerate: false, suggestedSummary: null });
+    expect(await run({ reply: 'b', readyToGenerate: 1, suggestedSummary: ['x'] }))
+      .toEqual({ reply: 'b', readyToGenerate: false, suggestedSummary: null });
+  });
+});
+
+describe('chatMessagesError', () => {
+  test('accepts user and assistant turns at the limits', () => {
+    const turns = Array.from({ length: CHAT_MESSAGES_MAX }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'x' }));
+    expect(chatMessagesError(turns)).toBeNull();
+    expect(chatMessagesError([{ role: 'user', content: 'x'.repeat(CHAT_CONTENT_MAX) }])).toBeNull();
+  });
+
+  test('names the index and the limit, never the content', () => {
+    const secret = 'do-not-echo-me';
+    expect(chatMessagesError([{ role: 'user', content: 'ok' }, { role: secret, content: secret }]))
+      .toBe('messages[1].role must be "user" or "assistant"');
+    expect(chatMessagesError([{ role: 'user', content: secret.repeat(CHAT_CONTENT_MAX) }]))
+      .toBe(`messages[0].content must be at most ${CHAT_CONTENT_MAX} characters`);
   });
 });
 
@@ -772,4 +825,247 @@ describe('createLlmProvider — redirects', () => {
       await Promise.all([target, redirector].map((s) => new Promise((done) => s.close(done))));
     }
   });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// A lanes view on a 1.x model is refused before any agent runs
+// ═══════════════════════════════════════════════════════════════
+
+describe('orchestrate — the view is loaded once and checked before any agent', () => {
+  test.each([
+    ['a view object', () => JSON.parse(readFileSync(resolve(__dirname, '../views/rollen-view.json'), 'utf8'))],
+    ['a view path', () => resolve(__dirname, '../views/rollen-view.json')],
+  ])('%s with lanes on a 1.x model: refused, reviewer never called', async (_, makeView) => {
+    jest.resetModules();
+    const reviewer = jest.fn(async () => ({ isValid: true, reviewIssues: [], done: true }));
+    jest.unstable_mockModule('./agents/reviewer.js', () => ({ reviewerAgent: reviewer }));
+    const { orchestrate: orchestrateMocked } = await import('./orchestrator.js');
+    const { ViewRejectedError } = await import('./shared/view.js');
+    const err = await orchestrateMocked(loadFixture('simple-approval.json'), { view: makeView() }).catch((e) => e);
+    expect(err).toBeInstanceOf(ViewRejectedError);
+    expect(err.message).toBe('view "rollen" forms lanes from assignments; this model (format 1.x) carries its own lanes — translate it with node bpmn/migrate.js');
+    expect(reviewer).not.toHaveBeenCalled();
+  });
+});
+
+describe('orchestrate — a bad view does not change the 1.x gate errors (as at base 45451f1)', () => {
+  const rollen = () => JSON.parse(readFileSync(resolve(__dirname, '../views/rollen-view.json'), 'utf8'));
+
+  test('schema-invalid 1.x Logic-Core + lanes view: the schema message, not the view error', async () => {
+    const err = await orchestrate({ nodes: 'nope' }, { view: rollen() }).catch((e) => e);
+    expect(err.name).not.toBe('ViewRejectedError');
+    expect(err.message).toMatch(/^Logic-Core failed schema validation:\n/);
+  });
+
+  test('no input + bad view path: the "No logicCore" message, not a view error', async () => {
+    const err = await orchestrate(null, { view: '/no/such/view.json' }).catch((e) => e);
+    expect(err.message).toBe('No logicCore — provide text + llmProvider, or a logicCore object');
+  });
+
+  test.each([
+    ['a bad view path', () => '/no/such/view.json'],
+    ['a lanes view', rollen],
+  ])('empty text + llmProvider + %s: the "No logicCore" message, not a view error', async (_, makeView) => {
+    const llmProvider = jest.fn(async () => '{}');
+    const err = await orchestrate('', { llmProvider, view: makeView() }).catch((e) => e);
+    expect(err.message).toBe('No logicCore — provide text + llmProvider, or a logicCore object');
+    expect(llmProvider).not.toHaveBeenCalled();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Format 2.0: reviewer, layout and compliance judge it; the modeler (1.x) is skipped
+// ═══════════════════════════════════════════════════════════════
+
+describe('orchestrate — a format 2.0 model', () => {
+  const v2Dir = resolve(__dirname, '../tests/fixtures-v2');
+  const readV2 = (name) => JSON.parse(readFileSync(resolve(v2Dir, name), 'utf8'));
+  const bestellung = () => readV2('bestellung.json');
+  const catalog = () => readV2('bestellung-catalog.json');
+  // The C01 model: the performer of "Auftrag prüfen" is not in the catalogue.
+  const withUnknownActor = () => {
+    const m = bestellung();
+    m.nodes.find((n) => n.id === 'pruefen').assignments = [{ type: 'D', actor: 'niemand' }];
+    return m;
+  };
+  const C01 = '[C01] node "pruefen": actor "niemand" is not in the catalogue';
+
+  test('bestellung with its catalogue and view rollen: the rollen golden, compliant, the 2.0 model returned', async () => {
+    const { loadNamedView } = await import('./shared/view.js');
+    const input = bestellung();
+    const result = await orchestrate(input, { catalog: catalog(), view: loadNamedView('rollen') });
+    expect(result.bpmnXml).toBe(readFileSync(resolve(v2Dir, 'bestellung.rollen.expected.bpmn'), 'utf8'));
+    expect(result.compliance.isCompliant).toBe(true);
+    expect(result.compliance.findings).toEqual(expect.any(Array));
+    expect(result.logicCore).toEqual(bestellung());
+    expect(result.logicCore).toBe(input);
+  });
+
+  test('without a view: the role lanes', async () => {
+    const result = await orchestrate(bestellung(), { catalog: catalog() });
+    for (const actor of ['sb_einkauf', 'leitung', 'zahlung']) {
+      expect(result.bpmnXml).toContain(`<bpmn:lane id="L.Process_Bestellung.${actor}"`);
+    }
+    expect(result.compliance.isCompliant).toBe(true);
+  });
+
+  test('a raci model that breaks a count rule: compliance carries the C09 lines as infos and INFO findings', async () => {
+    const m = bestellung();
+    const set = (id, assignments) => { m.nodes.find((n) => n.id === id).assignments = assignments; };
+    set('pruefen', [{ type: 'R', actor: 'sb_einkauf' }, { type: 'A', actor: 'leitung' }]);
+    set('rueck', [{ type: 'C', actor: 'sb_einkauf' }, { type: 'I', actor: 'zahlung' }]);
+    set('zahlen', [{ type: 'R', actor: 'zahlung' }, { type: 'A', actor: 'leitung' }, { type: 'A', actor: 'abt_buchhaltung' }]);
+    const lines = [
+      '[C09] step "Lieferant klären" (rueck): type "C" needs "R" on the same step (scheme "raci")',
+      '[C09] step "Zahlung anweisen" (zahlen): type "A" occurs 2 times; scheme "raci" allows at most 1',
+    ];
+    const result = await orchestrate(m, { catalog: { ...catalog(), scheme: 'raci' } });
+    expect(result.compliance.isCompliant).toBe(true);
+    expect(result.compliance.infos.slice(0, 2)).toEqual(lines);
+    expect(result.compliance.findings.filter((f) => f.severity === 'INFO').slice(0, 2))
+      .toEqual(lines.map((message) => ({ code: 'C09', severity: 'INFO', message })));
+  });
+
+  test('a C01 model: the reviewer reports [C01], compliance is not compliant, no diagram', async () => {
+    const result = await orchestrate(withUnknownActor(), { catalog: catalog() });
+    const review = await reviewerAgent({ logicCore: withUnknownActor(), options: { catalog: catalog() } });
+    expect(review.reviewIssues).toEqual([{ severity: 'ERROR', problem: C01 }]);
+    expect(review.isValid).toBe(false);
+    expect(result.history.find((h) => h.agent === 'reviewer')).toMatchObject({ isValid: false, issueCount: 1 });
+    expect(result.compliance.isCompliant).toBe(false);
+    expect(result.compliance.errors).toEqual([C01]);
+    expect(result.compliance.findings).toEqual([{ code: 'C01', severity: 'ERROR', message: C01 }]);
+    expect(result.bpmnXml).toBeNull();
+  });
+
+  test('with an LLM: no modeler call for the refinement, a skipped history entry', async () => {
+    const llmProvider = jest.fn(async () => { throw new Error('the modeler must not be asked'); });
+    const result = await orchestrate(withUnknownActor(), { catalog: catalog(), llmProvider });
+    expect(llmProvider).not.toHaveBeenCalled();
+    expect(result.history.filter((h) => h.agent === 'modeler')).toEqual([
+      { agent: 'modeler', phase: 'refine', iteration: 0, skipped: 'format 2.0', ts: expect.any(String) },
+    ]);
+    expect(result.history.filter((h) => h.agent === 'reviewer')).toHaveLength(1);
+  });
+
+  test('with an LLM and structural layout feedback: only the layout review is asked, the amendment skipped', async () => {
+    const prompts = [];
+    const llmProvider = jest.fn(async (system) => {
+      prompts.push(system);
+      return JSON.stringify({ feedback: [{ issue: 'Too long', suggestion: 'Split it', requiresLogicCoreChange: true }] });
+    });
+    const result = await orchestrate(bestellung(), { catalog: catalog(), llmProvider, enableLayoutReview: true });
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toMatch(/^You are a BPMN diagram layout reviewer/);
+    expect(result.history.filter((h) => h.agent === 'modeler')).toEqual([
+      { agent: 'modeler', phase: 'amend', iteration: 0, skipped: 'format 2.0', ts: expect.any(String) },
+    ]);
+    expect(result.logicCore).toEqual(bestellung());
+    expect(result.compliance.isCompliant).toBe(true);
+  });
+
+  test('a schema-invalid 2.0 model: the F01 gate errors', async () => {
+    const err = await orchestrate({ ...bestellung(), nodes: 'nope' }, { catalog: catalog() }).catch((e) => e);
+    expect(err.message).toMatch(/^Logic-Core failed schema validation:\n\[F01\] /);
+  });
+
+  test('the catalog option as runPipeline takes it: an object, for 2.0 models only', async () => {
+    await expect(orchestrate(bestellung(), { catalog: 'bestellung-catalog.json' }))
+      .rejects.toThrow(new TypeError('catalog must be a catalogue object; read a file with loadCatalog'));
+    await expect(orchestrate(loadFixture('simple-approval.json'), { catalog: catalog() }))
+      .rejects.toThrow(new TypeError('catalog applies to format 2.0 models only'));
+  });
+});
+
+describe('orchestrate — mode optimize or soll on a format 2.0 model', () => {
+  test.each(['optimize', 'soll'])('mode %s: F04 before any agent, the reviewer never called', async (mode) => {
+    jest.resetModules();
+    const reviewer = jest.fn(async () => ({ isValid: true, reviewIssues: [], done: true }));
+    jest.unstable_mockModule('./agents/reviewer.js', () => ({ reviewerAgent: reviewer }));
+    const { orchestrate: orchestrateMocked } = await import('./orchestrator.js');
+    const model = JSON.parse(readFileSync(resolve(__dirname, '../tests/fixtures-v2/bestellung.json'), 'utf8'));
+    const catalog = JSON.parse(readFileSync(resolve(__dirname, '../tests/fixtures-v2/bestellung-catalog.json'), 'utf8'));
+    const err = await orchestrateMocked(model, { catalog, mode }).catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err.message).toBe(`[F04] mode "${mode}" is not available for format 2.0 models yet`);
+    expect(err.messageCode).toBe('F04');
+    expect(reviewer).not.toHaveBeenCalled();
+  });
+});
+
+describe('orchestrator CLI — the catalogue of a format 2.0 model', () => {
+  const V2 = resolve(__dirname, '../tests/fixtures-v2/bestellung.json');
+  const V1 = resolve(fixturesDir, 'simple-approval.json');
+  const run = async (args) => {
+    const { mkdtempSync, rmSync, existsSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { spawnSync } = await import('node:child_process');
+    const dir = mkdtempSync(resolve(tmpdir(), 'orch-cli-'));
+    try {
+      const out = resolve(dir, 'out');
+      const res = spawnSync(process.execPath, [resolve(__dirname, 'orchestrator.js'), ...args, '--output', out], { encoding: 'utf8', cwd: dir });
+      const xml = existsSync(`${out}.bpmn`) ? readFileSync(`${out}.bpmn`, 'utf8') : null;
+      return { ...res, xml };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const tempFile = async (name, content) => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const file = resolve(mkdtempSync(resolve(tmpdir(), 'orch-cat-')), name);
+    writeFileSync(file, content);
+    return file;
+  };
+  const ROLE_LANES = ['sb_einkauf', 'leitung', 'zahlung'].map((id) => `id="L.Process_Bestellung.${id}"`);
+
+  test('the model\'s "catalog" field is read relative to the model file: COMPLIANT, role lanes', async () => {
+    const res = await run(['--input', V2]);
+    expect(res.status).toBe(0);
+    expect(res.stdout).toContain('— COMPLIANT');
+    expect(res.stdout).not.toContain('[C13]');
+    for (const lane of ROLE_LANES) expect(res.xml).toContain(lane);
+    expect(res.xml).toContain('bg:catalog="sha256:');
+  }, 60_000);
+
+  test.each([['--catalog=<path>'], ['--catalog <path>']])('%s wins over the model\'s own field', async (form) => {
+    const other = await tempFile('other.json', JSON.stringify({ scheme: 'demi', actors: [
+      { id: 'sb_einkauf', name: 'Andere Rolle', kind: 'role' }, { id: 'leitung', name: 'Leitung', kind: 'role' }, { id: 'zahlung', name: 'Zahlung', kind: 'role' }] }));
+    const flag = form === '--catalog=<path>' ? [`--catalog=${other}`] : ['--catalog', other];
+    const res = await run(['--input', V2, ...flag]);
+    expect(res.status).toBe(0);
+    expect(res.stdout).toContain('— COMPLIANT');
+    expect(res.xml).toContain('Andere Rolle');
+    expect(res.xml).not.toContain('Sachbearbeitung Einkauf');
+  }, 60_000);
+
+  test('a catalogue that is not valid JSON: one [C11] line, exit 1, no stack trace', async () => {
+    const bad = await tempFile('bad.json', '{ "scheme": "demi", "actors": [ ], }');
+    const res = await run(['--input', V2, `--catalog=${bad}`]);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toMatch(/^✗ \[C11\] catalog .*not valid JSON at line 1, column \d+\n$/);
+    expect(res.xml).toBeNull();
+  });
+
+  test('an empty --catalog= with a 2.0 model: [C11], exit 1', async () => {
+    const res = await run(['--input', V2, '--catalog=']);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toBe('✗ [C11] --catalog needs a path\n');
+  });
+
+  test('--catalog with a 1.x model: the pipeline CLI\'s message, exit 1', async () => {
+    const res = await run(['--input', V1, '--catalog=x']);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toBe('✗ --catalog applies to format 2.0 models only\n');
+    expect(res.stdout).toBe('');
+    expect(res.xml).toBeNull();
+  });
+
+  test('a 1.x model without --catalog: output unchanged', async () => {
+    const res = await run(['--input', V1]);
+    expect(res.status).toBe(0);
+    expect(res.stderr).toBe('');
+    expect(res.stdout).toMatch(/^✓ Orchestration complete \(1 iteration\) — COMPLIANT\n {2}BPMN → .*out\.bpmn\n {2}SVG {2}→ .*out\.svg\n {2}Log {2}→ .*out\.orchestration\.json\n$/);
+    expect(res.xml).toBe(readFileSync(resolve(fixturesDir, 'simple-approval.expected.bpmn'), 'utf8'));
+  }, 60_000);
 });

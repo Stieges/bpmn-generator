@@ -49,14 +49,26 @@ what, in what order), an **IT/integration** view (which systems exchange what), 
 **audit/compliance** view (who is responsible, where the evidence is).
 
 - **Pools** are participants (organisations); one expanded pool for the process in scope, a
-  collapsed pool per external party. **Lanes** are roles, never people, at most 25 characters.
+  collapsed pool per external party. **Lanes** are roles or organisational units (a department, a
+  team), never people, at most 25 characters; a system lane is a deliberate reading convention (next point).
 - **IT systems** depend on the view: an attribute of a `serviceTask`, a system lane, a collapsed
   pool, or an expanded pool — ask which picture is wanted.
 - **Decisions by rules** belong in a DMN decision table behind a `businessRuleTask`, not in a
   cascade of gateways — see `references/dmn.md`. **Show the decision table as Markdown in the chat
   and let the user confirm it before you generate any file**; then generate, then report the rule
   and scenario findings (`references/dmn.md`, "Confirm the table first").
-- Do not fill the `role` and `system` fields during extraction yet; they do not change the drawing.
+- **`system` and `role`** on an activity are data, not drawing (see `references/logic-core-schema.md`).
+  Set `system` on a task when the text names the IT system a role works in: it is written as
+  `bg:system`, and `node bpmn/migrate.js` makes it a catalogue system, which `--view=systeme` draws as a
+  lane. Set `role` only where a lane does not already say who performs the step (a process without
+  lanes, or a performer other than the lane's role): it is written as the step's performer, and
+  migrate makes it the performer of a step in a process with lanes; in a process without lanes it
+  drops the role (MG05).
+- **`control`** marks an approval step: `{ "type": "approval" }` on the activity where someone releases
+  the work of others, with `secures` (the ids of the approved steps) when the text names them and `risk`
+  when it names the risk. Rule K01 then warns when the approver also did the work. Do not set
+  `sameRoleAllowed` on your own to silence it: ask whether a second person of the role approves and what
+  compensates. Hint H34 names steps that look like an approval and have no marking.
 
 The full guide (construct-by-construct table with the rule that warns on a wrong choice) is in
 `references/modeling-guide.md`.
@@ -70,11 +82,12 @@ Extraction Prompt in `references/prompt-template.md`. These rules always apply:
 
 **Naming**
 - Tasks: object + verb — German `Antrag prüfen` (infinitive last) or English verb-first
-  `Review application`. Not `Prüfung`. (M01)
+  `Review application`. Not `Prüfung`. (M01) Set the top-level `language` (`"de"` or `"en"`) to the
+  language of the labels you extract; the rules then judge them by that language.
 - XOR gateways: a question — `Antrag gültig?`. AND/OR gateways: empty or a brief label.
 - Every outgoing edge of an XOR split is labelled (`Ja`/`Nein`, `approved`/`rejected`); mark one
   `isDefault: true`.
-- Lanes: functional roles — `Sachbearbeiter`, never `Max Müller`.
+- Lanes: functional roles or organisational units — `Sachbearbeiter`, `Einkauf`, never `Max Müller`.
 - Events: noun phrase in a state — `Antrag eingegangen`.
 
 **Granularity**
@@ -85,10 +98,12 @@ Extraction Prompt in `references/prompt-template.md`. These rules always apply:
 - Mark the main success flow with `"isHappyPath": true`; the layout puts it on the horizontal axis
   and branches exceptions off it.
 
-**Gateway direction** (OMG §10.5.1)
-- `has_join: true` on a joining gateway → `Converging`; splits become `Diverging`, split+join
-  `Mixed` — automatically. Close every split with a join of the **same type** unless the branches
-  end in separate end events.
+**Gateway direction** (OMG §10.6.1)
+- The flow counts set the direction automatically: several incoming and one outgoing flow →
+  `Converging`, one incoming and several outgoing → `Diverging`, several of both → `Mixed`. Still
+  mark a joining gateway `has_join: true` (the naming rules read it); it decides the direction only
+  for a gateway with one flow on each side. Close every split with a join of the **same type**
+  unless the branches end in separate end events.
 
 **Event markers**
 - Set `marker` (`message`, `timer`, `error`, `signal`, …) whenever the trigger is clear; otherwise
@@ -131,11 +146,18 @@ Run from `scripts/`:
 ```bash
 node bpmn/pipeline.js process.json out --strict      # Logic-Core → out.bpmn + out.svg
 node bpmn/pipeline.js process.json out --optimize    # same, plus optimisation advisories
+node bpmn/pipeline.js process.json out --strict --png   # plus out.png (and out.part-<i>-of-<n>.png) for reviewers that cannot render SVG
 node bpmn/import.js existing.bpmn extracted.json     # BPMN XML → Logic-Core (round trip)
 node dmn/pipeline.js decision.json out --strict      # Decision-Core → out.dmn + out.svg (DRD)
 node dmn/pipeline.js decision.json out --doc         # plus out.md, out.tables.svg, out.tables.html
 node bpmn/pipeline.js process.json out --decisions decision.json   # table into the task's documentation
+node bpmn/pipeline.js process.json out --view=explicit-joins      # joins as explicit gateways (hint H01)
+node bpmn/pipeline.js process.json out --strict --view=rollen --tables   # format 2.x: plus out.tables.md (responsibility matrix, data access)
 ```
+
+Format 2.x ("2.0", "2.1" with systems or data, or "2.2" with marked approvals; actor, system and data catalogue, lanes chosen by a view such as `--view=rollen`, `--view=organigramm` or `--view=systeme`) is read by the CLI generate path, the library and, with the catalogue as an embedded `catalog` object, by MCP and HTTP; the extraction rules above describe format 1.x. See `references/logic-core-schema.md`, section Format 2.0.
+
+A 1.x model that should get lanes from a view is translated first: `node bpmn/migrate.js process.json out/process` writes `out/process.json` (format 2.0, 2.1 when systems or data are carried, 2.2 when an approval is marked), `.catalog.json` and `.migrate-report.json`; read the report, then `node bpmn/pipeline.js out/process.json out/process --view=rollen`. A `system` on a task is carried into the catalogue (the model becomes format 2.1, view `--view=systeme`); data objects and data stores become catalogue `data` and the `dataAccess` of the activities they are linked to (MG09, MG10); a `system` off a task and data links to non-activities are refused (MG02) unless `--drop-unsupported`. Details: `references/cli.md` (migrate), `references/logic-core-schema.md` (Translating 1.x models).
 
 Outputs: `*.bpmn` opens in Camunda Modeler, bpmn.io, ADONIS, Signavio; `*.svg` in a browser or
 Office; `*.dmn` in dmn.io or Camunda Modeler; `*.tables.html` pastes into a wiki page. Keep the Logic-Core JSON — it is the source for every
@@ -150,7 +172,10 @@ no BPMN XML, so recommend the pipeline for a deliverable file.
 ## Amendment flow (editing an existing diagram)
 
 1. Load the existing Logic-Core JSON (from a `.bpmn` file: `node bpmn/import.js` first — see
-   `references/round-trip.md`).
+   `references/round-trip.md`). If the import prints `[N01]`, the diagram was generated from a
+   format 2.x model: the import is a 1.x model without the assignments and catalogue references, so
+   change the 2.x model (and its catalogue) instead and generate again. If it also prints `[N02]`,
+   the diagram is a view that hid steps; never generate from that import.
 2. Apply only the requested atomic changes, using the Amendment Prompt in
    `references/prompt-template.md`.
 3. **Preserve every existing id** — never regenerate the Logic-Core from scratch for a small edit.
@@ -165,7 +190,7 @@ no BPMN XML, so recommend the pipeline for a deliverable file.
 | schema gate error with a field path | field name, type or enum value wrong | fix that field against `references/logic-core-schema.md` |
 | `Missing startEvent` / `Missing endEvent` | a process without start or end | add the event |
 | `Edge "…" unknown source` / `unknown target` | an edge names a node id that does not exist (S03) | fix the id |
-| S05 / S06 (deadlock, split/join mismatch) | e.g. an XOR split feeding an AND join | join with the same gateway type |
+| S05 / S06 (deadlock, split/join mismatch) | e.g. an XOR split, or a boundary event and its host, feeding an AND join | join with the same gateway type |
 | `--strict: N warning(s)` | unresolved rule, DI, NC or XML warning | fix and re-run; see `references/fachliches-regelwerk.md` for the rule |
 | `npm install` fails | no network or Node.js < 20 | install Node.js ≥ 20 |
 
@@ -188,6 +213,6 @@ Load only the file the task needs; each is self-contained.
 | `references/fachliches-regelwerk.md` | explaining or resolving a specific rule finding (S/M/P/WF/O/SC/D/B ids) |
 | `references/omg-compliance.md` | the user asks what the XML guarantees or how an OMG element is mapped |
 | `references/api-reference.md` | integrating through the HTTP API instead of the CLI |
-| `references/input-schema.json` | the formal Logic-Core JSON Schema (the gate) — read when a schema error is unclear |
+| `references/input-schema.json`, `references/input-schema-v2.json` | the formal Logic-Core JSON Schemas (the gate; the second is format 2.0) — read when a schema error is unclear |
 | `references/decision-core-schema.json` | the formal Decision-Core JSON Schema (the DMN gate) |
-| `references/api-schema.json`, `references/rule-profile-schema.json`, `references/ontology.jsonld` | machine-read by the scripts; open only to debug the HTTP contract, a rule profile or the vocabulary |
+| `references/api-schema.json`, `references/rule-profile-schema.json`, `references/view-schema.json`, `references/catalog-schema.json`, `references/naming-schema.json`, `references/rule-schema.json`, `references/ruleset-schema.json`, `references/langpack-schema.json`, `references/ontology.jsonld` | machine-read by the scripts; open only to debug the HTTP contract, a rule profile, a view, an actor catalogue, a naming data file, a rule or rule set under `references/rulesets/`, a language pack of a rule set, or the vocabulary |
