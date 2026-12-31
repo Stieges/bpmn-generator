@@ -35,9 +35,13 @@ and why not) and an `apply*` function that performs it.
   refused, because parallelising a scope or a branch changes the process logic rather than the
   order of its steps. This is also why **O04 never nominates a subprocess chain** — the detector is
   scoped to the same leaf-task set as the transform, so it cannot advise something the toolbox is
-  guaranteed to refuse.
+  guaranteed to refuse. A chain with a step marked as an approval (`control`) is refused as well, and
+  O04 does not name one: the approval would stand beside what it approves.
 - `mergeTasks` — folds a linear task chain into one task; **requires an explicit `name`** — naming
-  the result is a judgment call the toolbox refuses to make for you.
+  the result is a judgment call the toolbox refuses to make for you. A chain with a step marked as an
+  approval (`control`) is refused: merged, nobody could tell performing from approving any more.
+  So is a chain with a step that an approval elsewhere names in `secures` and that the merge would remove
+  (every step but the first): K01 could no longer check it. Change `secures` first.
 - `relane` — moves one node to a different lane.
 - `reorderKnockouts` — reorders a chain of exclusive-gateway "knock-out" checks; **requires an
   explicit `order`** — it is never computed.

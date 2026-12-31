@@ -1,0 +1,21 @@
+{
+  "id": "BIB-S01",
+  "title": { "de": "Nur einfache Gateways", "en": "Simple gateways only" },
+  "category": "symbol",
+  "notation": "BPMN",
+  "layer": "style",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "description": { "de": "Komplexe und inklusive Gateways kommen nicht vor.", "en": "There are no complex and no inclusive gateways." },
+  "check": { "elementsForbidden": { "gatewayTypes": ["complexGateway", "inclusiveGateway"] } },
+  "messages": {
+    "default": {
+      "de": "Symbol {id} ist in der Bibliothek nicht vorgesehen.",
+      "en": "Symbol {id} is not used in the library."
+    }
+  },
+  "tests": [
+    { "element": { "type": "complexGateway" }, "expect": "hit" },
+    { "element": { "type": "exclusiveGateway" }, "expect": "ok" }
+  ]
+}

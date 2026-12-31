@@ -13,7 +13,7 @@ const raw = () => JSON.parse(readFileSync(ONTO_FILE, 'utf8'));
 describe('ontology loader', () => {
   test('the committed ontology is valid and loads', () => {
     expect(validateOntology(raw())).toEqual([]);
-    expect(VOCABULARY.version).toBe('1.2');
+    expect(VOCABULARY.version).toBe('1.4');
   });
 
   test('an invalid ontology is rejected with the failing location', () => {
@@ -268,6 +268,8 @@ describe('findVocabularyLists', () => {
 const LIST_ALLOWLIST = new Map([
   ['scripts/bpmn/net-check.js', 'Deliberately independent of types.js: a checker that shares predicates with the code it checks cannot see a bug in them. Fenced by equality above.'],
   ['scripts/dmn/requirement-order.js', 'Deliberately dependency-free, and the list is an ORDER (the DMN13.xsd sequence the writer emits), not a membership set. Fenced by equality, in order, below.'],
+  ['scripts/bpmn/automatic-steps.js', 'The automatic activities of the inheritance rule (information model design 7.2 step 5): a category, not the vocabulary. Fenced below: every entry is a TASK_TYPES member.'],
+  ['scripts/bpmn/naming/markers.js', 'The markers a label can imply and the event types each may sit on (BPMN 2.0.2, Tables 10.84-10.90 and 10.93): a spec table the ontology does not carry, kept as data. Fenced in naming/verb-first.test.js: every entry is a marker name or an EVENT_TYPES member.'],
   ['scripts/scenarios/decision-table.js', 'Two hit-policy CATEGORIES (one branch per rule vs. aggregated), not the vocabulary itself. Fenced below: together they are exactly the ontology hit policies.'],
 ]);
 
@@ -307,6 +309,14 @@ describe('no vocabulary list outside the ontology', () => {
     const m = /const REQUIREMENT_EMIT_KINDS = \[([^\]]+)\]/.exec(src);
     expect([...m[1].matchAll(/'([^']+)'/g)].map(x => x[1])).toEqual(VOCABULARY.dmn.requirementKinds());
   });
+  test('automatic-steps.js names only task types as automatic activities', () => {
+    const src = readFileSync(join(__dirname, 'automatic-steps.js'), 'utf8');
+    const m = /const AUTOMATIC_ACTIVITY_TYPES = new Set\(\[([^\]]+)\]\)/.exec(src);
+    const names = [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]);
+    const tasks = new Set(VOCABULARY.classMembers('Task'));
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.filter(n => !tasks.has(n))).toEqual([]);
+  });
   test('decision-table.js partitions exactly the ontology hit policies', () => {
     const src = readFileSync(join(__dirname, '..', 'scenarios', 'decision-table.js'), 'utf8');
     const set = (name) => [...new RegExp(`const ${name} = new Set\\(\\[([^\\]]+)\\]\\)`).exec(src)[1].matchAll(/'([^']+)'/g)].map(x => x[1]);
@@ -326,6 +336,7 @@ const schemaJson = JSON.parse(readFileSync(join(__dirname, '..', '..', 'referenc
 const svgSrc = readFileSync(join(__dirname, 'svg.js'), 'utf8') + readFileSync(join(__dirname, 'icons.js'), 'utf8');
 const read = (p) => readFileSync(join(__dirname, '..', '..', p), 'utf8');
 
+const plainMarker = (v, m) => v.markers.find((x) => x.name === m)?.plain === true;
 // One probe per place a new type must reach. Order = the order a failure lists them in.
 const PROBES = (v) => ({
   nodeType: {
@@ -343,8 +354,9 @@ const PROBES = (v) => ({
   },
   marker: {
     'input-schema.json EventMarker': (m) => schemaJson.$defs.EventMarker.enum.includes(m),
-    'event definition': (m) => T.EVENT_DEFINITION_BY_MARKER.has(m),
-    'marker icon (icons.js / svg.js)': (m) => m === 'terminate' || renderEventMarker(m, 36, 36, false) !== '',
+    // A plain marker (`none`) has neither: the event is written and drawn without a definition.
+    'event definition': (m) => plainMarker(v, m) || T.EVENT_DEFINITION_BY_MARKER.has(m),
+    'marker icon (icons.js / svg.js)': (m) => m === 'terminate' || plainMarker(v, m) || renderEventMarker(m, 36, 36, false) !== '',
   },
 });
 
@@ -413,7 +425,7 @@ describe('round trip keeps the type', () => {
       }
     });
   }
-  for (const m of VOCABULARY.markerNames(['supported']).filter(m => !['terminate', 'cancel', 'link', 'compensation'].includes(m))) {
+  for (const m of VOCABULARY.markerNames(['supported']).filter(m => !['terminate', 'cancel', 'link', 'compensation', 'none'].includes(m))) {
     test(`marker ${m} survives both importers`, async () => {
       const r = await runPipeline(one({ id: 'n', type: 'intermediateCatchEvent', marker: m, name: 'N' }));
       for (const reader of [bpmnToLogicCore, bpmnToLogicCoreLegacy]) {
@@ -426,6 +438,7 @@ describe('round trip keeps the type', () => {
     terminate: () => one({ id: 'n', type: 'endEvent', marker: 'terminate', name: 'N' }),
     cancel: () => one({ id: 'n', type: 'endEvent', marker: 'cancel', name: 'N' }),
     compensation: () => one({ id: 'n', type: 'intermediateThrowEvent', marker: 'compensation', name: 'N' }),
+    none: () => one({ id: 'n', type: 'intermediateThrowEvent', marker: 'none', name: 'N' }),
   };
   for (const [m, mk] of Object.entries(markerCases)) {
     test(`marker ${m} survives both importers on its legal host`, async () => {

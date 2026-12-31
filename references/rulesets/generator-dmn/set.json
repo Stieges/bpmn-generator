@@ -1,0 +1,33 @@
+{
+  "set": "generator-dmn",
+  "title": {
+    "de": "DMN-Regeln des Generators",
+    "en": "DMN rules of the generator"
+  },
+  "version": "4.0.0",
+  "languages": [
+    "de",
+    "en"
+  ],
+  "rules": [
+    "rules/D01.json",
+    "rules/D02.json",
+    "rules/D03.json",
+    "rules/D04.json",
+    "rules/D05.json",
+    "rules/D09.json",
+    "rules/D10.json",
+    "rules/D11.json",
+    "rules/D06.json",
+    "rules/D07.json",
+    "rules/D08.json",
+    "rules/B01.json",
+    "rules/B02.json",
+    "rules/B03.json",
+    "rules/B04.json",
+    "rules/B05.json",
+    "rules/B06.json",
+    "rules/SC04.json",
+    "rules/SC05.json"
+  ]
+}

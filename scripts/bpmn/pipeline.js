@@ -19,6 +19,7 @@
  * Usage:
  *   node pipeline.js input.json [output-basename]
  *   cat input.json | node pipeline.js - output-basename
+ *   node pipeline.js --help          (every flag; an unknown flag is exit 2)
  */
 
 import { readFileSync, writeFileSync } from 'fs';
@@ -28,25 +29,51 @@ import { fileURLToPath } from 'url';
 // Module imports
 import { loadConfig, CFG } from '../shared/utils.js';
 import { validateLogicCore } from './validate.js';
-import { validateLogicCoreSchema, LAYOUT_SWITCHES } from './schema-gate.js';
-import { resolveRuleProfile } from './rules.js';
-import { inferGatewayDirections, sortNodesTopologically, orderLanesByFlow, orderGatewayExitsByTargetLane, preprocessLogicCore, identifyHappyPathNodes, normalizeEdgeIds } from './topology.js';
+import { validateModelSchema, LAYOUT_SWITCHES, modelFormat, assertViewFitsModel, formatV2RefusalMessage, FORMAT_V2_VERSIONS } from './schema-gate.js';
+import { loadCliCatalog, CatalogRejectedError } from '../shared/catalog.js';
+import { resolveFields, formLanes, responsibilityNotes } from './model-v2.js';
+import { checkLanguage, resolveRuleProfile } from './rules.js';
+import { controlContextOf, wholeModelContext } from './controls.js';
+import { controlOverviewLines } from './controls-doc.js';
+import { assertMessageLanguage } from '../shared/data-rules.js';
+import { resolvedSetOf } from '../shared/rule-profile.js';
+import { resolveRuleSet, profileOrRuleSet, ruleSetOptions, ruleSetFromFlags, fingerprintPart, RuleSetRejectedError } from '../shared/rule-sets.js';
+import { isArtifact } from './types.js';
+import { poolPrefix } from './pool-prefix.js';
+import { inferGatewayDirections, sortNodesTopologically, orderLanesByFlow, preprocessLogicCore, identifyHappyPathNodes, normalizeEdgeIds } from './topology.js';
 import { logicCoreToElk, runElkLayout } from './layout.js';
-import { buildCoordinateMap, alignSameLaneChains, placeNodeLabels, placeNodeLabelsAvoidingFlows, enforceOrthogonal, clipOrthogonal, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, computeSequenceFlowLabel, flattenProcessEdges, flattenProcessNodes } from './coordinates.js';
-import { checkDiagramIntegrity, formatDiWarnings } from './di-check.js';
+import { buildCoordinateMap, enforceOrthogonal, clipOrthogonal, messageFlowKey } from './coordinates.js';
+import { checkDiagramIntegrity, formatDiWarnings, classifyUnavoidableDi05 } from './di-check.js';
 import { checkNetIntegrity } from './net-check.js';
-import { bpmnToPN } from './workflow-net.js';
-import { simplifyAllEdges, repairCrossings, guardAgainstLegacy, reclipStuckEnds, reclipOptionsFor, rerouteAfterCompaction, ensureMinEndStubs, nudgeVerticalDropsPastHorizontals, nudgeVerticalsClearOfNodeSides, resnapGatewayTips, shiftLateSinkLaneRight } from './edge-simplify.js';
-import { applyBendRule } from './bend-rule.js';
+import { strictFindings, DUPLICATE_ID_WARNING } from './strict-verdict.js';
+import { bpmnToPN, validateWorkflowNetOptions } from './workflow-net.js';
 import { generateBpmnXml, validateBpmnXml } from './bpmn-xml.js';
 import { generateSvg } from './svg.js';
 import { logicCoreToDot, dotToLogicCore } from './dot.js';
-import { compactLanes, repairEdgeLabels, resolveRefinement, innerLaneLines, laneLabelFloor } from './visual-refinement.js';
+import { resolveRefinement } from './visual-refinement.js';
 import { isMainModule } from '../shared/entry-point.js';
+import { buildTables, formatTablesMarkdown } from './tables.js';
+import { loadView, loadNamedView, isViewName, ViewRejectedError, resolveViewOptions } from '../shared/view.js';
+import { applyDerivations, DERIVED_MIXED_JOIN } from './derivations.js';
+import { layoutStage } from './layout-stage.js';
+import { layoutSubPlanes, subPlaneDiagnostics } from './sub-planes.js';
+import { reduceView } from './view-reduce.js';
+import { languageTag, modelLanguage, resolveEventMarkers, namingHints } from './naming/index.js';
+import { applyLabelBreaks, withOriginalText } from './label-breaks.js';
+import { messageCatcherHints } from './message-catcher-hint.js';
+import { labelHints } from './label-check.js';
+import { lossyFeatureHints } from './lossy-feature-hint.js';
+import { coded, codeOf } from '../shared/message-codes.js';
+import { splitArgs, wantsHelp, unknownFlag, unknownFlagMessage, UNKNOWN_FLAG_EXIT, RULE_SET_FLAGS } from '../shared/cli-flags.js';
+// Static on purpose: png.js imports only node: builtins at the top, so loading it costs nothing,
+// and the docs gate's package-integrity check follows static imports only, so it sees the font
+// path png.js reads. The optional renderer itself is imported lazily, only for --png.
+import { loadPngRenderer, PngUnavailableError, writePngPreviews } from '../shared/png.js';
 // The one import from outside bpmn/ (fenced in shared/rule-registers.test.js): text for the
 // documentation of a Business Rule Task, never a rule — no DMN or cross-notation rule catalog is
 // reachable from here.
 import { applyDecisionDocumentation, decisionCoreErrors, stripDecisionSection, decisionSectionBody } from '../cross/decision-doc.js';
+import { idMap } from '../shared/id-map.js';
 
 // ═══════════════════════════════════════════════════════════════════════
 // PUBLIC API — programmatic usage via import
@@ -78,7 +105,7 @@ function checkNetTranslation(lc) {
   const processes = lc.pools ? lc.pools : [lc];
   const issues = [];
   for (const proc of processes) {
-    const prefix = lc.pools ? `[${proc.name || proc.id}] ` : '';
+    const prefix = lc.pools ? poolPrefix(proc) : '';
     for (const issue of checkNetIntegrity(bpmnToPN(proc), proc).issues) {
       issues.push({ ...issue, message: prefix + issue.message, process: proc.id });
     }
@@ -87,24 +114,122 @@ function checkNetTranslation(lc) {
 }
 
 /**
- * Re-derive the label of every edge whose route `beforeRoutes` → `coordMap.edgeCoords` replaced.
- * Route passes return the same array for an edge they left alone, so reference inequality is the
- * "moved" test. Labels are placed on a route's first horizontal leg (coordinates.js §5.6); a pass
- * that changes the route without this leaves the label on a leg that no longer exists.
- * A pass that moves route points in place passes `{}` as `beforeRoutes`: every label is refreshed.
- * `laneLines` (innerLaneLines of the current geometry) keeps a refreshed label off lane separators.
- * `avoidOtherRoutes` keeps it off every other route too, where a candidate allows (placeEdgeLabel's
- * `avoidRoutes`) — the bend rule's refresh only, so every other pass places labels as before.
+ * Put the original text (label-breaks.js `applyLabelBreaks`) back into the `text` of each edge
+ * label in `edgeLabels` whose flow's text the pass changed. `lines` and the box are left as drawn.
  */
-function refreshMovedLabels(coordMap, edges, beforeRoutes, laneLines = [], { avoidOtherRoutes = false } = {}) {
-  for (const e of edges) {
-    if (beforeRoutes[e.id] === coordMap.edgeCoords[e.id]) continue;
-    const avoidRoutes = avoidOtherRoutes
-      ? Object.entries(coordMap.edgeCoords).filter(([id]) => id !== e.id).map(([, pts]) => pts)
-      : [];
-    const label = computeSequenceFlowLabel(e, coordMap.edgeCoords[e.id], coordMap.coords, { laneLines, avoidRoutes });
-    if (label) coordMap.edgeLabels[e.id] = label;
+function restoreEdgeLabelText(edgeLabels, lc, originals) {
+  for (const [id, text] of originals.edges) {
+    if (edgeLabels[id]) edgeLabels[id].text = text;
   }
+  for (const [index, text] of originals.messageFlows) {
+    const key = messageFlowKey(lc.messageFlows[index]);
+    if (edgeLabels[key]) edgeLabels[key].text = text;
+  }
+}
+
+/**
+ * One hint per derived element (derivations.js) — a message level below info: nothing is wrong,
+ * the output only shows something the author did not write. In a collaboration the message
+ * starts with `[pool] `, as rule findings do.
+ */
+function derivationHints(derived, lc) {
+  const prefixOf = new Map((lc.pools || []).map(p => [p.id, poolPrefix(p)]));
+  const text = ({ kind, id, target }) => (kind === DERIVED_MIXED_JOIN
+    ? `Join gateway "${id}" split off the mixed gateway "${target}", which more than one flow enters and leaves.`
+    : `Join gateway "${id}" derived in front of "${target}", which more than one flow enters.`);
+  return derived.map((entry) => ({
+    code: 'H01',
+    message: `${entry.process === null ? '' : prefixOf.get(entry.process)}${text(entry)}`,
+    elements: [entry.id, entry.target, entry.edge],
+  }));
+}
+
+/**
+ * The lane hints about one node (formLanes: `elements[0]` is the node). Under a view that hides
+ * steps they are dropped for a node that is not drawn; H05, about a lane, is dropped for a lane
+ * the reduction removed.
+ */
+const DRAWN_NODE_HINTS = new Set(['H02', 'H03', 'H04', 'H08', 'H19', 'H20']);
+
+/** H15 names at most this many flows in its message, like H14; `elements` keeps them all. */
+const H15_MAX_FLOWS = 10;
+
+/**
+ * H15 for the DI05 findings no order of the participants avoids (di-check.js
+ * classifyUnavoidableDi05), `elements` the flows: the CLI's --strict does not count those findings.
+ */
+function unavoidableCrossingHint({ flows, hubs, cycle }) {
+  const quote = (ids) => ids.map((id) => `"${id}"`).join(', ');
+  const named = quote(flows.slice(0, H15_MAX_FLOWS))
+    + (flows.length > H15_MAX_FLOWS ? ` and ${flows.length - H15_MAX_FLOWS} more` : '');
+  const why = hubs.length === 1 ? `"${hubs[0].id}" exchanges messages with ${hubs[0].partners} participants`
+    : hubs.length ? `${quote(hubs.map((h) => h.id))} each exchange messages with more than two participants`
+    : `${quote(cycle)} exchange messages in a cycle`;
+  return {
+    code: 'H15',
+    message: `No order of the participants avoids every crossing: stacked in one column a participant has at most two neighbours, and ${why}. DI05 on ${named} is reported but does not fail --strict. Accept the crossing, or reduce the message partners (for example, merge black-box participants that play the same part).`,
+    elements: [...flows],
+  };
+}
+
+const CUT_LABEL_KIND = {
+  activity: 'The text of', label: 'The label of', flow: 'The label of the flow', annotation: 'The text of',
+  pool: 'The name of the participant', lane: 'The name of the lane',
+};
+
+/**
+ * H16 for one label whose text the SVG had to cut inside a word: the word is wider than the line
+ * and has no blank, hyphen, soft hyphen or hyphenation point to break at (bpmn.io lays names out
+ * itself and may cut as well). `elements` is the element the label belongs to. A model whose
+ * language is not 'de' or 'en' (`language` is its primary subtag, or null) is also told it can
+ * declare one, because that is what lets the generator hyphenate.
+ */
+function labelCutHint({ id, kind, words }, language = null) {
+  const declare = language === 'de' || language === 'en' ? ''
+    : ' declare the model\'s language ("de" or "en") so the generator can hyphenate it,';
+  const quoted = words.map(w => `"${w}"`).join(', ');
+  return {
+    code: 'H16',
+    message: `${CUT_LABEL_KIND[kind]} "${id}" is broken inside ${words.length === 1 ? 'the word' : 'the words'} ${quoted}: ${words.length === 1 ? 'it is' : 'they are'} wider than the line and ${words.length === 1 ? 'has' : 'have'} no place to break. Put a soft hyphen (U+00AD) in the name where the word may break,${declare} or shorten the word.`,
+    elements: [id],
+  };
+}
+
+/**
+ * A pipeline result that stopped before any diagram: `errors`, and `rest` for the other validation
+ * lists. `findings` is given on format 2.x runs only; without it the result has no `findings` key.
+ * `set` is the profile a rule set resolved to, or null; it adds `rulesFingerprint` and its hints, and
+ * after them `ruleHints`, those of a rule run that took place, without H34: that hint is about a step
+ * of a diagram, and there is none. Without a set there are no hints.
+ */
+function blockedResult(errors, rest = { warnings: [], advisories: [], metrics: {} }, findings = undefined, set = null, ruleHints = []) {
+  return {
+    bpmnXml: null, svg: null, coordMap: null, diagnostics: null, netDiagnostics: null,
+    validation: { errors, ...rest, hints: set ? [...resolvedSetOf(set).hints, ...ruleHints.filter((h) => h.code !== 'H34')] : [], ...(findings ? { findings } : {}), ...fingerprintPart(set) },
+  };
+}
+
+/** One ERROR finding per message, `code` read from its `[code] ` prefix unless given. */
+function errorFindings(errors, code = null) {
+  return errors.map((message) => ({ code: code ?? codeOf(message), severity: 'ERROR', message }));
+}
+
+/**
+ * The CLI's lines for workflow-net searches that stopped, one per process with
+ * `metrics.workflowNet[<process id>].truncated` (only under a profile with the workflow_net layer).
+ * Such a search gives no WF01, and runPipeline drops the rule info WF_LIMIT that says so; without
+ * these lines a run would pass --strict without a word that the check was incomplete.
+ * @param {{ metrics?: object }} validation - a runPipeline `validation`
+ * @returns {string[]} `ℹ [<process id>] workflow-net check stopped after <n> states[ (memory limit)]: WF01/WF03 not fully checked`
+ */
+function workflowNetStopLines(validation) {
+  const lines = [];
+  for (const [proc, stats] of Object.entries(validation?.metrics?.workflowNet ?? {})) {
+    if (!stats?.truncated) continue;
+    const why = stats.stopReason === 'memory' ? ' (memory limit)' : '';
+    lines.push(`ℹ [${proc}] workflow-net check stopped after ${stats.statesExplored} states${why}: WF01/WF03 not fully checked`);
+  }
+  return lines;
 }
 
 /**
@@ -113,18 +238,55 @@ function refreshMovedLabels(coordMap, edges, beforeRoutes, laneLines = [], { avo
  * @param {object} [opts={}] - Pipeline options
  * @param {boolean|object} [opts.visualRefinement] - true/false switch every refinement pass; an object { laneCompaction?, edgeLabelCollisionRepair? } switches single passes; omitted -> config.json -> visualRefinement.<pass>
  * @param {boolean} [opts.bendRule] - the bend rule pass (bend-rule.js); default config.json -> layout.bendRule (true)
- * @param {boolean} [opts.alignParticipantPorts] - a message flow to or from a participant (black-box or expanded pool as endpoint) docks level with its other end, not at the middle of the band (routeMessageFlows); default config.json -> layout.alignParticipantPorts (false)
+ * @param {boolean} [opts.alignParticipantPorts] - a message flow to or from a participant (black-box or expanded pool as endpoint) docks level with its other end, not at the middle of the band (routeMessageFlows); default config.json -> layout.alignParticipantPorts (true); `false` docks at the middle of the band, as before the default changed; a view can set it (views/centered-ports-view.json switches it off, views/aligned-ports-view.json names the default)
  * @param {boolean} [opts.messageFlowLabelRepair] - message-flow labels off routes, shapes, labels, headers and lane separators (repairMessageFlowLabels); default config.json -> layout.messageFlowLabelRepair (true)
  * @param {boolean} [opts.nodeLabelsAvoidFlows] - event and gateway labels off their flows (placeNodeLabelsAvoidingFlows); default config.json -> layout.nodeLabelsAvoidFlows (true)
- * @param {boolean} [opts.foreignShapeRepair] - the stuck-end pass also re-routes a sequence flow through a foreign shape (reclipStuckEnds' foreignShapes, #91); default config.json -> layout.foreignShapeRepair (true)
+ * @param {boolean} [opts.gatewayTips] - every sequence flow of a gateway docks on a vertex of the diamond (snapGatewayTips); default config.json -> layout.gatewayTips (true)
+ * @param {boolean} [opts.foreignShapeRepair] - the stuck-end pass also re-routes a sequence flow through a foreign shape (reclipStuckEnds' foreignShapes, #91), and a flow with a DI08/DI09/DI11 finding left at the end of the routing chain gets a second search (repairRemainingFlowDefects); default config.json -> layout.foreignShapeRepair (true)
+ * @param {boolean} [opts.collapsedSubPlanes] - a diagram of its own (one more BPMNDiagram) for the content of every collapsed container with children (sub-planes.js), each with its own DI checks in `diagnostics`; the main diagram and the SVG do not change; default config.json -> layout.collapsedSubPlanes (false)
  * @param {boolean|'off'|'auto'|'always'} [opts.elkWrapping] - ELK row wrapping for long chains (default config.json -> layout.elkWrapping, 'off'); independent of visualRefinement. If ELK fails with wrapping on, the layout is retried without it and `validation.infos` says so
+ * @param {'model-order-greedy'|'depth-first'} [opts.cycleBreaking] - how ELK breaks cycles, on every process and expanded subprocess; normally set by a view (`layout.cycleBreaking`). Default: config.json -> elk.layered (model-order-greedy)
+ * @param {number} [opts.layerSpacing] - px between two ELK layers, 20 to 400, on every process and expanded subprocess; normally set by a view (`layout.layerSpacing`). Default: config.json -> elk.layered (80)
+ * @param {number} [opts.sideBendBudget] - bends a forward sequence flow may take beyond those it had before the bend rule, to leave right and enter left (bend-rule.js), 0 to 4; normally set by a view (`layout.sideBendBudget`). Default: config.json -> layout.bendRuleLimits.sideBendBudget (0)
+ * @param {boolean} [opts.reserveAttachedSpace] - the layout keeps room for the artifacts linked to a step (notes, data objects) and for the lower half of its boundary events, and a boundary flow drawn along its host's edge is re-routed (that part belongs to `foreignShapeRepair`); normally set by a view (`layout.reserveAttachedSpace`). Default: false
  * @param {string} [opts.mode='document'] - 'document' (IST, faithful) or 'optimize'/'soll' (enables the Optimization Advisory layer)
  * @param {string|object} [opts.ruleProfile] - Base rule profile (path or object); mode augments it
+ * @param {string|object} [opts.rules] - a rule set instead of a profile: a name, a path to a set.json, an
+ *   object, or what `resolveRuleSet` returned (references/ruleset-schema.json); `null` is "not given", and
+ *   together with `ruleProfile` it is an error. Resolved before any work; mode augments it
+ * @param {string[]} [opts.rulesDirs] - folders searched for a rule set name, after the shipped sets
+ * @param {'library'|'mcp'|'http'} [opts.rulesChannel='library'] - who hands the set over, and so what it may do
+ *   (shared/rule-sets.js). A server that passes on what a client sent names its own channel
+ * @param {string|null} [opts.messageLanguage] - the language (a tag such as `de` or `en-GB`) of the messages of
+ *   the rules a rule set brings, where they have it; else the check language, English, German. The generator's
+ *   own messages stay as they are. Any other value is a TypeError
+ * @param {{ maxStates?: number }} [opts.workflowNet] - the workflow-net layer (on only when the profile
+ *   enables it, e.g. rules/strict-profile.json): `maxStates` is its state limit per process, an integer
+ *   from 1 000 to 2 000 000, default 10 000 (runRules). A stopped search shows as
+ *   `validation.metrics.workflowNet[process].truncated` and gives no WF01 (the rule info WF_LIMIT is
+ *   dropped like every rule info; the CLI prints a line of its own); time and memory grow with the
+ *   limit, up to about 3 KB per marking; a heap guard stops the search at 70 % of the heap limit. `null` is "not given". Checked before any work, the view included
+ *   (TypeError, RangeError); a view cannot set it
  * @param {object[]} [opts.decisions] - Decision-Core documents. When given (even empty), every
  *   businessRuleTask with a decisionRef gets its decision table in its documentation, as a marked
  *   section that replaces any earlier one (cross/decision-doc.js). Each document passes the
  *   Decision-Core schema gate first; a failure blocks like a validation error
  * @param {string} [opts.locale] - label locale of that section, default config.json -> dmn.labels.locale
+ * @param {string|object|null} [opts.view] - a view (shared/view.js; a path or an object; `null` is no view): its
+ *   `ruleProfile` (a rule profile or a rule set, looked up in `rulesDirs` too) and `layout` values apply where
+ *   the matching option is not given (`rules` or `ruleProfile` for the first), and its
+ *   `derivations` add elements after validation — the rules judge the author's model, every step
+ *   from gateway directions on sees the derived one. An invalid view rejects with ViewRejectedError.
+ *   A view's `lanes` (`role`, `unit`, `system`, `none`, or the object form, see `normalizeLanesOption`) forms the lanes of a format 2.x model from its
+ *   assignments or systems (absent: `role`); on a 1.x model, which carries its own lanes, such a view rejects
+ *   with ViewRejectedError, whose text names the translator `node bpmn/migrate.js`. A view's `hide`
+ *   (`{ automatic?, types?, steps? }`) leaves those steps of a format 2.x model out of the diagram
+ *   (view-reduce.js reduceView, after the lanes and before the derivations); the rules, the tables
+ *   and `--doc` still see the full model. On a 1.x model such a view rejects the same way
+ * @param {object} [opts.catalog] - the catalogue `{ actors, systems?, data?, scheme? }` of a format 2.x model, as an
+ *   object (shared/catalog.js loadCatalog reads a file); a string throws a TypeError, and so does a
+ *   catalogue with a 1.x model. A 2.x model first passes resolveFields (format schema, catalogue,
+ *   assignments, systems and data access: C01–C06, C14–C17); its findings, or `mode` optimize/soll, return early like a validation error
  * @returns {Promise<{
  *   bpmnXml: string|null,
  *   svg: string|null,
@@ -138,13 +300,87 @@ function refreshMovedLabels(coordMap, edges, beforeRoutes, laneLines = [], { avo
  *     key from `diagnostics` because that one's `code` is a closed DI enum in
  *     references/api-schema.json
  *   validation: {errors: string[], warnings: string[], advisories: object[], metrics: object,
- *                xmlWarnings?: string[]}
+ *                hints: Array<{code: string, message: string, elements: string[]}>,
+ *                infos?: string[], xmlWarnings?: string[],
+ *                findings?: Array<{code: string, severity: string, message: string}>,
+ *                rulesFingerprint?: string}
+ *     `rulesFingerprint` (last, also on an early return): `sha256:…` of the rule set, only when one was given.
+ *     `hints` (always present; on an early return only those of a rule set, else empty): first H09 per catalogue entry the process file
+ *     replaces and H21 per used data item without a recorded kind (resolveFields, `elements: [id]`), then the lane hints of a format 2.0
+ *     model (formLanes: H02–H06, H08, H19, H20; under a view with `hide` without those about a step that
+ *     is not drawn or a lane that was removed), then the hints of that view's reduction (reduceView:
+ *     H22 a step that stays visible or an unknown id, H23 a moved message flow or a dropped text
+ *     annotation, H24 a gateway whose branches all lead to one node), then one entry per element the view derived — H01 a join
+ *     gateway (in front of a node, or split off a mixed gateway) and its onward flow, `elements: [gatewayId, targetId, flowId]` —, then, for a model
+ *     with a supported `language`, H10 per event marker inferred from the name and H11 per event
+ *     whose name gave a marker before a language was declared and gives none or another one now
+ *     (naming/index.js namingHints), `elements: [eventId]`; under a view with `hide` they judge the
+ *     model before the reduction, without the H10 and H11 of a step that is not drawn; then H15–H18
+ *     (after the layout), then H25 per element the SVG draws with a feature the XML does not carry
+ *     (lossy-feature-hint.js: isAdHoc, the event markers multiple and parallelMultiple), `elements: [id]`;
+ *     then, only with a rule set, the hints of the set (H26–H29); after them, with or without a set, those of
+ *     rule K01 (H32 to H34: controls.js; no H34 for a step that is not drawn), then those of the rule run under a set (H30, H31)
+ *     `findings` (format 2.x runs only, absent on 1.x): Array<{code, severity, message}>, each
+ *     `message` the very string in `errors`, `warnings` or `infos` — errors first, then warnings, then
+ *     on a success result the C09 information (responsibilityNotes, the scheme's count rules, also
+ *     leading `infos`). The resolveFields and F04 findings code their prefix, a failing `decisions`
+ *     gate F05, the rule findings their rule id (S/M/P/WF/K; rule infos dropped as above), formLanes C10
+ *     followed by the rule warnings. A blocked result carries no C09. Layout notes in `infos` and
+ *     `xmlWarnings` get no finding
  * }>}
+ * @throws {RuleSetRejectedError}
  */
-async function runPipeline(logicCore, opts = {}) {
+async function runPipeline(logicCore, callerOpts = {}) {
+  return runWithControls(logicCore, callerOpts);
+}
+
+/** runPipeline; `controls` is what K01 reads of the whole model when `logicCore` is cut out of one (drill-down). */
+async function runWithControls(logicCore, callerOpts, controls = null) {
+  // The view first: a rejected view fails before any work, and from here on `opts` holds the
+  // effective options (explicit option, else the view's value, else absent -> config.json).
+  // `view: null` means "not given", as over MCP and HTTP.
+  // The workflow-net option first of all (a view cannot set it): a wrong value fails before any work.
+  validateWorkflowNetOptions(callerOpts.workflowNet);
+  assertMessageLanguage(callerOpts.messageLanguage);
+  const opts = resolveViewOptions(callerOpts.view == null ? null : loadView(callerOpts.view), callerOpts);
+
+  // A rule set is resolved before any work, so a refused one costs nothing and every early return
+  // below carries its fingerprint. A profile keeps its place, right before the rules.
+  const givenSet = opts.rules == null && !resolvedSetOf(opts.ruleProfile) ? null
+    : resolveRuleProfile(opts.ruleProfile ?? null, opts.mode, ruleSetOptions(opts));
+  const ruleHints = []; // of the rule run, below
+  const blocked = (errors, rest, findings) => blockedResult(errors, rest, findings, givenSet, ruleHints);
+
+  // Format 2.0 (design 7.3 step 2): checked against its catalogue and translated into the
+  // intermediate form without lanes; the lanes are formed after validation. A 1.x model runs as
+  // before, and a view that would form lanes is refused for it: it carries its own (design 6).
+  if (opts.catalog != null && (typeof opts.catalog !== 'object' || Array.isArray(opts.catalog))) {
+    throw new TypeError('catalog must be a catalogue object; read a file with loadCatalog');
+  }
+  const v2 = modelFormat(logicCore) === '2';
+  let source = logicCore;
+  let resolved = null;
+  let resolveHints = [];
+  // C09 (information) of a 2.x model, given only on a success result: a blocked one keeps its shape.
+  let notes = [];
+  if (v2) {
+    if (opts.mode === 'optimize' || opts.mode === 'soll') {
+      const modeErrors = [coded('F04', `mode "${opts.mode}" is not available for format 2.0 models yet`)];
+      return blocked(modeErrors, undefined, errorFindings(modeErrors));
+    }
+    const fields = resolveFields(logicCore, { catalog: opts.catalog ?? undefined, viewName: opts.viewName ?? 'default' });
+    if (fields.errors.length) return blocked(fields.errors, undefined, errorFindings(fields.errors));
+    ({ lc: source, resolved } = fields);
+    resolveHints = fields.hints;
+    notes = responsibilityNotes(source, resolved);
+  } else {
+    if (opts.catalog != null) throw new TypeError('catalog applies to format 2.0 models only');
+    assertViewFitsModel(logicCore, { view: opts.viewName, lanes: opts.lanes, hide: opts.hide });
+  }
+
   // Deep clone (no mutation of the caller's object) that also gives every id-less edge its id,
   // once, before validation, the net check and layout: nothing downstream invents one (#64).
-  let lc = normalizeEdgeIds(logicCore);
+  let lc = normalizeEdgeIds(source);
 
   // Decision tables into Business Rule Task documentation — only when the caller supplies the
   // decision models (cross/decision-doc.js). Text, never geometry; without `decisions` nothing
@@ -153,17 +389,74 @@ async function runPipeline(logicCore, opts = {}) {
     if (!Array.isArray(opts.decisions)) throw new TypeError('decisions must be an array of Decision-Core documents');
     const decisionErrors = decisionCoreErrors(opts.decisions);
     if (decisionErrors.length) {
-      return { bpmnXml: null, svg: null, coordMap: null, diagnostics: null, netDiagnostics: null,
-        validation: { errors: decisionErrors, warnings: [], advisories: [], metrics: {} } };
+      return blocked(decisionErrors, undefined, v2 ? errorFindings(decisionErrors, 'F05') : undefined);
     }
     lc = applyDecisionDocumentation(lc, opts.decisions, { locale: opts.locale });
   }
 
-  const profile = resolveRuleProfile(opts.ruleProfile ?? null, opts.mode);
-  const { errors, warnings, advisories = [], metrics } = validateLogicCore(lc, profile);
+  // The marker of every event, decided once for the rules and both writers (naming/index.js): for
+  // a model in a supported `language` each event without `marker` gets `_marker`; without one this
+  // only drops `_marker` keys a caller supplied, so they decide nothing.
+  const marked = resolveEventMarkers(lc);
+
+  const profile = givenSet ?? resolveRuleProfile(opts.ruleProfile ?? null, opts.mode);
+  // A 2.x run also gives its rule findings as objects (`validation.findings`); rule infos are
+  // dropped here as their strings are. runRules emits layer by layer (S, M, P, WF, K), so a warning
+  // can precede a later layer's error: a stable partition lists the errors, then the warnings.
+  const { errors, warnings, advisories = [], metrics, findings: allRuleFindings } = validateLogicCore(lc, profile, { withFindings: v2, workflowNet: opts.workflowNet, hints: ruleHints, messageLanguage: opts.messageLanguage, controls: v2 ? controlContextOf(logicCore, resolved) : controls });
+  const ruleFindings = v2
+    ? [...allRuleFindings.filter((f) => f.severity === 'ERROR'), ...allRuleFindings.filter((f) => f.severity === 'WARNING')]
+    : undefined;
   if (errors.length) {
-    return { bpmnXml: null, svg: null, coordMap: null, diagnostics: null, netDiagnostics: null, validation: { errors, warnings, advisories, metrics } };
+    return blocked(errors, { warnings, advisories, metrics }, ruleFindings);
   }
+
+  // The lanes of a 2.0 model AFTER validation (design 7.3 step 5): the rules judged the model
+  // without lanes, so its verdict is the same under every view (check M). Before the derivations,
+  // so a derived join takes the lane of its target.
+  let laneHints = [];
+  if (v2) {
+    const formed = formLanes(lc, resolved, { lanes: opts.lanes ?? 'role' });
+    if (formed.errors.length) {
+      return blocked(formed.errors, { warnings, advisories, metrics }, [...errorFindings(formed.errors), ...ruleFindings]);
+    }
+    lc = formed.lc;
+    laneHints = [...resolveHints, ...formed.hints];
+  }
+
+  // A view's hidden steps leave the drawn form here (view-reduce.js), after the lanes and before
+  // the derivations, so a step that gains a second entering flow gets its join like any other.
+  // The rules above judged the full model, so the verdict is the same under every view. Only a
+  // view with `hide` on a 2.x model gets here; every other call runs exactly as before.
+  let reduction = null;
+  let preReduction = null;
+  if (v2 && opts.hide !== undefined) {
+    preReduction = lc;
+    reduction = reduceView(lc, resolved, { hide: opts.hide });
+    lc = reduction.lc;
+    const { notDrawn, prunedLanes } = reduction;
+    const kept = (h) => !(DRAWN_NODE_HINTS.has(h.code) && notDrawn.has(h.elements[0]))
+      && !(h.code === 'H05' && prunedLanes.has(h.elements[0]));
+    laneHints = [...laneHints.filter(kept), ...reduction.hints];
+  }
+
+  // Derivations AFTER validation: the rules (and the schema gate before runPipeline) judge the
+  // author's model; the derived one carries `_derived` nodes and edges the input schema does not know.
+  const derivation = applyDerivations(lc, opts.derivations);
+  lc = derivation.lc;
+  // The naming hints of a reduced run judge the form before the reduction, so H12–H14 are the same
+  // under every view; an H10 or H11 of a step that is not drawn is dropped. Under a rule set they
+  // judge in its check language, with its language packs, as the rules did.
+  const ruleSet = resolvedSetOf(profile);
+  const checked = ruleSet ? checkLanguage(reduction === null ? lc : preReduction, ruleSet) : null;
+  const namingSet = ruleSet ? { language: checked, packs: ruleSet.packs[checked] } : undefined;
+  const naming = reduction === null
+    ? namingHints(lc, marked, namingSet)
+    : namingHints(preReduction, marked, namingSet).filter((h) => !((h.code === 'H10' || h.code === 'H11') && reduction.notDrawn.has(h.elements[0])));
+  const hints = [...laneHints, ...derivationHints(derivation.derived, lc), ...naming];
+  // The steps hidden per pool, for the XML writer, and the message flows moved to a pool with the
+  // drawn neighbours of their hidden step, for routeMessageFlows; set only when a step is hidden.
+  if (reduction !== null && reduction.hidden.size > 0) lc._reduction = { hidden: reduction.hidden, moved: reduction.moved };
 
   const allProcesses = lc.pools ? lc.pools : [lc];
   for (const proc of allProcesses) {
@@ -175,20 +468,20 @@ async function runPipeline(logicCore, opts = {}) {
   // the Logic-Core its net came from, so a translation defect yields a well-formed verdict about
   // the wrong graph.
   //
-  // Computed HERE, before `logicCoreToElk`, and that is a correctness constraint rather than a
-  // preference: `logicCoreToElk` calls `preprocessLogicCore`, whose `sortNodesTopologically`
+  // Computed HERE, before `layoutStage`, and that is a correctness constraint rather than a
+  // preference: its `logicCoreToElk` calls `preprocessLogicCore`, whose `sortNodesTopologically`
   // rebuilds `proc.nodes` from an id-keyed map — in place, on this very object. Two nodes sharing
   // an id therefore collapse into one before layout, and a check running after it would be
   // handed a Logic-Core the defect has already been erased from. Which is exactly the mistake
   // this pass exists to prevent, one level up: judging a graph that is not the model's.
   // `bpmnToPN` does not read the gateway direction the loop above writes, so the position within
-  // this block is free; the position relative to `logicCoreToElk` is not.
+  // this block is free; the position relative to `layoutStage` is not.
   //
   // Computed, never acted on. `runPipeline` produces a diagnostic and the caller decides what it
   // means — which is what lets `main()` gate on it, the HTTP layer turn it into a status and
   // `agents/layout.js` pass it through without retrying. Returning early here instead would make
   // one key a gate in the library and a report over HTTP. Kept as its own key rather than merged
-  // into `diagnostics` because that one's `code` is a closed DI01…DI11 enum in
+  // into `diagnostics` because that one's `code` is a closed DI01…DI12 enum in
   // references/api-schema.json, which the docs gate validates a real response against.
   const netDiagnostics = checkNetTranslation(lc);
 
@@ -202,262 +495,27 @@ async function runPipeline(logicCore, opts = {}) {
     }
   }
 
-  // poolOrder: 'auto' (default) orders participants so that the ones exchanging
-  // messages sit next to each other; 'declared' keeps the input order.
-  const poolOrder = opts.poolOrder ?? CFG.layout?.poolOrder ?? 'auto';
-  const elkGraph  = logicCoreToElk(lc, {
-    elkWrapping: opts.elkWrapping,
-    poolOrder,
-    autoJoinGateways: opts.autoJoinGateways,
-  });
-  const elkResult = await runElkLayout(elkGraph);
-  const layoutInfos = elkResult.layoutInfos ?? [];
-  const coordMap  = buildCoordinateMap(elkResult, lc);
+  // Break points for the labels (label-breaks.js), immediately before layout: in a model whose
+  // language is German or English ('de-AT' counts as 'de'), each word that cannot fit its line gets
+  // U+00AD at its hyphenation points, in this internal copy only (`lc` is the deep clone made
+  // above, never the caller's object). The geometry, the SVG, H16 and H18 read these texts; the
+  // XML and H17 read `authored` below, the names as written. Any other language changes nothing.
+  const originals = applyLabelBreaks(lc, modelLanguage(lc));
+  const { coordMap, layoutInfos } = await layoutStage(lc, opts, refine);
+  // A diagram of its own for the content of every collapsed container (sub-planes.js): one more
+  // BPMNDiagram each in the XML. The main diagram and the SVG do not change.
+  if (opts.collapsedSubPlanes ?? (CFG.layout?.collapsedSubPlanes === true)) coordMap.subPlanes = await layoutSubPlanes(lc, opts);
 
-  // Late sink lane (no start) further right than other lanes' content so a
-  // short Support path is not parked under a long parallel chain.
-  shiftLateSinkLaneRight(coordMap, lc);
-
-  // Edge simplification: collapse ELK's layer-column jogs into clean L-shapes
-  // where node-bbox collision allows it — never an L that would lie on an
-  // endpoint's outline (#52). Reduces cross-lane zigzag.
-  // flattenProcessEdges, not proc.edges: a subprocess child's edges must reach
-  // simplifyAllEdges/repairCrossings too, or a nested crossing is invisible to
-  // both passes (see the coordinates.js §5.0- comment for the same pattern).
-  const allEdges = allProcesses.flatMap(p => flattenProcessEdges(p));
-  // Associations are already clipped to both shapes (coordinates.js §5.4) and
-  // must not be simplified — clearance here is checked against nodes only.
-  const skipSimplify = new Set((lc.associations || []).map(a => a.id));
-  const elkRoutes = coordMap.edgeCoords;
-  coordMap.edgeCoords = simplifyAllEdges(elkRoutes, coordMap.coords, allEdges, skipSimplify);
-  // Lane separators a refreshed label must not lie across; re-derived once compaction moves them.
-  let laneLines = innerLaneLines(coordMap, lc);
-  refreshMovedLabels(coordMap, allEdges, elkRoutes, laneLines);
-
-  // Crossing repair: the routes coordinates.js deletes and rebuilds (§5.0a,
-  // §5.2, §5.0e, §5.5) pick their axis by |dy| > |dx| alone, so they can cross
-  // an edge that ELK had routed around. Runs after simplifyAllEdges because
-  // that pass rewrites routes too. A no-op unless a crossing actually exists.
-  // Sequence flows through a foreign shape (#91): the stuck-end pass re-routes them too — see
-  // reclipStuckEnds' `foreignShapes`. On by default (config.json -> layout.foreignShapeRepair); per
-  // call `foreignShapeRepair`, CLI --no-foreign-shape-repair / --foreign-shape-repair.
-  const foreignShapes = opts.foreignShapeRepair ?? (CFG.layout?.foreignShapeRepair === true);
-  const repairOpts = {
-    maxPasses: CFG.layout?.crossingRepairMaxPasses ?? 2,
-    orthogonalRouter: CFG.layout?.orthogonalRouterEnabled !== false,
-    orthogonalRouterMaxGridPoints: CFG.layout?.orthogonalRouterMaxGridPoints,
-  };
-  if (CFG.layout?.crossingRepair !== false) {
-    // #52 guard: a new route must not cost a crossing the pre-#52 routes did not have — see
-    // guardAgainstLegacy. Reverts single edges only; a no-op unless the count went up.
-    if (CFG.layout?.crossingGuard !== false) {
-      const legacyRoutes = simplifyAllEdges(elkRoutes, coordMap.coords, allEdges, skipSimplify, { legacy: true });
-      const preGuard = coordMap.edgeCoords;
-      coordMap.edgeCoords = guardAgainstLegacy(preGuard, legacyRoutes, coordMap.coords,
-        allEdges, skipSimplify, repairOpts).routes;
-      // A reverted edge has its legacy route now; its label must follow it.
-      refreshMovedLabels(coordMap, allEdges, preGuard, laneLines);
-    }
-    const beforeRepair = coordMap.edgeCoords;
-    coordMap.edgeCoords = repairCrossings(beforeRepair, coordMap.coords, allEdges, skipSimplify, repairOpts);
-    // Labels were placed on the pre-repair geometry (coordinates.js §5.6).
-    // Refresh only the ones whose route actually moved — repairCrossings keeps
-    // the original array reference for everything it left alone.
-    if (coordMap.edgeCoords !== beforeRepair) {
-      refreshMovedLabels(coordMap, allEdges, beforeRepair, laneLines);
-    }
-  }
-
-  // Stuck ends: an edge that still ends along an outline or runs through its
-  // own source/target after simplification and repair may move an endpoint to another side's
-  // midpoint — see reclipStuckEnds. A boundary event's endpoint never moves: its place on the host
-  // is placeBoundaryEvents' contract.
-  if (CFG.layout?.endpointReclip !== false) {
-    const reclipOpts = { ...reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || []))), foreignShapes };
-    const beforeReclip = coordMap.edgeCoords;
-    coordMap.edgeCoords = reclipStuckEnds(beforeReclip, coordMap.coords, allEdges, skipSimplify, reclipOpts);
-    refreshMovedLabels(coordMap, allEdges, beforeReclip, laneLines);
-  }
-
-  // Visual Refinement (post-layout coordinate transforms)
-  if (refine.laneCompaction) {
-    const preCompaction = structuredClone(coordMap.edgeCoords);
-    // bpmn-js wraps a lane label against the lane height, so a lane compacted below its
-    // longest word shows that word broken mid-word in bpmn.io and Camunda Modeler.
-    const laneNameOf = new Map(allProcesses.flatMap(p => p.lanes || []).map(l => [l.id, l.name]));
-    compactLanes(coordMap, lc, {
-      minLaneHeight: CFG.visualRefinement?.minLaneHeight ?? 80,
-      minLaneHeightFor: CFG.visualRefinement?.laneLabelFloor === false ? undefined : (id) => laneLabelFloor(laneNameOf.get(id)),
-    });
-    laneLines = innerLaneLines(coordMap, lc);
-    // compactLanes moves route points in place and shifts each label on its own, so a route whose
-    // points land in different lanes ends up with its label off its leg — or across it. The
-    // routes are the same arrays, so the reference test cannot see them: refresh every label.
-    refreshMovedLabels(coordMap, allEdges, {}, laneLines);
-    // compactLanes moves waypoints but never re-routes: re-run the routing chain for the flows it
-    // bent and keep their legs off the lane separators (rerouteAfterCompaction), then the stuck-end
-    // pass again — both on the compacted geometry. Message flows are routed later, as always.
-    const beforeReroute = coordMap.edgeCoords;
-    coordMap.edgeCoords = rerouteAfterCompaction(beforeReroute, preCompaction, coordMap.coords, allEdges, skipSimplify, {
-      laneLines,
-      laneLineClearance: CFG.visualRefinement?.laneLineClearance ?? 10,
-      guard: CFG.layout?.crossingRepair !== false && CFG.layout?.crossingGuard !== false,
-      repair: CFG.layout?.crossingRepair !== false,
-      repairOpts,
-    });
-    if (CFG.layout?.endpointReclip !== false) {
-      const reclipOpts = { ...reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || []))), foreignShapes };
-      coordMap.edgeCoords = reclipStuckEnds(coordMap.edgeCoords, coordMap.coords, allEdges, skipSimplify, reclipOpts);
-    }
-    refreshMovedLabels(coordMap, allEdges, beforeReroute, laneLines);
-  }
-
-  // Same-lane chain align (SoT after compaction): snap forward-chain cy clusters, seed H routes.
-  // buildCoordinateMap §5.0c2 already ran once; compaction preserves relative cy, so this is
-  // mostly idempotent — still required so any post-map nudge is leveled before bend-rule.
-  if (CFG.layout?.sameLaneChainAlign !== false) {
-    const beforeAlign = coordMap.edgeCoords;
-    const { moved, seeded } = alignSameLaneChains(coordMap, lc);
-    if (moved.length || seeded.length) {
-      // Rebuild any sequence flow still missing after invalidate+seed (cross-lane / back-edges).
-      const need = allEdges.filter((e) => !coordMap.edgeCoords[e.id] && !skipSimplify.has(e.id));
-      if (need.length) {
-        const rebuilt = simplifyAllEdges(
-          Object.fromEntries(need.map((e) => [e.id, [
-            { x: coordMap.coords[e.source].x + coordMap.coords[e.source].w, y: coordMap.coords[e.source].y + coordMap.coords[e.source].h / 2 },
-            { x: coordMap.coords[e.target].x, y: coordMap.coords[e.target].y + coordMap.coords[e.target].h / 2 },
-          ]])),
-          coordMap.coords,
-          need,
-          new Set(),
-        );
-        coordMap.edgeCoords = { ...coordMap.edgeCoords, ...rebuilt };
-      }
-      refreshMovedLabels(coordMap, allEdges, beforeAlign, laneLines);
-    }
-  }
-
-  // Node labels follow their node: buildCoordinateMap placed them, lane compaction may have moved
-  // nodes since. Re-derived here, after the last pass that moves a node and before anything
-  // reads them (the bend rule; routeMessageFlows moves no node), rather than shifted pass by pass —
-  // placeNodeLabels is a pure function of the final node boxes, so re-deriving cannot drift from them.
-  coordMap.nodeLabels = placeNodeLabels(coordMap.coords, lc);
-
-  // Verticals hugging a task's right/left face block Miragon side exits —
-  // clear them before the bend rule judges left-in / right-out.
-  {
-    const beforeSide = coordMap.edgeCoords;
-    coordMap.edgeCoords = nudgeVerticalsClearOfNodeSides(beforeSide, coordMap.coords, allEdges, skipSimplify);
-    if (coordMap.edgeCoords !== beforeSide) {
-      refreshMovedLabels(coordMap, allEdges, beforeSide, laneLines);
-    }
-  }
-
-  // Bend rule (bend-rule.js): fewest bends, then enter activities and events from the left. After
-  // every pass that moves a shape or a route, so it judges the final geometry and nothing re-routes
-  // its choice; before edge-label repair and routeMessageFlows. On by default (config.json ->
-  // layout.bendRule); per call `bendRule`, CLI --no-bend-rule / --bend-rule.
-  // Node types from the laid-out tree (includes auto-join gateways absent from the caller's LC).
-  const bendTypeOf = Object.fromEntries(
-    allProcesses.flatMap((p) => flattenProcessNodes(p.nodes || [])).map((n) => [n.id, n.type]),
-  );
-  if (opts.bendRule ?? (CFG.layout?.bendRule === true)) {
-    const beforeBend = coordMap.edgeCoords;
-    coordMap.edgeCoords = applyBendRule(coordMap, lc, { edges: allEdges, skipIds: skipSimplify, typeOf: bendTypeOf });
-    refreshMovedLabels(coordMap, allEdges, beforeBend, laneLines, { avoidOtherRoutes: true });
-    // Bend-rule (esp. loop-back U-turns) can introduce crossings the earlier repair
-    // pass never saw — sweep once more before labels lock in.
-    if (CFG.layout?.crossingRepair !== false) {
-      const beforePost = coordMap.edgeCoords;
-      let repaired = repairCrossings(beforePost, coordMap.coords, allEdges, skipSimplify, repairOpts);
-      repaired = nudgeVerticalDropsPastHorizontals(repaired, coordMap.coords, allEdges, skipSimplify);
-      repaired = nudgeVerticalsClearOfNodeSides(repaired, coordMap.coords, allEdges, skipSimplify);
-      // Second sweep: nudging one drop can free another crossing pair.
-      repaired = repairCrossings(repaired, coordMap.coords, allEdges, skipSimplify, repairOpts);
-      coordMap.edgeCoords = repaired;
-      if (coordMap.edgeCoords !== beforePost) {
-        refreshMovedLabels(coordMap, allEdges, beforePost, laneLines);
-      }
-    }
-    // Miragon minStubLength: bend / crossing repair can leave a 1–2 px final leg.
-    const beforeStub = coordMap.edgeCoords;
-    coordMap.edgeCoords = ensureMinEndStubs(beforeStub, coordMap.coords, allEdges, skipSimplify);
-    if (coordMap.edgeCoords !== beforeStub) {
-      refreshMovedLabels(coordMap, allEdges, beforeStub, laneLines);
-    }
-    // Bend-rule U-turns can re-introduce DI09 (flow through own source/target) that the
-    // earlier reclip pass never saw — same stuck-end pass as after compaction.
-    if (CFG.layout?.endpointReclip !== false) {
-      const reclipOpts = { ...reclipOptionsFor(allProcesses.flatMap(p => flattenProcessNodes(p.nodes || []))), foreignShapes };
-      const beforeReclip2 = coordMap.edgeCoords;
-      coordMap.edgeCoords = reclipStuckEnds(beforeReclip2, coordMap.coords, allEdges, skipSimplify, reclipOpts);
-      if (coordMap.edgeCoords !== beforeReclip2) {
-        refreshMovedLabels(coordMap, allEdges, beforeReclip2, laneLines);
-        // Reclip moved routes the first bend pass never judged — one more bend sweep so
-        // applyBendRule stays idempotent on the final edgeCoords (example-kreditantrag f5).
-        const beforeBend2 = coordMap.edgeCoords;
-        coordMap.edgeCoords = applyBendRule(coordMap, lc, { edges: allEdges, skipIds: skipSimplify, typeOf: bendTypeOf });
-        refreshMovedLabels(coordMap, allEdges, beforeBend2, laneLines, { avoidOtherRoutes: true });
-      }
-    }
-    // Re-tip gateways after every route mutator (mid-facet docks fail Miragon).
-    const beforeTip = coordMap.edgeCoords;
-    coordMap.edgeCoords = resnapGatewayTips(beforeTip, coordMap.coords, allEdges, bendTypeOf, skipSimplify);
-    if (coordMap.edgeCoords !== beforeTip) {
-      refreshMovedLabels(coordMap, allEdges, beforeTip, laneLines);
-    }
-    // Tip snap / reclip can undo Miragon left-in / right-out —
-    // one last bend sweep on the final docks.
-    const beforeBendFinal = coordMap.edgeCoords;
-    coordMap.edgeCoords = applyBendRule(coordMap, lc, { edges: allEdges, skipIds: skipSimplify, typeOf: bendTypeOf });
-    if (coordMap.edgeCoords !== beforeBendFinal) {
-      refreshMovedLabels(coordMap, allEdges, beforeBendFinal, laneLines, { avoidOtherRoutes: true });
-    }
-  }
-  if (refine.edgeLabelCollisionRepair) {
-    repairEdgeLabels(coordMap, {
-      maxShift: CFG.visualRefinement?.edgeLabelMaxShift ?? 25,
-      laneLines,
-    });
-  }
-
-  // Message flows LAST: their horizontal leg has to sit in the gap between two
-  // participants, so every pass that can still move a participant must be done.
-  // layout.alignParticipantPorts (off by default): a flow to or from a participant docks level with
-  // its other end instead of at the middle of the participant's band.
-  const routeOpts = { alignParticipantPorts: opts.alignParticipantPorts ?? (CFG.layout?.alignParticipantPorts === true) };
-  routeMessageFlows(coordMap, lc, routeOpts);
-
-  // Message-flow label repair (repairMessageFlowLabels, #88): routeMessageFlows placed each label
-  // without the ones after it, and the edge-label repair above ran before any message flow existed.
-  // A label that overlaps a route, a shape, a node or edge label, a participant header or crosses a
-  // lane separator moves beside one of its own segments. Labels only — every route is final here.
-  // BEFORE node-label avoidance, so edge labels are settled when node labels choose: that pass treats
-  // every edge label as an obstacle and never moves one, and this one treats every node label as one
-  // and never moves one — neither can undo the other, and a node label moved afterwards lands only
-  // on a spot clear of the repaired boxes. On by default (config.json ->
-  // layout.messageFlowLabelRepair); per call `messageFlowLabelRepair`.
-  if (opts.messageFlowLabelRepair ?? (CFG.layout?.messageFlowLabelRepair === true)) {
-    coordMap.edgeLabels = repairMessageFlowLabels(coordMap, lc);
-    // A label no spot beside its flow can take, because the gap between two participants is too
-    // narrow: grow that gap (participants below move down rigidly), route message flows again and
-    // repair again — inside growParticipantGapsForLabels, so message flows still follow the last
-    // pass that moves a participant. Kept only where it clears the label.
-    growParticipantGapsForLabels(coordMap, lc, routeOpts);
-  }
-
-  // Node labels away from flows (placeNodeLabelsAvoidingFlows): an event's or a gateway's label
-  // leaves the bottom when a flow leaves or enters the node there. After routeMessageFlows on
-  // purpose — a message flow's port is only known now — and that keeps "message flows last": a
-  // label box is not route geometry, and from here on only the two renderers read node labels.
-  // On by default (config.json -> layout.nodeLabelsAvoidFlows); per call `nodeLabelsAvoidFlows`,
-  // CLI --no-label-avoidance / --label-avoidance.
-  if (opts.nodeLabelsAvoidFlows ?? (CFG.layout?.nodeLabelsAvoidFlows === true)) {
-    coordMap.nodeLabels = placeNodeLabelsAvoidingFlows(coordMap, lc);
-  }
-
-  const bpmnXml   = await generateBpmnXml(lc, coordMap);
-  const svg       = generateSvg(lc, coordMap);
+  // The model with the author's names, for every output that is text rather than drawing. Taken
+  // AFTER layout, which sorts `proc.nodes` in place: a clone taken before would keep the input
+  // order and change the order of the elements in the XML. Without a changed name it is `lc`.
+  const changed = originals.nodes.size + originals.edges.size + originals.messageFlows.size > 0;
+  const authored = changed ? withOriginalText(lc, originals) : lc;
+  // For `bg:rules`; a key of that name in the caller's model decides nothing.
+  authored._rulesFingerprint = fingerprintPart(profile).rulesFingerprint;
+  const bpmnXml   = await generateBpmnXml(authored, coordMap);
+  const cutLabels = [];
+  const svg       = generateSvg(lc, coordMap, { onCut: c => cutLabels.push(c) });
 
   // Round-trip XML validation: parse back through moddle to catch structural issues
   const roundTrip = await validateBpmnXml(bpmnXml);
@@ -465,17 +523,54 @@ async function runPipeline(logicCore, opts = {}) {
   // DI integrity: the rule engine never sees a coordinate, so a layout defect
   // passes validation green. This pass inspects the produced geometry.
   const diagnostics = checkDiagramIntegrity(coordMap, lc, { alongOutlineMinPx: CFG.layout?.alongOutlineMinPx });
+  // Format 2.x only: a DI05 no participant order avoids keeps its code and gains a clause; H15,
+  // after the naming hints and before H16, names its flows, and the CLI's --strict does not count them. A 1.x model gets
+  // neither (its responses stay as they were), so its --strict still counts every DI05.
+  const unavoidable = v2 ? classifyUnavoidableDi05(coordMap, lc, diagnostics.issues) : null;
+  if (unavoidable) hints.push(unavoidableCrossingHint(unavoidable));
+  // The same checks for every sub-plane, after the DI05 classification, which knows the main diagram only.
+  if (coordMap.subPlanes) {
+    diagnostics.issues.push(...subPlaneDiagnostics(coordMap.subPlanes, CFG.layout?.alongOutlineMinPx));
+    diagnostics.ok = !diagnostics.issues.some((i) => i.severity === 'ERROR');
+  }
+  // H16, after H15: one per label the SVG cut inside a word, taken from the layout that drew it (any format).
+  const labelLanguage = modelLanguage(lc);
+  hints.push(...cutLabels.map((c) => labelCutHint(c, labelLanguage)));
+  // H17, after H16: one per message catcher without an incoming message flow (more than one participant).
+  hints.push(...messageCatcherHints(authored));
+  // H18, after H17: a label crossed, misplaced or crowded, read from the boxes and routes the
+  // XML and SVG above were written from (label-check.js; any format; nothing moves).
+  hints.push(...labelHints(lc, coordMap));
+  // H25, after H18: an element the SVG draws with a feature the XML above does not carry
+  // (ad-hoc, the markers multiple and parallelMultiple; lossy-feature-hint.js; any format).
+  hints.push(...lossyFeatureHints(authored, { subPlanes: coordMap.subPlanes !== undefined }));
+  // Last, H26 to H29 from the resolution of the rule set, then the hints of the rules (H32 to H34 of K01, H30, H31).
+  // H34 of a step the view does not draw is dropped like the other hints about one; H32 and H33 belong to the verdict and stay.
+  hints.push(...(ruleSet?.hints ?? []), ...ruleHints.filter((h) => !(h.code === 'H34' && reduction?.notDrawn.has(h.elements[0]))));
+  // The edge labels handed back carry the author's text too; their `lines` stay the drawn ones.
+  if (changed) {
+    restoreEdgeLabelText(coordMap.edgeLabels, lc, originals);
+    for (const sp of coordMap.subPlanes ?? []) restoreEdgeLabelText(sp.coordMap.edgeLabels, lc, originals);
+  }
 
   return {
     bpmnXml, svg, coordMap, diagnostics, netDiagnostics,
-    validation: { errors: [], warnings, infos: layoutInfos, advisories, metrics, xmlWarnings: roundTrip.warnings },
+    validation: {
+      errors: [], warnings, infos: [...notes, ...layoutInfos], advisories, metrics, xmlWarnings: roundTrip.warnings, hints,
+      ...(v2 ? { findings: [...ruleFindings, ...notes.map((message) => ({ code: 'C09', severity: 'INFO', message }))] } : {}),
+      ...fingerprintPart(profile),
+    },
   };
 }
 
 /**
- * Generate a Markdown documentation companion for a Logic-Core process.
+ * Generate a Markdown documentation companion for a Logic-Core process, with the control overview at its
+ * end when an approval step states a risk (controls-doc.js).
+ * @param {object} lc - the model as written
+ * @param {object|null} [controls] - of a format 2.x model, whose performers only the catalogue names:
+ *   `wholeModelContext` of its intermediate form; without it the overview calls them "nicht bestimmbar"
  */
-function generateProcessDoc(lc) {
+function generateProcessDoc(lc, controls = null) {
   const lines = [];
   const processes = lc.pools ? lc.pools : [lc];
   lines.push(`# ${lc.pools ? 'Collaboration' : (lc.name || 'Process')}`);
@@ -501,6 +596,7 @@ function generateProcessDoc(lc) {
       }
     }
   }
+  lines.push(...controlOverviewLines(lc, controls));
   return lines.join('\n');
 }
 
@@ -524,29 +620,84 @@ function findExpandedSubProcesses(nodes, parentPath = []) {
   return result;
 }
 
+/** The ids of the nodes and flows of `container` (a process or a subprocess), at any depth. */
+function idsBelow(container, ids = new Set()) {
+  for (const edge of container.edges || []) if (edge.id) ids.add(edge.id);
+  for (const node of container.nodes || []) {
+    ids.add(node.id);
+    idsBelow(node, ids);
+  }
+  return ids;
+}
+
+/**
+ * The associations of a parent diagram. `boxOf` gives, for the id of a node or flow that left with
+ * the content of a subprocess, the subprocess left in its place. A note, group or data object that
+ * is still there is linked to that subprocess instead of the element it named; a link whose note
+ * left as well is dropped (the diagram of the subprocess shows it), and so is one the note already
+ * has to that subprocess in the same direction. Links that touch no removed element stay as written.
+ */
+function liftAssociations(lc, boxOf) {
+  const typeOf = new Map();
+  const collect = (nodes) => { for (const n of nodes || []) { typeOf.set(n.id, n.type); collect(n.nodes); } };
+  for (const proc of lc.pools ? lc.pools : [lc]) collect(proc.nodes);
+  // An undirected link is the same link read from either end.
+  const keyOf = (a) => JSON.stringify(a.directed === true ? [a.source, a.target, true] : [...[a.source, a.target].sort(), false]);
+  const touched = (a) => boxOf.has(a.source) || boxOf.has(a.target);
+  const seen = new Set(lc.associations.filter((a) => !touched(a)).map(keyOf));
+  return lc.associations.flatMap((a) => {
+    if (!touched(a)) return [a];
+    if (boxOf.has(a.source) && boxOf.has(a.target)) return [];
+    const lifted = boxOf.has(a.source) ? { ...a, source: boxOf.get(a.source) } : { ...a, target: boxOf.get(a.target) };
+    const kept = boxOf.has(a.source) ? a.target : a.source;
+    if (!isArtifact(typeOf.get(kept)) || seen.has(keyOf(lifted))) return [];
+    seen.add(keyOf(lifted));
+    return [lifted];
+  });
+}
+
 /**
  * Deep-clone LogicCore with all expanded subprocesses collapsed.
- * Collapsed = remove inner nodes/edges, set isExpanded: false.
+ * Collapsed = remove inner nodes/edges, set isExpanded: false. An association that named a removed
+ * node or flow follows liftAssociations, so the parent diagram refers to nothing it does not have.
  */
 function collapseSubProcesses(logicCore) {
   const lc = JSON.parse(JSON.stringify(logicCore));
   const processes = lc.pools ? lc.pools : [lc];
+  const boxOf = new Map();
   for (const proc of processes) {
     proc.nodes = (proc.nodes || []).map(n => {
       if (n.type === 'subProcess' && n.isExpanded) {
+        for (const id of idsBelow(n)) boxOf.set(id, n.id);
         const { nodes: _n, edges: _e, ...rest } = n;
         return { ...rest, isExpanded: false };
       }
       return n;
     });
   }
+  // An id the parent still has (a model with the same id inside and outside) names that element.
+  for (const proc of processes) for (const id of idsBelow(proc)) boxOf.delete(id);
+  for (const flow of Array.isArray(lc.messageFlows) ? lc.messageFlows : []) boxOf.delete(flow.id);
+  if (boxOf.size && Array.isArray(lc.associations)) lc.associations = liftAssociations(lc, boxOf);
   return lc;
 }
 
 /**
- * Extract a subprocess's internal flow as a standalone Logic-Core.
+ * Extract a subprocess's internal flow as a standalone Logic-Core. A valid `language` of the
+ * source root comes along (first key), so a child diagram names the language of its parent, and so
+ * do the associations whose two ends (nodes or flows) lie inside the subprocess (last key).
  */
 function extractSubProcessAsLogicCore(logicCore, subProcessId) {
+  const sub = findSubProcessAsLogicCore(logicCore, subProcessId);
+  if (!sub) return sub;
+  const language = languageTag(logicCore);
+  const inside = idsBelow(sub.pools[0]);
+  const associations = (Array.isArray(logicCore.associations) ? logicCore.associations : [])
+    .filter((a) => inside.has(a.source) && inside.has(a.target));
+  return { ...(language !== null ? { language } : {}), ...sub, ...(associations.length ? { associations } : {}) };
+}
+
+function findSubProcessAsLogicCore(logicCore, subProcessId) {
   const processes = logicCore.pools ? logicCore.pools : [logicCore];
   for (const proc of processes) {
     for (const node of (proc.nodes || [])) {
@@ -568,7 +719,7 @@ function extractSubProcessAsLogicCore(logicCore, subProcessId) {
       }
       // Recurse for nested subprocesses
       if (node.type === 'subProcess' && node.isExpanded && node.nodes?.length) {
-        const nested = extractSubProcessAsLogicCore(
+        const nested = findSubProcessAsLogicCore(
           { pools: [{ ...proc, nodes: node.nodes, edges: node.edges || [] }] },
           subProcessId,
         );
@@ -604,9 +755,28 @@ function buildNavigation(logicCore) {
  * @returns {Promise<{parent: object, subProcesses: object, navigation: object}>}
  */
 async function generateDiagramSet(logicCore, opts = {}) {
+  // Format 2.0 (design 9): drill-down does not read it yet; refused before any work, as a blocked
+  // parent result like runPipeline's, so every caller reports it as a pipeline error.
+  if (modelFormat(logicCore) === '2') {
+    // An unsupported 2.x version is named (F02), as on every entry point that refuses 2.x; the supported ones keep F04.
+    const refusal = [FORMAT_V2_VERSIONS.includes(logicCore.$schemaVersion)
+      ? coded('F04', 'drill-down is not available for format 2.0 models yet')
+      : coded('F02', formatV2RefusalMessage(logicCore))];
+    // As in runPipeline: `rules` beside a profile is an error, and a set may come resolved as `ruleProfile`.
+    const set = opts.rules == null && !resolvedSetOf(opts.ruleProfile) ? null : profileOrRuleSet(opts.ruleProfile ?? null, ruleSetOptions(opts));
+    return {
+      parent: blockedResult(refusal, undefined, errorFindings(refusal), set),
+      subProcesses: idMap(),
+      navigation: { subProcesses: [] },
+    };
+  }
+
+  // Read before anything is cut out: a cut-out has other lanes and lacks steps an approval secures.
+  const controls = wholeModelContext(logicCore);
+
   // 1. Parent diagram with subprocesses collapsed
   const parentLc = collapseSubProcesses(logicCore);
-  const parent = await runPipeline(parentLc, opts);
+  const parent = await runWithControls(parentLc, opts, controls);
 
   // 2. Per-subprocess diagrams
   const processes = logicCore.pools ? logicCore.pools : [logicCore];
@@ -615,11 +785,11 @@ async function generateDiagramSet(logicCore, opts = {}) {
     allSubs.push(...findExpandedSubProcesses(proc.nodes || []));
   }
 
-  const subProcesses = {};
+  const subProcesses = idMap();
   for (const { node } of allSubs) {
     const subLc = extractSubProcessAsLogicCore(logicCore, node.id);
     if (subLc) {
-      subProcesses[node.id] = await runPipeline(subLc, opts);
+      subProcesses[node.id] = await runWithControls(subLc, opts, controls);
     }
   }
 
@@ -629,13 +799,17 @@ async function generateDiagramSet(logicCore, opts = {}) {
   return { parent, subProcesses, navigation };
 }
 
+// Note on `generateBpmnXml` and `generateSvg`: they expect runPipeline's copy of the model. Called
+// directly on a model with `language`, they write legacy markers (only runPipeline resolves the
+// language-aware ones); a node key starting with `_` is reserved for the pipeline.
 export {
   runPipeline,
+  resolveRuleSet,
+  resolvedSetOf,
   validateLogicCore,
   inferGatewayDirections,
   sortNodesTopologically,
   orderLanesByFlow,
-  orderGatewayExitsByTargetLane,
   preprocessLogicCore,
   logicCoreToElk,
   runElkLayout,
@@ -652,36 +826,73 @@ export {
   generateProcessDoc,
   identifyHappyPathNodes,
   generateDiagramSet,
+  workflowNetStopLines,
   collapseSubProcesses,
   extractSubProcessAsLogicCore,
+  buildTables,
+  formatTablesMarkdown,
 };
 
 // ═══════════════════════════════════════════════════════════════════════
 // CLI ENTRY POINT
 // ═══════════════════════════════════════════════════════════════════════
 
+const USAGE = 'Usage: node pipeline.js <input.json | -> [output-basename] [--strict] [--optimize | --mode=optimize | --mode=soll] [--doc] [--decisions <files>] [--tables[=role|unit]] [--dot | --format=dot] [--import-dot] [--png] [--drill-down] [--refine | --no-refine] [--wrap] [--bend-rule | --no-bend-rule] [--label-avoidance | --no-label-avoidance] [--foreign-shape-repair | --no-foreign-shape-repair] [--sub-planes | --no-sub-planes] [--view <name|path>] [--catalog <path>] [--rules=<name|path/to/set.json>] [--rules-dir=<dir>]... [--message-language=<tag>] [-h | --help]';
+
+// Every flag the CLI reads. A value flag (`--decisions`, `--view`, `--catalog`) is taken out of the
+// command line before the check, in both spellings; it stays in the list for the suggestion.
+const KNOWN_FLAGS = [
+  '--strict', '--optimize', '--mode=optimize', '--mode=soll', '--doc', '--decisions', '--tables', '--tables=role',
+  '--tables=unit', '--dot', '--format=dot', '--import-dot', '--png', '--drill-down', '--refine', '--no-refine', '--wrap',
+  '--bend-rule', '--no-bend-rule', '--label-avoidance', '--no-label-avoidance', '--foreign-shape-repair',
+  '--no-foreign-shape-repair', '--sub-planes', '--no-sub-planes', '--view', '--catalog', '--help',
+];
+
 async function main() {
   const rawArgs    = process.argv.slice(2);
-  // `--decisions <files>` (or `--decisions=<files>`) is the one flag that takes a value; pull it
-  // out first so its value is not read as the input or output path.
-  let decisionsArg = null;
+  // -h / --help anywhere: the usage on stdout, nothing read or written, exit 0.
+  if (wantsHelp(rawArgs)) {
+    process.stdout.write(`${USAGE}\n`);
+    return;
+  }
+  // A bare `--` ends the options: every token after it is a file name (`files`).
+  const { args: optionArgs, files } = splitArgs(rawArgs);
+  // `--decisions <files>` and `--view <name|path>` (or `--decisions=…`, `--view=…`) are the flags
+  // that take a value; pull them out first so a value is not read as the input or output path.
+  const VALUE_FLAGS = {
+    '--decisions': 'a value (comma-separated Decision-Core JSON or .dmn files)',
+    '--view': 'a value (a view name or a path to a view file)',
+    '--catalog': 'a value (a path to an actor catalogue file)',
+  };
+  const values = { '--decisions': null, '--view': null, '--catalog': null };
   const args = [];
-  for (let i = 0; i < rawArgs.length; i++) {
-    const a = rawArgs[i];
-    if (a === '--decisions') {
-      if (i + 1 >= rawArgs.length) {
-        console.error('✗ --decisions requires a value (comma-separated Decision-Core JSON or .dmn files)');
+  for (let i = 0; i < optionArgs.length; i++) {
+    const a = optionArgs[i];
+    const flag = Object.keys(VALUE_FLAGS).find(f => a === f || a.startsWith(`${f}=`));
+    if (!flag) {
+      args.push(a);
+    } else if (a !== flag) {
+      values[flag] = a.slice(flag.length + 1);
+    } else {
+      if (i + 1 >= optionArgs.length) {
+        console.error(`✗ ${flag} requires ${VALUE_FLAGS[flag]}`);
         process.exit(1);
       }
-      decisionsArg = rawArgs[++i];
-    } else if (a.startsWith('--decisions=')) {
-      decisionsArg = a.slice('--decisions='.length);
-    } else {
-      args.push(a);
+      values[flag] = optionArgs[++i];
     }
   }
+  const decisionsArg = values['--decisions'];
+  const viewArg = values['--view'];
+  const catalogArg = values['--catalog'];
+  // An unknown flag (a typo such as --strcit) stops the run before anything is read: ignored, it
+  // would drop the check the caller asked for. `--tables=<value>` judges its value itself below.
+  const badFlag = unknownFlag(args, { known: KNOWN_FLAGS, prefixes: ['--tables=', ...RULE_SET_FLAGS] });
+  if (badFlag) {
+    console.error(`✗ ${unknownFlagMessage(badFlag, [...KNOWN_FLAGS, ...RULE_SET_FLAGS])}\n${USAGE}`);
+    process.exit(UNKNOWN_FLAG_EXIT);
+  }
   const flags      = args.filter(a => a.startsWith('--'));
-  const positional = args.filter(a => !a.startsWith('--'));
+  const positional = [...args.filter(a => !a.startsWith('--')), ...files];
   const inputArg   = positional[0];
   const outputBase = positional[1] || 'output';
   const formatDot  = flags.includes('--format=dot') || flags.includes('--dot');
@@ -693,8 +904,25 @@ async function main() {
   const refine     = flags.includes('--refine');
   const noRefine   = flags.includes('--no-refine');
   const wrap       = flags.includes('--wrap');
+  const png        = flags.includes('--png');
+  // --tables / --tables=role|unit (no separate value: `--tables unit` would make `unit` the output base)
+  const tablesFlags = flags.filter(f => f === '--tables' || f.startsWith('--tables='));
+  const tablesFlag = tablesFlags[0];
+  const tablesBy   = tablesFlag === undefined ? null : tablesFlag === '--tables' ? 'role' : tablesFlag.slice('--tables='.length);
   if (!inputArg) {
-    console.error('Usage: node pipeline.js <input.json | -> [output-basename] [--dot] [--import-dot] [--doc] [--strict] [--optimize] [--refine] [--no-refine] [--wrap] [--bend-rule] [--no-bend-rule] [--label-avoidance] [--no-label-avoidance] [--foreign-shape-repair] [--no-foreign-shape-repair] [--auto-join] [--no-auto-join] [--decisions <files>]');
+    console.error(USAGE);
+    process.exit(1);
+  }
+  if (tablesFlags.length > 1) {
+    console.error('✗ --tables given more than once');
+    process.exit(1);
+  }
+  if (tablesBy !== null && importDot) {
+    console.error('✗ --tables needs a diagram; --import-dot writes Logic-Core JSON only');
+    process.exit(1);
+  }
+  if (tablesBy !== null && tablesBy !== 'role' && tablesBy !== 'unit') {
+    console.error(`✗ --tables takes role or unit, not "${tablesBy}"`);
     process.exit(1);
   }
   if (refine && noRefine) {
@@ -704,18 +932,73 @@ async function main() {
   // The layout switches, each forced on or off for this call; with neither flag config.json
   // (or a BPMN_CONFIG override) decides.
   const switchOpts = {};
-  for (const [key, on, off] of [
-    ['bendRule', '--bend-rule', '--no-bend-rule'],
-    ['nodeLabelsAvoidFlows', '--label-avoidance', '--no-label-avoidance'],
-    ['foreignShapeRepair', '--foreign-shape-repair', '--no-foreign-shape-repair'],
-    ['autoJoinGateways', '--auto-join', '--no-auto-join'],
-  ]) {
+  for (const [key, on, off] of [['bendRule', '--bend-rule', '--no-bend-rule'], ['nodeLabelsAvoidFlows', '--label-avoidance', '--no-label-avoidance'], ['foreignShapeRepair', '--foreign-shape-repair', '--no-foreign-shape-repair'], ['collapsedSubPlanes', '--sub-planes', '--no-sub-planes']]) {
     if (flags.includes(on) && flags.includes(off)) {
       console.error(`${on} and ${off} are mutually exclusive.`);
       process.exit(1);
     }
     if (flags.includes(on)) switchOpts[key] = true;
     else if (flags.includes(off)) switchOpts[key] = false;
+  }
+
+  // --png: the renderer (optional dependency, bundled font, text check) is loaded before any input
+  // is read, so a machine that cannot render fails fast and writes nothing, like the gates below.
+  let pngRenderer = null;
+  if (png) {
+    if (importDot) {
+      console.error('✗ --png needs a diagram; --import-dot writes Logic-Core JSON only');
+      process.exit(1);
+    }
+    try {
+      pngRenderer = await loadPngRenderer();
+    } catch (e) {
+      if (!(e instanceof PngUnavailableError)) throw e;
+      console.error(`✗ ${e.message}. No files written.`);
+      process.exit(1);
+    }
+  }
+  // The PNG step comes after every text output is written, so a render failure (or a wasm abort
+  // no catch can stop) still leaves the model files, the documentation and the DOT export. A
+  // failure is reported but does not undo them: exit 1 through process.exitCode, so the rest of
+  // the output still prints.
+  // `checked`: the single path ran the DI/NC gates on the model; drill-down bypasses them, so its
+  // message claims only that the files were written.
+  const writePngs = (targets, { checked }) => {
+    for (const r of writePngPreviews(targets, pngRenderer)) {
+      if (r.ok) {
+        // Floored, so a capped scale never prints as "2.00".
+        const scale = r.scale < 2 ? ` at scale ${(Math.floor(r.scale * 100) / 100).toFixed(2)}` : '';
+        console.log(`✓ PNG preview → ${r.base}.png${r.parts ? ` (+${r.parts} parts)` : ''}${scale}`);
+      } else {
+        console.error(`✗ PNG preview failed: ${r.message.replace(/\.$/, '')}. ${r.base}.bpmn and ${r.base}.svg were written${checked ? ' and are valid' : ''}.`);
+        process.exitCode = 1;
+      }
+    }
+  };
+
+  // --view <name|path> (or --view=<name|path>): a value that is a view name is looked up in views/, anything else is a file.
+  // Loaded before the model is read so a refused view fails fast; a rejection is the caller's
+  // input, so it is a message and exit 1, never a stack trace.
+  let view;
+  if (viewArg !== null) {
+    try {
+      if (viewArg === '') throw new ViewRejectedError('--view requires a view name or a path to a view file');
+      view = isViewName(viewArg) ? loadNamedView(viewArg) : loadView(viewArg);
+    } catch (e) {
+      if (!(e instanceof ViewRejectedError)) throw e;
+      console.error(`✗ ${e.message}`);
+      process.exit(1);
+    }
+  }
+
+  // --rules=<name|path>, --rules-dir=<dir>: likewise resolved before the model is read.
+  let ruleSet;
+  try {
+    ruleSet = ruleSetFromFlags(flags);
+  } catch (e) {
+    if (!(e instanceof RuleSetRejectedError)) throw e;
+    console.error(`✗ ${e.message}`);
+    process.exit(1);
   }
 
   // Read input
@@ -742,11 +1025,47 @@ async function main() {
   // Schema-Gate (ajv, draft-2020-12): LLM/handwritten Logic-Core is never trusted
   // raw — enforce the formal input-schema before the pipeline, same guarantee the
   // HTTP entry already has. See references/input-schema.json + scripts/bpmn/schema-gate.js.
-  const schemaCheck = validateLogicCoreSchema(parsedInput);
+  const schemaCheck = validateModelSchema(parsedInput, { accept: ['1', '2'] });
   if (!schemaCheck.valid) {
-    console.error('\n✗ Schema-Gate: Logic-Core input violates references/input-schema.json:');
-    schemaCheck.errors.forEach(e => console.error(`  · ${e.path} ${e.message}`));
+    const schemaFile = schemaCheck.format === '2' ? 'input-schema-v2.json' : 'input-schema.json';
+    console.error(`\n✗ Schema-Gate: Logic-Core input violates references/${schemaFile}:`);
+    schemaCheck.errors.forEach(e => console.error(`  · ${e.code ? `[${e.code}] ` : ''}${e.path} ${e.message}`));
     process.exit(1);
+  }
+
+  // Format 2.0 (design 9): the generate path reads it; the paths that read the model's lanes
+  // (optimize, DOT, drill-down) do not yet. Refused before any work.
+  const isV2 = schemaCheck.format === '2';
+  if (isV2) {
+    if (catalogArg === '') {
+      console.error(`✗ ${coded('C11', '--catalog needs a path')}`);
+      process.exit(1);
+    }
+    const lanesFlag = flags.find(f => ['--optimize', '--mode=soll', '--mode=optimize', '--dot', '--format=dot', '--drill-down'].includes(f));
+    if (lanesFlag) {
+      console.error(`✗ ${coded('F04', `${lanesFlag} is not available for format 2.0 models yet`)}`);
+      process.exit(1);
+    }
+  } else if (catalogArg !== null) {
+    console.error('✗ --catalog applies to format 2.0 models only');
+    process.exit(1);
+  }
+  if (!isV2 && tablesBy !== null) {
+    console.error('✗ --tables applies to format 2.x models only');
+    process.exit(1);
+  }
+
+  // The catalogue of a 2.0 model (design 5.3): --catalog (relative to the working directory) wins
+  // over the model's "catalog" field (relative to the model file, which standard input has not).
+  let catalog;
+  if (isV2) {
+    try {
+      catalog = loadCliCatalog(parsedInput, { catalogArg, inputPath: inputArg });
+    } catch (e) {
+      if (!(e instanceof CatalogRejectedError)) throw e;
+      console.error(`✗ ${e.message}`);
+      process.exit(1);
+    }
   }
 
   // --decisions: Decision-Core JSON or .dmn files (routed by content, dmn/load-decisions.js), whose
@@ -775,24 +1094,51 @@ async function main() {
     ...(wrap ? { elkWrapping: 'auto' } : {}),
     ...switchOpts,
     ...(decisions ? { decisions } : {}),
+    ...(view ? { view } : {}),
+    ...(catalog ? { catalog } : {}),
+    ...ruleSet,
+  };
+
+  // Hints (derived elements) are information, never a warning: they do not fail --strict. One
+  // printer for both branches, so drill-down reports what the single diagram reports.
+  const printHints = (validation) => validation.hints?.forEach(h => console.log(`ℹ [${h.code}] ${h.message}`));
+  // Information, like NC05: printed, never fatal (workflowNetStopLines).
+  const printWorkflowNetStops = (validation) => workflowNetStopLines(validation).forEach((line) => console.log(line));
+
+  // A view the model refuses (a lanes view on a 1.x model), or one that names a refused rule set, is
+  // the caller's input, as above: a message and exit 1.
+  const refusingView = async (run) => {
+    try {
+      return await run();
+    } catch (e) {
+      if (!(e instanceof ViewRejectedError || e instanceof RuleSetRejectedError)) throw e;
+      console.error(`✗ ${e.message}`);
+      process.exit(1);
+    }
   };
 
   // Drill-down mode: generate parent + per-subprocess diagrams
   if (drillDown) {
-    const diagramSet = await generateDiagramSet(parsedInput, refineOpts);
+    const diagramSet = await refusingView(() => generateDiagramSet(parsedInput, refineOpts));
     if (!diagramSet.parent.bpmnXml) {
       console.error('\n✗ Errors (pipeline blocked):');
       diagramSet.parent.validation.errors.forEach(e => console.error('  · ' + e));
+      printHints(diagramSet.parent.validation);
       process.exit(1);
     }
     writeFileSync(`${outputBase}.bpmn`, diagramSet.parent.bpmnXml, 'utf8');
     writeFileSync(`${outputBase}.svg`, diagramSet.parent.svg, 'utf8');
+    const pngTargets = [{ svg: diagramSet.parent.svg, base: outputBase }];
+    printHints(diagramSet.parent.validation);
+    printWorkflowNetStops(diagramSet.parent.validation);
     console.log(`✓ Parent diagram → ${outputBase}.bpmn, ${outputBase}.svg`);
 
     for (const [subId, subResult] of Object.entries(diagramSet.subProcesses)) {
       if (subResult.bpmnXml) {
         writeFileSync(`${outputBase}_${subId}.bpmn`, subResult.bpmnXml, 'utf8');
         writeFileSync(`${outputBase}_${subId}.svg`, subResult.svg, 'utf8');
+        pngTargets.push({ svg: subResult.svg, base: `${outputBase}_${subId}` });
+        printHints(subResult.validation);
         console.log(`✓ SubProcess ${subId} → ${outputBase}_${subId}.svg`);
       }
     }
@@ -812,11 +1158,12 @@ async function main() {
       writeFileSync(`${outputBase}_index.html`, indexHtml, 'utf8');
       console.log(`✓ Navigation → ${outputBase}_index.html`);
     }
+    if (png) writePngs(pngTargets, { checked: false });
     console.log(`\n📊 Drill-Down: 1 parent + ${Object.keys(diagramSet.subProcesses).length} subprocess diagram(s)`);
     return;
   }
 
-  const result = await runPipeline(parsedInput, { mode: optimize ? 'optimize' : 'document', ...refineOpts });
+  const result = await refusingView(() => runPipeline(parsedInput, { mode: optimize ? 'optimize' : 'document', ...refineOpts }));
 
   if (result.validation.warnings.length) {
     console.warn('\n⚠ Warnings:');
@@ -825,6 +1172,7 @@ async function main() {
   if (result.validation.infos?.length) {
     result.validation.infos.forEach(i => console.log('ℹ ' + i));
   }
+  printHints(result.validation);
   if (optimize && result.validation.advisories?.length) {
     console.log('\n💡 Optimization opportunities (Soll-Redesign — Vorschläge, kein Auto-Fix):');
     result.validation.advisories.forEach(a => console.log('  · ' + (a.pool ? `[${a.pool}] ` : '') + a.message));
@@ -836,12 +1184,17 @@ async function main() {
   }
   // --strict: treat warnings as fatal and abort BEFORE writing files, so a run
   // with unresolved warnings never produces a "green" artifact. Without the flag
-  // the historical behaviour (warn + exit 0) is preserved.
-  if (strict && result.validation.warnings.length) {
-    console.error(`\n✗ --strict: ${result.validation.warnings.length} warning(s) — resolve them before delivery. No files written.`);
+  // the historical behaviour (warn + exit 0) is preserved. What --strict counts, per channel, is
+  // strictFindings (strict-verdict.js), the verdict the stage matrix and the tests judge with; this
+  // function only prints and exits.
+  const verdict = strictFindings(result);
+  const strictCount = (channel) => verdict.filter(f => f.channel === channel && !f.fatal).length;
+  if (strict && strictCount('rules')) {
+    console.error(`\n✗ --strict: ${strictCount('rules')} warning(s) — resolve them before delivery. No files written.`);
     process.exit(1);
   }
   console.log(`✓ Logic-Core validated (structural soundness OK)`);
+  printWorkflowNetStops(result.validation);
 
   // Geometry diagnostics. A green validation says nothing about the layout —
   // the rule engine never sees a coordinate. Printing this next to the
@@ -862,8 +1215,9 @@ async function main() {
     diErrors.forEach(i => console.error(`  · ${i.code} ${i.message}`));
     process.exit(1);
   }
-  if (strict && diWarnings.length) {
-    console.error(`\n✗ --strict: ${diWarnings.length} diagram diagnostic(s). No files written.`);
+  // A DI05 that H15 names is unavoidable: reported above, not counted here (strictFindings).
+  if (strict && strictCount('di')) {
+    console.error(`\n✗ --strict: ${strictCount('di')} diagram diagnostic(s). No files written.`);
     process.exit(1);
   }
 
@@ -879,7 +1233,7 @@ async function main() {
   // NC does, and NC05 is the case — its own message says multiple start events sharing one source
   // place are "standard WF-net/OMG normalisation, not a defect". A gate that refuses to write
   // files while quoting a message that says nothing is wrong is telling the user something false,
-  // and multiple start events are OMG-legal (§10.4.2) and common. INFO is disclosure: printed,
+  // and multiple start events are OMG-legal (§10.5.2) and common. INFO is disclosure: printed,
   // never fatal.
   const netIssues = result.netDiagnostics?.issues ?? [];
   const netErrors = netIssues.filter(i => i.severity === 'ERROR');
@@ -894,8 +1248,8 @@ async function main() {
     netErrors.forEach(i => console.error(`  · ${i.code} ${i.message}`));
     process.exit(1);
   }
-  if (strict && netWarnings.length) {
-    console.error(`\n✗ --strict: ${netWarnings.length} Petri-net diagnostic(s). No files written.`);
+  if (strict && strictCount('net')) {
+    console.error(`\n✗ --strict: ${strictCount('net')} Petri-net diagnostic(s). No files written.`);
     process.exit(1);
   }
 
@@ -932,8 +1286,8 @@ async function main() {
   // make this gate silently stop firing; the guard against that is the test below, which drives
   // a genuinely duplicated id through the real dependency rather than asserting on a fixed
   // string. Not in config.json on purpose — this is a fact about an installed dependency, not a
-  // tunable of ours, and it belongs next to the comment that explains it.
-  const DUPLICATE_ID_WARNING = /duplicate ID </;
+  // tunable of ours. The pattern (DUPLICATE_ID_WARNING) lives in strict-verdict.js, which marks these
+  // warnings fatal in the verdict; this comment explains it.
   const duplicateIdWarnings = xmlWarnings.filter(w => DUPLICATE_ID_WARNING.test(w));
   if (duplicateIdWarnings.length) {
     console.error('\n✗ Duplicate id in the emitted XML — xsd:ID is document-wide unique, so the file would not load. No files written:');
@@ -941,8 +1295,9 @@ async function main() {
     process.exit(1);
   }
 
-  if (strict && xmlWarnings.length) {
-    console.error(`\n✗ --strict: ${xmlWarnings.length} serialisation warning(s). No files written.`);
+  // The duplicate ids left above; every warning still here is one --strict counts.
+  if (strict && strictCount('xml')) {
+    console.error(`\n✗ --strict: ${strictCount('xml')} serialisation warning(s). No files written.`);
     process.exit(1);
   }
 
@@ -960,8 +1315,21 @@ async function main() {
     // The documentation the pipeline wrote, decision sections included (cross/decision-doc.js is
     // pure, so this is the same text runPipeline put into the XML and the SVG tooltips).
     const docInput = decisions ? applyDecisionDocumentation(parsedInput, decisions) : parsedInput;
-    writeFileSync(docPath, generateProcessDoc(docInput), 'utf8');
+    let controls = null;
+    if (isV2) {
+      const { lc, resolved } = resolveFields(parsedInput, { catalog });
+      controls = wholeModelContext(lc, controlContextOf(parsedInput, resolved));
+    }
+    writeFileSync(docPath, generateProcessDoc(docInput, controls), 'utf8');
     console.log(`✓ Process doc → ${docPath}`);
+  }
+
+  // Responsibility matrix and data access table (optional, format 2.x only)
+  if (tablesBy !== null) {
+    const tablesPath = `${outputBase}.tables.md`;
+    const { tables } = buildTables(parsedInput, { catalog, by: tablesBy });
+    writeFileSync(tablesPath, formatTablesMarkdown(tables), 'utf8');
+    console.log(`✓ Tables → ${tablesPath}`);
   }
 
   // DOT export (optional)
@@ -971,12 +1339,15 @@ async function main() {
     console.log(`✓ DOT graph → ${dotPath}`);
   }
 
+  if (png) writePngs([{ svg: result.svg, base: outputBase }], { checked: true });
+
   // Summary
   const lc = parsedInput;
   const allProcesses = lc.pools ? lc.pools : [lc];
   const totalNodes = allProcesses.reduce((s, p) => s + (p.nodes || []).length, 0);
   const totalEdges = allProcesses.reduce((s, p) => s + (p.edges || []).length, 0);
-  const totalLanes = allProcesses.reduce((s, p) => s + (p.lanes || []).length, 0);
+  // A 2.0 model has no lanes of its own; the formed ones are in the coordinate map.
+  const totalLanes = isV2 ? Object.keys(result.coordMap.laneCoords || {}).length : allProcesses.reduce((s, p) => s + (p.lanes || []).length, 0);
   const totalMsgFlows = (lc.messageFlows || []).length;
   const totalCollapsed = (lc.collapsedPools || []).length;
   const totalAssociations = (lc.associations || []).length;

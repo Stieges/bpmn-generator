@@ -52,6 +52,7 @@
 import { bpmnToPN, fireTransition } from '../bpmn/workflow-net.js';
 import { isContainerNode } from '../bpmn/types.js';
 import { enumerateNet, resolveLimits, findBackwardEdges } from './enumerate.js';
+import { idMap } from '../shared/id-map.js';
 
 const SEP = '::';
 
@@ -515,7 +516,7 @@ export function enumerateCollaboration(lc, options = {}) {
       // event to the SAME sink (`buildScope`, workflow-net.js), so an AND fork to two end
       // events lands two tokens on it. That is the WF03 improper-completion shape, and
       // with the sink filtered out unconditionally the result read as a clean finish.
-      sinkTokens: Object.fromEntries(net.pools.map(p => [p.poolId, marking.get(p.sinkPlace) || 0])),
+      sinkTokens: idMap(Object.fromEntries(net.pools.map(p => [p.poolId, marking.get(p.sinkPlace) || 0]))),
     };
   });
 
