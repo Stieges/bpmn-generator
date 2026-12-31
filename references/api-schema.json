@@ -118,6 +118,10 @@
                 "always"
               ]
             },
+            "sameLaneChainAlign": {
+              "type": "boolean",
+              "description": "Align safe nearby forward chains on one lane centreline after compaction (default false)."
+            },
             "cycleBreaking": {
               "enum": [
                 "model-order-greedy",
