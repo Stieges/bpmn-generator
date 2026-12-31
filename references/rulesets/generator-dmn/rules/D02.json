@@ -1,0 +1,27 @@
+{
+  "id": "D02",
+  "title": {
+    "de": "Anforderungen bilden keinen Kreis",
+    "en": "Requirements form no cycle"
+  },
+  "category": "technical",
+  "notation": "DMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "D02"
+  },
+  "description": {
+    "de": "Kein Element des Entscheidungsmodells setzt sich über seine Anforderungen selbst voraus. Entscheidungen, die sich gegenseitig voraussetzen, lassen sich nicht auswerten.",
+    "en": "No element of the decision model requires itself through its requirements. Decisions that require each other cannot be evaluated."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "DMN 1.3 §6.1.2",
+        "note": "A DRG is a directed ACYCLIC graph; a cycle cannot be evaluated"
+      }
+    }
+  ]
+}

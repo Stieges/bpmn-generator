@@ -439,7 +439,7 @@ export const OMG_NODE_FIELD_SCOPE = [
       + 'absent attribute means Exclusive. `Parallel` round-trips exactly.' },
   // `instantiate` is granted by bpmn-moddle to `ReceiveTask` as well as `EventBasedGateway`, and
   // OMG agrees: an instantiating Receive Task is how a process starts on an incoming message
-  // without a message start event (BPMN 2.0.2 §10.2.4). The write site and BOTH importers used to
+  // without a message start event (BPMN 2.0.2 §10.3.3). The write site and BOTH importers used to
   // say `eventBasedGateway` alone, so `{ type: 'receiveTask', instantiate: true }` was dropped in
   // silence on the way out and could never be read back in — a schema-valid, OMG-legal model this
   // pipeline could not express. Widening the metamodel fence to every `shape: 'attr'` row is what
@@ -478,13 +478,13 @@ export const OMG_NODE_FIELD_SCOPE = [
       + 'implicit, so a literal `cancelActivity: true` comes back absent. The semantics survive '
       + '(no attribute means interrupting); the literal field does not.' },
   // The start-event twin of `cancelActivity`, and written at the same site for the same reason:
-  // `StartEvent#isInterrupting` defaults to true (BPMN 2.0.2 Table 10.84), so only `false` carries
+  // `StartEvent#isInterrupting` defaults to true (BPMN 2.0.2 Table 10.87), so only `false` carries
   // information, and the generic loop skips falsy values. It used to be render-only — `svg.js` drew
   // the dashed ring of a non-interrupting event-subprocess start while the XML said nothing, so
   // bpmn.io and Camunda showed an interrupting start event (#83).
   //
   // Narrower than its class: OMG gives the attribute meaning only on the start event of an EVENT
-  // subprocess (§10.3.5, "only applicable for Start Events of Event Sub-Processes; ignored for
+  // subprocess (§10.5.2, "only applicable for Start Events of Event Sub-Processes; ignored for
   // other Start Events"), and a row's `allowed` can name a class but not a parent. So `allowed` is
   // the class and `writesIsInterrupting` adds the parent; the writer, svg.js and S15 all call it.
   { field: 'isInterrupting', attr: 'isInterrupting', type: 'boolean', on: 'self', allowed: domain('Node', 'isInterrupting'), scope: 'a startEvent of an event subprocess',
@@ -502,8 +502,9 @@ export const OMG_NODE_FIELD_SCOPE = [
     shape: 'attr', writeSite: 'buildFlowNode', enforcedBy: 'writeSite', roundTrip: 'lossy',
     reason: 'gatewayDirection is recomputed by inferGatewayDirections from the graph, so the '
       + 'attribute written is `node._direction` and not this field. Only `Converging` maps back to '
-      + '`has_join: true`; a gateway the author marked `has_join: false`, or one the inference '
-      + 'calls Diverging or Mixed, comes back without the field.' },
+      + '`has_join: true`; a gateway the inference calls Diverging or Mixed comes back without the '
+      + 'field. The flow counts decide over the hint, so a gateway with several incoming flows and '
+      + 'one outgoing comes back `has_join: true` even when the author wrote `false` or nothing.' },
 
   // ── shape: 'attr' / 'di', written onto an element that is not the node's own ───────────────────
   // `on` records the indirection. For these rows the metamodel fence checks the OMG side of the
@@ -644,8 +645,10 @@ export const OMG_NODE_FIELD_SCOPE = [
   // to, and all of them are lost for every other marker.
   { field: 'marker', attr: 'eventDefinitions', type: 'string', on: 'self', allowed: domain('Node', 'marker'), scope: 'an Event',
     shape: 'eventDefinition', writeSite: 'buildEventDefinition', enforcedBy: 'moddle', roundTrip: 'lossy',
-    reason: '`references/input-schema.json`\'s EventMarker enum has 12 members; '
-      + '`buildEventDefinition`\'s typeMap covers 10. `multiple` and `parallelMultiple` have no '
+    reason: '`references/input-schema.json`\'s EventMarker enum has 13 members; '
+      + '`buildEventDefinition`\'s typeMap covers 10. `none` is a plain event on purpose: no '
+      + 'definition, and the event carries `bg:marker="none"`, which both importers read back. '
+      + '`multiple` and `parallelMultiple` have no '
       + 'single `<bpmn:*EventDefinition>` class — OMG expresses them as two or more '
       + 'eventDefinitions on one event — so both are dropped without an element and without a '
       + 'warning. Every other marker round-trips exactly.' },
@@ -680,7 +683,7 @@ export const OMG_NODE_FIELD_SCOPE = [
   // `marker` field's own domain is `bg:Event` for the same reason. Which MARKER a given reference
   // pairs with is not a class question, so S16 reports a mismatch and the writer drops it.
   // `messageRef` additionally grants SendTask and ReceiveTask (bpmn.json: SendTask.messageRef,
-  // ReceiveTask.messageRef; BPMN 2.0.2 §10.2.4) — there it is an attribute of the TASK, written in
+  // ReceiveTask.messageRef; BPMN 2.0.2 §10.3.3) — there it is an attribute of the TASK, written in
   // `buildFlowNode` rather than in `buildEventDefinition`.
   //
   // roundTrip is exact for the EXPLICIT field. The reverse is not claimed: an event authored
@@ -726,6 +729,12 @@ export const OMG_NODE_FIELD_SCOPE = [
   // reports it off scope. S15 words the message for an extension row accordingly — it does not
   // claim OMG defines the field.
   { field: 'system', attr: 'system', type: 'string', on: 'self', allowed: domain('Node', 'system'), scope: 'a Task',
+    shape: 'extension', writeSite: 'buildFlowNode', enforcedBy: 'table', roundTrip: 'exact' },
+
+  // `control` — the marking of an approval step (rule K01). An extension like `system`: BPMN 2.0 has
+  // no element for an internal control. An event or gateway does no work anyone could approve, so
+  // the scope is OMG's Activity and S15 reports the field elsewhere.
+  { field: 'control', attr: 'control', type: 'object', on: 'self', allowed: domain('Node', 'control'), scope: 'an Activity',
     shape: 'extension', writeSite: 'buildFlowNode', enforcedBy: 'table', roundTrip: 'exact' },
 
   // ── shape: 'unserialised' — nothing writes these ───────────────────────────────────────────────
@@ -801,7 +810,7 @@ export function isWrittenEventSubProcess(parent) {
 
 /**
  * Does the XML carry `isInterrupting="false"` for `node` inside `parent`? Only for a start event
- * (the row's class) of an event subprocess (OMG §10.3.5 — the attribute is ignored on any other
+ * (the row's class) of an event subprocess (OMG §10.5.2 — the attribute is ignored on any other
  * start event). The serialiser writes exactly this, svg.js draws its dashed ring from exactly this,
  * and S15 reports a `false` that this answers `false` for.
  */
@@ -853,9 +862,9 @@ export const OMG_EDGE_FIELD_SCOPE = [
       + 'queued (plan "Root fix", backlog item 7); three goldens move when it lands.' },
   // Written at every depth: `buildProcess` for a process's flows, `buildFlowNode`'s child branch for
   // a container's, both from `resolveFlowSemantics`; both importers read it back at every depth.
-  // `allowed` is enforced there: OMG §10.3.1 admits a conditionExpression only on a flow leaving an
+  // `allowed` is enforced there: OMG §8.4.13 admits a conditionExpression only on a flow leaving an
   // Activity or an exclusive, inclusive or complex Gateway, and a default flow's condition is
-  // ignored (§10.5) — so a default flow is written without one. S15 reports both drops.
+  // ignored (§10.6) — so a default flow is written without one. S15 reports both drops.
   { field: 'condition', attr: 'conditionExpression', type: 'string', on: 'sequenceFlow', allowed: domain('Edge', 'condition'), scope: 'an Activity or a conditional Gateway (exclusive, inclusive, complex)',
     shape: 'childElement', writeSite: 'buildProcess', enforcedBy: 'table', roundTrip: 'lossy',
     reason: 'Dropped where OMG gives it no meaning: on a flow whose source may not carry a '
@@ -1025,6 +1034,45 @@ export function isSequenceFlowExempt(node) {
     || isArtifact(node.type)
     || (isActivity(node.type) && !!node.isCompensation)
     || (node.type === 'subProcess' && !!node.isEventSubProcess);
+}
+
+/**
+ * Link events: the throw/catch pairs of one container level (OMG §10.5.5, LinkEventDefinition).
+ * A link pair is an off-page connector — the catch event continues where a throw event with the
+ * same link name left off, without any sequence flow between them. Several throw events may lead
+ * to one catch event, never one throw event to several: a link name has one target per level, and
+ * S04 reports a second catch event of the same name (`targetsOf` then lists both). The pair is matched only among `nodes`, i.e. within one process or one
+ * subprocess level; a link never crosses a container boundary.
+ *
+ * The link name is `linkName`, else the node's `name` — the same fallback `buildEventDefinition`
+ * (bpmn-xml.js) uses when it writes the LinkEventDefinition, so the rules pair exactly the events
+ * the written file pairs. An event with neither has no link name and matches nothing.
+ *
+ * Returns the link name of every link event (`nameOf`), the catch events each throw event leads
+ * to (`targetsOf`, throw id → catch ids) and the throw events that reach each catch event
+ * (`sourcesOf`, catch id → throw ids). An unmatched event has an empty list.
+ */
+export function isLinkThrowEvent(node) {
+  return !!node && node.type === 'intermediateThrowEvent' && node.marker === 'link';
+}
+
+export function isLinkCatchEvent(node) {
+  return !!node && node.type === 'intermediateCatchEvent' && node.marker === 'link';
+}
+
+export function linkEventName(node) {
+  return node.linkName || node.name || '';
+}
+
+export function linkPairs(nodes) {
+  const throws = (nodes || []).filter(isLinkThrowEvent);
+  const catches = (nodes || []).filter(isLinkCatchEvent);
+  const nameOf = new Map([...throws, ...catches].map(n => [n.id, linkEventName(n)]));
+  const targetsOf = new Map(throws.map(t => [t.id,
+    catches.filter(c => nameOf.get(t.id) && nameOf.get(c.id) === nameOf.get(t.id)).map(c => c.id)]));
+  const sourcesOf = new Map(catches.map(c => [c.id,
+    throws.filter(t => nameOf.get(c.id) && nameOf.get(t.id) === nameOf.get(c.id)).map(t => t.id)]));
+  return { nameOf, targetsOf, sourcesOf };
 }
 
 export function isDataArtifact(type) {

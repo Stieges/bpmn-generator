@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:bg="http://bpmn-generator/schema/1.0" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn" exporter="bpmn-generator" bg:modelVersion="2.0" bg:view="einheiten" bg:catalog="sha256:bbe131aa583483354fce5fede3ed1d170ce97b1fa90a1341b5a6af5af6d77273">
+  <bpmn:collaboration id="Collaboration_1">
+    <bpmn:participant id="Participant_Process_Bestellung" name="Bestellung abwickeln" processRef="Process_Bestellung" />
+  </bpmn:collaboration>
+  <bpmn:process id="Process_Bestellung" name="Bestellung abwickeln" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_Process_Bestellung">
+      <bpmn:lane id="L.Process_Bestellung.abt_einkauf" name="Einkauf">
+        <bpmn:extensionElements>
+          <bg:derived by="unit" actor="abt_einkauf">lane</bg:derived>
+        </bpmn:extensionElements>
+        <bpmn:flowNodeRef>start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>pruefen</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>rueck</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="L.Process_Bestellung.abt_buchhaltung" name="Buchhaltung">
+        <bpmn:extensionElements>
+          <bg:derived by="unit" actor="abt_buchhaltung">lane</bg:derived>
+        </bpmn:extensionElements>
+        <bpmn:flowNodeRef>zahlen</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start" name="Bestellung eingegangen">
+      <bpmn:outgoing>flow_start_pruefen</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="pruefen" name="Auftrag prüfen">
+      <bpmn:extensionElements>
+        <bg:assignment type="D" actor="sb_einkauf" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_start_pruefen</bpmn:incoming>
+      <bpmn:outgoing>flow_pruefen_gw</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw" name="Rückfrage nötig?" gatewayDirection="Diverging" default="flow_gw_zahlen">
+      <bpmn:incoming>flow_pruefen_gw</bpmn:incoming>
+      <bpmn:outgoing>flow_gw_rueck</bpmn:outgoing>
+      <bpmn:outgoing>flow_gw_zahlen</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="rueck" name="Lieferant klären">
+      <bpmn:extensionElements>
+        <bg:assignment type="D" actor="leitung" />
+        <bg:assignment type="I" actor="sb_einkauf" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_gw_rueck</bpmn:incoming>
+      <bpmn:outgoing>flow_rueck_zahlen</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="zahlen" name="Zahlung anweisen">
+      <bpmn:extensionElements>
+        <bg:assignment type="D" actor="zahlung" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_gw_zahlen</bpmn:incoming>
+      <bpmn:incoming>flow_rueck_zahlen</bpmn:incoming>
+      <bpmn:outgoing>flow_zahlen_end</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="end" name="Auftrag erledigt">
+      <bpmn:incoming>flow_zahlen_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_start_pruefen" sourceRef="start" targetRef="pruefen" />
+    <bpmn:sequenceFlow id="flow_pruefen_gw" sourceRef="pruefen" targetRef="gw" />
+    <bpmn:sequenceFlow id="flow_gw_rueck" name="ja" sourceRef="gw" targetRef="rueck">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">ja</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_gw_zahlen" name="nein" sourceRef="gw" targetRef="zahlen" />
+    <bpmn:sequenceFlow id="flow_rueck_zahlen" sourceRef="rueck" targetRef="zahlen" />
+    <bpmn:sequenceFlow id="flow_zahlen_end" sourceRef="zahlen" targetRef="end" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1">
+      <bpmndi:BPMNShape id="Participant_Process_Bestellung_di" bpmnElement="Participant_Process_Bestellung" isHorizontal="true">
+        <dc:Bounds x="0" y="40" width="1082" height="293" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L.Process_Bestellung.abt_einkauf_di" bpmnElement="L.Process_Bestellung.abt_einkauf" isHorizontal="true">
+        <dc:Bounds x="30" y="40" width="1052" height="133" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L.Process_Bestellung.abt_buchhaltung_di" bpmnElement="L.Process_Bestellung.abt_buchhaltung" isHorizontal="true">
+        <dc:Bounds x="30" y="173" width="1052" height="160" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_di" bpmnElement="start">
+        <dc:Bounds x="120" y="94.5" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="93" y="140.5" width="90" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="pruefen_di" bpmnElement="pruefen">
+        <dc:Bounds x="236" y="73" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_di" bpmnElement="gw" isMarkerVisible="true">
+        <dc:Bounds x="416" y="87.5" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="398.5" y="63.5" width="85" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="rueck_di" bpmnElement="rueck">
+        <dc:Bounds x="626" y="60" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="zahlen_di" bpmnElement="zahlen">
+        <dc:Bounds x="806" y="233" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_di" bpmnElement="end">
+        <dc:Bounds x="986" y="254.5" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="966" y="300.5" width="76" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_start_pruefen_di" bpmnElement="flow_start_pruefen">
+        <di:waypoint x="156" y="113" />
+        <di:waypoint x="236" y="113" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_pruefen_gw_di" bpmnElement="flow_pruefen_gw">
+        <di:waypoint x="336" y="112.5" />
+        <di:waypoint x="416" y="112.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_gw_rueck_di" bpmnElement="flow_gw_rueck">
+        <di:waypoint x="466" y="112.5" />
+        <di:waypoint x="626" y="112.5" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="541" y="94.5" width="10" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_gw_zahlen_di" bpmnElement="flow_gw_zahlen">
+        <di:waypoint x="441" y="137.5" />
+        <di:waypoint x="441" y="273" />
+        <di:waypoint x="806" y="273" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="612.5" y="255" width="22" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_rueck_zahlen_di" bpmnElement="flow_rueck_zahlen">
+        <di:waypoint x="726" y="100" />
+        <di:waypoint x="856" y="100" />
+        <di:waypoint x="856" y="233" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_zahlen_end_di" bpmnElement="flow_zahlen_end">
+        <di:waypoint x="906" y="273" />
+        <di:waypoint x="986" y="273" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

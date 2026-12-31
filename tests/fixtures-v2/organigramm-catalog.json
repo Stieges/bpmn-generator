@@ -1,0 +1,7 @@
+{ "scheme": "demi",
+  "actors": [ { "id": "bereich_beschaffung", "name": "Beschaffung", "kind": "unit" },
+              { "id": "abt_einkauf", "name": "Einkauf", "kind": "unit", "partOf": "bereich_beschaffung" },
+              { "id": "abt_buchhaltung", "name": "Buchhaltung", "kind": "unit" },
+              { "id": "sb_einkauf", "name": "Sachbearbeitung Einkauf", "kind": "role", "unit": "abt_einkauf" },
+              { "id": "leitung", "name": "Abteilungsleitung", "kind": "role", "unit": "bereich_beschaffung" },
+              { "id": "zahlung", "name": "Zahlungsverkehr", "kind": "role", "unit": "abt_buchhaltung" } ] }

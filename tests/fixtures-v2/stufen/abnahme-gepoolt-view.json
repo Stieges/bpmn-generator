@@ -1,0 +1,7 @@
+{
+  "view": "pooled",
+  "version": "1.0",
+  "layout": {
+    "reserveAttachedSpace": true
+  }
+}

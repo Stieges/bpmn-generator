@@ -103,7 +103,7 @@ Extract a structured Logic-Core JSON from the process description below.
   - the text names the system as a participant that performs steps itself (e.g. "Workflow engine
     (system) checks the data") → a lane for that system with its `serviceTask`s;
   - the system is only the tool a role works with → no lane; set `"system": "<name>"` on the task
-    (and `"role": "<name>"` if useful);
+    (and `"role": "<name>"` only where no lane already names who performs the step);
   - an outside party (customer, supplier, authority, or an external system you only exchange
     messages with) → a `collapsedPools` entry, never a lane.
 
@@ -147,7 +147,7 @@ Extract a structured Logic-Core JSON from the process description below.
 - If multiple instances run sequentially → set "multiInstance": "sequential"
 
 ### Structure
-- Maximum 10 elements per level — use subProcess to collapse complexity
+- Maximum 10 elements per level — use subProcess to collapse complexity. (A guide for the model; rule P01 reports more than 50 elements per process, 7PMG G7.)
 - Every process path must end at an endEvent
 - No isolated nodes
 
@@ -190,22 +190,23 @@ Every participant whose steps you model is a pool; an external partner you do no
       "name": "Warehouse",
       "nodes": [
         {"id": "start_pick", "type": "startEvent", "name": "Order arrived", "marker": "message"},
-        {"id": "task_ship", "type": "sendTask", "name": "Ship goods"},
-        {"id": "end_ship", "type": "endEvent", "name": "Goods shipped"}
+        {"id": "task_pickup", "type": "sendTask", "name": "Request pickup"},
+        {"id": "end_pick", "type": "endEvent", "name": "Pickup requested"}
       ],
       "edges": [
-        {"id": "f3", "source": "start_pick", "target": "task_ship"},
-        {"id": "f4", "source": "task_ship", "target": "end_ship"}
+        {"id": "f3", "source": "start_pick", "target": "task_pickup"},
+        {"id": "f4", "source": "task_pickup", "target": "end_pick"}
       ]
     }
   ],
   "collapsedPools": [
-    {"id": "Pool_Customer", "name": "Customer"}
+    {"id": "Pool_Customer", "name": "Customer"},
+    {"id": "Pool_Carrier", "name": "Carrier"}
   ],
   "messageFlows": [
     {"id": "mf1", "source": "Pool_Customer", "target": "start_order", "name": "Order"},
     {"id": "mf2", "source": "task_forward", "target": "start_pick", "name": "Picking order"},
-    {"id": "mf3", "source": "task_ship", "target": "Pool_Customer", "name": "Delivery"}
+    {"id": "mf3", "source": "task_pickup", "target": "Pool_Carrier", "name": "Pickup order"}
   ]
 }
 ```

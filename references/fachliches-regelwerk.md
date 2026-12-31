@@ -10,12 +10,16 @@
 - [Schicht 4: Workflow-Net Soundness (opt-in, ERROR/WARNING)](#schicht-4-workflow-net-soundness-opt-in-errorwarning)
 - [Schicht 5: Process Optimization Advisory (opt-in, ADVISORY)](#schicht-5-process-optimization-advisory-opt-in-advisory)
 - [Regel-Profile](#regel-profile)
+- [Regelsets](#regelsets)
 - [Regel-Objekt Schema](#regel-objekt-schema)
 - [Regel M01: Objekt+Verb-Heuristik](#regel-m01-objektverb-heuristik)
+- [Regel M05: Nachrichtenfluss-Bezeichnungen](#regel-m05-nachrichtenfluss-bezeichnungen)
+- [Regel M06: Ereignis-Bezeichnungen](#regel-m06-ereignis-bezeichnungen)
 - [Regel M10: Lane/Pool Name Length](#regel-m10-lanepool-name-length)
 - [Rule M11: decisionRef Placement](#rule-m11-decisionref-placement)
 - [Rule M12: no empty lane](#rule-m12-no-empty-lane)
 - [Rule M13: every step in a declared lane](#rule-m13-every-step-in-a-declared-lane)
+- [Rule K01: segregation of duties between performing and approving](#rule-k01-segregation-of-duties-between-performing-and-approving)
 - [Rule S14: MessageFlow endpoints are InteractionNodes, and a container is not one](#rule-s14-messageflow-endpoints-are-interactionnodes-and-a-container-is-not-one)
 - [Rule S15: a per-node or per-edge field must sit where OMG defines it](#rule-s15-a-per-node-or-per-edge-field-must-sit-where-omg-defines-it)
 - [Rule S16: a definition reference must name a definition of the right type](#rule-s16-a-definition-reference-must-name-a-definition-of-the-right-type)
@@ -24,7 +28,7 @@
 - [DMN Rules — a separate engine, three layers, two modes](#dmn-rules--a-separate-engine-three-layers-two-modes)
 - [Erweiterung](#erweiterung)
 
-Konfigurierbare Validierungsregeln fuer BPMN-Prozesse. 5 Schichten, **40 registrierte Regeln**, davon 38 aktiv (M05/M06 stehen auf `severity: OFF`). Schicht 4 (Workflow-Net) und Schicht 5 (Optimization) sind opt-in.
+Konfigurierbare Validierungsregeln fuer BPMN-Prozesse. 5 Schichten, **40 registrierte Regeln**, davon 40 aktiv (keine steht auf `severity: OFF`; M05 und M06 sind WARNING, pruefen aber nur Modelle mit deklarierter `language`). Schicht 4 (Workflow-Net) und Schicht 5 (Optimization) sind opt-in. Dazu kommt das mitgelieferte Regelset `controls` mit K01, eigener Schicht und eigener Zählung.
 
 ## Architektur
 
@@ -70,32 +74,35 @@ Notiz über der Regel-Tabelle unten).
 
 Strukturelle Korrektheit. Blockiert die Pipeline bei Verletzung — mit Ausnahme von S04, S07, S08,
 S14, S15 und S17, die per Default `WARNING` sind und daher melden, ohne die Generierung zu stoppen. Die
-Severity steht pro Regel in `defaultSeverity` (`scripts/bpmn/rules.js`) und ist ueber Profile
-ueberschreibbar; `rules/strict-profile.json` hebt S14 auf `ERROR`.
+Severity steht pro Regel im Feld `severity` ihres Registereintrags
+(`references/rulesets/generator-bpmn/rules/<ID>.json`) und ist ueber Profile ueberschreibbar;
+`rules/strict-profile.json` hebt S14 auf `ERROR`.
 
-Die Spalte „Regel" ist eine **deutsche Zusammenfassung**, nicht der Wortlaut. Maßgeblich ist
-immer das Feld `description` der jeweiligen Regel in `scripts/bpmn/rules.js` — dort steht bei
-neueren Regeln englischer Text. Das ist Absicht: eine zweite, unabhängig gepflegte Formulierung
-wäre genau das, was auseinanderlaufen kann, eine als solche gekennzeichnete Zusammenfassung nicht.
-Wer eine Regel ändert, aktualisiert `description` und passt diese Zeile sinngemäß an.
+Die Spalte „Regel" ist eine **deutsche Zusammenfassung**, nicht der Wortlaut. Maßgeblich sind
+Titel und Beschreibung (deutsch und englisch) im Registereintrag der Regel unter
+`references/rulesets/`. Eine zweite, unabhängig gepflegte Formulierung kann auseinanderlaufen, eine
+als solche gekennzeichnete Zusammenfassung nicht. Wer eine Regel ändert, aktualisiert den
+Registereintrag und passt diese Zeile sinngemäß an.
 
 | ID | Regel | Referenz | Status |
 |----|-------|----------|--------|
-| S01 | Jeder Prozess hat mindestens ein Start-Event | OMG §10.4.2, 7PMG G3 | implementiert |
-| S02 | Jeder Prozess hat mindestens ein End-Event | OMG §10.4.2, 7PMG G3 | implementiert |
-| S03 | Kanten referenzieren nur existierende Nodes (source/target) | OMG §10.3.1 | implementiert |
-| S04 | Jeder Node wird von einer eingehenden Sequenzkante erreicht — keine isolierten und keine unerreichbaren Nodes (Severity WARNING) | van der Aalst (1997), WF-Netz-Zusammenhang (erschoepfend: WF01) — bewusst keine OMG-Stelle, siehe unten | implementiert |
-| S05 | Kein Deadlock: XOR-Split darf keinen AND-Join auf exklusiven Pfaden speisen | OMG §10.5, Silver Ch.5, 7PMG G4, CMOF: ExclusiveGateway/ParallelGateway superClass="Gateway"; Gateway.gatewayDirection : GatewayDirection {Unspecified, Converging, Diverging, Mixed} | implementiert |
-| S06 | Kein Deadlock: Inclusive-Split darf keinen AND-Join auf exklusiven Pfaden speisen | OMG §10.5, CMOF: InclusiveGateway superClass="Gateway" mit default : SequenceFlow | implementiert |
-| S07 | Jeder Pfad vom Start muss ein End-Event erreichen koennen — Nodes ohne ausgehende Kante (Severity WARNING) | 7PMG G1 | implementiert |
-| S08 | Boundary-Event-Pfade muessen in End-Event terminieren (Severity WARNING) | OMG §10.4.4, BEF4LLM | implementiert |
-| S09 | Message Flows nur zwischen verschiedenen Pools | OMG §9.4 | implementiert |
+| S01 | Jeder Prozess hat mindestens ein Start-Event | OMG §10.5.2, 7PMG G3 (laut OMG ist das Start-Event optional, aber Pflicht, sobald es ein End-Event gibt) | implementiert |
+| S02 | Jeder Prozess hat mindestens ein End-Event | OMG §10.5.3, 7PMG G3 (laut OMG ist das End-Event optional, aber Pflicht, sobald es ein Start-Event gibt) | implementiert |
+| S03 | Kanten referenzieren nur existierende Nodes (source/target) | OMG §8.4.13, §7.6.1 | implementiert |
+| S04 | Jeder Node wird von einer eingehenden Sequenzkante erreicht — keine isolierten und keine unerreichbaren Nodes; ein Link-Catch-Event erreicht ein Link-Throw-Event gleichen Link-Namens auf derselben Ebene, und je Ebene hat höchstens ein Link-Catch-Event einen Link-Namen (Severity WARNING) | van der Aalst (1997), WF-Netz-Zusammenhang (erschoepfend: WF01) — bewusst keine OMG-Stelle, siehe unten | implementiert |
+| S05 | Kein Deadlock: XOR-Split oder Randereignis darf keinen AND-Join auf exklusiven Pfaden speisen | OMG §10.6, Silver Ch.5, 7PMG G4, CMOF: ExclusiveGateway/ParallelGateway superClass="Gateway"; Gateway.gatewayDirection : GatewayDirection {Unspecified, Converging, Diverging, Mixed} | implementiert |
+| S06 | Kein Deadlock: Inclusive-Split darf keinen AND-Join auf exklusiven Pfaden speisen | OMG §10.6, CMOF: InclusiveGateway superClass="Gateway" mit default : SequenceFlow | implementiert |
+| S07 | Jeder Pfad vom Start muss ein End-Event erreichen koennen — Nodes ohne ausgehende Kante; ein Link-Throw-Event setzt das Link-Catch-Event gleichen Link-Namens auf derselben Ebene fort (Severity WARNING) | OMG §13.2, 7PMG G3 | implementiert |
+| S08 | Boundary-Event-Pfade muessen in End-Event terminieren (Severity WARNING) | OMG §10.5.4, Silver M14, BEF4LLM | implementiert |
+| S09 | Message Flows nur zwischen verschiedenen Pools | OMG §9.4, §7.6.2 | implementiert |
 | S10 | Message Flows: Endpunkte muessen existieren, und wo sie einen Knoten benennen, muss dieser ein InteractionNode sein | OMG §9.4, §7.6.2 Table 7.4, CMOF: MessageFlow.sourceRef/targetRef typed as InteractionNode; TextAnnotation/Group sind superClass="Artifact" (nicht einmal FlowNodes), DataObject-/DataStoreReference sind FlowElements | implementiert |
-| S11 | SubProcess-Kinder: Start-Event + End-Event vorhanden | OMG §10.2.1 | implementiert |
+| S11 | SubProcess-Kinder: Start-Event + End-Event vorhanden | OMG §10.3.5; Generator-Konvention (laut OMG sind Start- und End-Event optional, das eine verlangt aber das andere) | implementiert |
 | S12 | Message Flow source/target darf kein Gateway sein | OMG §7.6.2 Table 7.4, CMOF: MessageFlow.sourceRef/targetRef typed as InteractionNode (Gateway extends FlowNode, not InteractionNode) | implementiert |
-| S13 | Boundary Event muss an einer existierenden Aktivität im selben Container hängen — und der Host muss wirklich eine Aktivität sein | OMG §10.4.3 Table 10.86, CMOF: BoundaryEvent.attachedToRef : Activity [1..1] | implementiert |
+| S13 | Boundary Event muss an einer existierenden Aktivität im selben Container hängen — und der Host muss wirklich eine Aktivität sein | OMG §10.5.4 Table 10.91, CMOF: BoundaryEvent.attachedToRef : Activity [1..1] | implementiert |
 | S14 | Message Flow source/target darf kein Container sein — der Klasse nach (SubProcess/Transaction/AdHocSubProcess/CallActivity) oder der Struktur nach (eigenes `nodes`-Array) (Severity WARNING) | OMG §7.6.2 Table 7.4, CMOF: MessageFlow.sourceRef/targetRef typed as InteractionNode; Activity superClass="FlowNode" only (BPMN20.cmof:1095) | implementiert |
-| S15 | Ein Knoten- oder Kantenfeld muss dort sitzen, wo OMG das Attribut definiert — `isInterrupting` nur am Startereignis eines Event-Subprozesses, eine Kantenbedingung nur auf einem Nicht-Default-Fluss aus einer Activity oder einem exklusiven, inklusiven oder komplexen Gateway, `isForCompensation` nur auf Activity, `implementation` nur auf den fünf aufrufenden Task-Typen, `triggeredByEvent` nur auf SubProcess und dessen Spezialisierung Transaction, `calledElement` nur auf CallActivity, `scriptFormat` und der Script-Rumpf nur auf ScriptTask, `isCollection` nur auf DataObjectReference, `cancelActivity` nur auf BoundaryEvent, `eventGatewayType` nur auf EventBasedGateway, `instantiate` auf EventBasedGateway **und** ReceiveTask, Loop- und Multi-Instance-Merkmale nur auf einer Activity, `role` (Performer) nur auf einer Activity, `system` (Generator-Erweiterung) nur auf einem Task (Severity WARNING; `decisionRef` gehört ebenfalls nur auf einen businessRuleTask, wird aber von M11 gemeldet — dafür gibt es keine OMG-Stelle, die S15 zitieren könnte) | OMG §10.2, §10.2.2/§10.2.3, §10.2.4, §10.2.5, §10.2.6, §10.3.1, §10.3.5, §10.5, §10.5.6; CMOF: Activity.isForCompensation (BPMN20.cmof:1095), Activity.loopCharacteristics (:1095), BoundaryEvent.cancelActivity (:301), EventBasedGateway.eventGatewayType (:1015), `instantiate` per Klasse an EventBasedGateway (:1015)/ReceiveTask (:1214), `implementation` per Klasse an UserTask (:1263)/ServiceTask (:1240)/SendTask (:1229)/ReceiveTask (:1214)/BusinessRuleTask (:1177) | implementiert |
+| S15 | Ein Knoten- oder Kantenfeld muss dort sitzen, wo OMG das Attribut definiert — `isInterrupting` nur am Startereignis eines Event-Subprozesses, `marker: "none"` (ein bewusst leeres Ereignis) nur an End- und Zwischenereignis (auslösend) und an einem Startereignis außerhalb eines Event-Subprozesses, eine Kantenbedingung nur auf einem Nicht-Default-Fluss aus einer Activity oder einem exklusiven, inklusiven oder komplexen Gateway, `isForCompensation` nur auf Activity, `implementation` nur auf den fünf aufrufenden Task-Typen, `triggeredByEvent` nur auf SubProcess und dessen Spezialisierung Transaction, `calledElement` nur auf CallActivity, `scriptFormat` und der Script-Rumpf nur auf ScriptTask, `isCollection` nur auf DataObjectReference, `cancelActivity` nur auf BoundaryEvent, `eventGatewayType` nur auf EventBasedGateway, `instantiate` auf EventBasedGateway **und** ReceiveTask, Loop- und Multi-Instance-Merkmale nur auf einer Activity, `role` (Performer) nur auf einer Activity, `system` (Generator-Erweiterung) nur auf einem Task (Severity WARNING; `decisionRef` gehört ebenfalls nur auf einen businessRuleTask, wird aber von M11 gemeldet — dafür gibt es keine OMG-Stelle, die S15 zitieren könnte) | OMG §8.4.13, §10.3, §10.3.2/§10.3.3, §10.3.4, §10.3.5, §10.3.6, §10.5.2, §10.6, §10.6.6; CMOF: Activity.isForCompensation (BPMN20.cmof:1095), Activity.loopCharacteristics (:1095), BoundaryEvent.cancelActivity (:301), EventBasedGateway.eventGatewayType (:1015), `instantiate` per Klasse an EventBasedGateway (:1015)/ReceiveTask (:1214), `implementation` per Klasse an UserTask (:1263)/ServiceTask (:1240)/SendTask (:1229)/ReceiveTask (:1214)/BusinessRuleTask (:1177) | implementiert |
+| S16 | `messageRef`, `signalRef`, `errorRef` und `escalationRef` nennen eine Definition der passenden Art, an einem Element, das den Verweis tragen kann | OMG §8.4.11, §8.4.3, §8.4.4, §10.5.5, §10.3.3 | implementiert |
+| S17 | Ein Ereignis ohne Verweis bei mehreren Definitionen seiner Art ist mehrdeutig (Severity WARNING) | OMG §8.4.11, §8.4.3, §8.4.4, §10.5.5 | implementiert |
 
 **Zu S04:** Die Regel fragt nach **eingehenden** Kanten, nicht nach Kanten überhaupt — und das
 ist eine Korrektur, keine Umformulierung.
@@ -157,7 +164,9 @@ trotzdem zu tun ist der Weg, auf dem S04 bereits zweimal zu einer falschen Refer
 obersten Ebene auf. Ein Kandidat *innerhalb* eines Containers wird deshalb nie gesehen — `b_task1`
 in `tests/fixtures/subprocess-collapsed-children.json` hat eine ausgehende und keine eingehende
 Kante und ist ein lebendes Beispiel — was mit ein Grund für die gemessene Null ist. Sie absteigen
-zu lassen ist eine eigene Änderung mit eigener Reichweite, hier bewusst nicht gemacht.
+zu lassen ist eine eigene Änderung mit eigener Reichweite, hier bewusst nicht gemacht. Die eine
+Ausnahme ist der doppelte Link-Name (siehe „Zu S04, S07 und S08 — Link-Ereignisse“): Er wird auf
+jeder Ebene geprüft, weil die Ebene der Geltungsbereich eines Link-Namens ist.
 
 **Zu S04 und S07 gemeinsam — was eine Sequenzkante gar nicht erreichen kann.** Beide Regeln hatten
 eine eigene, handgeschriebene Ausnahmeliste, und beide waren unvollständig, auf je andere Weise —
@@ -184,6 +193,39 @@ Ohne diese Einschränkung wäre jedes der beiden Flags ein universeller Ausstieg
 aktiven Regeln: `{ type: 'parallelGateway', isCompensation: true }` ganz ohne Kanten wäre in S04
 *und* S07 stumm, ein wirklich isoliertes Gateway also von nichts mehr gemeldet. Die Ausnahme ist
 deshalb so eng wie das OMG-Attribut, für das sie steht, und nicht so weit wie das Schema-Feld.
+
+**Zu S04, S07 und S08 — Link-Ereignisse.** Ein Paar aus Link-Throw-Event und Link-Catch-Event mit
+demselben Link-Namen ist ein Seitenverbinder (OMG §10.5.5, `LinkEventDefinition`): Das Catch-Event
+setzt fort, wo das Throw-Event den Pfad verlässt, ohne Sequenzkante dazwischen. Ein Throw-Event ohne
+ausgehende und ein Catch-Event ohne eingehende Kante ist also die richtige Form. Die drei Regeln
+behandeln ein solches Paar als verbunden (`linkPairs`, `scripts/bpmn/types.js`): S04 meldet das
+Catch-Event nicht, S07 nicht das Throw-Event, und S08 folgt einem Boundary-Pfad über das Paar bis zum
+End-Event. Mehrere Throw-Events dürfen zu einem Catch-Event führen. Gepaart wird nur innerhalb einer
+Ebene (Prozess oder Subprozess); der Link-Name ist `linkName`, sonst `name`, genau wie in der
+geschriebenen `LinkEventDefinition`. Ein Link-Ereignis ohne Partner meldet die Regel weiter und nennt
+den fehlenden Partner:
+
+- S04: `Link catch event "<id>" (<name>) has no incoming flow and no link throw event with link name
+  "<link>" on its level — nothing reaches it, so it and everything downstream of it is dead.`
+- S07: `Link throw event "<id>" has no outgoing flow and no link catch event with link name "<link>"
+  on its level — path may not terminate.`
+
+Fehlt der Link-Name ganz, heißt es statt des Partners `no link name, so no link throw event leads to
+it` bzw. `no link name, so no link catch event continues it`.
+
+Ein Link-Name hat genau ein Ziel: Eine `LinkEventDefinition` hat beliebig viele `source`, aber
+höchstens ein `target` (Semantic.xsd, `tLinkEventDefinition`, `target` mit `maxOccurs="1"`; OMG
+§10.5.5). Zwei Link-Catch-Events mit demselben Link-Namen auf einer Ebene machen das Modell
+mehrdeutig, obwohl das geschriebene XML XSD-gültig bleibt. S04 meldet das auf jeder Ebene (Prozess
+und jeder Subprozess, aufgeklappt oder zugeklappt), einmal je Link-Name:
+
+- S04: `Link catch events "<id1>", "<id2>" share the link name "<link>" on one level (the process |
+  subprocess "<id>") — a link name has one target only, so a link throw event with that name has no
+  single continuation.`
+
+Derselbe Link-Name in einem Catch-Event je Ebene, etwa im Prozess und in einem Subprozess, ist
+zulässig. Die opt-in-Schicht `workflow_net`
+übersetzt ein Link-Paar noch nicht ins Petri-Netz; WF01 nennt das Catch-Event dort weiterhin tot.
 
 **Zu S13:** `attachedToRef` ist im OMG-Schema Pflicht (1..1). Ohne diese Prüfung lief ein
 ins Leere zeigendes `attachedTo` bis in die Ausgabe durch und erzeugte ein `boundaryEvent`
@@ -255,8 +297,9 @@ Two consequences worth knowing:
 - The rule stays a cheap syntactic heuristic and remains **incomplete**: a flow counts as
   suppliable by a branch as soon as its source node is reachable, which over-approximates the
   supplying sets and therefore makes them agree more often than they should. For **S05** the
-  residual error is a missed deadlock, never a fabricated one — see the next bullet for why that
-  does not extend to S06. It also does not see a branch that *escapes* an enclosing parallel block
+  residual error is a missed deadlock; a fabricated one is rare (a retry loop that returns to a node
+  before an enclosing parallel fork is the known case, which WF03 reports as unsafe or improper
+  completion) — see the next bullet for why S06 differs. It also does not see a branch that *escapes* an enclosing parallel block
   entirely (the sibling arm's token is then stranded). Both belong to the exhaustive check: WF03 in
   the opt-in `workflow_net` layer.
 - **S06 additionally has a one-sided false positive, and it is not covered by that escape hatch.**
@@ -275,23 +318,38 @@ Not covered by S06, and not a deadlock: an inclusive split that activates severa
 re-converge at an **exclusive** merge puts several tokens into the parallel block. That is a
 boundedness / proper-completion defect — WF02 and WF03's business.
 
+**S05 and boundary events.** S05 also treats a boundary event as a split of its host.
+- An **interrupting** event is an exclusive choice between the normal exit of the host and its own
+  path. Per host there is one branch for the host (the union of all its outgoing flows) and one per
+  interrupting event (the union of all its outgoing flows). Several flows of one activity or event
+  start together (an implicit AND fork) and are never alternatives to each other.
+- A **non-interrupting** event runs beside the host, but only when it fires. It gives two branches,
+  "not fired" (the host's flows) and "fired" (the host's flows plus the event's). A join that needs
+  the event path is reported; an event path that ends in its own end event is not.
+- **Compensation** boundary events are skipped.
+- The same per-incoming-flow question is asked, and the host is not expanded when reach is computed.
+  The check runs in the default profile, where WF03 does not.
+- Limits, both left to WF03 as for XOR: a path that *escapes* an enclosing AND block (the event path
+  ends in an end event while the sibling arm's token is stranded), and nested scopes — an expanded
+  subProcess is not looked into.
+
 ## Schicht 2: Style (WARNING)
 
 Modellierungsrichtlinien. Warnt, blockiert nicht.
 
 | ID | Regel | Referenz | Status |
 |----|-------|----------|--------|
-| M01 | Tasks benennen mit Objekt+Verb-Pattern (Verb im Infinitiv) | 7PMG G6, Silver Ch.3 | implementiert (Heuristik) |
-| M02 | Divergierende XOR-Gateways: Label als Frage formulieren | Silver Ch.5, MG.org | implementiert |
+| M01 | Tasks benennen mit Objekt+Verb-Pattern (Verb im Infinitiv) | 7PMG G6, Silver Ch.3 | implementiert (Heuristik; mit `language` die Sprachstrategie) |
+| M02 | Divergierende XOR-Gateways: Label als Frage formulieren | Silver Ch.3 | implementiert |
 | M03 | Convergierende Gateways: kein Label an ausgehenden Kanten | Silver Ch.5 | implementiert |
-| M04 | Divergierende XOR-Gateways: Kanten muessen Labels haben | Silver Ch.5, OMG §10.5.1 | implementiert |
-| M05 | Message-Flow-Labels: nur Substantive | Silver Ch.5 (POS-Tagger-Problem, siehe ROADMAP) | Platzhalter |
-| M06 | Event-Labels: Partizip/Zustand oder Substantiv | Silver Ch.3 (POS-Tagger-Problem, siehe ROADMAP) | Platzhalter |
+| M04 | Divergierende XOR-Gateways: Kanten muessen Labels haben | Silver Ch.5, OMG §10.6.2 | implementiert |
+| M05 | Message-Flow-Labels: Nominalphrase in der deklarierten Sprache (`language`) | Silver Ch.5 | implementiert (nur mit `language`) |
+| M06 | Event-Labels: Zustand oder Substantiv in der deklarierten Sprache (`language`) | Silver Ch.3 | implementiert (nur mit `language`) |
 | M07 | Vermeide OR-Gateways (inclusive) | Silver Ch.5, 7PMG G5 | implementiert |
 | M08 | Jeder XOR-Split hat einen Default-Flow | Silver Ch.5 | implementiert |
-| M09 | Lane-Node-Zuweisung: Format B (lane.nodeIds) ohne Format A (node.lane) | OMG §10.5 | implementiert |
+| M09 | Lane-Node-Zuweisung: Format B (lane.nodeIds) ohne Format A (node.lane) | OMG §10.8 Lanes | implementiert |
 | M10 | Lane- und Pool-Namen: max. 25 Zeichen | Silver §4.2 | implementiert |
-| M11 | `decisionRef` only on a businessRuleTask | generator convention (no OMG attribute exists) | implementiert |
+| M11 | `decisionRef` only on a businessRuleTask | OMG §10.3.3 Business Rule Task; generator convention (no OMG attribute exists) | implementiert |
 | M12 | Every lane holds at least one element at the top level | OMG §10.8 Lanes; generator convention | implementiert |
 | M13 | In a process with lanes, every top-level step belongs to a declared lane | OMG §10.8 Lanes; generator convention | implementiert |
 
@@ -301,9 +359,9 @@ Komplexitaetsmetriken und Hinweise.
 
 | ID | Regel | Referenz | Status |
 |----|-------|----------|--------|
-| P01 | Modellgroesse: max. 30 Aktivitaeten pro Prozess | 7PMG G1 (30/50 Threshold), BEF4LLM | implementiert |
-| P02 | Gateway-Verschachtelungstiefe ≤ 3 | BEF4LLM | implementiert |
-| P03 | Control-Flow Complexity Score (CFC) | Cardoso 2005 | implementiert |
+| P01 | Modellgroesse: max. 50 Elemente je Prozess (oberste Ebene eines Pools), Schwelle aus 7PMG G7 | 7PMG G1 | implementiert |
+| P02 | Gateway-Verschachtelungstiefe ≤ 3 | keine | implementiert |
+| P03 | Control-Flow Complexity Score (CFC) | 7PMG Metrik | implementiert |
 
 ## Schicht 4: Workflow-Net Soundness (opt-in, ERROR/WARNING)
 
@@ -315,6 +373,31 @@ Redesign-Werkzeugkasten aktiviert sie in seinem festen Gate immer (siehe `redesi
 | WF01 | Liveness — jede Transition feuert mindestens einmal | van der Aalst, Soundness Def. 1 | implementiert |
 | WF02 | 1-Boundedness — kein Place akkumuliert mehr als 1 Token | van der Aalst, Soundness Def. 2 | implementiert |
 | WF03 | Proper Completion — keine Deadlocks, Sink erreichbar | van der Aalst, Soundness Def. 3 | implementiert |
+
+**Grenze der Zustandssuche.** Die Prüfung durchsucht die erreichbaren Markierungen je Prozess in
+Breitensuche und hört nach `maxStates` Markierungen auf (Standard 10.000), oder früher, wenn der
+belegte Heap 70 % der Heap-Grenze übersteigt (geprüft alle 4096 Markierungen; die Meldung trägt dann
+„(memory limit)“, `stopReason` ist `"memory"` statt `"states"`). Eine abgebrochene Suche
+hat nicht jede Transition feuern sehen, die feuern kann; „feuert nie“ ist dann kein Befund. Sie
+meldet deshalb kein WF01 und kein „Sink unerreichbar“ (WF03), sondern die Information `WF_LIMIT`:
+*"Workflow-net analysis stopped after N states: liveness (WF01) and reachability of the end (WF03)
+are not fully checked."* Was sie bis dahin gefunden hat, bleibt gemeldet, denn es ist erreichbar:
+ein Deadlock-Zustand, eine Proper-Completion-Verletzung (WF03) und ein unsicherer Place (WF02).
+`metrics.workflowNet[<Prozess>].truncated` ist dann `true` und `deadTransitions` `null`. `WF_LIMIT`
+ist kein Freispruch: Tote Transitionen und Deadlocks jenseits der Grenze sieht die Suche nicht; wer
+sie sehen will, hebt die Grenze an. Eine breite parallele Stufe erreicht die Grenze schnell: zehn
+Zweige zu je zwei Schritten haben 59.053 Markierungen. Die Grenze ist der Parameter `maxStates` von WF03, den ein
+Regelset setzen kann (über HTTP nicht), und eine Option der Bibliothek, die vor dem Set gilt:
+`workflowNet: { maxStates }` an `runRules`, `validateLogicCore`, `validateModel` und `runPipeline`,
+eine Ganzzahl von 1.000 bis 2.000.000. Zeit und Speicher wachsen mit den besuchten Markierungen, bis
+etwa 3 KB je Markierung (177.151 Markierungen: etwa 6 s und 540–590 MB; 1.594.323: etwa 62 s und
+2 GB); eine Grenze über etwa 1.000.000, die ein Modell wirklich erreicht, kann mehr Heap brauchen
+(`node --max-old-space-size`). Der Abbruch wegen Speicher hängt von der Heap-Grenze der Maschine ab:
+Ein abgebrochenes Ergebnis kann sich darum zwischen Maschinen unterscheiden; eine vollständige Suche
+erreicht die Schwelle nie und bleibt deterministisch. Über HTTP, MCP und
+die Kommandozeile gilt der Standard. `WF_LIMIT` steht wie `WF_OR` mit `export: false` im
+Register, also weder in der Ontologie noch in den Regelzahlen, und bleibt INFO; es lässt `--strict` nicht scheitern. Die Kommandozeile meldet einen Abbruch mit einer
+Informationszeile je Prozess (`ℹ [<Prozess>] workflow-net check stopped after N states: …`).
 
 ## Schicht 5: Process Optimization Advisory (opt-in, ADVISORY)
 
@@ -389,7 +472,7 @@ Fuer regulierte Branchen: Style-Warnungen werden zu Errors.
 ### Profile checks (English, new)
 
 A profile is checked by the runner that uses it. An unknown rule id or layer, an override of a
-scenario rule (SC01–SC06 are not profile-switchable yet), or a profile file that does not exist is
+scenario rule (only a rule set switches SC01–SC06), or a profile file that does not exist is
 reported as a `⚠ rule profile …` warning on stderr; the findings stay as without that entry. An
 unknown severity — or `ADVISORY` on a BPMN rule outside the optimization layer, whose findings would
 otherwise be dropped — refuses the profile. A profile file that is not valid JSON aborts, naming
@@ -397,16 +480,214 @@ file, line and column.
 
 ---
 
+## Regelsets
+
+Ein Regelset schaltet Regeln, setzt ihre Severity und ihre Parameter und baut auf anderen Sets auf.
+Es tritt an die Stelle eines Regel-Profils; beides zugleich ist ein Fehler. Ohne Set bleibt jede
+Ausgabe, wie sie ist. Wie ein Set übergeben wird (CLI, Bibliothek, MCP, HTTP), steht in
+`api-reference.md`, Abschnitt „Rule sets“.
+
+### Die Set-Datei
+
+Ein Set ist ein Ordner mit einer `set.json` nach `references/ruleset-schema.json`; der Ordner heißt
+wie das Set (Ausnahme: Übergabe als Pfad, siehe „Suchpfad“).
+
+```json
+{
+  "set": "bibliothek",
+  "title": { "de": "Bibliothek" },
+  "version": "1.0",
+  "languages": ["de"],
+  "generatorVersion": "4.0",
+  "extends": ["hausregeln"],
+  "off": ["P03"],
+  "severity": { "M01": "ERROR" },
+  "params": { "O03": { "maxHandoffs": 4 } },
+  "layers": { "workflow_net": { "enabled": true } }
+}
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `set`, `title`, `version`, `languages` | Pflicht: Name, Titel, Version und Sprachen der Texte |
+| `off`, `on` | Regeln aus- und wieder einschalten; der Name eines Sets steht für alle seine Regeln |
+| `severity` | `ERROR`, `WARNING` oder `INFO` je Regel; `ADVISORY` nur in der Schicht Optimization. Bei O01 bis O04 ohne Wirkung: Ihre Befunde bleiben Vorschläge (`advisories`), abschalten lassen sie sich mit `off` |
+| `params` | Werte der Parameter, die eine Regel im Regelregister erklärt |
+| `layers` | Schichten ein- und ausschalten |
+| `extends` | Sets, auf denen dieses aufbaut, von links nach rechts |
+| `idPrefix`, `rules` | eigene Regeln: der Vorsatz ihrer Kennungen und ihre Dateien, siehe „Eigene Regeln“ |
+| `minimumLangpackVersion` | älteste Version, die ein Sprachpaket des Sets haben darf, siehe „Sprachpakete“ |
+| `generatorVersion` | Version des Generators, gegen die das Set zuletzt geprüft wurde; der Hinweis `H29` nennt die Regeln, die seither dazugekommen sind |
+
+Eine unbekannte Kennung, ein unbekannter Parameter und ein Set, das nicht gefunden wird, sind Fehler.
+Eine frühere Kennung wird umgeleitet (`H26`), eine abgekündigte gilt weiter (`H27`), eine entfernte
+hat keine Wirkung (`H28`).
+
+Eigene Regeln und Sprachpakete zählen zum Fingerabdruck. Ein vollständiges Beispiel liegt unter
+`tests/fixtures/rulesets/bibliothek/`:
+
+```bash
+node bpmn/pipeline.js ../tests/fixtures/rulesets/bibliothek/medium-vormerken.json out \
+  --rules-dir=../tests/fixtures/rulesets --rules=bibliothek
+```
+
+### Eigene Regeln
+
+Ein Set bringt Regeln ohne Code mit, sogenannte Datenregeln: `rules/<ID>.json` nach
+`references/rule-schema.json`, in `set.json` unter `rules` aufgeführt. Die Kennung beginnt mit dem
+`idPrefix` des Sets (`BIB-W01`). Eine Datenregel gehört zur Notation `BPMN` und zur Schicht `style`
+oder `pragmatics`. Sie läuft nach den Regeln des Generators und meldet je Element einen Befund;
+`off` und `severity` wirken auf sie wie auf jede andere, und `--strict` zählt ihre Warnungen mit.
+`params` ändert bei ihr nur den Text der Meldung (`{param.<Parameter>}`), nicht die Prüfung: Grenzen und Wörter
+stehen fest in `check`. Befunde einer Datenregel mit der Severity `INFO` erscheinen nur, wo ein Modell geprüft
+wird (`validateModel`, `/validate`, `validate_bpmn`, `compliance` von `orchestrate`), nicht beim Erzeugen.
+
+```json
+{
+  "id": "BIB-W01",
+  "title": { "de": "Aufgaben enden mit einem Bibliotheksverb" },
+  "category": "wording", "notation": "BPMN", "layer": "style", "runsIn": "main", "severity": "WARNING",
+  "description": { "de": "Der Name einer Aufgabe endet mit einem Verb der Liste bibliothekVerben." },
+  "appliesTo": ["task", "userTask"],
+  "check": { "nameEndsWith": { "list": "bibliothekVerben" } },
+  "messages": { "default": { "de": "Aufgabe „{name}“ endet nicht mit einem Bibliotheksverb." } },
+  "tests": [
+    { "element": { "type": "task", "name": "Medium vorgemerkt" }, "language": "de", "expect": "hit" },
+    { "element": { "type": "task", "name": "Medium vormerken" }, "language": "de", "expect": "ok" }
+  ]
+}
+```
+
+`appliesTo` nennt die Elementarten, die die Regel ansieht (ohne das Feld alle Knoten, auch in
+Unterprozessen). `check` hat genau eine Prüfung; ein Treffer ist ein Verstoß:
+
+| Prüfung | Treffer |
+|---|---|
+| `elementsAllowed` | das Element steht nicht in der Liste seiner Kategorie (`gatewayTypes`, `eventMarkers`, `taskTypes`); eine Kategorie, die die Regel nicht nennt, ist frei. Start- und Endereignisse ohne Marker sind immer erlaubt |
+| `elementsForbidden` | das Element steht in der Liste seiner Kategorie |
+| `nameStartsWith`, `nameEndsWith` | das erste oder letzte Wort des Namens steht nicht in der Liste: `{ "list": "<Liste>" }` aus den Sprachpaketen oder `{ "words": [...] }` in der Regel. Verglichen werden ganze Wörter ohne Groß- und Kleinschreibung; getrennt wird an Leer- und Satzzeichen, auch am Bindestrich. Wortformen werden aufgezählt |
+| `namePattern` | der Name passt nicht zum regulären Ausdruck `pattern` (`flags`: `i`, `u`; `byLanguage`: ein anderer Ausdruck je Prüfsprache). Nicht über HTTP |
+| `nameLength` | der Name hat weniger als `min` oder mehr als `max` Zeichen |
+| `nameRequired` | das Element hat keinen Namen |
+
+- **Ohne Namen** meldet sich nur `nameRequired`; die anderen Namensprüfungen übergehen ein solches Element.
+- **Marker** zählen, wie sie im XML stehen. `none` steht für ein Ereignis ohne Marker. Wurde der Marker aus
+  dem Namen abgeleitet, kommt die Meldung aus der Vorlage `markerFromName`, die eine Regel mit
+  `eventMarkers` deshalb braucht.
+- **Vorlagen** (`messages`) stehen je Sprache und haben höchstens 500 Zeichen. Platzhalter sind `{name}`, `{id}` und
+  `{param.<Parameter>}`, `{{` und `}}` ergeben Klammern. Ein unbekannter Platzhalter ist ein Fehler.
+  Es gilt die verlangte Sprache (`messageLanguage`, CLI `--message-language=`, höchstens 35 Zeichen), dann die
+  Prüfsprache, Englisch, Deutsch. Die Meldungen des Generators selbst ändert die Option nicht.
+- **Tests** (`tests`) sind Pflicht: mindestens ein Treffer (`hit`) und ein Nicht-Treffer (`ok`). Sie laufen bei jedem Laden
+  des Sets, gegen die Wortlisten bis zu diesem Set; schlägt einer fehl, wird das Set abgewiesen.
+- **Menge:** Je Regel werden 200 Befunde ausgeschrieben, von allen Datenregeln zusammen rund 128 KiB. Den
+  ersten Befund schreibt jede Regel aus, auch wenn das über 128 KiB hinausgeht (dann auf 200 Zeichen gekürzt); der Rest der Menge geht an
+  die Regeln mit `ERROR`, dann `WARNING`, dann `INFO`. Was darüber liegt, zählt eine Zeile je Regel mit
+  derselben Severity (`Rule BIB-W01: 300 more findings are not listed.`).
+  Jeder eingesetzte Wert wird nach 200 Zeichen gekürzt.
+
+**Vorsicht bei `namePattern`:** Ein regulärer Ausdruck mit verschachtelter Wiederholung wie `^(a+)+$`
+braucht auf manchen Namen exponentiell viel Zeit (katastrophales Backtracking) und hält den ganzen
+Prozess an; eine Zeitgrenze gibt es nicht. Über HTTP ist die Prüfung deshalb gesperrt. In der CLI,
+der Bibliothek und beim MCP-Server stammt das Set vom Betreiber: Er prüft solche Ausdrücke selbst
+und übernimmt keine aus fremder Hand.
+
+### Sprachpakete
+
+Ein Set ändert die Wortlisten einer Sprache mit `lang/<Sprache>.json` nach
+`references/langpack-schema.json` (bei einem Set, das als Objekt übergeben wird: `lang.<Sprache>`):
+
+```json
+{ "language": "de", "version": "1.0", "add": { "bibliothekVerben": ["vormerken", "ausleihen"] } }
+```
+
+`replace` ersetzt eine Liste, `add` ergänzt sie oder legt sie neu an, `remove` nimmt Wörter heraus; ein
+Wort, das die Liste nicht hat, ist dabei ein Fehler. Darunter liegen die Listen des Generators
+(`references/naming/<Sprache>.json`) und des Sets `controls` (`approvalWords`), dann die Pakete der Sets aus `extends`. `BPMN_NAMING` gilt weiter:
+Die Wörter des Betreibers kommen vor den Paketen. `wordOrder` (`verb-last`, `verb-first`) setzt die
+Wortstellung, die M01 bei Aufgaben erwartet. `version` nennt die Version des Sets, für die das Paket geschrieben
+ist; liegt sie unter `minimumLangpackVersion`, wird das Set abgewiesen. Die Bibliothek vergleicht
+auch bei einem Set, das als Objekt übergeben wird; über HTTP wird nicht verglichen. Die Sprachen in
+`languages` stehen ohne Region: `de` gilt auch für ein Modell mit `de-AT`.
+
+### Prüfsprache
+
+Namen werden in der `language` des Modells geprüft. Fehlt sie und hat das Set genau eine Sprache, gilt
+diese. Hat es mehrere, laufen M05, M06 und die sprachgebundenen Datenregeln (mit einer Liste oder
+`byLanguage`) nicht, und `H30` nennt jede. Fehlen Wortlisten oder Paket für die Sprache, nennt `H31` die Regel, die
+nicht lief. Das betrifft nur Regeln, die Wortlisten brauchen: Eine Datenregel mit `namePattern` und `byLanguage` läuft auch
+ohne Paket, mit dem Ausdruck dieser Sprache und sonst mit `pattern`. Marker, Silbentrennung und XML richten sich weiter allein nach dem Modell.
+
+### Vererbung
+
+Die ausgelieferten Sets (`generator-bpmn`, `generator-dmn`, `generator-cross`, `controls`) liegen immer
+zuunterst. Darüber kommen die Sets aus `extends` von links nach rechts, jedes nach seinen eigenen,
+zuletzt das übergebene Set. Zusammengeführt wird je Schlüssel: Bei Schalter, Severity, Schicht und
+jedem einzelnen Parameter gilt die Angabe des späteren Sets. Für Parameter gilt zuerst der Standard
+des Regelregisters, darüber `BPMN_CONFIG`, darüber die Sets.
+
+### Schutzregel
+
+Die Schicht Soundness (BPMN und DMN) lässt sich nicht schwächen. Ein Set wird abgewiesen, wenn es
+eine ihrer Regeln oder die Schicht abschaltet, eine Severity unter den Standard senkt oder einen
+Parameter einer solchen Regel setzt. Anheben ist erlaubt. Das gilt auf jedem Weg und für jedes Set
+der Kette.
+
+### Suchpfad
+
+Ein Name wird zuerst unter den ausgelieferten Sets gesucht, dann in den angegebenen Ordnern
+(`--rules-dir=`, `rulesDirs`, beim MCP-Server auch `BPMN_RULESETS`). Wird das Set als Pfad
+übergeben, findet sein `extends` auch die Nachbarordner. Der Ordner muss heißen wie das Set, wenn es
+über seinen Namen gefunden werden soll (auch aus `extends`); bei der Übergabe als Pfad zählt allein
+`set` in der Datei, der Ordnername ist frei. Ein Name an zwei Orten ist ein Fehler. Die Namen der
+ausgelieferten Sets und alles, was mit `generator-` beginnt, sind reserviert, auch bei
+der Übergabe als Pfad oder Objekt.
+
+---
+
 ## Regel-Objekt Schema
+
+Eine Regel besteht aus zwei Teilen mit derselben Id. Der **Registereintrag** sagt, wie die Regel
+heißt, was sie prüft, woher sie stammt und wie schwer ein Befund wiegt
+(`references/rulesets/<Satz>/rules/<ID>.json`, Schema `references/rule-schema.json`; hier S01):
+
+```json
+{
+  "id": "S01",
+  "title": {
+    "de": "Startereignis vorhanden",
+    "en": "Start event present"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "S01"
+  },
+  "description": {
+    "de": "Jeder Prozess hat auf der obersten Ebene mindestens ein Startereignis.",
+    "en": "Every process has at least one start event at its top level."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§10.5.2",
+        "pmg": "G3",
+        "note": "generator convention: OMG makes the start event optional, but requires one when there is an end event"
+      }
+    }
+  ]
+}
+```
+
+Der **Codeeintrag** im Regelmodul enthält die Prüfung:
 
 ```javascript
 {
-  id: 'S01',                              // Eindeutige ID
-  layer: 'soundness',                     // soundness | style | pragmatics
-  defaultSeverity: 'ERROR',               // ERROR | WARNING | INFO
-  scope: 'process',                       // process | global
-  description: 'Jeder Prozess hat mindestens ein Start-Event',
-  ref: { omg: '§10.4.2', pmg: 'G3' },    // Quellverweise
+  id: 'S01',
+  scope: 'process',                       // process | global (nur BPMN)
   check: (proc, lc, config) => {          // Prueffunktion
     const starts = (proc.nodes || []).filter(n => n.type === 'startEvent');
     return starts.length >= 1
@@ -416,22 +697,78 @@ file, line and column.
 }
 ```
 
-### Rule metadata lives in the ontology (since ontology 1.1)
+### Rule metadata lives in the rule register
 
-> Written in English: new content in this file is English (convention above). The German block just
-> above shows the rule object as it was before ontology 1.1 and is kept unchanged.
+> Written in English: new content in this file is English (convention above).
 
-A rule entry in code carries `id`, `description`, `ref`, `scope` (BPMN) and `check` — nothing else.
-Its notation, kind (`specific` or `crossNotation`), layer, default severity and run location
-(`runsIn`: `main` for `runRules`/`runDmnRules`, `scenario` for the scenario pipeline) stand in
-`references/ontology.jsonld` as a `bg:Rule`. When a rule module is imported, `buildRuleCatalog`
-(`scripts/shared/rule-catalog.js`) adds `layer` and `defaultSeverity` to each entry. A rule that
-exists on one side only, sits in the module of another rule set, or carries its own `layer` or
-`defaultSeverity` makes that import fail with the rule named.
+`references/rulesets/` holds one folder per rule set (`generator-bpmn`, `generator-dmn`,
+`generator-cross`, `controls`), each with a `set.json` that lists its rules in order, `controls` also
+with language packs (`lang/`), and `layers.json` with the layers of all sets. A register entry carries title and description in German and English, category,
+notation, layer, default severity (`severity`), run location (`runsIn`: `main` for
+`runRules`/`runDmnRules`, `scenario` for the scenario pipeline), sources, parameters with their
+defaults and, for the optimization rules, the trade-off.
 
-Three rule sets, one per notation plus one across notations: 42 BPMN rules, 5 layers; 19 DMN rules,
-3 layers; 2 cross-notation rules, 1 layer. Layers are named per notation (BPMN `soundness` and DMN
+- `scripts/shared/rule-register.js` reads the register at import and checks it against
+  `references/rule-schema.json` and `references/ruleset-schema.json`; a broken file stops the import
+  and is named.
+- `buildRuleCatalog` (`scripts/shared/rule-catalog.js`) joins it with the checks in code and adds
+  `layer` and `defaultSeverity` to each entry. A rule that exists on one side only, sits in the
+  module of another rule set, or carries metadata in code (`layer`, `defaultSeverity`, or the former
+  fields `description`, `ref` and `tradeoff`) makes that import fail with the rule named.
+- The rule and layer nodes of `references/ontology.jsonld` are **derived**: change the register, then
+  run `node rulesets/derive.mjs --write` in `scripts/` (`--check` only compares).
+- `WF_OR` and `WF_LIMIT` are findings of the workflow-net analysis, not rules of their own. They are
+  registered with `export: false`: not in the ontology and not in the counts below.
+
+Four rule sets, one per notation, one across notations and `controls`: 42 BPMN rules, 5 layers;
+19 DMN rules, 3 layers; 2 cross-notation rules, 1 layer; 1 controls rule, 1 layer. K01 is a rule on
+BPMN models and runs with the BPMN rules, but counts in its own set (`set` in the ontology). Layers are named per notation (BPMN `soundness` and DMN
 `soundness` are two layers) and by purpose, never by where a rule runs.
+
+#### What the categories mean
+
+`category` says what a rule judges. It changes no finding, message or severity.
+
+| Category | The rule judges |
+|----------|-----------------|
+| `domain` | The process itself, its responsibilities and its decisions |
+| `technical` | Structure, executability, size and form of the model |
+| `graphical` | The drawing |
+| `symbol` | The choice of symbols |
+| `wording` | Names and labels |
+
+#### What the source keys and the trade-off signs mean
+
+Each entry of `source` has a `ref` with one or more of these keys:
+
+| Key | Points to |
+|-----|-----------|
+| `omg` | A clause of OMG BPMN 2.0.2 (formal/2013-12-09); of OMG DMN 1.3 (formal/21-01-01) when the value begins with `DMN 1.3` |
+| `cmof` | A class or property of the BPMN metamodel, `BPMN20.cmof` |
+| `xsd` | A type or attribute of the DMN 1.3 schema, `DMN13.xsd` |
+| `pmg` | A guideline of the Seven Process Modeling Guidelines (7PMG; Mendling/Reijers/van der Aalst, 2010), `G1` to `G7`; P03 has `Metrik`, which names no guideline |
+| `silver` | A chapter or section of Bruce Silver: BPMN Method & Style, 2nd Ed.; S08 has `M14`, a rule number |
+| `reijers` | The name of a redesign practice in Reijers & Limam Mansar 2005 (*Omega* 33(4)) |
+| `babok` | A section of BABOK v3 (2015); §10.34 is Process Analysis |
+| `vdaalst` | A part of the soundness definition for workflow nets by van der Aalst ("Workflow Nets", 1998; "Soundness of WF-Nets", 2011) |
+| `wfnet` | van der Aalst (1997), *Verification of Workflow Nets* |
+| `bef4llm` | BEF4LLM (Kourani et al., 2025) |
+| `quote` | Words taken from the cited work |
+| `note` | A remark of the generator itself, not a citation |
+
+`advisory.tradeoff` stands only on the optimization rules. It names one or more sides of the devil's
+quadrangle (time, cost, quality, flexibility) and says which way that value moves when the suggested
+redesign is done: `−` it falls, `+` it rises. The sign is a direction, not a judgement. `cost: "−"`
+means lower cost, so a gain; `time: "−"` means less time, also a gain; `quality: "+"` means better
+quality.
+
+#### Known differences between the tables in this document and the register
+
+The register states the sources named in the code. Corrected in the tables: M02, P01, P02 and
+P03. Known and left as they are, until someone has checked which source is right:
+
+- Different sources: S05, M03, M04, M07, M08 (a Silver chapter differs, or stands on one side only)
+  and D01. The OMG clauses of the two agree; `scripts/shared/rule-citations.test.js` holds them so.
 
 ---
 
@@ -441,12 +778,31 @@ Three rule sets, one per notation plus one across notations: 42 BPMN rules, 5 la
 
 Aktivitaets-Labels sollen der Objekt+Verb-Konvention folgen (deutsche BA-Konvention: Verb am Ende im Infinitiv, z.B. "Antrag pruefen", "Zahlung anweisen"). Reine Substantive oder Substantivketten ohne Verb ("Pruefung", "Vorgang zur Klaerung") sind unklar und werden gewarnt.
 
-**Heuristik (bewusst konservativ):** M01 ist **kein** POS-Tagger. Die Pruefung nutzt:
+M01 hat zwei Pfade, je nachdem, ob das Modell eine gueltige `language` deklariert.
+
+**Ohne `language` (Heuristik, bewusst konservativ):** M01 ist **kein** POS-Tagger. Die Pruefung betrachtet nur die Tasks des eigenen Prozesses und nutzt:
 1. **< 2 Tokens** → Verstoss (Einzelwort wie "Pruefung").
 2. **Deutsch (primaer):** valide, wenn das letzte Token wie ein Infinitiv aussieht (Endung `-en`/`-eln`/`-ern`/`-ieren`, Laenge ≥ 4). Klammer-/Bracket-Meta `(…)`/`[…]` und Slashes werden vorher normalisiert ("erfassen/aendern" → beide Verben).
 3. **Englischer Escape-Hatch:** valide, wenn das erste Token in einer kleinen kuratierten Verbliste steht ("Review Application"), um False-Positives zu vermeiden.
 
-**Bewusste Grenzen:** Die Heuristik kann deutsche Plural-Substantive auf `-en` nicht sicher von Verben unterscheiden und deckt nur einen kleinen englischen Verbwortschatz ab. Sie ist deshalb WARNING, nie blockierend. Die exakte Wortartanalyse ist als **M05/M06** vorgesehen (Status: Platzhalter/OFF — POS-Tagger-Problem, siehe ROADMAP). M01 faengt die haeufigen, offensichtlichen Verstoesse ab.
+Dieser Pfad liest keine Woerterliste; seine Meldung ist deutsch und enthaelt `Objekt+Verb`. Die Ergebnisse bleiben byte-identisch.
+
+**Mit `language`** (z.B. `de`, `en`) ersetzt die Sprachstrategie des Modells die Heuristik: sie beurteilt jeden benannten Task (`taskName`) und jeden Container, d.h. Unterprozess und Aufruf (`containerName`), auf jeder Verschachtelungsebene des Prozesses. Die Woerterlisten liegen unter `references/naming/`, eine Ueberlagerung per `BPMN_NAMING`. Die Meldung ist englisch und nennt die Konvention der Sprache. Fuer eine Sprache ohne Namensdaten prueft M01 nichts.
+
+**Englisch (`en`): Befund nur bei positivem Beleg.** Keine geschlossene Liste kennt jedes englische Verb, darum meldet M01 einen englischen Task nur, wenn die Form belegt falsch ist:
+1. ein einziges Wort (`Check`, `Follow-up`);
+2. nach dem ersten Wort kein Wort mit Buchstaben (`Step 3`) oder ein Etikett mit Doppelpunkt vorn (`SAP: Review invoice`);
+3. zwei Woerter, deren letztes ein Partizip ist (`Invoice checked`, `Contract signed`), oder ein Hilfsverb als zweites Wort (`Invoice is checked`, Liste `auxiliaries`) oder nach einem eigenen Wort `to` (`Invoice to be checked`; `Design to-be process` ist kein Befund);
+4. das erste ganze Wort steht in `nonVerbStarters` (Artikel, Pronomen, Praepositionen, Konjunktionen, Hilfsverben: `The invoice`, `For approval`) oder `nounStarters` (haeufige Substantive und Adjektive, die nie als Verb einen Task eroeffnen, und Platzhalter-Substantive, nie das erste Wort einer Verbphrase: `Customer data`, `Final approval`, `Path A`);
+5. das erste Wort ist ein Gerundium eines Verbs (`Checking invoice`);
+6. zwei Woerter aus einem Substantiv, das auch Verb ist, und einem Zustandswort (`Request pending`);
+7. nach einem ersten ganzen Wort, das die Daten als Nicht-Verb kennen (die Ausnahmen der Endung `-ate`: `Certificate check`), ein Partizip, Zustandswort, gelistetes Verb oder ein daraus gebildetes Substantiv am Ende.
+
+Ein erstes Wort, das ein gelistetes Verb, ein Praefix plus gelistetes Verb (`Re-check`), eine Verbphrase (`back up`, `shut down`, `log in`), ein Bindestrich-Wort mit einem Verb als letztem Teil (`Quality-check`, `Fast-track`) ist oder auf eine Verbendung endet (`-ate` ab sechs Buchstaben ohne die Ausnahmen wie `certificate` oder `template`, `-ize`, `-ise`, `-ify`), braucht ein Objekt dahinter. Jedes andere erste Wort ist **kein Befund**, auch wenn das Objekt selbst ein Verb sein koennte (`Queue request`, `Timestamp document`): das Modell erhaelt einmal den Hinweis `H14`, der bis zu zehn solcher Woerter nennt (`Groom backlog` → `'Groom'`). Ist das Wort ein Verb, ist nichts falsch; ein Eintrag in `verbs` per `BPMN_NAMING` schaltet den Hinweis ab. Die Verbliste (und `verbPhrases`) wird nur gelesen, um ein Wort als Verb zu erkennen: eine kuerzere Liste ergibt mehr Hinweise, nie mehr Befunde (`en-sample.test.js` prueft das fuer jedes Verb und jede Verbphrase jedes Stichproben-Namens). Gemessen an 539 korrekten und 115 klar falschen englischen Task-Namen (`tests/fixtures/naming/en-task-names.json`): 0 Befunde auf den korrekten, 98 der falschen gemeldet (85 %), 24 korrekte mit Hinweis; an 143 korrekten und 55 falschen spaeter geschriebenen Namen (`heldOut`): 0 Befunde, 48 gemeldet, 34 mit Hinweis.
+
+**Container (Unterprozess, Aufruf) mit `language`:** Ein Container benennt ein Thema, keine Handlung und keinen Zustand. Ein Partizip am Ende ist ein Befund (`Antrag geprueft`, `Order shipped`). Ein einzelnes Wort ist nur dann ein Befund, wenn es ein nacktes Verb ist: unter `en` ein gelistetes Verb, das **nicht** in `nounVerbHomographs` steht (`Validate`; `Review`, `Audit`, `Support`, `Order`, `Archive` sind Substantive und bestehen); unter `de` ein kleingeschriebener Infinitiv (`pruefen`). Ein grossgeschriebener Infinitiv ist ein nominalisiertes Verb (das Verpacken) und besteht (`Verpacken`, `Versenden`, `Kommissionieren`, `Bezahlen`, `Pruefen`). Ein Platzhalter, also ein erstes Wort, hinter dem nur Zahlen oder Zeichen stehen (`Teil 2`, `Step 3`, `Phase 1.1`), ist in beiden Sprachen ein Befund (derselbe listenfreie Test wie bei Tasks; `Teil 2a` hat einen Buchstaben danach und besteht). Ein nominales oder unbekanntes Einzelwort (`Daten`, `Unterlagen`, `Data`) ist kein Befund. Bekannte Grenze: ein grossgeschriebenes deutsches Einzelwort-Partizip (`Geprueft`, `Erledigt`, `Archiviert`) besteht, weil ein grossgeschriebenes `ge…t`-Wort oft ein Substantiv ist (`Gericht`, `Gesamt`, `Gebiet`).
+
+**Bewusste Grenzen:** Die Heuristik (ohne `language`) kann deutsche Plural-Substantive auf `-en` nicht sicher von Verben unterscheiden und deckt nur einen kleinen englischen Verbwortschatz ab. M01 ist im Standardprofil eine WARNING; das Strict-Profil (`rules/strict-profile.json`) macht M01 zum ERROR, der die Erzeugung blockiert. Unter `en` verfehlt M01 falsche Namen, deren erstes Wort ein Substantiv ist, das auch Verb ist (`Credit check`, `Change request`), und solche, deren erstes Wort nur unbekannt ist (`Invoice check`, `Contract management`: Hinweis `H14`, kein Befund). Die Namensregeln fuer Nachrichtenfluesse stehen in M05, die fuer Ereignisse in M06. M01 faengt die haeufigen, offensichtlichen Verstoesse ab.
 
 **Beispiele:**
 
@@ -458,8 +814,55 @@ Aktivitaets-Labels sollen der Objekt+Verb-Konvention folgen (deutsche BA-Konvent
 | gut | `Review Application` (englischer Escape-Hatch) |
 | schlecht | `Pruefung` (Einzelwort) |
 | schlecht | `Vorgang zur Klaerung` (kein Verb) |
+| gut (`en`) | `Diagnose fault`, `Back up data`, `Authenticate user` |
+| gut (`en`) | `Quality-check part`, `Fast-track claim` |
+| gut (`en`), Hinweis `H14` | `Groom backlog`, auch `Invoice check` (unbekanntes erstes Wort, kein Beleg) |
+| schlecht (`en`) | `Checking invoice`, `Invoice checked`, `Invoice is checked`, `The invoice`, `Path A`, `Certificate check` |
 
 **Referenz:** 7PMG G6 "use verb-object activity labels" (Mendling, Reijers, van der Aalst, 2010), Bruce Silver: BPMN Method & Style, Ch.3
+
+---
+
+## Regel M05: Nachrichtenfluss-Bezeichnungen
+
+**Layer:** Style | **Default Severity:** WARNING | **Scope:** global
+
+Ein Nachrichtenfluss benennt seinen Inhalt, nicht eine Handlung: eine Nominalphrase wie `Invoice` oder `Rechnung`, kein Verb-Objekt-Satz (`Send invoice`) und kein Zustand (`Order received`). M05 prueft jeden Eintrag von `messageFlows` mit einem `name` ueber das Urteil `messageName` der Sprachstrategie des Modells (`language`, z.B. `de` oder `en`; Woerterlisten unter `references/naming/`, Ueberlagerung per `BPMN_NAMING`).
+
+**Ohne `language`** (fehlend oder ungueltig) laeuft M05 nicht: kein Befund, keine Woerterliste wird gelesen, die Ergebnisse bleiben byte-identisch. Gleiches gilt fuer eine Sprache ohne Namensdaten. Unter dem Strict-Profil ist M05 ein ERROR, ein Profil-Override `M05: OFF` schaltet die Regel ab.
+
+**Meldung:** `Message flow "<Name>" is named like an activity or a state; the <Sprache> convention for message flows is a noun phrase (e.g. "<Beispiel>").`
+
+**Beispiele (Englisch):**
+
+| Bewertung | Name |
+|-----------|------|
+| gut | `Invoice`, `Merge request`, `Follow-up` |
+| gut | `Deploy request`, `Sell order` (endet auf ein Nachrichten-Substantiv aus `messageNouns`) |
+| schlecht | `Send invoice`, `Approve order` (Anweisung; `send` und `approve` stehen in `instructionVerbs`: sie versenden die Nachricht oder entscheiden ueber sie) |
+| schlecht | `Order received` (Zustand, Partizip am Ende) |
+| schlecht | `Case closed` (Zustand, Partizip am Ende) |
+
+---
+
+## Regel M06: Ereignis-Bezeichnungen
+
+**Layer:** Style | **Default Severity:** WARNING | **Scope:** process
+
+Ein Ereignis benennt einen Zustand oder ein Substantiv, keine Handlung: `Akte erhalten`, `Rechnung zu zahlen`, `Start`, nicht `Antrag pruefen`. M06 prueft jedes Ereignis mit einem `name` auf jeder Verschachtelungsebene des Prozesses (auch in aufgeklappten Unterprozessen) ueber das Urteil `eventName` der Sprachstrategie des Modells (`language`; Woerterlisten unter `references/naming/`, Ueberlagerung per `BPMN_NAMING`).
+
+**Ohne `language`** (fehlend oder ungueltig) laeuft M06 nicht: kein Befund, keine Woerterliste wird gelesen, die Ergebnisse bleiben byte-identisch. Gleiches gilt fuer eine Sprache ohne Namensdaten. Unter dem Strict-Profil ist M06 ein ERROR, ein Profil-Override `M06: OFF` schaltet die Regel ab.
+
+**Meldung:** `Event "<Name>" is named like an activity; the <Sprache> convention for events is a state or a noun (e.g. "<Beispiel>").`
+
+**Beispiele:**
+
+| Bewertung | Name |
+|-----------|------|
+| gut (Deutsch) | `Akte erhalten`, `Start`, `Kunde moechte kuendigen`, `Rechnung zu zahlen` |
+| schlecht (Deutsch) | `Antrag pruefen`, `Daten validieren` (Anweisung) |
+| gut (Englisch) | `Start X`, `Archive start`, `Follow-up`, `Build broken` |
+| schlecht (Englisch) | `Send invoice`, `Notify customer` (Anweisung) |
 
 ---
 
@@ -517,7 +920,7 @@ Camunda binding it does not have. See `EXTENSION_NS` in `scripts/shared/utils.js
 | schlecht | `userTask` mit `decisionRef` | a person decides here, not a rule set |
 | schlecht | `serviceTask` mit `decisionRef` | use `implementation` for the service binding |
 
-**Referenz:** OMG BPMN 2.0.2 §10.2.5 (Business Rule Task); OMG DMN 1.3 `tDecision` for the
+**Referenz:** OMG BPMN 2.0.2 §10.3.3 (Business Rule Task); OMG DMN 1.3 `tDecision` for the
 standardised reverse link.
 
 ---
@@ -569,6 +972,120 @@ children of a subprocess are not laned, so none of them is checked.
 | schlecht | `lane: "lane_sb"` on nodes of a process with no `lanes` array | the assignment is dropped |
 
 **Referenz:** OMG BPMN 2.0.2 §10.8 (Lanes); generator convention.
+
+---
+
+## Rule K01: segregation of duties between performing and approving
+
+**Rule set and layer:** `controls` | **Default Severity:** WARNING | **Scope:** global
+
+Whoever approves has not performed what the approval secures. K01 looks at every activity marked with
+`control: { "type": "approval" }` (input format 1.4 or 2.2, see
+[`logic-core-schema.md`](logic-core-schema.md#marking-an-approval)) and at nothing else.
+
+**What an approval secures:**
+
+1. the steps in `secures`, which are activities; a subprocess stands for the steps in it that are not
+   automatic. An event, a gateway or a data object node named there is not a step (H32);
+2. with a data item in `secures` (2.2), every other step that writes it;
+3. without `secures`, the other steps that write what the approval step reads (2.x, `dataAccess`);
+4. else every step that is not automatic and from which a path leads to the approval, in the same
+   process or subprocess. Rework in a loop counts: an approver who corrects the work and approves it
+   again is a finding.
+
+The approval step itself never counts.
+
+**Who performs a step:** in 2.x the performer in its `assignments`. In 1.x its `role` when it has one,
+else its lane, as `migrate` derives the performer:
+
+- *A lane* is a role by its pool and the full path of lane names. The "Führungskraft" of the pool
+  "Ausleihe" and that of the pool "Erwerbung" are two roles, and so are "Ausleihe / Führungskraft" and
+  "Erwerbung / Führungskraft" in one pool. Two lanes of one pool with the same path are one role. With
+  nested lanes the innermost lane performs the step.
+- *A `role`* is one role in the whole document. When a lane of the same process has that name, it is that
+  lane (the step's own lane first, else the first one of that name). A `role` counts on the activities
+  `migrate` gives a performer: at the top level of a process with lanes, not inside a subprocess and
+  not in a process without lanes.
+
+A step in a subprocess without a performer of its own takes that of the subprocess. In 1.x a lane also
+counts as the performer of an automatic step, so naming such a step in `secures` can give a finding.
+
+| Case | Result |
+|------|--------|
+| the role of the approval performs none of the steps | nothing |
+| it performs at least one | finding, one per approval step (WARNING, so `--strict` fails); without `secures` it says that `secures` names the steps when the approval is for others |
+| the same with `sameRoleAllowed: true` | hint H33, with the `compensatingControl` |
+| a step or the approval has no performer, `secures` names something that is no activity (or nothing) in the model, or nothing is secured, for example because a secured subprocess has only automatic steps | hint H32 |
+
+**A step without the marking.** On generate, an activity that has a word of the list `approvalWords` in
+its name gets hint H34, which asks for the marking and says that `secures` names the steps it approves. It is a guess by the name and never more than a
+hint. An automatic step gets no H34, "Freigabe senden" for example: in 1.x that is every `serviceTask`,
+`scriptTask`, `businessRuleTask`, `sendTask` and `receiveTask`, in 2.x one of these without a performer in
+its `assignments`. So choose the task type that says a person acts (`userTask`, `manualTask`).
+
+The shipped list is short on purpose (`references/rulesets/controls/lang/`): freigeben, genehmigen,
+Freigabe, Genehmigung; approve, approval, authorize, authorise, authorization, authorisation. Whole words
+count, so "Freigabeliste" does not. A rule set changes the list with a language pack, for example
+`"add": { "approvalWords": ["zeichnen"] }`. In a model without `language` the German and the English words count.
+
+**What K01 does not check.** It compares the roles of a model, not what happened: not persons (two
+roles can be one person, and with `sameRoleAllowed` nobody checks that there is a second one), not
+deputies, not accounts and permissions in the systems, not the staffing of a role, and not whether the
+approval is sufficient in substance. Only run time or an event log shows who acted.
+
+**Switching it off:** `off: ["controls"]` or `off: ["K01"]` in a rule set, `layers.controls.enabled: false`
+in a profile. The hints go with it, H34 included.
+
+**The control overview.** When an approval step states a `risk`, the process document (`--doc`) ends with
+the section `## Kontrollübersicht`: per approval step its name, the risk, the steps it secures (found as
+above), who performs them, who approves, and the compensating control or `–`. `nicht bestimmbar` stands
+where K01 gives hint H32. The table does not depend on whether K01 is switched on, and it shows at most
+500 approval steps and 50 names in a cell, with the rest counted. A role stands there by the name of its
+innermost lane. When two different roles in one row (who performs, who approves) have the same name, those
+stand with their path, "Ausleihe / Führungskraft", and when the paths are the same too, with the name of
+the pool before it; of a path deeper than ten lanes the ten innermost are shown, after `…`. A finding or hint names
+only the role of the approval, so it always uses the plain name.
+
+### Setting the marking in VS Code
+
+A `.bpmn` file carries the marking as an element `bg:control` of the step. A graphical BPMN editor has no
+field for it, so it is set in the text of the file (in VS Code: "Reopen Editor With…", "Text Editor").
+
+1. The root element `<bpmn:definitions …>` declares the namespace. A file written by the generator does;
+   otherwise add `xmlns:bg="http://bpmn-generator/schema/1.0"`.
+2. Find the approval step by its name and put the element into its `extensionElements`, which are the
+   first child of the step (after `documentation`, when it has one):
+
+```xml
+<bpmn:userTask id="freigeben" name="Bestellung freigeben">
+  <bpmn:extensionElements>
+    <bg:control type="approval" secures="erfassen" risk="Fehlbestellung" />
+  </bpmn:extensionElements>
+  <bpmn:incoming>flow_erfassen_freigeben</bpmn:incoming>
+  <bpmn:outgoing>flow_freigeben_e</bpmn:outgoing>
+</bpmn:userTask>
+```
+
+| Attribute | Meaning |
+|-----------|---------|
+| `type` | always `approval` |
+| `secures` | the ids of the secured steps, separated by blanks (the `id` in the XML, not the name) |
+| `securesData` | instead of `secures`: the catalogue id of a data item, as in `<bg:data ref="…"/>`; it stands for the steps that write it |
+| `risk` | the risk the approval covers; without it the step is not in the control overview |
+| `sameRoleAllowed` | `true`: a second person of the same role approves |
+| `compensatingControl` | what replaces the separation; only together with `sameRoleAllowed="true"` |
+
+Only `type` is required. If the same role is meant to approve, the example reads:
+
+```xml
+<bg:control type="approval" secures="erfassen" risk="Fehlbestellung" sameRoleAllowed="true" compensatingControl="Monatliche Stichprobe durch die Leitung" />
+```
+
+Then import the file (`import_bpmn`, or `node bpmn/import.js`): the marking comes back as `control`, and
+the next generate or validate call judges it.
+
+**Sources:** Riesner, Pernul (ACIS 2010); MaRisk, circular 06/2024 (BA); GAO-14-704G (Green Book), also
+for the compensating control; NIST CSRC, Role Based Access Control FAQ.
 
 ---
 
@@ -688,14 +1205,16 @@ and `enforcedBy` is what keeps the rule from making it.
 | `isCollection` | `isCollection` | boolean | `dataObjectReference` — but the attribute is written onto the companion `<bpmn:dataObject>`, see below |
 | `cancelActivity` | `cancelActivity` | boolean | `boundaryEvent` — the guard used to be `isBoundaryEvent`, which also answers true for anything carrying `attachedTo`, so a task with an `attachedTo` got the attribute |
 | `eventGatewayType` | `eventGatewayType` | string | `eventBasedGateway` |
-| `instantiate` | `instantiate` | boolean | `eventBasedGateway`, `receiveTask` — OMG grants it to both (§10.2.4: an instantiating Receive Task starts a process on an incoming message without a message start event). The writer and both importers said `eventBasedGateway` alone, so the field was unreachable from both ends at once |
+| `instantiate` | `instantiate` | boolean | `eventBasedGateway`, `receiveTask` — OMG grants it to both (§10.3.3: an instantiating Receive Task starts a process on an incoming message without a message start event). The writer and both importers said `eventBasedGateway` alone, so the field was unreachable from both ends at once |
 | `script` | `script` | string | `scriptTask` |
 | `loopType` | `loopCharacteristics` | string \| object | any `Activity` — a child element, not an attribute, and previously unguarded: `loopType` on a `startEvent` produced no element and no moddle warning, because bpmn-moddle discards a property it has no descriptor for in silence |
 | `multiInstance` | `loopCharacteristics` | string \| object | any `Activity` — same slot, same previous silence (`multiInstance` on a `parallelGateway`). OMG gives an Activity one `loopCharacteristics`, so a node carrying both fields keeps only `loopType` |
 | `role` | `resources` (a `performer` / `humanPerformer` with `resourceRef` to a `<bpmn:resource>`) | string | any `Activity` (`adHocSubProcess` included in the scope, though nothing can emit that class yet) |
 | `system` | none — generator extension `bg:system` in `extensionElements` | string | any Task type. OMG has no element for an IT system, so S15's message for this row says the *generator* writes it only on a Task, not that OMG defines it there |
-| `isInterrupting` | `isInterrupting` | boolean | `startEvent` — and only one of an **event subprocess** (OMG §10.3.5: ignored on any other start event). A class set cannot say "inside an event subprocess", so the writer, `svg.js` and S15 share `writesIsInterrupting` (`types.js`); S15 reports a `false` outside an event subprocess |
-| `condition` (edge) | `conditionExpression` | string | a flow leaving an `Activity` or an `exclusiveGateway`, `inclusiveGateway`, `complexGateway` (OMG §10.3.1) — and not the source's default flow, whose condition OMG ignores (§10.5): the default wins. `isConditional` with a `label` and no `condition` makes the label the condition and falls under the same limits. Decided once in `resolveFlowSemantics` (`topology.js`); S15 reports an authored condition it drops, at every depth |
+| `control` | none — generator extension `bg:control` in `extensionElements` | object | any `Activity`. The marking of an approval step; an event or gateway does no work that could be approved |
+| `isInterrupting` | `isInterrupting` | boolean | `startEvent` — and only one of an **event subprocess** (OMG §10.5.2: ignored on any other start event). A class set cannot say "inside an event subprocess", so the writer, `svg.js` and S15 share `writesIsInterrupting` (`types.js`); S15 reports a `false` outside an event subprocess |
+| `condition` (edge) | `conditionExpression` | string | a flow leaving an `Activity` or an `exclusiveGateway`, `inclusiveGateway`, `complexGateway` (OMG §8.4.13) — and not the source's default flow, whose condition OMG ignores (§10.6): the default wins. `isConditional` with a `label` and no `condition` makes the label the condition and falls under the same limits. Decided once in `resolveFlowSemantics` (`topology.js`); S15 reports an authored condition it drops, at every depth |
+| `marker` = `"none"` | none — no event definition; generator extension `bg:marker="none"` on the event | string | `endEvent`, `intermediateThrowEvent`, and a `startEvent` outside an event subprocess (a None event, OMG §10.5). A `boundaryEvent`, an `intermediateCatchEvent` and the start event of an event subprocess (OMG §10.5.2) need a trigger: the event is still written without a definition (and with the attribute), and S15 reports it, at every depth (`allowsMarkerNone`, `naming/markers.js`) |
 
 `decisionRef` is guarded by the same table but is **not** reported by S15. It is the one row whose
 `enforcedBy` is `'convention'` rather than `'table'`: the serialiser drops it off a
@@ -796,8 +1315,8 @@ that nothing legitimate trips it, is a reasonable later step.
 | schlecht | `{ type: "task", isCompensation: "no" }` | same, and the case that rules out coercion: `!!"no"` is `true` |
 | schlecht | `{ type: "userTask", implementation: 42 }` | right class, wrong type — a number, not a string |
 
-**Referenz:** OMG BPMN 2.0.2 §10.2 (Activity), §10.2.2/§10.2.3 (Task attributes), §10.2.5
-(SubProcess), §10.2.6 (CallActivity); `BPMN20.cmof` lines as tabulated in the rule's `ref`.
+**Referenz:** OMG BPMN 2.0.2 §10.3 (Activity), §10.3.2/§10.3.3 (Task attributes), §10.3.4 (User Task `implementation`), §10.3.5
+(SubProcess), §10.3.6 (CallActivity); `BPMN20.cmof` lines as listed in the rule's register entry.
 
 ---
 
@@ -825,7 +1344,7 @@ S16 reports a reference the serialiser cannot honour. One finding per node and f
 (no reference). Nothing is guessed in its place, so the model is wrong rather than merely verbose.
 The marker check applies to events only; a task has no marker. Subprocess children are walked.
 
-**Reference:** OMG BPMN 2.0.2 §8.4 (Message, Signal), §10.5 (Error, Escalation), §10.2.4 (SendTask,
+**Reference:** OMG BPMN 2.0.2 §8.4.11 (Message), §10.5.5 (Signal), §8.4.3 (Error), §8.4.4 (Escalation), §10.3.3 (SendTask,
 ReceiveTask); the IDREF properties named above in `bpmn-moddle`'s `bpmn.json`.
 
 ## Rule S17: an event with several candidate definitions and no reference is ambiguous
@@ -847,7 +1366,7 @@ lost is the link the author presumably wanted. The CLI's `--strict` aborts on it
 definition is unambiguous and stays silent. A field naming something unusable is S16's finding, not
 S17's.
 
-**Reference:** OMG BPMN 2.0.2 §8.4, §10.5 (the `*Ref` of an EventDefinition is `[0..1]`).
+**Reference:** OMG BPMN 2.0.2 §8.4.3, §8.4.4, §8.4.11, §10.5.5 (the `*Ref` of an EventDefinition is `[0..1]`).
 
 ---
 
@@ -857,8 +1376,8 @@ S17's.
 
 The six rules of the scenario pipeline (`scripts/scenarios/pipeline.js`) belong to the rule set of
 the notation they judge. They read the enumeration, bridge and table-analysis results handed to them
-as context and never re-derive them. Default severity WARNING for all six; they are not
-profile-switchable yet — a profile that turns off `workflow_net` (as `rules/default-profile.json`
+as context and never re-derive them. Default severity WARNING for all six; a rule set
+(option `rules` of `runScenarioPipeline`) switches them and sets their severity, a rule profile does not — a profile that turns off `workflow_net` (as `rules/default-profile.json`
 does) or DMN `semantics` does not silence them.
 
 | ID | Rule set | Layer | Module | Reports |
@@ -913,8 +1432,9 @@ A profile is more specific than a mode, so an explicit `enabled` in a profile wi
 mode would set. Profiles: `rules/dmn-default-profile.json`, `rules/dmn-best-practice-profile.json`,
 and your own under [`rules/custom/`](../rules/custom/README.md) — loaded by path, never scanned.
 
-Thresholds live in `scripts/config.json` under `dmn` (`maxRulesPerTable`, `maxDrgDepth`), not in the
-rule code.
+Thresholds are parameters in the rule register (`references/rulesets/generator-dmn/rules/`), not in the
+rule code: `maxRulesPerTable` of B02 and `maxDrgDepth` of B06. `BPMN_CONFIG` (block `dmn`) and rule sets
+override them.
 
 ### Soundness (ERROR)
 
@@ -942,11 +1462,11 @@ rule code.
 | ID | Rule | Reference |
 |----|------|-----------|
 | B01 | Avoid the `FIRST` hit policy | DMN 1.3 §8.2.11 — the spec's own words, see below |
-| B02 | A decision table should stay small enough to read | `config.json → dmn.maxRulesPerTable` (20) |
+| B02 | A decision table should stay small enough to read | Parameter `maxRulesPerTable` (20) in the register; `BPMN_CONFIG` and rule sets override it |
 | B03 | A decision should state the question it answers | DMN 1.3 §6.3.6, Table 11 |
 | B04 | Input data should declare its type | — |
 | B05 | A knowledge source should say what it is and where it lives | DMN 1.3 §6.3.12, Table 19 |
-| B06 | The requirement chain should not run too deep | `config.json → dmn.maxDrgDepth` (5) |
+| B06 | The requirement chain should not run too deep | Parameter `maxDrgDepth` (5) in the register; `BPMN_CONFIG` and rule sets override it |
 
 ### Why these severities
 
@@ -993,16 +1513,17 @@ and `itemDefinition`.
 
 ## Erweiterung
 
-### Step 0 — the ontology first (English, new)
+### Step 0 — the register first (English)
 
-Before step 1 below: add the rule to `references/ontology.jsonld` as a `bg:Rule` — `name` (the id),
-`kind` (`specific`), `notation`, `layer` (a `bg:Layer` of that notation), `defaultSeverity` (a
-`bg:Severity`) and `runsIn`. The code entry from step 1 then carries **no** `layer` and **no**
-`defaultSeverity`; the import of the rule module and the parity tests
+Before step 1 below: add the rule file `references/rulesets/<set>/rules/<ID>.json` (title and
+description in German and English, `category`, `notation`, `layer`, `runsIn`, `severity`, `check`,
+sources), list it in the `set.json` of that set, and run `node rulesets/derive.mjs --write` in
+`scripts/` so the ontology follows. The code entry from step 1 then carries only `id`, `scope` (BPMN)
+and `check`; the import of the rule module and the parity tests
 (`scripts/shared/rule-catalog.test.js`, `scripts/shared/rule-registers.test.js`) fail until both
 sides agree.
 
-1. Neues Regel-Objekt in `RULES`-Array in `rules.js` einfuegen
+1. Neues Regel-Objekt (`id`, `scope`, `check`) in das passende `*_CHECKS`-Array in `rules.js` einfuegen
 2. `check`-Funktion implementieren (Platzhalter: `() => ({ pass: true })`). Rueckgabe ist
    entweder `{ pass: true }` oder — bei einem Befund — `{ pass: false, message }` fuer **genau
    einen** Befund bzw. `{ pass: false, messages: [...] }` fuer **mehrere**. `message` wird
@@ -1023,5 +1544,5 @@ sides agree.
    **Sprache:** ein *neuer* Abschnitt ist englisch, eine *Änderung* an einem vorhandenen
    deutschen Abschnitt bleibt deutsch (Volltext der Konvention oben unter „Architektur"). Auch
    eine vollständige Neufassung eines Bestandsabschnitts ist eine Änderung, keine Neuanlage.
-   Die Tabellenzeile ist eine deutsche Zusammenfassung; maßgeblich ist `description` in
-   `rules.js`.
+   Die Tabellenzeile ist eine deutsche Zusammenfassung; maßgeblich ist der Registereintrag
+   unter `references/rulesets/`.

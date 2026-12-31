@@ -1,0 +1,26 @@
+{
+  "id": "B03",
+  "title": {
+    "de": "Entscheidung nennt ihre Frage",
+    "en": "Decision states its question"
+  },
+  "category": "wording",
+  "notation": "DMN",
+  "layer": "best_practice",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "B03"
+  },
+  "description": {
+    "de": "Jede Entscheidung nennt im Feld `question` die Frage, die sie beantwortet.",
+    "en": "Every decision states the question it answers in the field `question`."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "DMN 1.3 §6.3.6, Table 11 (Decision attributes)"
+      }
+    }
+  ]
+}
