@@ -466,9 +466,11 @@ A call takes one view. To have lanes as well (format 2.x), write a view file of 
 
 ### The join-gateway derivation
 
-With `derivations.joinGateways: true`, the pipeline inserts an exclusive join gateway in front of
-every node that is not a gateway and has two or more incoming sequence flows, except an event an
-event-based gateway leads to (a join there would separate the gateway from the event it waits for). This
+With `derivations.joinGateways: true`, the pipeline makes joins explicit in front of nodes that
+have two or more incoming sequence flows. It skips gateways and events reached from event-based
+gateways. When each incoming flow follows a distinct branch of the same parallel fork and every
+branch reaches the node, it inserts a parallel join. Ambiguous parallel paths produce a warning asking
+for an explicit join. Other merges get an exclusive join. This
 holds inside subprocesses too, expanded or collapsed, at every nesting level: the gateway and its
 onward flow become children of the subprocess that holds the node (in a collapsed subprocess they are in
 the XML only, like every child there: the picture shows none of them). It works on its own
@@ -477,9 +479,10 @@ elements get the ids `gw_join_<target>` and `flow_<gateway>_<target>` (`_2`, `_3
 collision), and both are marked in the XML: the gateway with `<bg:derived>joinGateway</bg:derived>`,
 its onward flow with `<bg:derived>joinGatewayFlow</bg:derived>`, each in its `extensionElements`.
 
-On import (both importers, so MCP `import_bpmn` and `POST /api/v1/import` too), a derived gateway
-that nobody changed is removed again together with its onward flow, and its incoming flows point at
-the original target. A gateway a person changed in a modeler stays a real gateway: a new name or
+On import (both importers, so MCP `import_bpmn` and `POST /api/v1/import` too), an unchanged derived
+exclusive join is removed together with its onward flow, and its incoming flows point at the
+original target. A derived parallel join stays explicit to preserve synchronisation. A gateway
+a person changed in a modeler stays a real gateway: a new name or
 type, a second outgoing flow, a label, condition or missing marker on its outgoing flow, that flow
 re-pointed at another element, no incoming flow left, documentation, an extra extension element, a
 foreign attribute, an artefact attached to the gateway or to its outgoing flow (also inside a subprocess), or another lane

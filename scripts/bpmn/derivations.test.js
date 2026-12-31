@@ -1,10 +1,13 @@
 /**
  * applyDerivations — elements a view adds to the output without changing the author's model.
- * v1 has one derivation, `joinGateways`: an explicit exclusive join in front of every
+ * v1 has one derivation, `joinGateways`: an explicit join in front of a
  * non-gateway node that two or more sequence flows enter, at the top level and inside subprocesses.
  */
 import { describe, test, expect } from '@jest/globals';
 import { applyDerivations, removeDerivedElements } from './derivations.js';
+import { bpmnToLogicCore } from './import.js';
+import { runPipeline } from './pipeline.js';
+import { bpmnToPN, fireTransition, getEnabledTransitions } from './workflow-net.js';
 
 const n = (id, type = 'task', extra = {}) => ({ id, type, name: id, ...extra });
 const e = (id, source, target) => ({ id, source, target });
@@ -30,6 +33,43 @@ describe('applyDerivations — joinGateways', () => {
     expect(lc.edges.find(x => x.id === 'fa')).toEqual(e('fa', 'a', 'gw_join_t'));
     expect(lc.edges.find(x => x.id === 'fb')).toEqual(e('fb', 'b', 'gw_join_t'));
   });
+
+  test('the emitted parallel join waits for both tasks in either completion order', async () => {
+    const input = mergeModel();
+    input.nodes.find(node => node.id === 'x').type = 'parallelGateway';
+    const { bpmnXml } = await runPipeline(input, { view: { view: 'test-joins', version: '1.0', derivations: ON } });
+    const parsed = await bpmnToLogicCore(bpmnXml);
+    const process = parsed.pools?.[0] ?? parsed;
+    expect(process.nodes.find(node => node.id === 'gw_join_t')?.type).toBe('parallelGateway');
+    const net = bpmnToPN(process);
+    const enabled = (marking, node) => getEnabledTransitions(marking, net.transitions, net.arcs)
+      .filter(id => net.transitions.get(id).bpmnNodeId === node);
+    const fire = (marking, node) => {
+      const transitions = enabled(marking, node);
+      expect(transitions).toHaveLength(1);
+      return fireTransition(marking, transitions[0], net.arcs);
+    };
+    for (const [first, second] of [['a', 'b'], ['b', 'a']]) {
+      let marking = net.initialMarking;
+      for (const node of ['s', 'x', first]) marking = fire(marking, node);
+      expect(enabled(marking, 'gw_join_t')).toHaveLength(0);
+      expect(enabled(marking, 't')).toHaveLength(0);
+      for (const node of [second, 'gw_join_t', 't']) marking = fire(marking, node);
+      expect(enabled(marking, 't')).toHaveLength(0);
+    }
+  }, 30000);
+
+  test('a fork with an escaping branch is left as written and reported', async () => {
+    const input = mergeModel();
+    input.nodes.find(node => node.id === 'x').type = 'parallelGateway';
+    input.nodes.push(n('escape', 'endEvent'));
+    input.edges.push(e('fx', 'x', 'escape'));
+    const { lc, ambiguousJoins } = applyDerivations(input, ON);
+    expect(ambiguousJoins).toEqual([{ target: 't', process: null }]);
+    expect(lc).toEqual(input);
+    const result = await runPipeline(input, { view: { view: 'test-joins', version: '1.0', derivations: ON } });
+    expect(result.validation.warnings).toContain('Node "t" may receive tokens from more than one branch of a parallel fork. Add an explicit join gateway that matches the branch semantics.');
+  }, 30000);
 
   test('the derived flow is on the happy path when an incoming flow it gathers is', () => {
     const input = mergeModel();
