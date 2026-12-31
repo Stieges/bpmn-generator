@@ -158,7 +158,7 @@ your own, write the Logic-Core JSON against
 | `--import-dot` | Treat the input as DOT and write Logic-Core JSON |
 | `--doc` | Also write a Markdown documentation companion |
 | `--png` | Also write `<output>.png` (scale 2, sides capped at 8192 px) and, for a large diagram, `<output>.part-<i>-of-<n>.png` parts. Needs the optional `@resvg/resvg-wasm`; see `references/cli.md` |
-| `--strict` | Write nothing on any unresolved warning (rule engine, diagram integrity, serialization). A DI05 that hint `H15` names (format 2.x: no participant order avoids it) is printed but not counted. |
+| `--strict` | Write nothing on any unresolved warning (rule engine, diagram integrity, serialization). Reject implicit parallel splits from activities or events. A DI05 that hint `H15` names (format 2.x: no participant order avoids it) is printed but not counted. |
 | `--optimize` (or `--mode=optimize`, `--mode=soll`) | Enable the opt-in Optimization Advisory layer |
 | `--refine` | Switch every visual-refinement pass on (lane compaction and label repair already are by default) |
 | `--no-refine` | Switch every visual-refinement pass off (mutually exclusive with `--refine`) |

@@ -3,7 +3,7 @@
  * Pre-processing steps before ELK layout.
  */
 
-import { isGateway, isBoundaryEvent, edgeFieldSpec, isArtifact } from './types.js';
+import { isEvent, isActivity, isGateway, isBoundaryEvent, edgeFieldSpec, isArtifact } from './types.js';
 import { idMap } from '../shared/id-map.js';
 
 /**
@@ -134,6 +134,31 @@ export function resolveFlowSemantics(nodes = [], edges = []) {
     conditionById.set(e.id, body);
   }
   return { defaultBySource, conditionById };
+}
+
+/**
+ * Activities and events whose BPMN would have more than one unconditional, non-default outgoing
+ * sequence flow. The edges of `lc` already have ids (normalizeEdgeIds).
+ */
+export function implicitParallelSplits(lc) {
+  const splits = [];
+  const containers = [...(lc.pools ?? [lc])].reverse();
+  while (containers.length) {
+    const { nodes = [], edges = [] } = containers.pop();
+    const { defaultBySource, conditionById } = resolveFlowSemantics(nodes, edges);
+    const unconditionalOut = new Map();
+    for (const edge of edges) {
+      if (defaultBySource.get(edge.source) === edge.id || conditionById.has(edge.id)) continue;
+      unconditionalOut.set(edge.source, (unconditionalOut.get(edge.source) ?? 0) + 1);
+    }
+    for (const node of nodes) {
+      if ((isActivity(node.type) || isEvent(node.type)) && (unconditionalOut.get(node.id) ?? 0) > 1) splits.push(node.id);
+    }
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      if (nodes[i].nodes?.length) containers.push(nodes[i]);
+    }
+  }
+  return splits;
 }
 
 /**

@@ -4887,7 +4887,7 @@ describe('$schemaVersion field', () => {
 describe('CLI enforcement (schema-gate + --strict)', () => {
   // Spawns the real CLI to verify main() wiring: the schema-gate blocks malformed
   // input, and --strict turns warnings into a fatal, no-files-written exit.
-  const runCli = async (lc, { strict = false } = {}) => {
+  const runCli = async (lc, { strict = false, catalog } = {}) => {
     const { spawnSync } = await import('node:child_process');
     const os = await import('node:os');
     const fs = await import('node:fs');
@@ -4898,6 +4898,7 @@ describe('CLI enforcement (schema-gate + --strict)', () => {
     fs.writeFileSync(inPath, JSON.stringify(lc), 'utf8');
     const args = ['pipeline.js', inPath, outBase];
     if (strict) args.push('--strict');
+    if (catalog) args.push('--catalog', catalog);
     const res = spawnSync('node', args, { cwd: __dirname, encoding: 'utf8' });
     return {
       status: res.status,
@@ -4944,6 +4945,27 @@ describe('CLI enforcement (schema-gate + --strict)', () => {
     expect(r.stderr).toMatch(/--strict/);
     expect(r.bpmnExists).toBe(false);
   });
+
+  test('--strict rejects an implicit parallel split before writing BPMN', async () => {
+    const input = structuredClone(goodProcess);
+    input.nodes.push({ id: 't2', type: 'userTask', name: 'Unterlagen prüfen' });
+    input.edges.push({ source: 't1', target: 't2' }, { source: 't2', target: 'e' });
+    const strict = await runCli(input, { strict: true });
+    expect(strict.status).toBe(1);
+    expect(strict.stderr).toMatch(/--strict: Node "t1".*explicit parallel gateway/);
+    expect(strict.bpmnExists).toBe(false);
+    expect((await runCli(input)).bpmnExists).toBe(true);
+  }, 30000);
+
+  test('--strict checks implicit parallel splits after resolving a format 2.x catalogue', async () => {
+    const dir = resolve(fixturesDir, '../fixtures-v2');
+    const input = JSON.parse(readFileSync(resolve(dir, 'bestellung.json'), 'utf8'));
+    input.edges.push({ source: 'pruefen', target: 'zahlen' });
+    const result = await runCli(input, { strict: true, catalog: resolve(dir, 'bestellung-catalog.json') });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/--strict: Node "pruefen".*explicit parallel gateway/);
+    expect(result.bpmnExists).toBe(false);
+  }, 30000);
 
   test('a split whose branches have different lengths passes --strict: no DI12, files written', async () => {
     // Before the fix of coordinates.js §5.0d: DI12 "join" under "confirm" (and DI09 on f5), exit 1.
