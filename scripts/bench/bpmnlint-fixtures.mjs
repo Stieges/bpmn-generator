@@ -14,6 +14,7 @@
  * Usage, from `scripts/`:
  *   node bench/bpmnlint-fixtures.mjs                          every model, default options
  *   node bench/bpmnlint-fixtures.mjs --view=explicit-joins    every model under a shipped view
+ *   node bench/bpmnlint-fixtures.mjs --miragon               include Miragon modeling rules
  *   node bench/bpmnlint-fixtures.mjs --inline-view='{"view":…}'  every model under a view given as JSON
  *   node bench/bpmnlint-fixtures.mjs simple-approval v2/bestellung   only the named models
  *   node bench/bpmnlint-fixtures.mjs --model=<path> extra/<file>      a model outside the lists (repeatable,
@@ -42,6 +43,10 @@ const FIXTURES_DIR = join(__dirname, '..', '..', 'tests', 'fixtures');
 const FIXTURES_V2_DIR = join(__dirname, '..', '..', 'tests', 'fixtures-v2');
 
 export const LINT_CONFIG = Object.freeze({ extends: 'bpmnlint:recommended' });
+const MIRAGON_CONFIG = {
+  extends: ['bpmnlint:recommended', 'plugin:@miragon/rules/recommended-for-modeling'],
+  rules: { '@miragon/rules/flow-target-alignment': 'off' },
+};
 
 const jsonFiles = (dir) => readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
 
@@ -65,13 +70,13 @@ async function generate(model, view) {
 }
 
 /**
- * @param {{ names?: string[], viewName?: string|null, view?: object|null, extra?: string[] }} [options] - `view`,
+ * @param {{ names?: string[], viewName?: string|null, view?: object|null, extra?: string[], miragon?: boolean }} [options] - `view`,
  *   a view object, wins over the shipped view `viewName`; `extra` are paths of further models
  * @returns {Promise<{ linter: string, config: object, view: string|null, models: string[],
  *   skipped: string[], parseWarnings: Array<{ fixture: string, message: string }>,
  *   findings: Array<{ fixture: string, rule: string, id: string|null, category: string, message: string }> }>}
  */
-export async function lintFixtures({ names = [], viewName = null, view: inlineView = null, extra = [] } = {}) {
+export async function lintFixtures({ names = [], viewName = null, view: inlineView = null, extra = [], miragon = false } = {}) {
   // Loaded here, not at the top: importing this module for listModels() must not load the linter.
   const require = createRequire(import.meta.url);
   const { Linter } = require('bpmnlint');
@@ -84,7 +89,8 @@ export async function lintFixtures({ names = [], viewName = null, view: inlineVi
   const selected = names.length ? all.filter((m) => names.includes(m.name)) : all;
   const view = inlineView ?? (viewName ? loadNamedView(viewName) : undefined);
 
-  const out = { linter: `bpmnlint ${version}`, config: LINT_CONFIG, view: view?.view ?? null, models: [], skipped: [], parseWarnings: [], findings: [] };
+  const config = miragon ? MIRAGON_CONFIG : LINT_CONFIG;
+  const out = { linter: `bpmnlint ${version}`, config, view: view?.view ?? null, models: [], skipped: [], parseWarnings: [], findings: [] };
   for (const model of selected) {
     const xml = await generate(model, view);
     if (xml === null) {
@@ -94,7 +100,7 @@ export async function lintFixtures({ names = [], viewName = null, view: inlineVi
     const { rootElement, warnings } = await new BpmnModdle().fromXML(xml);
     for (const w of warnings) out.parseWarnings.push({ fixture: model.name, message: w.message });
     // A fresh linter per document: nothing one document resolved or cached reaches the next.
-    const linter = new Linter({ config: LINT_CONFIG, resolver: new NodeResolver() });
+    const linter = new Linter({ config, resolver: new NodeResolver({ require }) });
     const reports = await linter.lint(rootElement);
     for (const [rule, entries] of Object.entries(reports)) {
       for (const e of entries) {
@@ -118,10 +124,12 @@ if (isMainModule(import.meta.url, process.argv[1])) {
   const extra = [];
   let viewName = null;
   let inlineView = null;
+  let miragon = false;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--view') viewName = args[++i] ?? '';
     else if (args[i].startsWith('--view=')) viewName = args[i].slice('--view='.length);
     else if (args[i].startsWith('--inline-view=')) inlineView = args[i].slice('--inline-view='.length);
+    else if (args[i] === '--miragon') miragon = true;
     else if (args[i].startsWith('--model=')) extra.push(args[i].slice('--model='.length));
     else if (args[i].startsWith('--')) {
       console.error(`bpmnlint-fixtures: unknown option ${args[i]}`);
@@ -138,7 +146,7 @@ if (isMainModule(import.meta.url, process.argv[1])) {
   }
   try {
     const view = inlineView === null ? null : assertView(JSON.parse(inlineView));
-    const result = await lintFixtures({ names, viewName, view, extra });
+    const result = await lintFixtures({ names, viewName, view, extra, miragon });
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');
   } catch (e) {
     console.error(`bpmnlint-fixtures: ${e.message}`);
