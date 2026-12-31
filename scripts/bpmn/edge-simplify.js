@@ -97,7 +97,7 @@ function pathLength(waypoints) {
  * on another corridor. The pipeline calls it exactly once per edge, on ELK's route, and no later
  * pass (repairCrossings, guardAgainstLegacy, reclipStuckEnds) feeds a route back through it.
  */
-export function simplifyEdge(waypoints, boxes, sourceId, targetId, { legacy = false } = {}) {
+export function simplifyEdge(waypoints, boxes, sourceId, targetId, { legacy = false, extended = false } = {}) {
   if (!waypoints || waypoints.length <= 3) return waypoints;  // already minimal
   const start = waypoints[0];
   const end = waypoints[waypoints.length - 1];
@@ -119,7 +119,7 @@ export function simplifyEdge(waypoints, boxes, sourceId, targetId, { legacy = fa
   const good = clear.find(c => crossesEndpointOutlines(c, srcBox, tgtBox));
   if (good) return good;
 
-  const alternatives = [...candidateRoutes(waypoints), ...stubRoutes(waypoints, srcBox, tgtBox)]
+  const alternatives = [...candidateRoutes(waypoints, extended), ...stubRoutes(waypoints, srcBox, tgtBox)]
     .filter(c => c.length >= 4
       && pathClearOfBoxes(c, boxes, sourceId, targetId)
       && crossesEndpointOutlines(c, srcBox, tgtBox))
@@ -143,7 +143,7 @@ export function simplifyEdge(waypoints, boxes, sourceId, targetId, { legacy = fa
  * line through a pool body or into a shape — undoing the clipping and corridor
  * routing done in coordinates.js §5.4.
  */
-export function simplifyAllEdges(edgeCoords, coords, edges, skipIds = new Set(), { legacy = false } = {}) {
+export function simplifyAllEdges(edgeCoords, coords, edges, skipIds = new Set(), { legacy = false, extended = false } = {}) {
   const out = idMap();
   const edgeBySrcTarget = idMap();
   for (const e of edges || []) {
@@ -152,7 +152,7 @@ export function simplifyAllEdges(edgeCoords, coords, edges, skipIds = new Set(),
   for (const [id, wp] of Object.entries(edgeCoords)) {
     if (skipIds.has(id)) { out[id] = wp; continue; }
     const lookup = edgeBySrcTarget[id];
-    out[id] = simplifyEdge(wp, coords, lookup?.source, lookup?.target, { legacy });
+    out[id] = simplifyEdge(wp, coords, lookup?.source, lookup?.target, { legacy, extended });
   }
   return out;
 }
@@ -174,6 +174,7 @@ export function simplifyAllEdges(edgeCoords, coords, edges, skipIds = new Set(),
 
 const DEFAULT_MAX_PASSES = 2;
 const CORRIDOR_STEPS = [40, 80];  // px offsets tried for a shifted Z corridor
+const EXTENDED_CORRIDOR_STEPS = [...CORRIDOR_STEPS, 120, 160, 240];
 
 function segmentsOf(points) {
   const segs = [];
@@ -440,7 +441,7 @@ function admissible(cand, original, srcBox, tgtBox) {
  * clipping, and the geometry contract exists precisely to stop two places from
  * computing the same coordinate.
  */
-function candidateRoutes(points) {
+function candidateRoutes(points, extended = false) {
   const start = points[0];
   const end = points[points.length - 1];
   const out = [];
@@ -459,7 +460,8 @@ function candidateRoutes(points) {
   // midpoint and at a few offsets either side of it.
   const midX = (start.x + end.x) / 2;
   const midY = (start.y + end.y) / 2;
-  const offsets = [0, ...CORRIDOR_STEPS.flatMap((s) => [s, -s])];
+  const corridorSteps = extended ? EXTENDED_CORRIDOR_STEPS : CORRIDOR_STEPS;
+  const offsets = [0, ...corridorSteps.flatMap((s) => [s, -s])];
   for (const off of offsets) {
     push([start, { x: midX + off, y: start.y }, { x: midX + off, y: end.y }, end]);
     push([start, { x: start.x, y: midY + off }, { x: end.x, y: midY + off }, end]);
@@ -468,9 +470,25 @@ function candidateRoutes(points) {
   // Three-bend staircases: leave along the source's axis, cross over, come
   // back. These are the shapes that get an edge out of a column another edge
   // already occupies, which the L- and Z-forms above cannot do.
-  for (const off of CORRIDOR_STEPS.flatMap((s) => [s, -s])) {
+  for (const off of offsets.slice(1)) {
     push([start, { x: start.x, y: start.y + off }, { x: end.x, y: start.y + off }, end]);
     push([start, { x: start.x + off, y: start.y }, { x: start.x + off, y: end.y }, end]);
+  }
+
+  if (!extended) return out;
+
+  // Outer U-detours: go clear above/below/aside both ends then come back.
+  // Needed when two parallel-branch chains interleave with stacked ranks
+  // and mid-corridor Z shapes still cross the other chain's horizontals.
+  for (const off of corridorSteps) {
+    const above = Math.min(start.y, end.y) - off;
+    const below = Math.max(start.y, end.y) + off;
+    const left = Math.min(start.x, end.x) - off;
+    const right = Math.max(start.x, end.x) + off;
+    push([start, { x: start.x, y: above }, { x: end.x, y: above }, end]);
+    push([start, { x: start.x, y: below }, { x: end.x, y: below }, end]);
+    push([start, { x: left, y: start.y }, { x: left, y: end.y }, end]);
+    push([start, { x: right, y: start.y }, { x: right, y: end.y }, end]);
   }
   return out;
 }
@@ -496,10 +514,11 @@ function candidateRoutes(points) {
  * blocked while a path around the cluster still exists. When that happens —
  * `candidateRoutes` found nothing admissible and clear — `orthogonal-router.js`
  * is tried as a fallback, same strict-improvement rule, same fixed endpoints.
- * Opt-out via `opts.orthogonalRouter: false` (default on).
+ * Opt-out via `opts.orthogonalRouter: false` (default on). `opts.extended` adds outer corridors.
  */
 export function repairCrossings(edgeCoords, coords, edges, skipIds = new Set(), opts = {}) {
-  const maxPasses = opts.maxPasses ?? DEFAULT_MAX_PASSES;
+  const extended = opts.extended === true;
+  const maxPasses = opts.maxPasses ?? (extended ? 4 : DEFAULT_MAX_PASSES);
   const orthogonalRouterEnabled = opts.orthogonalRouter ?? true;
   const routerMaxGridPoints = opts.orthogonalRouterMaxGridPoints;
 
@@ -532,7 +551,7 @@ export function repairCrossings(edgeCoords, coords, edges, skipIds = new Set(), 
       const srcBox = coords[entry.source];
       const tgtBox = coords[entry.target];
       let best = null;
-      for (const cand of candidateRoutes(entry.points)) {
+      for (const cand of candidateRoutes(entry.points, extended)) {
         if (!admissible(cand, entry.points, srcBox, tgtBox)) continue;
         if (!pathClearOfBoxes(cand, coords, entry.source, entry.target)) continue;
         const after = crossingsAgainstOthers(entry, cand, entries);
@@ -707,7 +726,7 @@ export function rerouteAfterCompaction(edgeCoords, preEdgeCoords, coords, edges,
   const legacy = idMap(edgeCoords);
   for (const e of affected) {
     const pts = withoutCollinear(edgeCoords[e.id]);
-    routes[e.id] = simplifyEdge(pts, coords, e.source, e.target);
+    routes[e.id] = simplifyEdge(pts, coords, e.source, e.target, { extended: repairOpts.extended });
     legacy[e.id] = simplifyEdge(pts, coords, e.source, e.target, { legacy: true });
   }
   if (guard) routes = guardAgainstLegacy(routes, legacy, coords, edges, skipIds, repairOpts).routes;
@@ -1345,6 +1364,307 @@ function betterDock(entry, reversed, entries, coords, shapeOf, isFlowNode) {
       const then = measure(pts);
       return Object.keys(now).every(k => then[k] <= now[k] + 1e-6);
     }) ?? null;
+}
+
+/**
+ * When a mostly-vertical drop still crosses a foreign horizontal, shift its vertical
+ * column just past the rightmost (or leftmost) crossing segment. Keeps endpoints fixed.
+ * Complements repairCrossings for cross-lane handoffs that braid through a parallel chain.
+ */
+export function nudgeVerticalDropsPastHorizontals(edgeCoords, coords, edges, skipIds = new Set(), gap = 24) {
+  const entries = (edges || [])
+    .filter((e) => !skipIds.has(e.id) && edgeCoords[e.id]?.length >= 2)
+    .map((e) => ({ id: e.id, source: e.source, target: e.target, points: edgeCoords[e.id] }));
+  if (entries.length < 2 || totalCrossings(entries) === 0) return edgeCoords;
+
+  const out = { ...edgeCoords };
+  let any = false;
+  for (const entry of entries) {
+    const before = crossingsAgainstOthers(entry, entry.points, entries);
+    if (before === 0) continue;
+    const pts = entry.points;
+    // Find longest vertical interior segment.
+    let best = null;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      if (Math.abs(a.x - b.x) > 1) continue;
+      const len = Math.abs(b.y - a.y);
+      if (!best || len > best.len) best = { i, x: a.x, len, y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y) };
+    }
+    if (!best || best.len < 40) continue;
+    // Never slide a source/target dock sideways (boundary-event tips, Miragon
+    // cardinal exits). Only nudge fully interior vertical segments.
+    if (best.i === 0 || best.i + 1 === pts.length - 1) continue;
+
+    // Horizontals of non-adjacent edges that span this x and overlap in y.
+    let maxRight = null;
+    let minLeft = null;
+    for (const other of entries) {
+      if (other.id === entry.id || adjacent(entry, other)) continue;
+      const osegs = segmentsOf(other.points);
+      for (const [a, b] of osegs) {
+        if (Math.abs(a.y - b.y) > 1) continue; // not horizontal
+        const y = a.y;
+        if (y < best.y0 - 1 || y > best.y1 + 1) continue;
+        const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x);
+        if (best.x < x0 - 1 || best.x > x1 + 1) continue;
+        maxRight = maxRight == null ? x1 : Math.max(maxRight, x1);
+        minLeft = minLeft == null ? x0 : Math.min(minLeft, x0);
+      }
+    }
+    if (maxRight == null && minLeft == null) continue;
+
+    const tryX = [];
+    if (maxRight != null) {
+      tryX.push(maxRight + gap, maxRight + gap + 80, maxRight + gap + 160);
+    }
+    if (minLeft != null) {
+      tryX.push(minLeft - gap, minLeft - gap - 80);
+    }
+    let bestCand = null;
+    for (const nx of tryX) {
+      const cand = pts.map((p) => ({ x: p.x, y: p.y }));
+      const i = best.i;
+      cand[i] = { x: nx, y: cand[i].y };
+      cand[i + 1] = { x: nx, y: cand[i + 1].y };
+      const cleaned = withoutCollinear(cand);
+      if (!isOrthogonal(cleaned)) continue;
+      if (!pathClearOfBoxes(cleaned, coords, entry.source, entry.target)) continue;
+      const after = crossingsAgainstOthers(entry, cleaned, entries);
+      if (after >= before) continue;
+      const score = [after, Math.abs(nx - best.x)];
+      if (!bestCand || score[0] < bestCand.score[0]
+        || (score[0] === bestCand.score[0] && score[1] < bestCand.score[1])) {
+        bestCand = { cleaned, score };
+      }
+    }
+    if (bestCand) {
+      out[entry.id] = bestCand.cleaned;
+      entry.points = bestCand.cleaned;
+      any = true;
+    }
+  }
+  return any ? out : edgeCoords;
+}
+
+/**
+ * Shift interior verticals that sit within `gap` of a foreign node's left/right
+ * face. A vertical only ~10 px past a task's right side blocks every Miragon
+ * right-exit from that task. Prefer the side away from the node's centre.
+ */
+export function nudgeVerticalsClearOfNodeSides(edgeCoords, coords, edges, skipIds = new Set(), gap = 28) {
+  // Leave room for a Miragon left/right approach stub (layout.endStubPx, usually 20) plus gap.
+  const approach = gap + Math.max(20, CFG?.layout?.endStubPx ?? 20);
+  const entries = (edges || [])
+    .filter((e) => !skipIds.has(e.id) && edgeCoords[e.id]?.length >= 2)
+    .map((e) => ({ id: e.id, source: e.source, target: e.target, points: edgeCoords[e.id] }));
+  if (!entries.length) return edgeCoords;
+
+  const out = { ...edgeCoords };
+  let any = false;
+  for (const entry of entries) {
+    const pts = entry.points;
+    for (let i = 1; i < pts.length - 2; i++) {
+      const a = pts[i], b = pts[i + 1];
+      if (Math.abs(a.x - b.x) > 1) continue;
+      const y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
+      if (y1 - y0 < 20) continue;
+      let bestNx = null;
+      for (const [id, box] of Object.entries(coords || {})) {
+        if (id === entry.source || id === entry.target || !box) continue;
+        if (y1 < box.y - 1 || y0 > box.y + box.h + 1) continue;
+        const right = box.x + box.w;
+        const left = box.x;
+        // Hugging the right face blocks Miragon right-exits from this node — prefer
+        // shifting the vertical to the node's left (clear of the face), else further right.
+        if (Math.abs(a.x - right) < approach && a.x >= right - 1) {
+          for (const nx of [left - approach, right + approach, right + approach + 80]) {
+            if (bestNx == null || Math.abs(nx - a.x) < Math.abs(bestNx - a.x)) {
+              // Prefer left-of-node when it clears the right face for neighbors.
+              if (nx === left - approach) { bestNx = nx; break; }
+              bestNx = nx;
+            }
+          }
+        }
+        // Within approach of the left face: a 20px Miragon left-in stub would cross this
+        // vertical. Prefer right of the node, else further left.
+        if (Math.abs(a.x - left) < approach && a.x <= left + 1) {
+          for (const nx of [right + approach, left - approach, left - approach - 80]) {
+            if (nx === right + approach) { bestNx = nx; break; }
+            if (bestNx == null) bestNx = nx;
+          }
+        }
+      }
+      if (bestNx == null || Math.abs(bestNx - a.x) < 1) continue;
+      const tryXs = [bestNx, bestNx + gap, bestNx - gap].filter((x, i, arr) => arr.indexOf(x) === i);
+      let placed = false;
+      for (const nx of tryXs) {
+        const cand = pts.map((p) => ({ x: p.x, y: p.y }));
+        cand[i] = { x: nx, y: cand[i].y };
+        cand[i + 1] = { x: nx, y: cand[i + 1].y };
+        const cleaned = withoutCollinear(cand);
+        if (!isOrthogonal(cleaned)) continue;
+        if (!pathClearOfBoxes(cleaned, coords, entry.source, entry.target)) continue;
+        out[entry.id] = cleaned;
+        entry.points = cleaned;
+        any = true;
+        placed = true;
+        break;
+      }
+      if (placed) break;
+    }
+  }
+  return any ? out : edgeCoords;
+}
+
+/**
+ * Shift the bottom start-less lane (late sink) so its nodes sit to the right of
+ * every other lane's content — short Support paths no longer park under a long
+ * parallel chain.
+ */
+export function shiftLateSinkLaneRight(coordMap, lc, gap = 100) {
+  const processes = lc.pools?.length ? lc.pools : [lc];
+  let any = false;
+  for (const proc of processes) {
+    const lanes = proc.lanes || [];
+    const nodes = proc.nodes || [];
+    if (lanes.length < 2 || !nodes.length) continue;
+    const laneHasStart = {};
+    for (const n of nodes) {
+      if (n.type === 'startEvent' && n.lane) laneHasStart[n.lane] = true;
+    }
+    let lastSink = null;
+    for (const l of lanes) {
+      if (l.id && !laneHasStart[l.id]) lastSink = l.id;
+    }
+    if (!lastSink) continue;
+    const sinkIds = new Set(nodes.filter((n) => n.lane === lastSink).map((n) => n.id));
+    if (!sinkIds.size) continue;
+    // Terminal sink only: handoff IN from another lane, and no flow back OUT.
+    // Skip lanes that cross back.
+    const hasCrossIn = (proc.edges || []).some(
+      (e) => sinkIds.has(e.target) && !sinkIds.has(e.source),
+    );
+    const hasCrossOut = (proc.edges || []).some(
+      (e) => sinkIds.has(e.source) && !sinkIds.has(e.target),
+    );
+    if (!hasCrossIn || hasCrossOut) continue;
+
+    let maxOther = 0;
+    for (const n of nodes) {
+      if (sinkIds.has(n.id)) continue;
+      const b = coordMap.coords[n.id];
+      if (b) maxOther = Math.max(maxOther, b.x + b.w);
+    }
+    let minSink = Infinity;
+    let maxSinkRight = 0;
+    for (const id of sinkIds) {
+      const b = coordMap.coords[id];
+      if (!b) continue;
+      minSink = Math.min(minSink, b.x);
+      maxSinkRight = Math.max(maxSinkRight, b.x + b.w);
+    }
+    if (!(minSink < Infinity) || minSink >= maxOther + gap) continue;
+    const delta = maxOther + gap - minSink;
+    for (const id of sinkIds) {
+      const b = coordMap.coords[id];
+      if (b) b.x += delta;
+    }
+    maxSinkRight += delta;
+
+    // Widen participant + every lane so shifted nodes stay inside (DI03).
+    const pad = 40;
+    const needRight = maxSinkRight + pad;
+    const pool = coordMap.poolCoords?.[proc.id] || coordMap.poolCoords?._singlePool;
+    if (pool && pool.x + pool.w < needRight) pool.w = needRight - pool.x;
+    for (const l of lanes) {
+      const lcBox = coordMap.laneCoords?.[l.id];
+      if (lcBox && lcBox.x + lcBox.w < needRight) lcBox.w = needRight - lcBox.x;
+    }
+
+    // Edges wholly in the sink lane: translate. Cross-lane into sink: rebuild
+    // a right→left U that drops at the (new) sink x so it clears upper chains.
+    for (const e of proc.edges || []) {
+      const pts = coordMap.edgeCoords?.[e.id];
+      if (!pts?.length) continue;
+      const s = sinkIds.has(e.source);
+      const t = sinkIds.has(e.target);
+      if (s && t) {
+        for (const p of pts) p.x += delta;
+      } else if (t) {
+        const sb = coordMap.coords[e.source];
+        const tb = coordMap.coords[e.target];
+        if (sb && tb) {
+          const sRight = { x: sb.x + sb.w, y: sb.y + sb.h / 2 };
+          const tLeft = { x: tb.x, y: tb.y + tb.h / 2 };
+          const dropX = Math.max(sRight.x + 40, tLeft.x - 20);
+          coordMap.edgeCoords[e.id] = withoutCollinear([
+            sRight,
+            { x: dropX, y: sRight.y },
+            { x: dropX, y: tLeft.y },
+            tLeft,
+          ]);
+        } else {
+          pts[pts.length - 1].x += delta;
+        }
+      } else if (s) {
+        pts[0].x += delta;
+      }
+    }
+    any = true;
+  }
+  return any;
+}
+
+/**
+ * Lengthen first/last legs that dock into a shape with less than `stubPx` of straight run
+ * (Miragon flow-connection-side minStubLength, usually layout.endStubPx = 20). Endpoints stay
+ * fixed; only the adjacent waypoint moves along the existing axis.
+ */
+export function ensureMinEndStubs(edgeCoords, coords, edges, skipIds = new Set(), stubPx = END_STUB_PX) {
+  if (!(stubPx > 0)) return edgeCoords;
+  const out = { ...edgeCoords };
+  let any = false;
+  for (const e of edges || []) {
+    if (skipIds.has(e.id)) continue;
+    const pts = out[e.id];
+    if (!pts || pts.length < 2) continue;
+    const next = pts.map((p) => ({ x: p.x, y: p.y }));
+    let changed = false;
+    if (lengthenStubAt(next, 0, 1, stubPx)) changed = true;
+    if (next.length >= 2 && lengthenStubAt(next, next.length - 1, next.length - 2, stubPx)) changed = true;
+    if (!changed) continue;
+    out[e.id] = withoutCollinear(next);
+    any = true;
+  }
+  return any ? out : edgeCoords;
+}
+
+/** Move `adjIdx` so |end−adj| ≥ stubPx along the current axis; snap the next corner to stay orthogonal. */
+function lengthenStubAt(pts, endIdx, adjIdx, stubPx) {
+  const end = pts[endIdx];
+  const adj = pts[adjIdx];
+  const dx = adj.x - end.x;
+  const dy = adj.y - end.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 0.5 || len >= stubPx - 0.5) return false;
+  const horizontal = Math.abs(dy) <= Math.abs(dx);
+  const sign = horizontal ? Math.sign(dx || 1) : Math.sign(dy || 1);
+  const neu = horizontal
+    ? { x: end.x + sign * stubPx, y: end.y }
+    : { x: end.x, y: end.y + sign * stubPx };
+  pts[adjIdx] = neu;
+  // If the leg beyond `adj` is no longer axis-aligned, pull that corner onto the new stub axis.
+  const beyond = adjIdx + (adjIdx > endIdx ? 1 : -1);
+  if (beyond >= 0 && beyond < pts.length) {
+    const b = pts[beyond];
+    if (horizontal && Math.abs(b.x - neu.x) > 1e-6 && Math.abs(b.y - neu.y) > 1e-6) {
+      pts[beyond] = { x: neu.x, y: b.y };
+    } else if (!horizontal && Math.abs(b.y - neu.y) > 1e-6 && Math.abs(b.x - neu.x) > 1e-6) {
+      pts[beyond] = { x: b.x, y: neu.y };
+    }
+  }
+  return true;
 }
 
 /**

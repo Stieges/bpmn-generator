@@ -1,5 +1,25 @@
 import { describe, test, expect } from '@jest/globals';
-import { assertStubClearsPad, simplifyEdge, simplifyAllEdges, guardAgainstLegacy, reclipStuckEnds, reclipOptionsFor, movedNonRigidly, keepOffLaneLines } from './edge-simplify.js';
+import { assertStubClearsPad, simplifyEdge, simplifyAllEdges, repairCrossings, guardAgainstLegacy, reclipStuckEnds, reclipOptionsFor, movedNonRigidly, keepOffLaneLines } from './edge-simplify.js';
+
+test('extended crossing repair can use a corridor outside the default search', () => {
+  const point = (x, y) => ({ x, y });
+  const boxes = {
+    a: { x: -40, y: -20, w: 40, h: 40 },
+    b: { x: 300, y: 80, w: 40, h: 40 },
+    c: { x: 42, y: 45, w: 8, h: 10 },
+    d: { x: 250, y: 45, w: 8, h: 10 },
+  };
+  const edges = [{ id: 'ab', source: 'a', target: 'b' }, { id: 'cd', source: 'c', target: 'd' }];
+  const routes = {
+    ab: [point(0, 0), point(150, 0), point(150, 100), point(300, 100)],
+    cd: [point(50, 50), point(250, 50)],
+  };
+  const options = { orthogonalRouter: false, maxPasses: 1 };
+  expect(repairCrossings(routes, boxes, edges, new Set(), options)).toBe(routes);
+  const extended = repairCrossings(routes, boxes, edges, new Set(), { ...options, extended: true });
+  expect(extended.ab).toEqual([point(0, 0), point(270, 0), point(270, 100), point(300, 100)]);
+  expect(extended.cd).toBe(routes.cd);
+});
 
 describe('simplifyEdge — an L never ends along its endpoint\'s outline (#52)', () => {
   test("Flow_8: the L that runs down the target's left side is replaced by the one arriving horizontally", () => {
