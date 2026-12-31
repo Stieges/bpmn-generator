@@ -430,10 +430,18 @@ standard WF-net/OMG normalisation and *not* a defect (OMG §10.5.2 treats them a
 instantiations), and a gate that refuses to write files while quoting that sentence would be
 telling the caller something false.
 
-Both CLI gates — DI and NC — are on the ordinary generate path only. `--drill-down` takes an
-earlier branch (`generateDiagramSet`) that checks `validation.errors` and writes its diagrams, so
-it bypasses the NC gate exactly as it already bypasses the DI one. That is pre-existing behaviour
-and unchanged; it does mean `--drill-down` will still write a file the ordinary path refuses.
+With `--drill-down` both CLI gates — DI and NC — run only together with `--strict`, and on the
+undivided model: the CLI generates it as without `--drill-down`, passes it through the same gates and
+writes the set only if they let it through and every diagram could be produced. Without `--strict`
+`--drill-down` stops on a blocked parent only, so it can still write a file the ordinary path
+refuses. Findings of the single diagrams are printed as notes in both cases; with `--strict` one that
+the gates refuse even without `--strict` (a DI or NC ERROR, a duplicate id) stops the run.
+
+The CLI repairs two things in a subprocess diagram that the library's `generateDiagramSet` and MCP
+`drillDown` leave as they are: a subprocess with a reference to a top-level definition gets its
+diagram, with the definitions (there it is blocked by S16), and nodes with a lane of the pool around
+the subprocess are put in the lane of the subprocess diagram (there they lie outside it, DI03). A
+subprocess whose layout throws is left out by the CLI and named; the library call rejects.
 
 It is additionally fenced over every Logic-Core fixture at the top level of `tests/fixtures/` by
 `scripts/bpmn/net-check.test.js`, so a new fixture is covered the day it lands without anyone
