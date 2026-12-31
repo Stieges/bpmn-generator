@@ -35,6 +35,7 @@
 import { clipStraight } from '../shared/geometry.js';
 import { DRD_SPACING } from './constants.js';
 import { requirementKey, orderedRequirements } from './requirement-order.js';
+import { idMap } from '../shared/id-map.js';
 
 /**
  * @param {object} dc - Decision-Core JSON (`name`, `nodes` and `requirements` are read)
@@ -44,7 +45,7 @@ import { requirementKey, orderedRequirements } from './requirement-order.js';
 export function buildDmnDiagrams(dc, laidOutGraph) {
   const margin = DRD_SPACING.margin;
 
-  const rawCoords = {};
+  const rawCoords = idMap();
   for (const child of (laidOutGraph?.children ?? [])) {
     // A degenerate ELK layout can hand back a non-finite x/y/width/height (e.g. NaN) instead of
     // an absent one; `??`/`||` only catch absence. Guard each dimension individually so a bad
@@ -71,13 +72,13 @@ export function buildDmnDiagrams(dc, laidOutGraph) {
   const dx = margin - minX;
   const dy = margin - minY;
 
-  const coords = {};
+  const coords = idMap();
   for (const id of ids) {
     const c = rawCoords[id];
     coords[id] = { x: c.x + dx, y: c.y + dy, w: c.w, h: c.h };
   }
 
-  const edgeCoords = {};
+  const edgeCoords = idMap();
   // Insertion order matters here and nowhere else in this module: `dmn-xml.js` emits one
   // `<dmndi:DMNEdge>` per `Object.entries(edgeCoords)` key, in key order. See `orderedRequirements`.
   for (const req of orderedRequirements(dc)) {

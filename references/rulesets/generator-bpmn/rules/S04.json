@@ -1,0 +1,26 @@
+{
+  "id": "S04",
+  "title": {
+    "de": "Jeder Knoten wird erreicht",
+    "en": "Every node is reached"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "S04"
+  },
+  "description": {
+    "de": "Auf der obersten Ebene eines Prozesses führt mindestens ein Sequenzfluss in jeden Knoten. Ausgenommen sind Startereignisse, Randereignisse, Artefakte und Datenelemente, Kompensationsaktivitäten und Ereignis-Unterprozesse. Ein empfangendes Link-Ereignis gilt auch dann als erreicht, wenn auf seiner Ebene ein auslösendes Link-Ereignis denselben Linknamen trägt. Je Ebene, auch in Unterprozessen, trägt höchstens ein empfangendes Link-Ereignis denselben Linknamen.",
+    "en": "At the top level of a process, at least one sequence flow leads into every node. Start events, boundary events, artifacts and data elements, compensation activities and event subprocesses are exempt. A link catch event also counts as reached when a link throw event on its level has the same link name. On every level, subprocesses included, at most one link catch event has a given link name."
+  },
+  "source": [
+    {
+      "ref": {
+        "wfnet": "van der Aalst (1997), \"Verification of Workflow Nets\" — a WF-net requires every node to lie on a directed path from source to sink, so a node no sequence flow reaches lies on none. Exhaustively checked by WF01 (opt-in). S04 is the always-on local case. Deliberately no OMG clause: §7.6.1/Table 7.3 constrains which pairs may be connected and expressly leaves the quantity of connections unspecified."
+      }
+    }
+  ]
+}

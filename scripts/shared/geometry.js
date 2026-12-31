@@ -1,5 +1,6 @@
 /**
- * Straight-line shape clipping — shared between notations.
+ * Straight-line shape clipping — shared between notations — and the label box predicates the BPMN
+ * label check and the node label placement share.
  *
  * Lives in shared/, not bpmn/, because a second notation (DMN's DRD) now needs it too: DMN
  * requirement connections (information/knowledge/authority) are, like a BPMN Association, unstyled
@@ -36,4 +37,51 @@ export function clipToRect(from, towards, rect) {
     dy === 0 ? Infinity : halfH / Math.abs(dy),
   );
   return { x: from.x + dx * scale, y: from.y + dy * scale };
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Label box predicates
+// ─────────────────────────────────────────────────────────────────────
+//
+// segmentEntersBox and LABEL_CROSS_DEPTH_PX are shared by bpmn/label-check.js (hint H18, which
+// re-exports them) and bpmn/coordinates.js (placeNodeLabelsAvoidingFlows), so the check and the
+// placement trigger judge a crossing alike; boxOverlap is used by the placement trigger only. They
+// live here because label-check.js imports coordinates.js.
+
+/**
+ * A route has to reach this far into a label box, on both axes, to cross it. A route that only
+ * grazes the outline (touching, or one pixel in) is no crossing: the text is centred in the box and
+ * its first and last pixel rows are blank.
+ */
+export const LABEL_CROSS_DEPTH_PX = 2;
+
+/**
+ * Does the segment p–q pass through the box shrunk by `depth` on every side? Strictly inside: a
+ * segment along the shrunk outline does not count. Liang–Barsky clipping, so diagonal segments too.
+ */
+export function segmentEntersBox(p, q, box, depth = LABEL_CROSS_DEPTH_PX) {
+  const x0 = box.x + depth, x1 = box.x + box.w - depth;
+  const y0 = box.y + depth, y1 = box.y + box.h - depth;
+  if (!(x0 < x1 && y0 < y1)) return false;
+  const dx = q.x - p.x, dy = q.y - p.y;
+  let t0 = 0, t1 = 1;
+  const clip = (den, num) => {
+    // p + t·d on the inner side of one boundary: den·t ≤ num
+    if (den === 0) return num > 0;
+    const t = num / den;
+    if (den > 0) { if (t < t1) t1 = t; } else if (t > t0) t0 = t;
+    return t0 <= t1;
+  };
+  if (!clip(-dx, p.x - x0) || !clip(dx, x1 - p.x) || !clip(-dy, p.y - y0) || !clip(dy, y1 - p.y)) return false;
+  if (t1 - t0 > 1e-9) return true;
+  // A single point (a degenerate segment, or a corner touch): strictly inside only.
+  const x = p.x + t0 * dx, y = p.y + t0 * dy;
+  return x > x0 && x < x1 && y > y0 && y < y1;
+}
+
+/** The size `{ w, h }` of the intersection of two boxes; null when they only touch or lie apart. */
+export function boxOverlap(a, b) {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? { w, h } : null;
 }

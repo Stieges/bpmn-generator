@@ -1,32 +1,41 @@
 # BPMN Generator Skill — Roadmap & Changelog
 
-Version 4.0.0 (release candidate) | Last updated: October 2026
+Version 4.1.0 | Last updated: December 2026
 Created by: Daniel Stiegler + Claude
 
-## 1 Current State (v4.0.0)
+## 1 Current State (v4.1.0)
 
 The BPMN Generator Skill converts natural language into OMG-compliant BPMN 2.0.2 XML (ISO/IEC 19510:2013) and SVG preview via a 4-phase pipeline: Intent Extraction (LLM → JSON Logic-Core) → Validation (42 BPMN rules, 5 layers) → ElkJS Auto-Layout (Sugiyama) → BPMN XML + SVG Serialization.
 
 ### 1.0 What 4.0 delivers
 
 4.0 is the first release since 3.6.0. The item-level list, including every breaking change and its
-rollback switch, is the top entry of [CHANGELOG.md](CHANGELOG.md); this is the overview.
+rollback switch, is the 4.0.0 entry of [CHANGELOG.md](CHANGELOG.md) (4.1.0 has its own above it); this is the overview.
 
 | Area | Delivered in 4.0 |
 |------|------------------|
+| Model formats 2.0 and 2.1 | An actor catalogue (roles, units with `partOf`, systems, data items) and assignments on the steps instead of lanes; lanes are formed by the view; `node bpmn/migrate.js` translates a 1.x model (MG01–MG10); the responsibility matrix and the data access table (`--tables`) |
+| Views | `--view` (and `view` over MCP and HTTP): nine ship in `views/` (`default`, `explicit-joins`, `rollen`, `einheiten`, `organigramm`, `systeme`, `ueberblick`, `aligned-ports`, `centered-ports`), with lane formation, hidden steps and the join-gateway derivation; views of your own as files or inline objects |
+| Output and naming | A PNG preview (`--png`); an optional `language` of a model for the naming rules, the event markers and the hyphenation of labels; hints in `validation.hints` (H01–H25), never fatal |
 | Layout defaults | Lane compaction and edge-label repair on by default; bend rule (fewest bends, then enter in flow direction), node labels that avoid flows and repair of flows through foreign shapes on by default, each with a per-call and a project-wide (`BPMN_CONFIG`) switch; boundary events face their target; `dynamicLaneHeader` removed, ELK wrapping its own opt-in switch |
 | Routing repair | Crossing repair with an obstacle-aware orthogonal router (`orthogonal-router.js`), stuck-end repair, message-flow labels with collision repair |
-| Integrity checks | Diagram check extended to DI01–DI11; new Petri-net translation check NC01–NC06 (`result.netDiagnostics`), gated by the CLI |
-| Ontology | `references/ontology.jsonld` holds the vocabulary and the rule catalog; three rule sets (42 BPMN rules, 5 layers; 19 DMN rules, 3 layers; 2 cross-notation rules, 1 layer) |
+| Integrity checks | Diagram check extended to DI01–DI12; new Petri-net translation check NC01–NC06 (`result.netDiagnostics`), gated by the CLI |
+| Ontology | `references/ontology.jsonld` holds the vocabulary and the rule catalog; four rule sets (42 BPMN rules, 5 layers; 19 DMN rules, 3 layers; 2 cross-notation rules, 1 layer; 1 controls rule, 1 layer; the controls set came with 4.1) |
 | DMN | DMN 1.3 pipeline (Decision-Core → DRD layout → DMN XML + DMNDI) and an importer with a structured loss report |
 | Scenarios | Scenario enumeration over processes and collaborations, DMN decision-table analysis, SC01–SC06 |
 | Model fidelity | `role`/`system` on activities, top-level definition references (#53), subprocess-child and artifact round trip, SVG symbols fenced against bpmn-js |
 | Security | Rule profiles schema-gated and bounded, HTTP soundness floor, MCP profiles by name; SSRF guard for callbacks and LLM base URLs; `LLM_BASE_URL_ALLOWLIST`, `TRUST_PROXY_HOPS`, bounded client text |
 | Packaging | npm package ships the DMN, scenario and cross-notation modules; docs gate checks claims against the code |
 
-Still open after 4.0: the DMN tool surface over HTTP and MCP (DMN integration plan, Stage 7), the
-layout issues listed in CLAUDE.md's Known Limitations (#71–#78), and profile switches for
-SC01–SC06.
+What 4.1 adds: three views (`lint-sauber`, `schleifen-vorwaerts`, `seitenregel`), rule sets with data
+rules and language packs, which also switch SC01–SC06, the rule set `controls` with the marking of
+approvals, a diagram for the children of a collapsed subprocess on request
+(`layout.collapsedSubPlanes`), and layout keys for wide diagrams.
+
+Still open: the DMN tool surface over HTTP and MCP (DMN integration plan, Stage 7), the
+layout issues listed in CLAUDE.md's Known Limitations (#71–#78),
+and the limits listed under "Known limitations" in the 4.0.0 entry of CHANGELOG.md (among them the
+serialisation of ad-hoc subprocesses and multiple events) and in its 4.1.0 entry.
 
 ### 1.1 Implemented Features
 
@@ -50,7 +59,7 @@ SC01–SC06.
 | Process Documentation | `<documentation>` on Process/Nodes | Done |
 | Method & Style Rules | Bruce Silver conventions in reviewer prompt + rule engine | Done |
 | Expanded Sub-Processes | Container with internal flow, hierarchical ELK graph | Done |
-| Transaction Sub-Process | Double border, `<transaction>` tag, OMG §13.2.2 | Done |
+| Transaction Sub-Process | Double border, `<transaction>` tag, OMG §10.3.5 | Done |
 | SVG Icon Fidelity | Real bpmn-js PathMap paths for all task types | Done |
 | DOT Format | Graphviz export + import, CLI integration (--dot, --import-dot) | Done |
 | Few-Shot Enterprise Patterns | 5 patterns: Four-Eyes, Escalation, Loops, Compensation, Event SubProcess | Done |
@@ -194,7 +203,7 @@ Ad-hoc subprocesses as containers for LLM decisions, deploy to Camunda Zeebe.
 
 ## 5 Placeholder Rules — Assessment
 
-At the time of this assessment, 6 placeholders were registered in rules.js (`check: () => ({ pass: true })`). M07, M08, P02 and P03 have since been implemented; M05 and M06 remain registered with severity OFF.
+At the time of this assessment, 6 placeholders were registered in rules.js (`check: () => ({ pass: true })`). M07, M08, P02, P03 and, under a declared `language`, M05 and M06 have since been implemented; none is left as a placeholder.
 
 ### IMPLEMENT
 
@@ -205,12 +214,12 @@ At the time of this assessment, 6 placeholders were registered in rules.js (`che
 | **P02** | Pragmatics (INFO) | Gateway nesting depth ≤ 3 (DFS with depth counter) | 30 LOC |
 | **P03** | Pragmatics (INFO) | Control-flow complexity score (Cardoso metric: Σ XOR splits + 2^n AND splits) | 40 LOC |
 
-### DEFERRED
+### IMPLEMENTED LATER
 
 | Rule | Layer | Description | Rationale |
 |------|-------|-------------|-----------|
-| **M05** | Style (WARNING) | Message flow labels: nouns only | Requires POS tagger for German language (no reliable npm package available). Questionable benefit since the LLM already generates labels according to prompt rules. |
-| **M06** | Style (WARNING) | Event labels: participle/state | Same POS tagger issue as M05. German compounds and participle constructions cannot be reliably detected via regex. |
+| **M05** | Style (WARNING) | Message flow labels: noun phrases | Implemented for models with a declared `language` (`de`, `en`) through the language strategies, without a POS tagger; a model without `language` is not checked. |
+| **M06** | Style (WARNING) | Event labels: participle/state | Implemented for models with a declared `language` (`de`, `en`) through the language strategies, without a POS tagger; a model without `language` is not checked. |
 
 ---
 
@@ -238,7 +247,6 @@ Test suite green after all changes (current count verified via `npm test`).
 | Edge crossing on synthetic paths | Synthetic paths (not ELK-routed) had no crossing avoidance. | Largely addressed in 4.0: crossing repair with the orthogonal router and foreign-shape repair; remaining cases tracked as #71–#78 |
 | Inline mode without task icons | HTML inline template renders simplified shapes. For full fidelity: pipeline.js. | — (by design) |
 | Formal soundness only for XOR/AND | WF-Net check covers XOR/AND gateways. OR gateways warning only, event-based GW skipped. | — (classical WF-Net limitation) |
-| Language analysis rules (M05/M06) | German labels require POS tagger — no reliable npm package available. | — (deferred) |
 | `evaluate-slm.js` measures structure, not extraction quality | Checks are JSON-parseable, has the required top-level keys (`pools` or `nodes`+`edges` — not the full `input-schema.json` ajv gate), pipeline validation passes, and node count is roughly right. No precision/recall against a ground-truth structure — gateway types, roles/lanes, conditions, and exception paths are not compared. | — (deferred; would need a scored fixture set with a hand-labeled ground truth per element class) |
 
 ---

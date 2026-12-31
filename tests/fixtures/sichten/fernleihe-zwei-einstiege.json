@@ -1,0 +1,178 @@
+{
+  "$schemaVersion": "1.0",
+  "pools": [
+    {
+      "id": "Process_fernleihe",
+      "name": "Fernleihe",
+      "documentation": "Prüfschleife einer Fernleihe mit zwei Einstiegen in die Schleife (s und s2). f11 ist die einzige Rückkante. isHappyPath steht wie in fernleihe-schleife.json allein an den Ja-Ausgängen f6 und f8.",
+      "nodes": [
+        {
+          "id": "s",
+          "type": "startEvent",
+          "name": "Leihantrag eingegangen",
+          "lane": "lane_theke"
+        },
+        {
+          "id": "t_erfassen",
+          "type": "userTask",
+          "name": "Leihantrag erfassen",
+          "lane": "lane_theke"
+        },
+        {
+          "id": "t_konto",
+          "type": "serviceTask",
+          "name": "Benutzerkonto prüfen",
+          "lane": "lane_theke"
+        },
+        {
+          "id": "g_konto",
+          "type": "exclusiveGateway",
+          "name": "Konto gültig?",
+          "lane": "lane_theke"
+        },
+        {
+          "id": "t_absage",
+          "type": "sendTask",
+          "name": "Ablehnung senden",
+          "lane": "lane_theke"
+        },
+        {
+          "id": "e_abgelehnt",
+          "type": "endEvent",
+          "name": "Antrag abgelehnt",
+          "lane": "lane_theke"
+        },
+        {
+          "id": "t_pruefen",
+          "type": "userTask",
+          "name": "Leihantrag prüfen",
+          "lane": "lane_fach"
+        },
+        {
+          "id": "g_vollst",
+          "type": "exclusiveGateway",
+          "name": "Angaben vollständig?",
+          "lane": "lane_fach"
+        },
+        {
+          "id": "t_bereit",
+          "type": "userTask",
+          "name": "Medium bereitstellen",
+          "lane": "lane_theke"
+        },
+        {
+          "id": "e_bereit",
+          "type": "endEvent",
+          "name": "Medium bereitgestellt",
+          "lane": "lane_theke"
+        },
+        {
+          "id": "t_nach",
+          "type": "sendTask",
+          "name": "Nachbesserung anfordern",
+          "lane": "lane_fach"
+        },
+        {
+          "id": "s2",
+          "type": "startEvent",
+          "name": "Eilantrag eingegangen",
+          "lane": "lane_theke"
+        }
+      ],
+      "edges": [
+        {
+          "id": "f1",
+          "source": "s",
+          "target": "t_erfassen"
+        },
+        {
+          "id": "f2",
+          "source": "t_erfassen",
+          "target": "t_konto"
+        },
+        {
+          "id": "f3",
+          "source": "t_konto",
+          "target": "g_konto"
+        },
+        {
+          "id": "f4",
+          "source": "g_konto",
+          "target": "t_absage",
+          "label": "Nein"
+        },
+        {
+          "id": "f5",
+          "source": "t_absage",
+          "target": "e_abgelehnt"
+        },
+        {
+          "id": "f6",
+          "source": "g_konto",
+          "target": "t_pruefen",
+          "label": "Ja",
+          "isHappyPath": true
+        },
+        {
+          "id": "f7",
+          "source": "t_pruefen",
+          "target": "g_vollst"
+        },
+        {
+          "id": "f8",
+          "source": "g_vollst",
+          "target": "t_bereit",
+          "label": "Ja",
+          "isHappyPath": true
+        },
+        {
+          "id": "f9",
+          "source": "t_bereit",
+          "target": "e_bereit"
+        },
+        {
+          "id": "f10",
+          "source": "g_vollst",
+          "target": "t_nach",
+          "label": "Nein"
+        },
+        {
+          "id": "f11",
+          "source": "t_nach",
+          "target": "t_erfassen"
+        },
+        {
+          "id": "f12",
+          "source": "s2",
+          "target": "t_konto"
+        }
+      ],
+      "lanes": [
+        {
+          "id": "lane_theke",
+          "name": "Ausleihtheke",
+          "nodeIds": [
+            "s",
+            "t_erfassen",
+            "t_konto",
+            "g_konto",
+            "t_absage",
+            "e_abgelehnt",
+            "t_bereit",
+            "e_bereit",
+            "s2"
+          ]
+        },
+        {
+          "id": "lane_fach",
+          "name": "Fachreferat",
+          "nodeIds": [
+            "t_pruefen",
+            "g_vollst",
+            "t_nach"
+          ]
+        }
+      ]
+    }
+  ]
+}

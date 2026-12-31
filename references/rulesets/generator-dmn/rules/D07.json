@@ -1,0 +1,26 @@
+{
+  "id": "D07",
+  "title": {
+    "de": "Eingabedaten werden verwendet",
+    "en": "Input data is used"
+  },
+  "category": "technical",
+  "notation": "DMN",
+  "layer": "semantics",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "D07"
+  },
+  "description": {
+    "de": "Jedes Eingabedatum ist Quelle mindestens einer Anforderung. Sonst ist es überflüssig, oder eine Anforderung fehlt.",
+    "en": "Every input data element is the source of at least one requirement. Otherwise it is superfluous or a requirement is missing."
+  },
+  "source": [
+    {
+      "ref": {
+        "note": "An input nothing requires is either dead or a missing requirement"
+      }
+    }
+  ]
+}

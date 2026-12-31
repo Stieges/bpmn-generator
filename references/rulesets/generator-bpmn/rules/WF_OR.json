@@ -1,0 +1,20 @@
+{
+  "id": "WF_OR",
+  "title": {
+    "de": "OR-Gateway nicht vollständig prüfbar",
+    "en": "OR gateway not fully verifiable"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "workflow_net",
+  "runsIn": "main",
+  "severity": "INFO",
+  "check": {
+    "impl": "WF_OR"
+  },
+  "description": {
+    "de": "Weist darauf hin, dass der Prozess inklusive Gateways (OR) enthält. Das Petrinetz bildet ihr Verhalten nicht genau ab; die Ergebnisse von WF01 bis WF03 können deshalb unvollständig sein.",
+    "en": "Points out that the process contains inclusive gateways (OR). The Petri net does not represent their behaviour exactly, so the results of WF01 to WF03 may be incomplete."
+  },
+  "export": false
+}
