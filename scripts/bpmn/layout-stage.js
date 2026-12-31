@@ -70,7 +70,7 @@ export async function layoutStage(lc, opts, refine = resolveRefinement(opts.visu
   // The side bend budget (bend-rule.js): the view key, else config.json. The back edges it leaves out are
   // read here, in the node order of the model, before logicCoreToElk sorts it.
   const sideBendBudget = sideBendBudgetOf(opts.sideBendBudget);
-  const backEdgeIds = sideBendBudget > 0 || opts.miragonFlowSides ? backEdgeIdsOf(lc) : undefined;
+  const backEdgeIds = sideBendBudget > 0 || opts.miragonFlowSides === true ? backEdgeIdsOf(lc) : undefined;
   // placeArtifacts gives an artifact the lane of its step, which then counts in the order of the lanes:
   // every run starts without it. The order logicCoreToElk gives nodes and lanes is the same when repeated.
   const nodesOf = (model) => (model.pools ?? [model]).flatMap(p => flattenProcessNodes(p.nodes));
@@ -261,10 +261,14 @@ async function layoutRun(lc, opts, refine, { shareBands, sideBendBudget, backEdg
   // The budget counts from the bends before the first run, for both runs. The rule always gets the
   // budget of this call, 0 included: left out, it would read the configured one again and an explicit
   // 0 would not switch a project-wide budget off.
-  const bendRuleOpts = { edges: allEdges, skipIds: skipSimplify, memo: bendMemo, limits: { sideBendBudget }, miragonFlowSides: opts.miragonFlowSides, ...(backEdgeIds && {
-    backEdgeIds,
-    baseBends: new Map(allEdges.map((e) => [e.id, bendCount(coordMap.edgeCoords[e.id] ?? [])])),
-  }) };
+  const bendRuleOpts = {
+    edges: allEdges, skipIds: skipSimplify, memo: bendMemo, limits: { sideBendBudget },
+    ...(opts.miragonFlowSides === true && { miragonFlowSides: true }),
+    ...(backEdgeIds && {
+      backEdgeIds,
+      baseBends: new Map(allEdges.map((e) => [e.id, bendCount(coordMap.edgeCoords[e.id] ?? [])])),
+    }),
+  };
   if (opts.bendRule ?? (CFG.layout?.bendRule === true)) {
     const beforeBend = coordMap.edgeCoords;
     coordMap.edgeCoords = applyBendRule(coordMap, lc, bendRuleOpts);
