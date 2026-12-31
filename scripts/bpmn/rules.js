@@ -106,7 +106,7 @@ function nodesById(lc) {
  * points at. Derived from the table, so S16/S17 and the serialiser cannot disagree about which
  * classes may carry which reference.
  */
-const DEFINITION_REF_ROWS = OMG_NODE_FIELD_SCOPE
+export const DEFINITION_REF_ROWS = OMG_NODE_FIELD_SCOPE
   .filter((f) => f.shape === 'eventDefinition' && /^\w+Ref$/.test(f.field))
   .map((spec) => ({
     kind: spec.field.replace(/Ref$/, ''), field: spec.field, attr: spec.attr, allowed: spec.allowed, scope: spec.scope,

@@ -32,7 +32,7 @@ import { validateLogicCore } from './validate.js';
 import { validateModelSchema, LAYOUT_SWITCHES, modelFormat, assertViewFitsModel, formatV2RefusalMessage, FORMAT_V2_VERSIONS } from './schema-gate.js';
 import { loadCliCatalog, CatalogRejectedError } from '../shared/catalog.js';
 import { resolveFields, formLanes, responsibilityNotes } from './model-v2.js';
-import { checkLanguage, resolveRuleProfile } from './rules.js';
+import { checkLanguage, DEFINITION_REF_ROWS, resolveRuleProfile } from './rules.js';
 import { controlContextOf, wholeModelContext } from './controls.js';
 import { controlOverviewLines } from './controls-doc.js';
 import { assertMessageLanguage } from '../shared/data-rules.js';
@@ -731,6 +731,37 @@ function findSubProcessAsLogicCore(logicCore, subProcessId) {
 }
 
 /**
+ * A cut-out as the CLI draws it, with two losses made good (a cut-out without them stays as it is):
+ * - a node that refers to a top-level definition was refused as dangling. All definitions come along:
+ *   with only the named ones, an event that names none would be tied to the one that is left.
+ * - a node with a lane of the pool around the subprocess was drawn outside the only lane there is.
+ */
+function repairCutOut(subLc, logicCore) {
+  const [pool] = subLc.pools;
+  const refers = (nodes) => (nodes || []).some((n) => DEFINITION_REF_ROWS.some(({ field }) => n[field] != null) || refers(n.nodes));
+  return {
+    ...subLc,
+    pools: [{ ...pool, nodes: pool.nodes.map((n) => ({ ...n, lane: pool.lanes[0].id })) }],
+    ...(logicCore.definitions?.length && refers(pool.nodes) ? { definitions: logicCore.definitions } : {}),
+  };
+}
+
+/** Why the parent diagram cannot draw a message flow: one reason per flow with an end inside an expanded subprocess. */
+function hiddenMessageFlows(logicCore, parentLc) {
+  const inParent = new Set((parentLc.pools ?? [parentLc]).flatMap((proc) => [...idsBelow(proc)]));
+  const boxOf = new Map();
+  for (const proc of logicCore.pools ?? [logicCore]) {
+    for (const n of proc.nodes || []) {
+      if (n.type === 'subProcess' && n.isExpanded) for (const id of idsBelow(n)) if (!inParent.has(id)) boxOf.set(id, n.id);
+    }
+  }
+  return (logicCore.messageFlows || []).flatMap((flow) => {
+    const end = [flow.source, flow.target].find((id) => boxOf.has(id));
+    return end === undefined ? [] : [{ flow, reason: `MessageFlow "${flow.id || ''}" ends at "${end}" inside the subprocess "${boxOf.get(end)}", which the parent diagram of --drill-down shows closed, so it cannot be drawn there.` }];
+  });
+}
+
+/**
  * Build navigation metadata for all subprocesses.
  */
 function buildNavigation(logicCore) {
@@ -755,6 +786,14 @@ function buildNavigation(logicCore) {
  * @returns {Promise<{parent: object, subProcesses: object, navigation: object}>}
  */
 async function generateDiagramSet(logicCore, opts = {}) {
+  return buildDiagramSet(logicCore, opts);
+}
+
+/**
+ * generateDiagramSet; `forCli` repairs the cut-outs (repairCutOut), blocks a subprocess whose layout fails
+ * instead of throwing for the whole set, and says why a message flow stops the parent.
+ */
+async function buildDiagramSet(logicCore, opts, forCli = false) {
   // Format 2.0 (design 9): drill-down does not read it yet; refused before any work, as a blocked
   // parent result like runPipeline's, so every caller reports it as a pipeline error.
   if (modelFormat(logicCore) === '2') {
@@ -776,7 +815,14 @@ async function generateDiagramSet(logicCore, opts = {}) {
 
   // 1. Parent diagram with subprocesses collapsed
   const parentLc = collapseSubProcesses(logicCore);
-  const parent = await runWithControls(parentLc, opts, controls);
+  let parent = await runWithControls(parentLc, opts, controls);
+  const hidden = forCli && !parent.bpmnXml ? hiddenMessageFlows(logicCore, parentLc) : [];
+  if (hidden.length) {
+    // Without these flows, so the errors beside the reasons are the parent's own.
+    const flows = new Set(hidden.map(({ flow }) => JSON.stringify(flow)));
+    const rest = await runWithControls({ ...parentLc, messageFlows: parentLc.messageFlows.filter((f) => !flows.has(JSON.stringify(f))) }, opts, controls);
+    parent = { ...parent, validation: { ...parent.validation, errors: [...hidden.map((h) => h.reason), ...rest.validation.errors] } };
+  }
 
   // 2. Per-subprocess diagrams
   const processes = logicCore.pools ? logicCore.pools : [logicCore];
@@ -789,7 +835,10 @@ async function generateDiagramSet(logicCore, opts = {}) {
   for (const { node } of allSubs) {
     const subLc = extractSubProcessAsLogicCore(logicCore, node.id);
     if (subLc) {
-      subProcesses[node.id] = await runWithControls(subLc, opts, controls);
+      // What the caller got wrong (a view, a rule set) has thrown for the parent already.
+      subProcesses[node.id] = !forCli ? await runWithControls(subLc, opts, controls)
+        : await runWithControls(repairCutOut(subLc, logicCore), opts, controls)
+          .catch((e) => blockedResult([`The diagram could not be generated: ${String(e.message).split('\n')[0]}`]));
     }
   }
 
@@ -961,7 +1010,8 @@ async function main() {
   // no catch can stop) still leaves the model files, the documentation and the DOT export. A
   // failure is reported but does not undo them: exit 1 through process.exitCode, so the rest of
   // the output still prints.
-  // `checked`: the single path ran the DI/NC gates on the model; drill-down bypasses them, so its
+  // `checked`: the single path ran the DI/NC gates on what it wrote; drill-down ran them in full on the
+  // undivided model at most (on the single diagrams only what is fatal, and only with --strict), so its
   // message claims only that the files were written.
   const writePngs = (targets, { checked }) => {
     for (const r of writePngPreviews(targets, pngRenderer)) {
@@ -1117,19 +1167,190 @@ async function main() {
     }
   };
 
+  // The report and the gates of a result: what --strict refuses, and what stops the run without it, exits 1
+  // here, before any file is written. The single diagram and --drill-down --strict both pass through it.
+  const reportAndGate = (result) => {
+    if (result.validation.warnings.length) {
+      console.warn('\n⚠ Warnings:');
+      result.validation.warnings.forEach(w => console.warn('  · ' + w));
+    }
+    if (result.validation.infos?.length) {
+      result.validation.infos.forEach(i => console.log('ℹ ' + i));
+    }
+    printHints(result.validation);
+    if (optimize && result.validation.advisories?.length) {
+      console.log('\n💡 Optimization opportunities (Soll-Redesign — Vorschläge, kein Auto-Fix):');
+      result.validation.advisories.forEach(a => console.log('  · ' + (a.pool ? `[${a.pool}] ` : '') + a.message));
+    }
+    if (!result.bpmnXml) {
+      console.error('\n✗ Errors (pipeline blocked):');
+      result.validation.errors.forEach(e => console.error('  · ' + e));
+      process.exit(1);
+    }
+    // --strict: treat warnings as fatal and abort BEFORE writing files, so a run
+    // with unresolved warnings never produces a "green" artifact. Without the flag
+    // the historical behaviour (warn + exit 0) is preserved. What --strict counts, per channel, is
+    // strictFindings (strict-verdict.js), the verdict the stage matrix and the tests judge with; this
+    // function only prints and exits.
+    const verdict = strictFindings(result);
+    const strictCount = (channel) => verdict.filter(f => f.channel === channel && !f.fatal).length;
+    if (strict && strictCount('rules')) {
+      console.error(`\n✗ --strict: ${strictCount('rules')} warning(s) — resolve them before delivery. No files written.`);
+      process.exit(1);
+    }
+    console.log(`✓ Logic-Core validated (structural soundness OK)`);
+    printWorkflowNetStops(result.validation);
+
+    // Geometry diagnostics. A green validation says nothing about the layout —
+    // the rule engine never sees a coordinate. Printing this next to the
+    // validation line is the whole point of the check: it existed but nobody
+    // surfaced it, so a broken diagram still reported success and exited 0.
+    const diErrors = (result.diagnostics?.issues ?? []).filter(i => i.severity === 'ERROR');
+    const diWarnings = (result.diagnostics?.issues ?? []).filter(i => i.severity !== 'ERROR');
+    if (diWarnings.length) {
+      console.warn('\n⚠ Diagram diagnostics:');
+      // #43: above the threshold DI05 prints grouped by source participant; the JSON result keeps
+      // one issue per flow.
+      formatDiWarnings(result.diagnostics.issues, parsedInput,
+        { groupThreshold: CFG.diagnostics?.di05GroupThreshold ?? 5 })
+        .forEach(line => console.warn(`  · ${line}`));
+    }
+    if (diErrors.length) {
+      console.error('\n✗ Diagram integrity (DI) — the geometry is broken, no files written:');
+      diErrors.forEach(i => console.error(`  · ${i.code} ${i.message}`));
+      process.exit(1);
+    }
+    // A DI05 that H15 names is unavoidable: reported above, not counted here (strictFindings).
+    if (strict && strictCount('di')) {
+      console.error(`\n✗ --strict: ${strictCount('di')} diagram diagnostic(s). No files written.`);
+      process.exit(1);
+    }
+
+    // Petri-net translation diagnostics, gated exactly like the DI block above and for the same
+    // reason: an unfaithful net makes every soundness verdict a statement about a different
+    // process, and a green one is worse than none. The one model class this newly blocks is
+    // duplicate ids across sibling containers — see tests/fixtures/negative/. That used to leave
+    // here with a serialisation warning and exit 0, and the file it wrote carried the same `id=`
+    // twice, which xsd:ID forbids document-wide; no tool loads it correctly.
+    //
+    // One deliberate difference from the DI block: `--strict` gates on WARNING only, not on
+    // "anything that is not an ERROR". DI has no INFO codes, so the distinction never arose there;
+    // NC does, and NC05 is the case — its own message says multiple start events sharing one source
+    // place are "standard WF-net/OMG normalisation, not a defect". A gate that refuses to write
+    // files while quoting a message that says nothing is wrong is telling the user something false,
+    // and multiple start events are OMG-legal (§10.5.2) and common. INFO is disclosure: printed,
+    // never fatal.
+    const netIssues = result.netDiagnostics?.issues ?? [];
+    const netErrors = netIssues.filter(i => i.severity === 'ERROR');
+    const netWarnings = netIssues.filter(i => i.severity === 'WARNING');
+    const netInfos = netIssues.filter(i => i.severity !== 'ERROR' && i.severity !== 'WARNING');
+    if (netWarnings.length || netInfos.length) {
+      console.warn('\n⚠ Petri-net diagnostics:');
+      [...netWarnings, ...netInfos].forEach(i => console.warn(`  · ${i.code} ${i.message}`));
+    }
+    if (netErrors.length) {
+      console.error('\n✗ Net integrity (NC) — the Petri-net translation is not faithful to the model, no files written:');
+      netErrors.forEach(i => console.error(`  · ${i.code} ${i.message}`));
+      process.exit(1);
+    }
+    if (strict && strictCount('net')) {
+      console.error(`\n✗ --strict: ${strictCount('net')} Petri-net diagnostic(s). No files written.`);
+      process.exit(1);
+    }
+
+    // Serialisation diagnostics, from re-parsing our own XML through bpmn-moddle.
+    // Kept apart from the rule-engine warnings above on purpose: those are about
+    // the process, these are about whether the file we just wrote is actually
+    // valid BPMN. This channel already existed and already fired — nothing read
+    // it, so invalid output ("unknown attribute <name>" on every text annotation)
+    // shipped for months while the CLI reported success and exited 0.
+    const xmlWarnings = result.validation.xmlWarnings ?? [];
+    if (xmlWarnings.length) {
+      console.warn('\n⚠ BPMN serialisation (round-trip through bpmn-moddle):');
+      xmlWarnings.forEach(w => console.warn('  · ' + w));
+    }
+    // One class within that channel is unconditionally fatal, not merely `--strict` fatal.
+    // `xsd:ID` is document-wide unique by definition, so a duplicate id does not degrade the file,
+    // it makes it unloadable — no tool can resolve a reference to the id, and which of the two
+    // elements a reader binds is arbitrary. Writing such a file and exiting 0 is the CLI claiming
+    // a success it did not have, which is the same defect NC and DI are gated on.
+    //
+    // NC06 covers only half of the class and deliberately so: it catches duplicate NODE ids,
+    // because there the Petri net is genuinely wrong too (transitions are keyed `t_<node.id>`, so
+    // one node overwrites the other). Two edges sharing an id translate FAITHFULLY — `placeOfEdge`
+    // is keyed by edge object identity — so NC06 does not fire and must not, its message would be
+    // false about them. A Petri-net guard has no business judging XML serialisation. This gate is
+    // that other half, placed in the layer that actually owns it.
+    //
+    // The predicate matches prose emitted by a dependency, which is a real fragility and is called
+    // out rather than hidden: the string is moddle-xml's, thrown at `addElement` as
+    // `error('duplicate ID <' + id + '>')` (moddle-xml 12.0.0, dist/index.esm.js) and surfaced by
+    // bpmn-moddle as an import warning. It reaches us either verbatim or nested inside an
+    // `unparsable content <…> detected … nested error: duplicate ID <x>` wrapper, so the match has
+    // to be on a substring rather than on a prefix. A moddle-xml release that rewords it would
+    // make this gate silently stop firing; the guard against that is the test below, which drives
+    // a genuinely duplicated id through the real dependency rather than asserting on a fixed
+    // string. Not in config.json on purpose — this is a fact about an installed dependency, not a
+    // tunable of ours. The pattern (DUPLICATE_ID_WARNING) lives in strict-verdict.js, which marks these
+    // warnings fatal in the verdict; this comment explains it.
+    const duplicateIdWarnings = xmlWarnings.filter(w => DUPLICATE_ID_WARNING.test(w));
+    if (duplicateIdWarnings.length) {
+      console.error('\n✗ Duplicate id in the emitted XML — xsd:ID is document-wide unique, so the file would not load. No files written:');
+      duplicateIdWarnings.forEach(w => console.error('  · ' + w));
+      process.exit(1);
+    }
+
+    // The duplicate ids left above; every warning still here is one --strict counts.
+    if (strict && strictCount('xml')) {
+      console.error(`\n✗ --strict: ${strictCount('xml')} serialisation warning(s). No files written.`);
+      process.exit(1);
+    }
+  };
+
   // Drill-down mode: generate parent + per-subprocess diagrams
   if (drillDown) {
-    const diagramSet = await refusingView(() => generateDiagramSet(parsedInput, refineOpts));
-    if (!diagramSet.parent.bpmnXml) {
-      console.error('\n✗ Errors (pipeline blocked):');
-      diagramSet.parent.validation.errors.forEach(e => console.error('  · ' + e));
-      printHints(diagramSet.parent.validation);
+    // The verdict of --strict is that of the undivided model, by the same run and the same gates as
+    // without --drill-down. First, since cutting out writes lanes into the parsed model.
+    const undivided = strict ? await refusingView(() => runPipeline(parsedInput, { mode: 'document', ...refineOpts })) : null;
+    const diagramSet = await refusingView(() => buildDiagramSet(parsedInput, refineOpts, true));
+    const { parent } = diagramSet;
+
+    // What the diagrams of the set show on their own: notes, with and without --strict. The parent repeats
+    // what the undivided model shows; what the report below says of that is left to it.
+    const told = new Set(undivided ? [...undivided.validation.warnings, ...strictFindings(undivided).map(f => f.message)] : []);
+    const printList = (heading, messages) => {
+      if (messages.length) console.warn(`\n${heading}\n${messages.map(m => `  · ${m}`).join('\n')}`);
+    };
+    const notesOn = (result) => (result.bpmnXml ? strictFindings(result) : result.validation.warnings.map(message => ({ message })))
+      .map(f => ({ ...f, text: `${f.fatal ? 'error: ' : ''}${f.channel === 'di' || f.channel === 'net' ? `${f.code} ` : ''}${f.message}` }));
+    // The diagrams that are blocked, or that the gates refuse to write without --strict (`fatal`).
+    const unusable = [];
+    const judgeDiagram = (name, result, notes, how = '') => {
+      printList(`Notes on ${name}${how}:`, notes.map(f => f.text));
+      if (!result.bpmnXml || notes.some(f => f.fatal)) unusable.push(name);
+    };
+    judgeDiagram('the parent diagram', parent, notesOn(parent).filter(f => !told.has(f.message)));
+    for (const [subId, subResult] of Object.entries(diagramSet.subProcesses)) {
+      judgeDiagram(`the diagram of subprocess ${subId}`, subResult, notesOn(subResult), ', read as a process of its own');
+      if (!subResult.bpmnXml) printList(`No diagram of subprocess ${subId} (pipeline blocked):`, subResult.validation.errors);
+    }
+    if (undivided) reportAndGate(undivided);
+    const hinted = new Set(undivided?.validation.hints?.map(h => h.message)); // printed by the report above
+    const parentHints = { hints: (parent.validation.hints ?? []).filter(h => !hinted.has(h.message)) };
+    if (!parent.bpmnXml) {
+      printList('✗ Errors (pipeline blocked), no parent diagram:', parent.validation.errors);
+      printHints(parentHints);
+      process.exit(1);
+    }
+    // --strict writes no set with a diagram missing or unusable; without it the others are written.
+    if (strict && unusable.length) {
+      console.error(`\n✗ --strict: ${unusable.length} diagram(s) cannot be produced: ${unusable.join(', ')}. No files written.`);
       process.exit(1);
     }
     writeFileSync(`${outputBase}.bpmn`, diagramSet.parent.bpmnXml, 'utf8');
     writeFileSync(`${outputBase}.svg`, diagramSet.parent.svg, 'utf8');
     const pngTargets = [{ svg: diagramSet.parent.svg, base: outputBase }];
-    printHints(diagramSet.parent.validation);
+    printHints(parentHints);
     printWorkflowNetStops(diagramSet.parent.validation);
     console.log(`✓ Parent diagram → ${outputBase}.bpmn, ${outputBase}.svg`);
 
@@ -1164,142 +1385,7 @@ async function main() {
   }
 
   const result = await refusingView(() => runPipeline(parsedInput, { mode: optimize ? 'optimize' : 'document', ...refineOpts }));
-
-  if (result.validation.warnings.length) {
-    console.warn('\n⚠ Warnings:');
-    result.validation.warnings.forEach(w => console.warn('  · ' + w));
-  }
-  if (result.validation.infos?.length) {
-    result.validation.infos.forEach(i => console.log('ℹ ' + i));
-  }
-  printHints(result.validation);
-  if (optimize && result.validation.advisories?.length) {
-    console.log('\n💡 Optimization opportunities (Soll-Redesign — Vorschläge, kein Auto-Fix):');
-    result.validation.advisories.forEach(a => console.log('  · ' + (a.pool ? `[${a.pool}] ` : '') + a.message));
-  }
-  if (!result.bpmnXml) {
-    console.error('\n✗ Errors (pipeline blocked):');
-    result.validation.errors.forEach(e => console.error('  · ' + e));
-    process.exit(1);
-  }
-  // --strict: treat warnings as fatal and abort BEFORE writing files, so a run
-  // with unresolved warnings never produces a "green" artifact. Without the flag
-  // the historical behaviour (warn + exit 0) is preserved. What --strict counts, per channel, is
-  // strictFindings (strict-verdict.js), the verdict the stage matrix and the tests judge with; this
-  // function only prints and exits.
-  const verdict = strictFindings(result);
-  const strictCount = (channel) => verdict.filter(f => f.channel === channel && !f.fatal).length;
-  if (strict && strictCount('rules')) {
-    console.error(`\n✗ --strict: ${strictCount('rules')} warning(s) — resolve them before delivery. No files written.`);
-    process.exit(1);
-  }
-  console.log(`✓ Logic-Core validated (structural soundness OK)`);
-  printWorkflowNetStops(result.validation);
-
-  // Geometry diagnostics. A green validation says nothing about the layout —
-  // the rule engine never sees a coordinate. Printing this next to the
-  // validation line is the whole point of the check: it existed but nobody
-  // surfaced it, so a broken diagram still reported success and exited 0.
-  const diErrors = (result.diagnostics?.issues ?? []).filter(i => i.severity === 'ERROR');
-  const diWarnings = (result.diagnostics?.issues ?? []).filter(i => i.severity !== 'ERROR');
-  if (diWarnings.length) {
-    console.warn('\n⚠ Diagram diagnostics:');
-    // #43: above the threshold DI05 prints grouped by source participant; the JSON result keeps
-    // one issue per flow.
-    formatDiWarnings(result.diagnostics.issues, parsedInput,
-      { groupThreshold: CFG.diagnostics?.di05GroupThreshold ?? 5 })
-      .forEach(line => console.warn(`  · ${line}`));
-  }
-  if (diErrors.length) {
-    console.error('\n✗ Diagram integrity (DI) — the geometry is broken, no files written:');
-    diErrors.forEach(i => console.error(`  · ${i.code} ${i.message}`));
-    process.exit(1);
-  }
-  // A DI05 that H15 names is unavoidable: reported above, not counted here (strictFindings).
-  if (strict && strictCount('di')) {
-    console.error(`\n✗ --strict: ${strictCount('di')} diagram diagnostic(s). No files written.`);
-    process.exit(1);
-  }
-
-  // Petri-net translation diagnostics, gated exactly like the DI block above and for the same
-  // reason: an unfaithful net makes every soundness verdict a statement about a different
-  // process, and a green one is worse than none. The one model class this newly blocks is
-  // duplicate ids across sibling containers — see tests/fixtures/negative/. That used to leave
-  // here with a serialisation warning and exit 0, and the file it wrote carried the same `id=`
-  // twice, which xsd:ID forbids document-wide; no tool loads it correctly.
-  //
-  // One deliberate difference from the DI block: `--strict` gates on WARNING only, not on
-  // "anything that is not an ERROR". DI has no INFO codes, so the distinction never arose there;
-  // NC does, and NC05 is the case — its own message says multiple start events sharing one source
-  // place are "standard WF-net/OMG normalisation, not a defect". A gate that refuses to write
-  // files while quoting a message that says nothing is wrong is telling the user something false,
-  // and multiple start events are OMG-legal (§10.5.2) and common. INFO is disclosure: printed,
-  // never fatal.
-  const netIssues = result.netDiagnostics?.issues ?? [];
-  const netErrors = netIssues.filter(i => i.severity === 'ERROR');
-  const netWarnings = netIssues.filter(i => i.severity === 'WARNING');
-  const netInfos = netIssues.filter(i => i.severity !== 'ERROR' && i.severity !== 'WARNING');
-  if (netWarnings.length || netInfos.length) {
-    console.warn('\n⚠ Petri-net diagnostics:');
-    [...netWarnings, ...netInfos].forEach(i => console.warn(`  · ${i.code} ${i.message}`));
-  }
-  if (netErrors.length) {
-    console.error('\n✗ Net integrity (NC) — the Petri-net translation is not faithful to the model, no files written:');
-    netErrors.forEach(i => console.error(`  · ${i.code} ${i.message}`));
-    process.exit(1);
-  }
-  if (strict && strictCount('net')) {
-    console.error(`\n✗ --strict: ${strictCount('net')} Petri-net diagnostic(s). No files written.`);
-    process.exit(1);
-  }
-
-  // Serialisation diagnostics, from re-parsing our own XML through bpmn-moddle.
-  // Kept apart from the rule-engine warnings above on purpose: those are about
-  // the process, these are about whether the file we just wrote is actually
-  // valid BPMN. This channel already existed and already fired — nothing read
-  // it, so invalid output ("unknown attribute <name>" on every text annotation)
-  // shipped for months while the CLI reported success and exited 0.
-  const xmlWarnings = result.validation.xmlWarnings ?? [];
-  if (xmlWarnings.length) {
-    console.warn('\n⚠ BPMN serialisation (round-trip through bpmn-moddle):');
-    xmlWarnings.forEach(w => console.warn('  · ' + w));
-  }
-  // One class within that channel is unconditionally fatal, not merely `--strict` fatal.
-  // `xsd:ID` is document-wide unique by definition, so a duplicate id does not degrade the file,
-  // it makes it unloadable — no tool can resolve a reference to the id, and which of the two
-  // elements a reader binds is arbitrary. Writing such a file and exiting 0 is the CLI claiming
-  // a success it did not have, which is the same defect NC and DI are gated on.
-  //
-  // NC06 covers only half of the class and deliberately so: it catches duplicate NODE ids,
-  // because there the Petri net is genuinely wrong too (transitions are keyed `t_<node.id>`, so
-  // one node overwrites the other). Two edges sharing an id translate FAITHFULLY — `placeOfEdge`
-  // is keyed by edge object identity — so NC06 does not fire and must not, its message would be
-  // false about them. A Petri-net guard has no business judging XML serialisation. This gate is
-  // that other half, placed in the layer that actually owns it.
-  //
-  // The predicate matches prose emitted by a dependency, which is a real fragility and is called
-  // out rather than hidden: the string is moddle-xml's, thrown at `addElement` as
-  // `error('duplicate ID <' + id + '>')` (moddle-xml 12.0.0, dist/index.esm.js) and surfaced by
-  // bpmn-moddle as an import warning. It reaches us either verbatim or nested inside an
-  // `unparsable content <…> detected … nested error: duplicate ID <x>` wrapper, so the match has
-  // to be on a substring rather than on a prefix. A moddle-xml release that rewords it would
-  // make this gate silently stop firing; the guard against that is the test below, which drives
-  // a genuinely duplicated id through the real dependency rather than asserting on a fixed
-  // string. Not in config.json on purpose — this is a fact about an installed dependency, not a
-  // tunable of ours. The pattern (DUPLICATE_ID_WARNING) lives in strict-verdict.js, which marks these
-  // warnings fatal in the verdict; this comment explains it.
-  const duplicateIdWarnings = xmlWarnings.filter(w => DUPLICATE_ID_WARNING.test(w));
-  if (duplicateIdWarnings.length) {
-    console.error('\n✗ Duplicate id in the emitted XML — xsd:ID is document-wide unique, so the file would not load. No files written:');
-    duplicateIdWarnings.forEach(w => console.error('  · ' + w));
-    process.exit(1);
-  }
-
-  // The duplicate ids left above; every warning still here is one --strict counts.
-  if (strict && strictCount('xml')) {
-    console.error(`\n✗ --strict: ${strictCount('xml')} serialisation warning(s). No files written.`);
-    process.exit(1);
-  }
+  reportAndGate(result);
 
   const xmlPath = `${outputBase}.bpmn`;
   writeFileSync(xmlPath, result.bpmnXml, 'utf8');

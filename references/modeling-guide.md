@@ -216,14 +216,22 @@ changes after it. Commands run from `scripts/`: `node bpmn/pipeline.js <input.js
 - **`--drill-down` drops the roles.** A subprocess cannot have `lanes`; each sub-diagram is one pool
   with a single lane named after the subprocess. For a detail model with roles, write a separate
   Logic-Core. Without `"isExpanded": true` you get `1 parent + 0 subprocess diagram(s)` and exit 0.
-- **`--drill-down` ignores `--strict`.** It prints no rule or diagram warnings, writes the files and
-  exits 0 on a model that `--strict` refuses without it. Run it once with `--strict` and without
-  `--drill-down` first.
+- **`--drill-down --strict` says what `--strict` says, and little of it is about the inside of a
+  subprocess.** Both flags together judge the undivided model exactly as `--strict` alone does; in
+  addition every diagram of the set must be producible, so an error inside a subprocess that only its
+  own diagram shows (a rule set's own severities included) is exit 1. Known limitation of `--strict`, with and
+  without `--drill-down`: many rules do not look inside a subprocess, so a task without a way on in
+  there passes. `--drill-down` shows such things as notes on stderr, because it reads each subprocess
+  as a process of its own. The notes do not decide the exit code, and some only come from that
+  reading (a subprocess name too long for a pool, an ad hoc task without flows). Read them. A rule
+  set that raises such a rule to ERROR (M10 for the name, S15 for an event subprocess) turns the
+  note into an error of that diagram, and with it into exit 1.
 - **A message flow from or to a subprocess is a spec warning**, one per flow; `--strict` refuses it.
   Point the flow at a send/receive task, an intermediate message event or a message end event inside,
   or at a collapsed pool. The start event of an ordinary subprocess stays plain, although the warning
-  also names a message start event. With `--drill-down`, a flow to a step inside is refused
-  (`unknown source` or `unknown target`). If an overview needs the flow on the subprocess, treat it as
+  also names a message start event. With `--drill-down`, a flow to a step inside is refused, as the
+  parent diagram shows the subprocess closed (the library and MCP `drillDown` say `unknown source` or
+  `unknown target`). If an overview needs the flow on the subprocess, treat it as
   an **exception**: run with `--strict` and check that only the accepted warnings are listed, then
   generate without `--strict`. Without it warnings are printed but do not stop the run (errors still
   do), and a `--strict` run can stop before it reaches the diagram findings, so read the whole output
