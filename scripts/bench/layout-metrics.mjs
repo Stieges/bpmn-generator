@@ -54,6 +54,14 @@
  *                        a pair at a shared node included (crowd skips those).
  *                        Does NOT see associations, nor a message flow's
  *                        MESSAGE_FLOW_FAN offset before it is routed.
+ *   - leftward          (measureLayout only) forward sequence flows, by id, whose
+ *                        target centre lies more than LEFTWARD_MIN_PX left of the
+ *                        source centre. "Forward" is structural (not a back edge
+ *                        per findBackEdges), so a loop's real way back does not
+ *                        count. With ELK wrapping a row fold runs leftward by
+ *                        design and does count. The search does not link a
+ *                        boundary event to its host, so a flow from a boundary
+ *                        event back to an earlier step counts as forward.
  *
  * Also measures ELK's *raw* output (before coordinates.js post-processing) so
  * that crossings introduced by our own route rebuilding become visible: ELK
@@ -64,11 +72,14 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runPipeline } from '../bpmn/pipeline.js';
 import { logicCoreToElk, runElkLayout } from '../bpmn/layout.js';
-import { resolveLaneId } from '../bpmn/topology.js';
+import { resolveLaneId, backEdgeIdsOf, normalizeEdgeIds } from '../bpmn/topology.js';
 import { isMainModule } from '../shared/entry-point.js';
 import { isEvent, isGateway } from '../bpmn/types.js';
 import { CFG } from '../shared/utils.js';
-import { flowMetrics, flowDirectionMetrics } from './flow-metrics.mjs';
+import { flowMetrics, flowDirectionMetrics, sideMetrics, buildFlowContext } from './flow-metrics.mjs';
+import { crossingsWithNeighbours } from '../bpmn/edge-simplify.js';
+import { sideBendBudgetOf } from '../bpmn/bend-rule.js';
+import { loadView, resolveViewOptions } from '../shared/view.js';
 import { edgeLabelBox, labelHitsRoute, boxWithin, flattenProcessNodes } from '../bpmn/coordinates.js';
 import { innerLaneLines } from '../bpmn/visual-refinement.js';
 
@@ -321,7 +332,7 @@ export function seqThroughOwnShape(coordMap, lc, edgeList) {
 
 // ─────────────────────────────────────────────────────────────────────────
 // Logic-Core traversal (gather every sequence-flow edge, incl. nested
-// subprocess children, the way pipeline.js does for simplifyAllEdges)
+// subprocess children, the way layout-stage.js does for simplifyAllEdges)
 // ─────────────────────────────────────────────────────────────────────────
 
 function collectAllEdges(lc) {
@@ -416,6 +427,13 @@ function alignabilityOf(edge, coords, ctx) {
 // ─────────────────────────────────────────────────────────────────────────
 // Metrics over a coordMap-shaped {coords, edgeCoords} plus an edge list
 // ─────────────────────────────────────────────────────────────────────────
+
+function adjacentCrossings(edgeList, edgeCoords) {
+  const edges = edgeList.filter((e) => edgeCoords[e.id]?.length >= 2)
+    .map((e) => ({ ...e, points: edgeCoords[e.id] }));
+  return edges.reduce((count, edge, index) =>
+    count + crossingsWithNeighbours(edge, edge.points, edges.slice(index + 1)), 0);
+}
 
 function computeMetrics(coords, edgeCoords, edgeList, alignCtx) {
   const edges = edgeList
@@ -631,17 +649,38 @@ export function edgeLabelHits(coordMap, lc) {
   return out;
 }
 
-/** One fixture × mode, every readability measure. `null` when the pipeline blocks the model. */
-export async function measureLayout(lc, opts = {}) {
-  const r = await runPipeline(lc, opts);
+/** A target centre at most this far left of the source centre is not "leftward". */
+const LEFTWARD_MIN_PX = 1;
+
+/** Ids of the forward sequence flows drawn from right to left, sorted — see the header (`leftward`). */
+export function forwardLeftwardFlows(coordMap, lc) {
+  const model = normalizeEdgeIds(lc);
+  const back = backEdgeIdsOf(model);
+  const centre = (box) => box.x + box.w / 2;
+  return buildFlowContext(model).seqEdges.filter((e) => {
+    const from = coordMap.coords[e.source], to = coordMap.coords[e.target];
+    return !back.has(e.id) && from && to && centre(to) < centre(from) - LEFTWARD_MIN_PX;
+  }).map((e) => e.id).sort();
+}
+
+/**
+ * One fixture × mode, every readability measure. `null` when the pipeline blocks the model.
+ * `drawn` is the model the measures read; a caller whose options change what is drawn (a view with
+ * derivations or hidden steps) passes that form, everyone else leaves it at the input model.
+ */
+export async function measureLayout(input, opts = {}, lc = input) {
+  const r = await runPipeline(input, opts);
   if (!r.coordMap) return null;
   const edgeList = collectAllEdges(lc);
   const cm = r.coordMap;
   const f = flowMetrics(cm, lc);
+  const { sideBendBudget: viewBudget, miragonFlowSides } = resolveViewOptions(opts.view == null ? null : loadView(opts.view), opts);
+  const sideBendBudget = sideBendBudgetOf(viewBudget);
   const diCodes = {};
   for (const i of r.diagnostics?.issues || []) diCodes[i.code] = (diCodes[i.code] || 0) + 1;
   return {
     crossings: computeMetrics(cm.coords, cm.edgeCoords, edgeList, buildAlignContext(lc)).crossings,
+    ...(miragonFlowSides && { adjacentCrossings: adjacentCrossings(edgeList, cm.edgeCoords) }),
     alongBorder: edgeEndsAlongBorder(cm.coords, cm.edgeCoords, edgeList),
     laneGaps: laneGaps(cm, lc),
     mfThroughNodes: messageFlowThroughNodes(cm, lc),
@@ -650,7 +689,9 @@ export async function measureLayout(lc, opts = {}) {
     labels: edgeLabelHits(cm, lc),
     flow: { hug: f.seq.laneLineHug, bendsMax: f.seq.bendsMax, crowd: f.seq.crowd.pairs, mfCrowd: f.mf.crowd.pairs,
       offOver5: f.seq.endOffOver5 + f.mf.endOffOver5, overlapLen: f.overlapLen },
-    direction: flowDirectionMetrics(cm, lc),
+    direction: flowDirectionMetrics(cm, lc, { limits: { sideBendBudget }, backEdgeIds: backEdgeIdsOf(lc), miragonFlowSides }),
+    sides: sideMetrics(cm, lc),
+    leftward: forwardLeftwardFlows(cm, lc),
     diCodes,
   };
 }

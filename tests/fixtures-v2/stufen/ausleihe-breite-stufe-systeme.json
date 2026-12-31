@@ -1,0 +1,395 @@
+{
+  "$schemaVersion": "2.1",
+  "language": "de",
+  "id": "step-ausleihe",
+  "name": "Ausleihe",
+  "nodes": [
+    {
+      "id": "ev-start",
+      "type": "startEvent",
+      "name": "Anfrage eingegangen"
+    },
+    {
+      "id": "item-pre",
+      "type": "serviceTask",
+      "name": "Anfrage erfassen",
+      "system": "sys-auto"
+    },
+    {
+      "id": "gw-stage-2-split",
+      "type": "parallelGateway"
+    },
+    {
+      "id": "gw-route-r0",
+      "type": "exclusiveGateway",
+      "name": "Medium r0 automatisch buchen?"
+    },
+    {
+      "id": "item-r0",
+      "type": "serviceTask",
+      "name": "Medium r0 buchen",
+      "system": "sys-auto"
+    },
+    {
+      "id": "ev-fail-r0",
+      "type": "boundaryEvent",
+      "marker": "error",
+      "attachedTo": "item-r0",
+      "cancelActivity": true,
+      "name": "Buchung fehlgeschlagen"
+    },
+    {
+      "id": "gw-route-r0-merge",
+      "type": "exclusiveGateway"
+    },
+    {
+      "id": "item-r0-manual",
+      "type": "userTask",
+      "name": "Medium r0 manuell buchen",
+      "system": "sys-work"
+    },
+    {
+      "id": "gw-route-r0-close",
+      "type": "exclusiveGateway"
+    },
+    {
+      "id": "gw-route-r1",
+      "type": "exclusiveGateway",
+      "name": "Medium r1 automatisch buchen?"
+    },
+    {
+      "id": "item-r1",
+      "type": "serviceTask",
+      "name": "Medium r1 buchen",
+      "system": "sys-auto"
+    },
+    {
+      "id": "ev-fail-r1",
+      "type": "boundaryEvent",
+      "marker": "error",
+      "attachedTo": "item-r1",
+      "cancelActivity": true,
+      "name": "Buchung fehlgeschlagen"
+    },
+    {
+      "id": "gw-route-r1-merge",
+      "type": "exclusiveGateway"
+    },
+    {
+      "id": "item-r1-manual",
+      "type": "userTask",
+      "name": "Medium r1 manuell buchen",
+      "system": "sys-work"
+    },
+    {
+      "id": "gw-route-r1-close",
+      "type": "exclusiveGateway"
+    },
+    {
+      "id": "item-a0",
+      "type": "serviceTask",
+      "name": "Daten a0 abgleichen",
+      "system": "sys-auto"
+    },
+    {
+      "id": "item-a1",
+      "type": "serviceTask",
+      "name": "Daten a1 abgleichen",
+      "system": "sys-auto"
+    },
+    {
+      "id": "item-a2",
+      "type": "serviceTask",
+      "name": "Daten a2 abgleichen",
+      "system": "sys-auto"
+    },
+    {
+      "id": "item-a3",
+      "type": "serviceTask",
+      "name": "Daten a3 abgleichen",
+      "system": "sys-auto"
+    },
+    {
+      "id": "item-a4",
+      "type": "serviceTask",
+      "name": "Daten a4 abgleichen",
+      "system": "sys-auto"
+    },
+    {
+      "id": "item-a5",
+      "type": "serviceTask",
+      "name": "Daten a5 abgleichen",
+      "system": "sys-auto"
+    },
+    {
+      "id": "item-a6",
+      "type": "serviceTask",
+      "name": "Daten a6 abgleichen",
+      "system": "sys-auto"
+    },
+    {
+      "id": "item-f0",
+      "type": "serviceTask",
+      "name": "Gebühr f0 erfassen",
+      "system": "sys-auto"
+    },
+    {
+      "id": "ev-fail-f0",
+      "type": "boundaryEvent",
+      "marker": "error",
+      "attachedTo": "item-f0",
+      "cancelActivity": true,
+      "name": "Erfassung fehlgeschlagen"
+    },
+    {
+      "id": "item-f0-manual",
+      "type": "userTask",
+      "name": "Gebühr f0 manuell erfassen",
+      "system": "sys-work"
+    },
+    {
+      "id": "gw-fallback-f0-merge",
+      "type": "exclusiveGateway"
+    },
+    {
+      "id": "gw-stage-2-join",
+      "type": "parallelGateway"
+    },
+    {
+      "id": "item-post",
+      "type": "serviceTask",
+      "name": "Bescheid senden",
+      "system": "sys-auto"
+    },
+    {
+      "id": "ev-end",
+      "type": "endEvent",
+      "name": "Anfrage erledigt"
+    },
+    {
+      "id": "note-abort-item-r0-manual",
+      "type": "textAnnotation",
+      "name": "the desk may refuse it"
+    },
+    {
+      "id": "note-abort-item-r1-manual",
+      "type": "textAnnotation",
+      "name": "the desk may refuse it"
+    }
+  ],
+  "edges": [
+    {
+      "id": "flow-ev-start-item-pre",
+      "source": "ev-start",
+      "target": "item-pre"
+    },
+    {
+      "id": "flow-item-pre-gw-stage-2-split",
+      "source": "item-pre",
+      "target": "gw-stage-2-split"
+    },
+    {
+      "id": "flow-gw-stage-2-split-gw-route-r0",
+      "source": "gw-stage-2-split",
+      "target": "gw-route-r0"
+    },
+    {
+      "id": "flow-gw-route-r0-item-r0",
+      "source": "gw-route-r0",
+      "target": "item-r0",
+      "label": "ja"
+    },
+    {
+      "id": "flow-gw-route-r0-gw-route-r0-merge",
+      "source": "gw-route-r0",
+      "target": "gw-route-r0-merge",
+      "label": "nein",
+      "isDefault": true
+    },
+    {
+      "id": "flow-ev-fail-r0-gw-route-r0-merge",
+      "source": "ev-fail-r0",
+      "target": "gw-route-r0-merge"
+    },
+    {
+      "id": "flow-gw-route-r0-merge-item-r0-manual",
+      "source": "gw-route-r0-merge",
+      "target": "item-r0-manual"
+    },
+    {
+      "id": "flow-item-r0-gw-route-r0-close",
+      "source": "item-r0",
+      "target": "gw-route-r0-close"
+    },
+    {
+      "id": "flow-item-r0-manual-gw-route-r0-close",
+      "source": "item-r0-manual",
+      "target": "gw-route-r0-close"
+    },
+    {
+      "id": "flow-gw-route-r0-close-gw-stage-2-join",
+      "source": "gw-route-r0-close",
+      "target": "gw-stage-2-join"
+    },
+    {
+      "id": "flow-gw-stage-2-split-gw-route-r1",
+      "source": "gw-stage-2-split",
+      "target": "gw-route-r1"
+    },
+    {
+      "id": "flow-gw-route-r1-item-r1",
+      "source": "gw-route-r1",
+      "target": "item-r1",
+      "label": "ja"
+    },
+    {
+      "id": "flow-gw-route-r1-gw-route-r1-merge",
+      "source": "gw-route-r1",
+      "target": "gw-route-r1-merge",
+      "label": "nein",
+      "isDefault": true
+    },
+    {
+      "id": "flow-ev-fail-r1-gw-route-r1-merge",
+      "source": "ev-fail-r1",
+      "target": "gw-route-r1-merge"
+    },
+    {
+      "id": "flow-gw-route-r1-merge-item-r1-manual",
+      "source": "gw-route-r1-merge",
+      "target": "item-r1-manual"
+    },
+    {
+      "id": "flow-item-r1-gw-route-r1-close",
+      "source": "item-r1",
+      "target": "gw-route-r1-close"
+    },
+    {
+      "id": "flow-item-r1-manual-gw-route-r1-close",
+      "source": "item-r1-manual",
+      "target": "gw-route-r1-close"
+    },
+    {
+      "id": "flow-gw-route-r1-close-gw-stage-2-join",
+      "source": "gw-route-r1-close",
+      "target": "gw-stage-2-join"
+    },
+    {
+      "id": "flow-gw-stage-2-split-item-a0",
+      "source": "gw-stage-2-split",
+      "target": "item-a0"
+    },
+    {
+      "id": "flow-item-a0-gw-stage-2-join",
+      "source": "item-a0",
+      "target": "gw-stage-2-join"
+    },
+    {
+      "id": "flow-gw-stage-2-split-item-a1",
+      "source": "gw-stage-2-split",
+      "target": "item-a1"
+    },
+    {
+      "id": "flow-item-a1-gw-stage-2-join",
+      "source": "item-a1",
+      "target": "gw-stage-2-join"
+    },
+    {
+      "id": "flow-gw-stage-2-split-item-a2",
+      "source": "gw-stage-2-split",
+      "target": "item-a2"
+    },
+    {
+      "id": "flow-item-a2-gw-stage-2-join",
+      "source": "item-a2",
+      "target": "gw-stage-2-join"
+    },
+    {
+      "id": "flow-gw-stage-2-split-item-a3",
+      "source": "gw-stage-2-split",
+      "target": "item-a3"
+    },
+    {
+      "id": "flow-item-a3-gw-stage-2-join",
+      "source": "item-a3",
+      "target": "gw-stage-2-join"
+    },
+    {
+      "id": "flow-gw-stage-2-split-item-a4",
+      "source": "gw-stage-2-split",
+      "target": "item-a4"
+    },
+    {
+      "id": "flow-item-a4-gw-stage-2-join",
+      "source": "item-a4",
+      "target": "gw-stage-2-join"
+    },
+    {
+      "id": "flow-gw-stage-2-split-item-a5",
+      "source": "gw-stage-2-split",
+      "target": "item-a5"
+    },
+    {
+      "id": "flow-item-a5-gw-stage-2-join",
+      "source": "item-a5",
+      "target": "gw-stage-2-join"
+    },
+    {
+      "id": "flow-gw-stage-2-split-item-a6",
+      "source": "gw-stage-2-split",
+      "target": "item-a6"
+    },
+    {
+      "id": "flow-item-a6-gw-stage-2-join",
+      "source": "item-a6",
+      "target": "gw-stage-2-join"
+    },
+    {
+      "id": "flow-gw-stage-2-split-item-f0",
+      "source": "gw-stage-2-split",
+      "target": "item-f0"
+    },
+    {
+      "id": "flow-item-f0-gw-fallback-f0-merge",
+      "source": "item-f0",
+      "target": "gw-fallback-f0-merge"
+    },
+    {
+      "id": "flow-ev-fail-f0-item-f0-manual",
+      "source": "ev-fail-f0",
+      "target": "item-f0-manual"
+    },
+    {
+      "id": "flow-item-f0-manual-gw-fallback-f0-merge",
+      "source": "item-f0-manual",
+      "target": "gw-fallback-f0-merge"
+    },
+    {
+      "id": "flow-gw-fallback-f0-merge-gw-stage-2-join",
+      "source": "gw-fallback-f0-merge",
+      "target": "gw-stage-2-join"
+    },
+    {
+      "id": "flow-gw-stage-2-join-item-post",
+      "source": "gw-stage-2-join",
+      "target": "item-post"
+    },
+    {
+      "id": "flow-item-post-ev-end",
+      "source": "item-post",
+      "target": "ev-end"
+    }
+  ],
+  "associations": [
+    {
+      "id": "assoc-note-abort-item-r0-manual",
+      "source": "note-abort-item-r0-manual",
+      "target": "item-r0-manual"
+    },
+    {
+      "id": "assoc-note-abort-item-r1-manual",
+      "source": "note-abort-item-r1-manual",
+      "target": "item-r1-manual"
+    }
+  ]
+}

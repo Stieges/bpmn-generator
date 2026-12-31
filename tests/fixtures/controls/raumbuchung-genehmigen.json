@@ -1,0 +1,23 @@
+{
+  "$schemaVersion": "1.4",
+  "language": "de",
+  "id": "Raumbuchung",
+  "name": "Raumbuchung",
+  "lanes": [
+    { "id": "L1", "name": "Antragsteller" },
+    { "id": "L2", "name": "Hausverwaltung" }
+  ],
+  "nodes": [
+    { "id": "s", "type": "startEvent", "name": "Raum benötigt", "lane": "L1" },
+    { "id": "anfragen", "type": "userTask", "name": "Raum anfragen", "lane": "L1" },
+    { "id": "genehmigen", "type": "userTask", "name": "Raumbuchung genehmigen", "lane": "L2" },
+    { "id": "senden", "type": "userTask", "name": "Bestätigung senden", "lane": "L2" },
+    { "id": "e", "type": "endEvent", "name": "Raum gebucht", "lane": "L2" }
+  ],
+  "edges": [
+    { "source": "s", "target": "anfragen" },
+    { "source": "anfragen", "target": "genehmigen" },
+    { "source": "genehmigen", "target": "senden" },
+    { "source": "senden", "target": "e" }
+  ]
+}

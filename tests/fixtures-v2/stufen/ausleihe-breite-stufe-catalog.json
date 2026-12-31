@@ -1,0 +1,13 @@
+{
+  "actors": [],
+  "systems": [
+    {
+      "id": "sys-auto",
+      "name": "Automatisierung"
+    },
+    {
+      "id": "sys-work",
+      "name": "Vorgangsbearbeitung"
+    }
+  ]
+}

@@ -475,6 +475,20 @@
       "dataStoreReference",
       "textAnnotation",
       "group"
+    ],
+    "control": [
+      "task",
+      "userTask",
+      "serviceTask",
+      "scriptTask",
+      "sendTask",
+      "receiveTask",
+      "manualTask",
+      "businessRuleTask",
+      "subProcess",
+      "transaction",
+      "adHocSubProcess",
+      "callActivity"
     ]
   },
   "edgeAllowed": {

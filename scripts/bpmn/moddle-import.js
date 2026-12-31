@@ -7,7 +7,14 @@
  */
 
 import { BpmnModdle } from 'bpmn-moddle';
-import { OMG_NODE_FIELD_SCOPE, SUPPORTED_NODE_TYPES, MARKER_BY_EVENT_DEFINITION } from './types.js';
+import { OMG_NODE_FIELD_SCOPE, SUPPORTED_NODE_TYPES, MARKER_BY_EVENT_DEFINITION, isEvent } from './types.js';
+import { DERIVED_JOIN_FLOW } from './derivations.js';
+import { EXTENSION_NS } from '../shared/utils.js';
+import { controlFromAttributes } from './control-xml.js';
+import { MARKER_NONE } from './naming/markers.js';
+import { collectDocumentIds } from './topology.js';
+import { idMap } from '../shared/id-map.js';
+import { readWithModdle } from '../shared/moddle-read.js';
 
 const moddle = new BpmnModdle();
 
@@ -18,7 +25,7 @@ const moddle = new BpmnModdle();
 export const EVENT_SUBPROCESS_TYPES = OMG_NODE_FIELD_SCOPE.find(f => f.field === 'isEventSubProcess').allowed;
 
 // Read from the same table, for the same reason, and closing the same shape of gap one field over.
-// OMG grants `instantiate` to `ReceiveTask` as well as `EventBasedGateway` (BPMN 2.0.2 §10.2.4 — an
+// OMG grants `instantiate` to `ReceiveTask` as well as `EventBasedGateway` (BPMN 2.0.2 §10.3.3 — an
 // instantiating Receive Task is how a process starts on an incoming message without a message start
 // event), and this read said `eventBasedGateway` alone, as did `import.js` and the writer. So a
 // `<bpmn:receiveTask instantiate="true">` written by any other tool was dropped on import, and one
@@ -28,6 +35,23 @@ export const EVENT_SUBPROCESS_TYPES = OMG_NODE_FIELD_SCOPE.find(f => f.field ===
 export const INSTANTIATE_TYPES = OMG_NODE_FIELD_SCOPE.find(f => f.field === 'instantiate').allowed;
 
 const EVENT_DEF_MAP = Object.fromEntries(MARKER_BY_EVENT_DEFINITION);
+
+/** The prefixes `attrs` binds to `EXTENSION_NS` (`xmlns:<prefix>`), any prefix. */
+export function extensionPrefixes(attrs) {
+  return Object.keys(attrs ?? {})
+    .filter((name) => name.startsWith('xmlns:') && attrs[name] === EXTENSION_NS)
+    .map((name) => name.slice('xmlns:'.length));
+}
+
+/**
+ * The name of the attribute that marks an event as plain on purpose (`<prefix>:marker="none"`, a
+ * prefix of `prefixes` or one the element binds itself), or `null`. The writer puts it only on an
+ * event with `marker: "none"`; the importers read it only on an event without an event definition.
+ */
+export function markerNoneAttribute(attrs, prefixes) {
+  const all = [...prefixes, ...extensionPrefixes(attrs)];
+  return all.map((p) => `${p}:marker`).find((name) => attrs?.[name] === MARKER_NONE) ?? null;
+}
 
 /**
  * One sequence flow as a Logic-Core edge — at process level and inside a container alike, so a
@@ -64,6 +88,77 @@ function readRole(resourceRoles) {
   return typeof name === 'string' && name !== '' ? name : undefined;
 }
 
+// What the writer puts on a derived gateway and on its onward flow (bpmn-xml.js). Own enumerable
+// keys of the moddle element: bpmn-moddle keeps references (incoming, outgoing, sourceRef,
+// targetRef, default) and `$attrs`/`$parent` off that list. Anything else — documentation, a
+// condition, a second extension element, a foreign attribute — is a person's edit, including the
+// edits neither importer reads into Logic-Core. `import.js` states the same rule over the raw DOM;
+// change both together.
+const WRITTEN_DERIVED_KEYS = new Set(['$type', 'id', 'name', 'gatewayDirection', 'extensionElements']);
+const WRITTEN_ONWARD_KEYS = new Set(['$type', 'id', 'name', 'extensionElements']);
+const noForeignAttrs = (el) => Object.keys(el.$attrs ?? {}).length === 0;
+const localName = (el) => el.$type?.split(':').pop();
+const markerBody = (v) => (typeof v?.$body === 'string' ? v.$body.trim() : '');
+
+/** True when `flow`'s extensionElements hold exactly the flow marker and nothing else. */
+function carriesOnlyFlowMarker(flow) {
+  const values = flow.extensionElements?.values ?? [];
+  return values.length === 1 && localName(values[0]) === 'derived' && markerBody(values[0]) === DERIVED_JOIN_FLOW
+    && noForeignAttrs(flow.extensionElements);
+}
+
+/**
+ * The `<bg:derived>` marker of `el` (its trimmed text), or `undefined` when there is none or when
+ * the element or its one onward flow carries anything the writer does not write — an edited
+ * derived element is the person's and comes back unmarked — and so does one an association of
+ * the same container ends at (at it or at its onward flow). The onward flow must carry the flow
+ * marker (`joinGatewayFlow`) as its only extension element; a flow's marker is never read into
+ * the result, so no edge carries `_derived`.
+ */
+function readDerivedMarker(el) {
+  const values = el.extensionElements?.values ?? [];
+  const markerEl = values.find(v => localName(v) === 'derived');
+  const marker = markerBody(markerEl);
+  if (!marker) return undefined;
+  if (values.length !== 1 || !noForeignAttrs(el) || !noForeignAttrs(el.extensionElements)) return undefined;
+  if (!Object.keys(el).every(key => WRITTEN_DERIVED_KEYS.has(key))) return undefined;
+  const outgoing = (el.$parent?.flowElements ?? [])
+    .filter(f => f.$type === 'bpmn:SequenceFlow' && (f.sourceRef?.id ?? f.sourceRef) === el.id);
+  if (outgoing.length !== 1) return undefined;
+  const [onward] = outgoing;
+  if (onward.name || !noForeignAttrs(onward)) return undefined;
+  if (!Object.keys(onward).every(key => WRITTEN_ONWARD_KEYS.has(key))) return undefined;
+  if (!carriesOnlyFlowMarker(onward)) return undefined;
+  // An association in the same container that ends at the gateway or at its onward flow was drawn
+  // by a person. removeDerivedElements sees it too, since associations are read at any depth; the
+  // marker is still refused here, so the reader alone never hands it on.
+  const own = new Set([el.id, onward.id]);
+  const endOf = (ref) => ref?.id ?? ref;
+  if ((el.$parent?.artifacts ?? []).some(a => a.$type === 'bpmn:Association'
+    && (own.has(endOf(a.sourceRef)) || own.has(endOf(a.targetRef))))) return undefined;
+  return marker;
+}
+
+/**
+ * The BPMNShapes of every BPMNDiagram, in document order. A file can hold several, e.g. one more
+ * plane for the content of a collapsed sub-process. An element drawn in more than one of them keeps
+ * the shapes of the first. The twin of `diagramShapes` in import.js.
+ */
+function diagramShapesOf(definitions) {
+  const seen = new Set();
+  const out = [];
+  const keyOf = (s) => s.bpmnElement?.id ?? s.bpmnElement;
+  for (const diagram of definitions.diagrams ?? []) {
+    const shapes = (diagram.plane?.planeElement ?? [])
+      .filter(s => s.$type === 'bpmndi:BPMNShape' && keyOf(s) && !seen.has(keyOf(s)));
+    for (const s of shapes) {
+      seen.add(keyOf(s));
+      out.push(s);
+    }
+  }
+  return out;
+}
+
 /**
  * Find a converted Logic-Core node by id ANYWHERE in a node tree, not only at the top level.
  *
@@ -86,6 +181,121 @@ export function findNodeDeep(nodes, id) {
     if (hit) return hit;
   }
   return undefined;
+}
+
+/** The node types a native data association may name as its data end. */
+const DATA_REFERENCE_TYPES = new Set(['dataObjectReference', 'dataStoreReference']);
+
+/** Ids of every data object or data store reference in `pools`, at any depth. */
+export function dataReferenceIds(pools) {
+  const ids = new Set();
+  const visit = (nodes) => {
+    for (const n of nodes || []) {
+      if (DATA_REFERENCE_TYPES.has(n.type) && typeof n.id === 'string') ids.add(n.id);
+      visit(n.nodes);
+    }
+  };
+  for (const pool of pools) visit(pool.nodes);
+  return ids;
+}
+
+/**
+ * The entries one native data association contributes, as directed 1.x associations — the rule
+ * both importers share (each walks its own tree and hands over the plain values).
+ *
+ * `kind` 'input': one entry per `sourceRefs` id that names a data reference, from the reference
+ * to `owner`. 'output': `targetRef` must name a data reference; one entry from `owner` to it.
+ * The first entry keeps `id`; a later one gets `<id>_<n>` (n ≥ 2), with suffixes skipping every id
+ * in `used` (which gains each minted id), as `assignEdgeIds` does. `used` holds the ids of the
+ * import result plus the ids of all data associations the reader keeps — not every id in the XML
+ * (a property or a DataObject id is not in it). An element without an id is
+ * skipped (it could carry no DI), and so is a ref that names no data reference (a property, an
+ * ioSpecification data input).
+ */
+export function dataAssociationEntries({ kind, id, owner, sourceRefs = [], targetRef }, dataRefIds, used) {
+  if (!id || !owner) return [];
+  const ends = kind === 'input'
+    ? sourceRefs.filter(ref => dataRefIds.has(ref)).map(ref => ({ source: ref, target: owner }))
+    : (dataRefIds.has(targetRef) ? [{ source: owner, target: targetRef }] : []);
+  let n = 2;
+  return ends.map((end, i) => {
+    let entryId = id;
+    if (i > 0) {
+      while (used.has(`${id}_${n}`)) n++;
+      entryId = `${id}_${n}`;
+      used.add(entryId);
+      n++;
+    }
+    return { id: entryId, source: end.source, target: end.target, directed: true };
+  });
+}
+
+/**
+ * The plain associations of a moddle process into `out`: the process's own `artifacts` first, then
+ * those of each subprocess or transaction among its `flowElements`, in document order, at any depth
+ * — the containers whose children `convertProcess` reads. bpmn-moddle keeps a container's
+ * associations in its own `artifacts`, which the process-level read alone never reached: one an
+ * editor drew inside a subprocess was dropped on import without a word. All of them land in the
+ * model's one `associations` list, since Logic-Core has no per-container one (the writer puts each
+ * back at process level, with its DI). The twin of `readAssociations` in import.js.
+ */
+function readAssociations(container, out) {
+  for (const art of container.artifacts || []) {
+    if (art.$type !== 'bpmn:Association') continue;
+    out.push({
+      id: art.id,
+      source: art.sourceRef?.id || art.sourceRef,
+      target: art.targetRef?.id || art.targetRef,
+      directed: art.associationDirection === 'One',
+    });
+  }
+  for (const el of container.flowElements || []) {
+    const type = shortType(el.$type);
+    if (type === 'subProcess' || type === 'transaction') readAssociations(el, out);
+  }
+  return out;
+}
+
+/**
+ * The native data associations of a moddle process, read as directed associations: every flow node
+ * the importer reads (subprocess and transaction children too), in document order, a node before
+ * its children, and per node its inputs before its outputs.
+ */
+function readDataAssociations(proc, dataRefIds, used) {
+  const out = [];
+  const visit = (container) => {
+    for (const el of container.flowElements || []) {
+      const type = shortType(el.$type);
+      if (!SUPPORTED_NODE_TYPES.has(type)) continue;
+      for (const da of el.dataInputAssociations || []) {
+        out.push(...dataAssociationEntries({
+          kind: 'input', id: da.id, owner: el.id,
+          sourceRefs: (da.sourceRef || []).map(ref => ref?.id ?? ref),
+        }, dataRefIds, used));
+      }
+      for (const da of el.dataOutputAssociations || []) {
+        out.push(...dataAssociationEntries({
+          kind: 'output', id: da.id, owner: el.id, targetRef: da.targetRef?.id ?? da.targetRef,
+        }, dataRefIds, used));
+      }
+      if (type === 'subProcess' || type === 'transaction') visit(el);
+    }
+  };
+  visit(proc);
+  return out;
+}
+
+/** The ids of every native data association in a moddle process, at any depth, into `used`. */
+function collectDataAssociationIds(proc, used) {
+  const visit = (container) => {
+    for (const el of container.flowElements || []) {
+      for (const da of [...(el.dataInputAssociations || []), ...(el.dataOutputAssociations || [])]) {
+        if (da.id) used.add(da.id);
+      }
+      visit(el);
+    }
+  };
+  visit(proc);
 }
 
 /**
@@ -126,7 +336,7 @@ function artifactFromElement(el) {
  * @returns {Promise<{rootElement: object, warnings: string[]}>}
  */
 async function moddleParse(xml) {
-  const { rootElement, warnings } = await moddle.fromXML(xml);
+  const { rootElement, warnings } = await readWithModdle(moddle, xml);
   return { rootElement, warnings: warnings.map(w => w.message || String(w)) };
 }
 
@@ -141,7 +351,7 @@ function moddleToLogicCore(definitions) {
 
   // Build participant → process mapping
   const participants = collaboration?.participants || [];
-  const partMap = {};
+  const partMap = idMap();
   for (const p of participants) {
     partMap[p.id] = {
       processRef: p.processRef?.id || null,
@@ -162,15 +372,14 @@ function moddleToLogicCore(definitions) {
   // legitimately collapsed-but-drillable subprocess into an expanded one on
   // re-import, and silently changes the diagram.
   const expandedIds = new Set();
-  for (const diElement of definitions.diagrams?.[0]?.plane?.planeElement || []) {
-    if (diElement.$type === 'bpmndi:BPMNShape' && diElement.isExpanded === true) {
-      const id = diElement.bpmnElement?.id ?? diElement.bpmnElement;
-      if (id) expandedIds.add(id);
-    }
+  const shapes = diagramShapesOf(definitions);
+  for (const diElement of shapes) {
+    if (diElement.isExpanded === true) expandedIds.add(diElement.bpmnElement?.id ?? diElement.bpmnElement);
   }
 
   // Convert each process
-  const pools = processes.map(proc => convertProcess(proc, partMap, expandedIds));
+  const prefixes = extensionPrefixes(definitions.$attrs);
+  const pools = processes.map(proc => convertProcess(proc, partMap, expandedIds, prefixes));
 
   // Collapsed pools
   const collapsedPools = collapsedParts.map(p => ({
@@ -204,51 +413,39 @@ function moddleToLogicCore(definitions) {
     }
   }
 
-  // Associations
+  // Associations (from all processes, and from the subprocesses inside them at any depth)
   const associations = [];
-  for (const proc of processes) {
-    for (const art of proc.artifacts || []) {
-      if (art.$type === 'bpmn:Association') {
-        associations.push({
-          id: art.id,
-          source: art.sourceRef?.id || art.sourceRef,
-          target: art.targetRef?.id || art.targetRef,
-          directed: art.associationDirection === 'One',
-        });
-      }
-    }
-  }
+  for (const proc of processes) readAssociations(proc, associations);
+  // Then the native data associations of every process, read as directed associations.
+  const dataRefIds = dataReferenceIds(pools);
+  const usedIds = collectDocumentIds({ pools, collapsedPools, messageFlows, associations, definitions: topLevelDefs });
+  for (const proc of processes) collectDataAssociationIds(proc, usedIds);
+  for (const proc of processes) associations.push(...readDataAssociations(proc, dataRefIds, usedIds));
 
   // Parse bioc: colors from DI
-  const diagram = definitions.diagrams?.[0];
-  const plane = diagram?.plane;
-  if (plane) {
-    for (const diElement of plane.planeElement || []) {
-      if (diElement.$type === 'bpmndi:BPMNShape') {
-        const bpmnElement = diElement.bpmnElement?.id;
-        // Read the PARSED properties first, `$attrs` only as a fallback — and that order is the
-        // whole fix. bpmn-moddle ships the bpmn.io colour package as a registered extension
-        // (`resources/bpmn-io/json/bioc.json`: `ColoredShape extends bpmndi:BPMNShape` with
-        // `stroke` and `fill`), so a `bioc:`-prefixed attribute is a KNOWN property and moddle
-        // materialises it under its local name on the shape itself. `$attrs` is the bag for
-        // attributes moddle does not recognise, and it is therefore `{}` here — measured:
-        // `Object.keys(shape)` is `$type,id,stroke,fill,bounds` and `$attrs` is empty, whether or
-        // not the file declares `xmlns:bioc`. So the `$attrs`-only read could never match, and
-        // `color` was lost on this path — the primary one — while `import.js`'s own DOM parser
-        // (which sees raw attribute names) recovered it. The `$attrs` fallback stays for a file
-        // written against some other colour namespace that moddle has no package for.
-        const biocStroke = diElement.stroke ?? diElement.$attrs?.['bioc:stroke'];
-        const biocFill = diElement.fill ?? diElement.$attrs?.['bioc:fill'];
-        if (bpmnElement && (biocStroke || biocFill)) {
-          for (const pool of pools) {
-            const node = findNodeDeep(pool.nodes, bpmnElement);
-            if (node) {
-              node.color = {};
-              if (biocStroke) node.color.stroke = biocStroke;
-              if (biocFill) node.color.fill = biocFill;
-              break;
-            }
-          }
+  for (const diElement of shapes) {
+    const bpmnElement = diElement.bpmnElement?.id;
+    // Read the PARSED properties first, `$attrs` only as a fallback — and that order is the
+    // whole fix. bpmn-moddle ships the bpmn.io colour package as a registered extension
+    // (`resources/bpmn-io/json/bioc.json`: `ColoredShape extends bpmndi:BPMNShape` with
+    // `stroke` and `fill`), so a `bioc:`-prefixed attribute is a KNOWN property and moddle
+    // materialises it under its local name on the shape itself. `$attrs` is the bag for
+    // attributes moddle does not recognise, and it is therefore `{}` here — measured:
+    // `Object.keys(shape)` is `$type,id,stroke,fill,bounds` and `$attrs` is empty, whether or
+    // not the file declares `xmlns:bioc`. So the `$attrs`-only read could never match, and
+    // `color` was lost on this path — the primary one — while `import.js`'s own DOM parser
+    // (which sees raw attribute names) recovered it. The `$attrs` fallback stays for a file
+    // written against some other colour namespace that moddle has no package for.
+    const biocStroke = diElement.stroke ?? diElement.$attrs?.['bioc:stroke'];
+    const biocFill = diElement.fill ?? diElement.$attrs?.['bioc:fill'];
+    if (bpmnElement && (biocStroke || biocFill)) {
+      for (const pool of pools) {
+        const node = findNodeDeep(pool.nodes, bpmnElement);
+        if (node) {
+          node.color = {};
+          if (biocStroke) node.color.stroke = biocStroke;
+          if (biocFill) node.color.fill = biocFill;
+          break;
         }
       }
     }
@@ -270,14 +467,17 @@ function moddleToLogicCore(definitions) {
   return { id: 'Process_1', name: 'Empty', nodes: [], edges: [], lanes: [] };
 }
 
-function convertProcess(proc, partMap, expandedIds = new Set()) {
+function convertProcess(proc, partMap, expandedIds = new Set(), prefixes = []) {
   const processId = proc.id;
-  const processName = proc.name || findPartNameForProcess(processId, partMap) || processId;
+  // The pool header first: an editor renames a pool on its participant and leaves the process's
+  // own name as it was. The process name serves a process without a named participant (a single
+  // process without lanes has none), the id the rest.
+  const processName = findPartNameForProcess(processId, partMap) || proc.name || processId;
   const documentation = proc.documentation?.[0]?.text || undefined;
 
   // Lanes (recursive)
   const lanes = [];
-  const nodeLaneMap = {};
+  const nodeLaneMap = idMap();
   if (proc.laneSets?.length) {
     for (const laneSet of proc.laneSets) {
       parseLanes(laneSet, lanes, nodeLaneMap);
@@ -290,7 +490,7 @@ function convertProcess(proc, partMap, expandedIds = new Set()) {
 
   // Every DataObject in this process, at any depth, keyed by id — the fallback path for a file
   // that carries no `dataObjectRef`. See the twin index in import.js.
-  const dataObjectsById = {};
+  const dataObjectsById = idMap();
   (function indexDataObjects(container) {
     for (const el of (container.flowElements || [])) {
       if (shortType(el.$type) === 'dataObject' && el.id) dataObjectsById[el.id] = el;
@@ -333,6 +533,11 @@ function convertProcess(proc, partMap, expandedIds = new Set()) {
     // Event markers + details
     const markerInfo = detectEventMarkerModdle(el);
     if (markerInfo.marker) node.marker = markerInfo.marker;
+    // `bg:marker="none"`: a plain event on purpose. An event definition wins over the attribute
+    // (a foreign tool may have given the event a trigger and kept the attribute); either way the
+    // attribute is no foreign attribute, so the legacy importer and this one give the same model.
+    const noneAttr = isEvent(type) ? markerNoneAttribute(el.$attrs, prefixes) : null;
+    if (noneAttr && !(el.eventDefinitions?.length)) node.marker = MARKER_NONE;
     if (markerInfo.linkName) node.linkName = markerInfo.linkName;
     if (markerInfo.conditionExpression) node.conditionExpression = markerInfo.conditionExpression;
     if (markerInfo.timerExpression) node.timerExpression = markerInfo.timerExpression;
@@ -382,6 +587,18 @@ function convertProcess(proc, partMap, expandedIds = new Set()) {
     const systemEl = (el.extensionElements?.values ?? [])
       .find(v => v.$type?.split(':').pop() === 'system');
     if (systemEl?.$body) node.system = systemEl.$body;
+
+    // control — the marking of an approval. By namespace, not by local name alone: "control" is a
+    // name other tools use for elements of their own.
+    const controlEl = (el.extensionElements?.values ?? [])
+      .find(v => localName(v) === 'control' && v.$descriptor?.ns?.uri === EXTENSION_NS);
+    if (controlEl) node.control = controlFromAttributes(controlEl);
+
+    // derived — the marker a view's element carries (bpmn-xml.js), read only while the element and
+    // its onward flow are still as the writer left them. removeDerivedElements in derivations.js
+    // reads it and never lets it into an import result.
+    const derived = readDerivedMarker(el);
+    if (derived) node._derived = derived;
 
     // role — exactly ONE performer or humanPerformer whose resourceRef resolves to a resource with
     // a name. bpmn-moddle has already resolved the IDREF to the Resource element. Other forms a
@@ -453,9 +670,11 @@ function convertProcess(proc, partMap, expandedIds = new Set()) {
     }
 
     // Preserve unknown extension attributes for round-trip (Phase B)
-    if (el.$attrs && Object.keys(el.$attrs).length > 0) {
+    // The `bg:marker` attribute read above is the marker, not an unknown attribute.
+    const foreignAttrs = Object.fromEntries(Object.entries(el.$attrs ?? {}).filter(([name]) => name !== noneAttr));
+    if (Object.keys(foreignAttrs).length > 0) {
       if (!node.extensions) node.extensions = {};
-      node.extensions.$attrs = { ...el.$attrs };
+      node.extensions.$attrs = foreignAttrs;
     }
 
     return node;

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="p" name="Medium ausleihen" isExecutable="false">
+    <bpmn:documentation>Ein geöffneter Unterprozess in einem zugeklappten, mit Farben: „Gebühr kassieren“ in „Ausweis prüfen“. Mit layout.collapsedSubPlanes gibt der Rückimport beides zurück; ohne den Schalter gehen isExpanded und die Farben darin verloren (bekannte Grenze).</bpmn:documentation>
+    <bpmn:startEvent id="s" name="Ausleihwunsch erfasst">
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:subProcess id="chk" name="Ausweis prüfen">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:startEvent id="c_s" name="Ausweis vorgelegt">
+        <bpmn:outgoing>ce1</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:subProcess id="inner" name="Gebühr kassieren">
+        <bpmn:incoming>ce1</bpmn:incoming>
+        <bpmn:outgoing>ce2</bpmn:outgoing>
+        <bpmn:startEvent id="i_s" name="Gebühr fällig">
+          <bpmn:outgoing>ie1</bpmn:outgoing>
+        </bpmn:startEvent>
+        <bpmn:userTask id="i_t" name="Gebühr buchen">
+          <bpmn:incoming>ie1</bpmn:incoming>
+          <bpmn:outgoing>ie2</bpmn:outgoing>
+        </bpmn:userTask>
+        <bpmn:endEvent id="i_e" name="Gebühr bezahlt">
+          <bpmn:incoming>ie2</bpmn:incoming>
+        </bpmn:endEvent>
+        <bpmn:sequenceFlow id="ie1" sourceRef="i_s" targetRef="i_t" />
+        <bpmn:sequenceFlow id="ie2" sourceRef="i_t" targetRef="i_e" />
+      </bpmn:subProcess>
+      <bpmn:endEvent id="c_e" name="Ausweis geprüft">
+        <bpmn:incoming>ce2</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="ce1" sourceRef="c_s" targetRef="inner" />
+      <bpmn:sequenceFlow id="ce2" sourceRef="inner" targetRef="c_e" />
+    </bpmn:subProcess>
+    <bpmn:userTask id="t" name="Ausleihe buchen">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="e" name="Medium ausgeliehen">
+      <bpmn:incoming>f3</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="s" targetRef="chk" />
+    <bpmn:sequenceFlow id="f2" sourceRef="chk" targetRef="t" />
+    <bpmn:sequenceFlow id="f3" sourceRef="t" targetRef="e" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="p">
+      <bpmndi:BPMNShape id="s_di" bpmnElement="s">
+        <dc:Bounds x="12" y="33.5" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="-15" y="79.5" width="90" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="chk_di" bpmnElement="chk">
+        <dc:Bounds x="128" y="12" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_di" bpmnElement="t">
+        <dc:Bounds x="308" y="12" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_di" bpmnElement="e">
+        <dc:Bounds x="488" y="33.5" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="461" y="79.5" width="90" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="48" y="52" />
+        <di:waypoint x="128" y="52" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="228" y="52" />
+        <di:waypoint x="308" y="52" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="408" y="52" />
+        <di:waypoint x="488" y="52" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

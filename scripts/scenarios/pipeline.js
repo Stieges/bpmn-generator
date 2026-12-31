@@ -43,15 +43,20 @@ import { withProcessId } from '../bpmn/topology.js';
 import { runBpmnScenarioRules } from '../bpmn/scenario-rules.js';
 import { runDmnScenarioRules, tableAnalysisKey, countSkippedTableAnalyses } from '../dmn/scenario-rules.js';
 import { runCrossRules } from '../cross/rules.js';
+import { registerRule } from '../shared/rule-register.js';
+import { getEffectiveSeverity, isRuleEnabled } from '../shared/rule-profile.js';
+import { profileOrRuleSet, ruleSetOptions } from '../shared/rule-sets.js';
 import { isMainModule } from '../shared/entry-point.js';
+import { splitArgs, wantsHelp, unknownFlagMessage, UNKNOWN_FLAG_EXIT } from '../shared/cli-flags.js';
+import { modelFormat, validateModelSchema, formatV2RefusalMessage } from '../bpmn/schema-gate.js';
 
 /**
  * One judged finding.
  *
  * @typedef {object} ScenarioRuleIssue
  * @property {'SC01'|'SC02'|'SC03'|'SC04'|'SC05'|'SC06'} rule
- * @property {string} severity - the rule's default severity from references/ontology.jsonld
- *   (WARNING for all six today; see scripts/bpmn/scenario-rules.js for why). Not profile-switchable.
+ * @property {string} severity - the rule's default severity from the rule register (references/rulesets/)
+ *   (WARNING for all six today; see scripts/bpmn/scenario-rules.js for why), or the one a rule set gives it
  * @property {string} message - human-readable, self-contained.
  * (Structured fields beyond `rule`/`severity`/`message` vary per rule — see each `check*`
  * function in scripts/bpmn/scenario-rules.js, scripts/cross/rules.js and
@@ -87,6 +92,15 @@ export function runScenarioRules(context) {
   const issues = [...runBpmnScenarioRules(ctx), ...runCrossRules(ctx), ...runDmnScenarioRules(ctx)];
   issues.sort((a, b) => (a.rule < b.rule ? -1 : a.rule > b.rule ? 1 : 0));
   return { issues, skippedTableAnalyses: countSkippedTableAnalyses(ctx.bridge, ctx.tableAnalyses) };
+}
+
+/** The findings a rule set leaves, each at the severity the set gives its rule. */
+function judgedBySet(issues, profile) {
+  return issues.flatMap((issue) => {
+    const { layer, severity } = registerRule(issue.rule);
+    const rule = { id: issue.rule, layer, defaultSeverity: severity };
+    return isRuleEnabled(rule, profile) ? [{ ...issue, severity: getEffectiveSeverity(rule, profile) }] : [];
+  });
 }
 
 /**
@@ -158,9 +172,16 @@ export function runScenarioRules(context) {
  *   and `analyzeDecisionTable` (`maxPartitionCells`) — each reads only the option keys it
  *   defines, so one shared object is safe to hand to all of them, mirroring how they all fall
  *   back to the same `config.json -> scenarios` block.
+ * @param {string|object} [options.rules] - a rule set (name, path, object, or what `resolveRuleSet`
+ *   returned) that switches SC01–SC06, singly or by layer, and sets their severity. Findings only:
+ *   the enumeration does not depend on it
+ * @param {string[]} [options.rulesDirs] - folders searched for a rule set name
+ * @param {'library'|'mcp'|'http'} [options.rulesChannel='library'] - who hands the set over, as runPipeline
  * @returns {ScenarioPipelineResult}
+ * @throws {import('../shared/rule-sets.js').RuleSetRejectedError} before any work
  */
 export function runScenarioPipeline(lc, decisionCores = [], options = {}) {
+  const profile = profileOrRuleSet(null, ruleSetOptions(options));
   // A single-process document without an `id` gets the pipeline's deterministic one here, so the
   // pool label in the output is that id and not a `pool_0` that composeCollaboration synthesizes
   // as a last resort (#37). A copy: the caller's object is not touched.
@@ -175,9 +196,10 @@ export function runScenarioPipeline(lc, decisionCores = [], options = {}) {
     tableAnalyses.set(tableAnalysisKey(link), analyzeDecisionTable(link.decision.decisionTable, options));
   }
 
-  const { issues, skippedTableAnalyses } = runScenarioRules({
+  const { issues: found, skippedTableAnalyses } = runScenarioRules({
     lc, enumerationResult, formatted, bridge: bridgeResult, tableAnalyses,
   });
+  const issues = profile ? judgedBySet(found, profile) : found;
 
   return { enumerationResult, bridgeResult, tableAnalyses, formatted, issues, skippedTableAnalyses };
 }
@@ -224,35 +246,49 @@ async function readJsonInput(arg, { allowStdin = true } = {}) {
   return JSON.parse(raw);
 }
 
+const USAGE = 'Usage: node pipeline.js <input.json | -> [output-basename] [--decisions <files>] [--strict] [-h | --help]';
+const KNOWN_FLAGS = ['--decisions', '--strict', '--help'];
+
 async function main() {
   const args = process.argv.slice(2);
+  if (wantsHelp(args)) {
+    process.stdout.write(`${USAGE}\n`);
+    return;
+  }
+  // A bare `--` ends the options: every token after it is a file name (`files`).
+  const { args: optionArgs, files } = splitArgs(args);
   const positional = [];
   let decisionsArg = null;
   let strict = false;
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i];
+  for (let i = 0; i < optionArgs.length; i++) {
+    const a = optionArgs[i];
     if (a === '--decisions') {
-      // args[i + 1] is required — a bare trailing `--decisions` (no value follows) is a
+      // optionArgs[i + 1] is required — a bare trailing `--decisions` (no value follows) is a
       // malformed flag, not "no --decisions given"; silently swallowing it used to mean
       // every decisionRef came back unresolved with no hint the flag itself was broken.
-      if (i + 1 >= args.length) {
+      if (i + 1 >= optionArgs.length) {
         console.error('✗ --decisions requires a value (comma-separated Decision-Core file paths)');
         process.exit(1);
       }
-      decisionsArg = args[++i];
+      decisionsArg = optionArgs[++i];
     } else if (a.startsWith('--decisions=')) {
       decisionsArg = a.slice('--decisions='.length);
     } else if (a === '--strict') {
       strict = true;
-    } else if (!a.startsWith('--')) {
+    } else if (a.startsWith('--')) {
+      // An unknown flag (a typo such as --strcit) used to be dropped without a word.
+      console.error(`✗ ${unknownFlagMessage(a, KNOWN_FLAGS)}\n${USAGE}`);
+      process.exit(UNKNOWN_FLAG_EXIT);
+    } else {
       positional.push(a);
     }
   }
+  positional.push(...files);
   const inputArg = positional[0];
   const outputBase = positional[1] || 'output';
 
   if (!inputArg) {
-    console.error('Usage: node pipeline.js <input.json | -> [output-basename] [--decisions <files>] [--strict]');
+    console.error(USAGE);
     process.exit(1);
   }
 
@@ -261,6 +297,10 @@ async function main() {
     lc = await readJsonInput(inputArg);
   } catch (e) {
     console.error(`✗ ${e.message}`);
+    process.exit(1);
+  }
+  if (modelFormat(lc) === '2') {
+    console.error(`✗ [${validateModelSchema(lc).errors[0].code}] ${formatV2RefusalMessage(lc)}`);
     process.exit(1);
   }
 

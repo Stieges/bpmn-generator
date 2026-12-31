@@ -163,6 +163,7 @@
     "externalText": { "fontSize": 11, "lineHeight": 1.2 }
   },
   "layout": {
+    "_comment": "Geometry of the layout, in px. dataLinkPairGap: the distance between the two parallel lines of a step that reads and writes the same data item (format 2.1 dataAccess, coordinates.js associationRoute).",
     "laneHeaderWidth": 30,
     "lanePadding": 60,
     "labelDistance": 10,
@@ -174,6 +175,7 @@
     "collabPadding": 20,
     "messageFlowFan": 14,
     "artifactGap": 30,
+    "dataLinkPairGap": 8,
     "subProcessTitleBand": 40,
     "poolOrder": "auto",
     "elkWrapping": "off",
@@ -208,14 +210,17 @@
     "alongOutlineMinPx": 5,
     "crossingGuard": true,
     "endpointReclip": true,
+    "gatewayTips": true,
     "bendRule": true,
     "nodeLabelsAvoidFlows": true,
     "foreignShapeRepair": true,
+    "collapsedSubPlanes": false,
     "messageFlowLabelRepair": true,
-    "alignParticipantPorts": false,
+    "alignParticipantPorts": true,
     "messageFlowLabelSlidePx": 10,
     "messageFlowLabelMaxMovePx": 150,
     "messageFlowLabelClearancePx": 4,
+    "messageFlowLabelForeignClearancePx": 12,
     "messageFlowLabelMaxGapGrowthPx": 80,
     "bendRuleLimits": {
       "shapeClearance": 8,
@@ -228,7 +233,8 @@
       "corridorStepPx": 5,
       "messageFlowLinePx": 3,
       "collinearPx": 4,
-      "portCornerMarginPx": 15
+      "portCornerMarginPx": 15,
+      "sideBendBudget": 0
     }
   },
   "elk": {
@@ -271,15 +277,7 @@
     "edgeLabelCollisionRepair": true,
     "edgeLabelMaxShift": 25
   },
-  "optimization": {
-    "minParallelChain": 3,
-    "minKnockoutChain": 2,
-    "maxHandoffs": 6,
-    "minExceptionEnds": 2
-  },
   "dmn": {
-    "maxRulesPerTable": 20,
-    "maxDrgDepth": 5,
     "shape": {
       "decision": { "w": 180, "h": 80 },
       "inputData": { "w": 125, "h": 45 },
@@ -433,6 +431,65 @@
           "MAX": "jede zutreffende Regel gilt; das Ergebnis ist die gr\u00f6\u00dfte Ausgabe"
         }
       }
+    }
+  },
+  "laneFormation": {
+    "_comment": "formLanes (model-v2.js, information model design 7.1): names of the four placeholder lanes of a 2.x model, for steps without performer, performers whose unit is not recorded, (system view) activities without a recorded system and (view option lanes.automatic \"lane\") automatic tasks without performer",
+    "unassignedName": "(nicht zugeordnet)",
+    "unitUnknownName": "(Einheit nicht erhoben)",
+    "systemUnknownName": "(System nicht erhoben)",
+    "automaticName": "(automatisch)"
+  },
+  "tables": {
+    "_comment": "tables.js formatTablesMarkdown: the words of the responsibility matrix and the data access table of a 2.x model, keyed by locale like dmn.labels; a model whose language is de (de-AT, de-CH, ...) gets de, every other model the locale named here",
+    "locale": "en",
+    "en": {
+      "matrixTitle": "Responsibility matrix",
+      "byRole": "by role",
+      "byUnit": "by unit",
+      "step": "Step",
+      "scheme": "Scheme",
+      "noAssignments": "No assignments recorded.",
+      "dataTitle": "Data access",
+      "read": "R",
+      "write": "W",
+      "unrecorded": "?",
+      "readName": "read",
+      "writeName": "write",
+      "unrecordedName": "access not recorded",
+      "dataObject": "data object",
+      "dataStore": "data store",
+      "kindUnknown": "kind not recorded",
+      "collection": "collection",
+      "checks": "Checks",
+      "automatic": "automatic",
+      "collaboration": "Collaboration",
+      "layerBusiness": "business",
+      "layerTechnical": "technical"
+    },
+    "de": {
+      "matrixTitle": "Verantwortungsmatrix",
+      "byRole": "nach Rolle",
+      "byUnit": "nach Einheit",
+      "step": "Schritt",
+      "scheme": "Schema",
+      "noAssignments": "Keine Zuordnungen erfasst.",
+      "dataTitle": "Datenzugriff",
+      "read": "L",
+      "write": "S",
+      "unrecorded": "?",
+      "readName": "lesen",
+      "writeName": "schreiben",
+      "unrecordedName": "Zugriff nicht erhoben",
+      "dataObject": "Datenobjekt",
+      "dataStore": "Datenspeicher",
+      "kindUnknown": "Art nicht erhoben",
+      "collection": "Sammlung",
+      "checks": "Hinweise",
+      "automatic": "automatisch",
+      "collaboration": "Kollaboration",
+      "layerBusiness": "fachlich",
+      "layerTechnical": "technisch"
     }
   },
   "diagnostics": {
