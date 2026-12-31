@@ -444,6 +444,11 @@ async function runWithControls(logicCore, callerOpts, controls = null) {
   // author's model; the derived one carries `_derived` nodes and edges the input schema does not know.
   const derivation = applyDerivations(lc, opts.derivations);
   lc = derivation.lc;
+  for (const { target, process } of derivation.ambiguousJoins) {
+    const pool = (lc.pools ?? []).find((p) => p.id === process);
+    const prefix = pool ? poolPrefix(pool) : '';
+    warnings.push(`${prefix}Node "${target}" may receive tokens from more than one branch of a parallel fork. Add an explicit join gateway that matches the branch semantics.`);
+  }
   // The naming hints of a reduced run judge the form before the reduction, so H12–H14 are the same
   // under every view; an H10 or H11 of a step that is not drawn is dropped. Under a rule set they
   // judge in its check language, with its language packs, as the rules did.

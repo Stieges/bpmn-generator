@@ -7,7 +7,7 @@
  * derivation on by name (`derivations` in references/view-schema.json); the registry below is
  * the one list of what exists.
  */
-import { isGateway } from './types.js';
+import { isActivity, isGateway } from './types.js';
 import { collectDocumentIds, resolveLaneId } from './topology.js';
 
 /**
@@ -50,19 +50,21 @@ function laneListHolding(lanes, nodeId) {
 }
 
 /**
- * An explicit exclusive join in front of every non-gateway node that two or more sequence flows
+ * An explicit join in front of every non-gateway node that two or more sequence flows
  * enter, per container: each process (single process or each pool) and, inside it, every
  * subprocess at any depth, expanded or collapsed — a child's gateway and onward flow are children
  * of the same subprocess. The incoming flows keep their ids and now end at the gateway; one new
  * flow leads on to the node, on the happy path when one of the gathered flows is (`isHappyPath`).
+ * A complete set of branches from one parallel fork gets a parallel join. Ambiguous parallel
+ * merges stay as written and are reported. Other merges keep an exclusive join.
  * Message flows do not count, and a node an event-based gateway leads to gets no join. Ids are
  * unique across the document. Entries come per process, a container's own joins before those of
  * the subprocesses it holds.
  */
-function deriveJoinGateways(lc, derived) {
+function deriveJoinGateways(lc, derived, ambiguousJoins) {
   const used = collectDocumentIds(lc);
   const processes = lc.pools ? lc.pools.map(p => [p, p.id]) : [[lc, null]];
-  for (const [proc, processId] of processes) deriveJoinsIn(proc, proc.lanes, processId, used, derived);
+  for (const [proc, processId] of processes) deriveJoinsIn(proc, proc.lanes, processId, used, derived, ambiguousJoins);
 }
 
 /**
@@ -93,26 +95,84 @@ function insertJoin(container, lanes, processId, used, target, { id, type, mark 
   return { kind: mark, id, target: target.id, edge: edgeId, process: processId };
 }
 
+/** A branch that runs through a chain of activities back to a parallel fork. */
+function linearBranch(edge, target, { incoming, outgoing, forks, attached, types }) {
+  const seen = new Set([target]);
+  while (!seen.has(edge.source)) {
+    const id = edge.source;
+    if (forks.has(id)) return edge;
+    const before = incoming.get(id);
+    if (!isActivity(types.get(id)) || attached.has(id) || before?.length !== 1 || outgoing.get(id)?.length !== 1
+      || edge.condition || (edge.isConditional && edge.label)) return null;
+    seen.add(id);
+    edge = before[0];
+  }
+  return null;
+}
+
+/** Find parallel provenance where a safe join cannot be proved from linear branches. */
+function sharesParallelFork(inputs, target, { incoming, forks, types, hostOf }) {
+  const firstBranch = new Map(), pending = [...inputs], seen = new Set();
+  while (pending.length) {
+    const edge = pending.pop();
+    const id = edge.source;
+    if (id === target || seen.has(edge)) continue;
+    seen.add(edge);
+    if (forks.has(id)) {
+      if (firstBranch.has(id) && firstBranch.get(id) !== edge) return true;
+      firstBranch.set(id, edge);
+    }
+    const before = incoming.get(hostOf.get(id) ?? id) ?? [];
+    // An earlier parallel join already synchronised the branches that lead to it.
+    if (types.get(id) !== 'parallelGateway' || before.length < 2) {
+      for (const previous of before) pending.push(previous);
+    }
+  }
+  return false;
+}
+
+function joinType(target, inputs, graph) {
+  if (!graph.forks.size) return 'exclusiveGateway';
+  const branches = inputs.map((edge) => linearBranch(edge, target, graph));
+  const fork = branches[0]?.source;
+  if (fork !== undefined && graph.outgoing.get(fork).length === inputs.length
+    && branches.every((edge) => edge?.source === fork) && new Set(branches).size === inputs.length) {
+    return 'parallelGateway';
+  }
+  return sharesParallelFork(inputs, target, graph) ? null : 'exclusiveGateway';
+}
+
 /** The joins of one container (`lanes`: the lane tree of its process), then of its subprocesses. */
-function deriveJoinsIn(container, lanes, processId, used, derived) {
+function deriveJoinsIn(container, lanes, processId, used, derived, ambiguousJoins) {
   if (!Array.isArray(container.nodes)) return;
   if (Array.isArray(container.edges)) {
-    const incoming = new Map();
-    for (const edge of container.edges) incoming.set(edge.target, (incoming.get(edge.target) || 0) + 1);
-    // An event an event-based gateway leads to stays right behind that gateway: a join in between
-    // would separate the gateway from the event it waits for.
-    const typeOf = new Map(container.nodes.map(node => [node.id, node.type]));
-    const afterEventGateway = new Set(container.edges
-      .filter(edge => typeOf.get(edge.source) === 'eventBasedGateway').map(edge => edge.target));
-    const targets = container.nodes.filter(node => !isGateway(node.type) && (incoming.get(node.id) || 0) >= 2
-      && !afterEventGateway.has(node.id));
-
-    for (const target of targets) {
-      const join = { id: mintId(used, `gw_join_${target.id}`), type: 'exclusiveGateway', mark: DERIVED_JOIN };
+    const incoming = new Map(), outgoing = new Map();
+    for (const edge of container.edges) {
+      if (!incoming.has(edge.target)) incoming.set(edge.target, []);
+      if (!outgoing.has(edge.source)) outgoing.set(edge.source, []);
+      incoming.get(edge.target).push(edge);
+      outgoing.get(edge.source).push(edge);
+    }
+    const types = new Map(container.nodes.map(node => [node.id, node.type]));
+    const forks = new Set(container.nodes.filter(node =>
+      node.type === 'parallelGateway' && (outgoing.get(node.id)?.length ?? 0) > 1).map(node => node.id));
+    const hostOf = new Map(container.nodes.filter(node => node.attachedTo).map(node => [node.id, node.attachedTo]));
+    const graph = { incoming, outgoing, types, forks, hostOf, attached: new Set(hostOf.values()) };
+    // An event an event-based gateway leads to stays right behind that gateway.
+    const targets = container.nodes.filter(node => !isGateway(node.type) && (incoming.get(node.id)?.length ?? 0) >= 2
+      && !incoming.get(node.id).some(edge => types.get(edge.source) === 'eventBasedGateway'));
+    // Decide every join before redirecting edges in the container.
+    const plans = targets.map(target => ({ target, type: joinType(target.id, incoming.get(target.id), graph) }));
+    for (const { target, type } of plans) {
+      if (type === null) {
+        ambiguousJoins.push({ target: target.id, process: processId });
+        continue;
+      }
+      const join = { id: mintId(used, `gw_join_${target.id}`), type, mark: DERIVED_JOIN };
       derived.push(insertJoin(container, lanes, processId, used, target, join));
     }
   }
-  for (const node of container.nodes) deriveJoinsIn(node, lanes, processId, used, derived);
+  for (const node of container.nodes) deriveJoinsIn(node, lanes, processId, used, derived, ambiguousJoins);
 }
 
 /**
@@ -148,15 +208,15 @@ const DERIVATIONS = { joinGateways: deriveJoinGateways, mixedGateways: deriveMix
  * @param {object} lc - Logic-Core (single process or collaboration); never changed
  * @param {object} [derivations] - `{ <name>: true }` switches a derivation on
  * @returns {{ lc: object, derived: Array<{ kind: 'joinGateway' | 'mixedGatewayJoin', id: string, target: string,
- *   edge: string, process: string | null }> }}
+ *   edge: string, process: string | null }>, ambiguousJoins: Array<{ target: string, process: string | null }> }}
  */
 export function applyDerivations(lc, derivations) {
   const copy = JSON.parse(JSON.stringify(lc));
-  const derived = [];
+  const derived = [], ambiguousJoins = [];
   for (const [name, derive] of Object.entries(DERIVATIONS)) {
-    if (derivations?.[name] === true) derive(copy, derived);
+    if (derivations?.[name] === true) derive(copy, derived, ambiguousJoins);
   }
-  return { lc: copy, derived };
+  return { lc: copy, derived, ambiguousJoins };
 }
 
 // What a derived join gateway and its onward flow carry when they come back exactly as the
@@ -195,6 +255,7 @@ function isMixedJoin(container, edges, join, onward) {
 
 /** Whether `node` is what the derivation marked `kind` writes; false for an unknown marker. */
 function isUneditedJoin(kind, container, edges, node, onward) {
+  // A parallel join changes token synchronisation and must stay explicit on import.
   if (kind === DERIVED_JOIN) return node.type === 'exclusiveGateway' && isDerivableJoin(container, edges, node, onward);
   return kind === DERIVED_MIXED_JOIN && isMixedJoin(container, edges, node, onward);
 }
