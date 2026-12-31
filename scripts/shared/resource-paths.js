@@ -48,6 +48,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const SOURCE_SCHEMA   = join(__dirname, '..', '..', 'references', 'input-schema.json');
 const PACKAGED_SCHEMA = join(__dirname, '..', 'references', 'input-schema.json');
+const SOURCE_SCHEMA_V2   = join(__dirname, '..', '..', 'references', 'input-schema-v2.json');
+const PACKAGED_SCHEMA_V2 = join(__dirname, '..', 'references', 'input-schema-v2.json');
 const SOURCE_PROMPT   = join(__dirname, '..', '..', 'references', 'prompt-template.md');
 const PACKAGED_PROMPT = join(__dirname, '..', 'references', 'prompt-template.md');
 const SOURCE_DECISION   = join(__dirname, '..', '..', 'references', 'decision-core-schema.json');
@@ -56,6 +58,30 @@ const SOURCE_ONTOLOGY   = join(__dirname, '..', '..', 'references', 'ontology.js
 const PACKAGED_ONTOLOGY = join(__dirname, '..', 'references', 'ontology.jsonld');
 const SOURCE_PROFILE_SCHEMA   = join(__dirname, '..', '..', 'references', 'rule-profile-schema.json');
 const PACKAGED_PROFILE_SCHEMA = join(__dirname, '..', 'references', 'rule-profile-schema.json');
+const SOURCE_VIEW_SCHEMA   = join(__dirname, '..', '..', 'references', 'view-schema.json');
+const PACKAGED_VIEW_SCHEMA = join(__dirname, '..', 'references', 'view-schema.json');
+const SOURCE_CATALOG_SCHEMA   = join(__dirname, '..', '..', 'references', 'catalog-schema.json');
+const PACKAGED_CATALOG_SCHEMA = join(__dirname, '..', 'references', 'catalog-schema.json');
+const SOURCE_NAMING_SCHEMA   = join(__dirname, '..', '..', 'references', 'naming-schema.json');
+const PACKAGED_NAMING_SCHEMA = join(__dirname, '..', 'references', 'naming-schema.json');
+const SOURCE_NAMING_EN   = join(__dirname, '..', '..', 'references', 'naming', 'en.json');
+const PACKAGED_NAMING_EN = join(__dirname, '..', 'references', 'naming', 'en.json');
+const SOURCE_NAMING_DE   = join(__dirname, '..', '..', 'references', 'naming', 'de.json');
+const PACKAGED_NAMING_DE = join(__dirname, '..', 'references', 'naming', 'de.json');
+const SOURCE_DEMI_SCHEME   = join(__dirname, '..', '..', 'references', 'schemes', 'demi-scheme.json');
+const PACKAGED_DEMI_SCHEME = join(__dirname, '..', 'references', 'schemes', 'demi-scheme.json');
+const SOURCE_RACI_SCHEME   = join(__dirname, '..', '..', 'references', 'schemes', 'raci-scheme.json');
+const PACKAGED_RACI_SCHEME = join(__dirname, '..', 'references', 'schemes', 'raci-scheme.json');
+const SOURCE_RULE_SCHEMA   = join(__dirname, '..', '..', 'references', 'rule-schema.json');
+const PACKAGED_RULE_SCHEMA = join(__dirname, '..', 'references', 'rule-schema.json');
+const SOURCE_RULESET_SCHEMA   = join(__dirname, '..', '..', 'references', 'ruleset-schema.json');
+const PACKAGED_RULESET_SCHEMA = join(__dirname, '..', 'references', 'ruleset-schema.json');
+const SOURCE_LANGPACK_SCHEMA   = join(__dirname, '..', '..', 'references', 'langpack-schema.json');
+const PACKAGED_LANGPACK_SCHEMA = join(__dirname, '..', 'references', 'langpack-schema.json');
+// The rule sets are a folder. The docs gate compares these paths with the file list of the package,
+// which never names a folder, so one file of the folder stands for it.
+const SOURCE_RULESETS_ANCHOR   = join(__dirname, '..', '..', 'references', 'rulesets', 'generator-bpmn', 'set.json');
+const PACKAGED_RULESETS_ANCHOR = join(__dirname, '..', 'references', 'rulesets', 'generator-bpmn', 'set.json');
 
 /**
  * Source first, packaged copy second, loud failure last. Exported because it is
@@ -80,6 +106,11 @@ export function inputSchemaPath() {
   return resolveWithFallback(SOURCE_SCHEMA, PACKAGED_SCHEMA, 'input-schema.json');
 }
 
+/** Absolute path to references/input-schema-v2.json (format 2.0). */
+export function inputSchemaV2Path() {
+  return resolveWithFallback(SOURCE_SCHEMA_V2, PACKAGED_SCHEMA_V2, 'input-schema-v2.json');
+}
+
 /** Absolute path to references/prompt-template.md. */
 export function promptTemplatePath() {
   return resolveWithFallback(SOURCE_PROMPT, PACKAGED_PROMPT, 'prompt-template.md');
@@ -100,6 +131,58 @@ export function ruleProfileSchemaPath() {
   return resolveWithFallback(SOURCE_PROFILE_SCHEMA, PACKAGED_PROFILE_SCHEMA, 'rule-profile-schema.json');
 }
 
+/** Absolute path to references/view-schema.json. */
+export function viewSchemaPath() {
+  return resolveWithFallback(SOURCE_VIEW_SCHEMA, PACKAGED_VIEW_SCHEMA, 'view-schema.json');
+}
+
+/** Absolute path to references/catalog-schema.json. */
+export function catalogSchemaPath() {
+  return resolveWithFallback(SOURCE_CATALOG_SCHEMA, PACKAGED_CATALOG_SCHEMA, 'catalog-schema.json');
+}
+
+/** Absolute path to references/naming-schema.json. */
+export function namingSchemaPath() {
+  return resolveWithFallback(SOURCE_NAMING_SCHEMA, PACKAGED_NAMING_SCHEMA, 'naming-schema.json');
+}
+
+/** Absolute path to references/naming/en.json. */
+export function namingEnPath() {
+  return resolveWithFallback(SOURCE_NAMING_EN, PACKAGED_NAMING_EN, 'naming/en.json');
+}
+
+/** Absolute path to references/naming/de.json. */
+export function namingDePath() {
+  return resolveWithFallback(SOURCE_NAMING_DE, PACKAGED_NAMING_DE, 'naming/de.json');
+}
+
+/** Absolute path to references/schemes/demi-scheme.json. */
+export function demiSchemePath() {
+  return resolveWithFallback(SOURCE_DEMI_SCHEME, PACKAGED_DEMI_SCHEME, 'demi-scheme.json');
+}
+
+/** Absolute path to references/schemes/raci-scheme.json. */
+export function raciSchemePath() {
+  return resolveWithFallback(SOURCE_RACI_SCHEME, PACKAGED_RACI_SCHEME, 'raci-scheme.json');
+}
+
+/**
+ * The directory `name` beside scripts/ as seen from a module in `moduleDir` (a direct subdirectory
+ * of scripts/), or null. The parent of `moduleDir` must BE the repository's scripts/ before its
+ * sibling counts; in an installed package `../../<name>` would be some other package's directory.
+ */
+function checkoutSiblingDir(moduleDir, name) {
+  const packageDir = dirname(moduleDir);
+  const repoRoot = dirname(packageDir);
+  const dir = join(repoRoot, name);
+  try {
+    if (realpathSync(join(repoRoot, 'scripts')) !== realpathSync(packageDir)) return null;
+    return statSync(dir).isDirectory() ? dir : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The repository's rules/ directory as seen from a module in `moduleDir` (a direct subdirectory of
  * scripts/), or null when there is none. Rule profiles are not shipped in the npm package, so there
@@ -109,18 +192,45 @@ export function ruleProfileSchemaPath() {
  * layouts can be tested; `rulesDirPath()` is the call for this checkout.
  */
 export function rulesDirFor(moduleDir) {
-  const packageDir = dirname(moduleDir);
-  const repoRoot = dirname(packageDir);
-  const rules = join(repoRoot, 'rules');
-  try {
-    if (realpathSync(join(repoRoot, 'scripts')) !== realpathSync(packageDir)) return null;
-    return statSync(rules).isDirectory() ? rules : null;
-  } catch {
-    return null;
-  }
+  return checkoutSiblingDir(moduleDir, 'rules');
 }
 
 /** Absolute path to the repository's rules/ directory, or null outside a repository checkout. */
 export function rulesDirPath() {
   return rulesDirFor(__dirname);
+}
+
+/**
+ * The repository's views/ directory as seen from a module in `moduleDir`, or null when there is
+ * none. Same rule as `rulesDirFor`: views are not shipped in the npm package, so only a checkout
+ * or an unpacked skill bundle (build-skill.mjs ships views/ beside scripts/; in both the parent of
+ * `moduleDir` IS scripts/) has one.
+ */
+export function viewsDirFor(moduleDir) {
+  return checkoutSiblingDir(moduleDir, 'views');
+}
+
+/** Absolute path to the repository's views/ directory, or null outside a repository checkout. */
+export function viewsDirPath() {
+  return viewsDirFor(__dirname);
+}
+
+/** Absolute path to references/rule-schema.json. */
+export function ruleSchemaPath() {
+  return resolveWithFallback(SOURCE_RULE_SCHEMA, PACKAGED_RULE_SCHEMA, 'rule-schema.json');
+}
+
+/** Absolute path to references/ruleset-schema.json. */
+export function rulesetSchemaPath() {
+  return resolveWithFallback(SOURCE_RULESET_SCHEMA, PACKAGED_RULESET_SCHEMA, 'ruleset-schema.json');
+}
+
+/** Absolute path to references/langpack-schema.json. */
+export function langpackSchemaPath() {
+  return resolveWithFallback(SOURCE_LANGPACK_SCHEMA, PACKAGED_LANGPACK_SCHEMA, 'langpack-schema.json');
+}
+
+/** Absolute path to the folder references/rulesets/. */
+export function rulesetsDirPath() {
+  return dirname(dirname(resolveWithFallback(SOURCE_RULESETS_ANCHOR, PACKAGED_RULESETS_ANCHOR, 'rulesets/generator-bpmn/set.json')));
 }

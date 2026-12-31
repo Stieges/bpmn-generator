@@ -1,0 +1,26 @@
+{
+  "id": "M02",
+  "title": {
+    "de": "XOR-Verzweigung als Frage benennen",
+    "en": "Name an XOR split as a question"
+  },
+  "category": "wording",
+  "notation": "BPMN",
+  "layer": "style",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "M02"
+  },
+  "description": {
+    "de": "Der Name eines exklusiven Gateways mit mehreren ausgehenden Flüssen enthält ein Fragezeichen („Antrag gültig?“). Gateways, die als Zusammenführung gekennzeichnet sind (`has_join`), sind ausgenommen. Geprüft wird die oberste Ebene jedes Prozesses.",
+    "en": "The name of an exclusive gateway with several outgoing flows contains a question mark (\"Application valid?\"). Gateways marked as a join (`has_join`) are exempt. The rule checks the top level of every process."
+  },
+  "source": [
+    {
+      "ref": {
+        "silver": "Ch.3"
+      }
+    }
+  ]
+}

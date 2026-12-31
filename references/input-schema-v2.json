@@ -1,0 +1,742 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bpmn-generator.local/logic-core-v2.schema.json",
+  "title": "BPMN Logic-Core 2.0",
+  "description": "Input format 2.0 of the BPMN Generator: no lanes or role; steps carry assignments to catalogue actors, tasks (2.1) a system of the catalogue, activities (2.1) the data they read or write and (2.2) the marking of an approval (design 5.1 to 5.5).",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/SingleProcess"
+    },
+    {
+      "$ref": "#/$defs/Collaboration"
+    }
+  ],
+  "$defs": {
+    "SingleProcess": {
+      "type": "object",
+      "required": [
+        "$schemaVersion",
+        "id",
+        "nodes",
+        "edges"
+      ],
+      "properties": {
+        "$schemaVersion": {
+          "type": "string",
+          "enum": [
+            "2.0",
+            "2.1",
+            "2.2"
+          ],
+          "description": "Format version. Required; \"2.0\", \"2.1\" for a model that uses systems or data (`systems`, `system`, `data`, `dataAccess`), \"2.2\" for one that marks approvals (`control`); any other value is refused."
+        },
+        "language": {
+          "type": "string",
+          "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+          "description": "Natural language of the labels as a language tag with a lowercase primary subtag (\"de\", \"en-GB\"). Selects the naming conventions of the rules M01, M02, M05, M06 and of the event-marker inference. Absent: the checks run as before the field existed."
+        },
+        "catalog": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Path of the actor catalogue file, relative to this file (design 5.3)."
+        },
+        "actors": {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "$ref": "https://bpmn-generator.local/catalog.schema.json#/$defs/Actor"
+          },
+          "description": "Inline actor catalogue (design 5.2). Beside a catalogue it replaces entries with the same id and appends new ids."
+        },
+        "systems": {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "$ref": "https://bpmn-generator.local/catalog.schema.json#/$defs/System"
+          },
+          "description": "Inline system catalogue (format 2.1). Beside a catalogue it replaces entries with the same id and appends new ids."
+        },
+        "data": {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "$ref": "https://bpmn-generator.local/catalog.schema.json#/$defs/Data"
+          },
+          "description": "Inline data catalogue (format 2.1). Beside a catalogue it replaces entries with the same id and appends new ids."
+        },
+        "scheme": {
+          "$ref": "https://bpmn-generator.local/catalog.schema.json#/$defs/SchemeRef",
+          "description": "Responsibility scheme of the inline `actors`. Beside a catalogue passed by the call it is refused (C13): the process file cannot change the scheme."
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "description": "Process ID (required in 2.0; part of the lane ID)"
+        },
+        "name": {
+          "type": "string",
+          "description": "Process name"
+        },
+        "documentation": {
+          "type": "string"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "minItems": 1
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Edge"
+          }
+        },
+        "associations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Association"
+          }
+        },
+        "definitions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TopLevelDefinition"
+          },
+          "description": "Explicit error/message/signal/escalation definitions"
+        }
+      },
+      "additionalProperties": false,
+      "dependentRequired": {
+        "scheme": [
+          "actors"
+        ]
+      }
+    },
+    "Collaboration": {
+      "type": "object",
+      "required": [
+        "$schemaVersion",
+        "pools"
+      ],
+      "properties": {
+        "$schemaVersion": {
+          "type": "string",
+          "enum": [
+            "2.0",
+            "2.1",
+            "2.2"
+          ],
+          "description": "Format version. Required; \"2.0\", \"2.1\" for a model that uses systems or data (`systems`, `system`, `data`, `dataAccess`), \"2.2\" for one that marks approvals (`control`); any other value is refused."
+        },
+        "language": {
+          "type": "string",
+          "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+          "description": "Natural language of the labels as a language tag with a lowercase primary subtag (\"de\", \"en-GB\"). Selects the naming conventions of the rules M01, M02, M05, M06 and of the event-marker inference. Absent: the checks run as before the field existed."
+        },
+        "catalog": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Path of the actor catalogue file, relative to this file (design 5.3)."
+        },
+        "actors": {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "$ref": "https://bpmn-generator.local/catalog.schema.json#/$defs/Actor"
+          },
+          "description": "Inline actor catalogue (design 5.2). Beside a catalogue it replaces entries with the same id and appends new ids."
+        },
+        "systems": {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "$ref": "https://bpmn-generator.local/catalog.schema.json#/$defs/System"
+          },
+          "description": "Inline system catalogue (format 2.1). Beside a catalogue it replaces entries with the same id and appends new ids."
+        },
+        "data": {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "$ref": "https://bpmn-generator.local/catalog.schema.json#/$defs/Data"
+          },
+          "description": "Inline data catalogue (format 2.1). Beside a catalogue it replaces entries with the same id and appends new ids."
+        },
+        "scheme": {
+          "$ref": "https://bpmn-generator.local/catalog.schema.json#/$defs/SchemeRef",
+          "description": "Responsibility scheme of the inline `actors`. Beside a catalogue passed by the call it is refused (C13): the process file cannot change the scheme."
+        },
+        "pools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Pool"
+          },
+          "minItems": 1,
+          "description": "Expanded pools with internal processes"
+        },
+        "collapsedPools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CollapsedPool"
+          },
+          "description": "Black-box participants (no internal process)"
+        },
+        "messageFlows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MessageFlow"
+          },
+          "description": "Message flows between pools"
+        },
+        "associations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Association"
+          }
+        },
+        "definitions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TopLevelDefinition"
+          },
+          "description": "Explicit error/message/signal/escalation definitions"
+        }
+      },
+      "additionalProperties": false,
+      "dependentRequired": {
+        "scheme": [
+          "actors"
+        ]
+      }
+    },
+    "Pool": {
+      "type": "object",
+      "required": [
+        "id",
+        "nodes",
+        "edges"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "description": "Pool ID (also the ID of its process; part of the lane ID)"
+        },
+        "name": {
+          "type": "string",
+          "description": "Short organization or participant name. Recommended: ≤ 25 characters (e.g. 'Bestellverarbeitung', 'Kunde', 'Lieferant'). Longer names force multi-line header rendering; rule M10 emits a WARNING if exceeded. Avoid descriptive sentences or bracketed meta-info."
+        },
+        "documentation": {
+          "type": "string"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "minItems": 1
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Edge"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "CollapsedPool": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "description": "Short external participant name. Recommended: ≤ 25 characters (e.g. 'Kunde', 'Lieferant', 'Behörde'). Rule M10 emits a WARNING if exceeded."
+        }
+      },
+      "additionalProperties": false
+    },
+    "Node": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$"
+        },
+        "type": {
+          "$ref": "#/$defs/NodeType"
+        },
+        "name": {
+          "type": "string"
+        },
+        "marker": {
+          "$ref": "#/$defs/EventMarker"
+        },
+        "attachedTo": {
+          "type": "string",
+          "description": "For boundaryEvent: ID of the activity"
+        },
+        "cancelActivity": {
+          "type": "boolean",
+          "description": "For boundaryEvent: interrupting (true) or non-interrupting (false)"
+        },
+        "isInterrupting": {
+          "type": "boolean"
+        },
+        "isExpanded": {
+          "type": "boolean",
+          "description": "For subProcess: show children inline"
+        },
+        "isEventSubProcess": {
+          "type": "boolean"
+        },
+        "isAdHoc": {
+          "type": "boolean"
+        },
+        "isCompensation": {
+          "type": "boolean"
+        },
+        "isCollection": {
+          "type": "boolean",
+          "description": "For dataObjectReference: collection marker"
+        },
+        "loopType": {
+          "oneOf": [
+            {
+              "enum": [
+                "standard"
+              ],
+              "description": "Simple loop marker (backward-compatible)"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "loopCondition": {
+                  "type": "string"
+                },
+                "testBefore": {
+                  "type": "boolean"
+                },
+                "loopMaximum": {
+                  "type": "integer"
+                }
+              },
+              "additionalProperties": false
+            }
+          ],
+          "description": "Standard loop characteristics"
+        },
+        "multiInstance": {
+          "oneOf": [
+            {
+              "enum": [
+                "parallel",
+                "sequential"
+              ],
+              "description": "Simple MI marker (backward-compatible)"
+            },
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "enum": [
+                    "parallel",
+                    "sequential"
+                  ]
+                },
+                "loopCardinality": {
+                  "type": "string"
+                },
+                "completionCondition": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          ],
+          "description": "Multi-instance loop characteristics"
+        },
+        "calledElement": {
+          "type": "string",
+          "description": "For callActivity: called process ID"
+        },
+        "scriptFormat": {
+          "type": "string",
+          "description": "For scriptTask: script language (e.g. groovy, javascript)"
+        },
+        "script": {
+          "type": "string",
+          "description": "For scriptTask: script body"
+        },
+        "implementation": {
+          "type": "string",
+          "description": "For service/send/receive/businessRule tasks: implementation type"
+        },
+        "decisionRef": {
+          "type": "string",
+          "description": "For businessRuleTask: id of the decision this task invokes. Serialised into bpmn:extensionElements under the generator's own namespace, not camunda:"
+        },
+        "eventGatewayType": {
+          "enum": [
+            "Exclusive",
+            "Parallel"
+          ],
+          "description": "For eventBasedGateway"
+        },
+        "instantiate": {
+          "type": "boolean",
+          "description": "For eventBasedGateway or receiveTask: instantiate process. OMG grants `instantiate` to both classes (BPMN 2.0.2 §10.3.3) — an instantiating Receive Task starts a process on an incoming message without a message start event"
+        },
+        "linkName": {
+          "type": "string",
+          "description": "For link events: linkEventDefinition name"
+        },
+        "messageRef": {
+          "type": "string",
+          "description": "For events with marker message, and for sendTask/receiveTask: id of the top-level message definition this node references (OMG messageRef). Absent with exactly one message definition: that one is referenced; absent with several: no reference is written (rule S17)"
+        },
+        "signalRef": {
+          "type": "string",
+          "description": "For events with marker signal: id of the top-level signal definition this node references (OMG signalRef). Resolution as for messageRef"
+        },
+        "errorRef": {
+          "type": "string",
+          "description": "For events with marker error: id of the top-level error definition this node references (OMG errorRef). Resolution as for messageRef"
+        },
+        "escalationRef": {
+          "type": "string",
+          "description": "For events with marker escalation: id of the top-level escalation definition this node references (OMG escalationRef). Resolution as for messageRef"
+        },
+        "conditionExpression": {
+          "type": "string",
+          "description": "For conditional events: condition body"
+        },
+        "timerExpression": {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "duration",
+                "date",
+                "cycle"
+              ]
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "description": "For timer events: expression with type"
+        },
+        "documentation": {
+          "type": "string"
+        },
+        "has_join": {
+          "type": "boolean",
+          "description": "Hint for gateway direction inference"
+        },
+        "color": {
+          "type": "object",
+          "description": "BPMN-in-Color (bioc:) visualization. CSS hex colours only (#rgb or #rrggbb).",
+          "properties": {
+            "fill": {
+              "type": "string",
+              "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
+            },
+            "stroke": {
+              "type": "string",
+              "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "description": "Child nodes for expanded subProcess"
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Edge"
+          },
+          "description": "Child edges for expanded subProcess"
+        },
+        "extensions": {
+          "type": "object",
+          "description": "Preserved extension attributes from round-trip (e.g. camunda:, zeebe:)",
+          "additionalProperties": true
+        },
+        "system": {
+          "$ref": "https://bpmn-generator.local/catalog.schema.json#/$defs/ActorId",
+          "description": "Format 2.1, on a task: the id of the catalogue system the task uses; one per task."
+        },
+        "dataAccess": {
+          "type": "array",
+          "maxItems": 5000,
+          "description": "Format 2.1, on an activity: the catalogue data items the step reads or writes; access missing = not recorded.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["data"],
+            "properties": {
+              "data": { "$ref": "https://bpmn-generator.local/catalog.schema.json#/$defs/ActorId" },
+              "access": { "enum": ["read", "write"] }
+            }
+          }
+        },
+        "control": {
+          "$ref": "#/$defs/Control"
+        },
+        "assignments": {
+          "type": "array",
+          "description": "Who is responsible for the step, by scheme type (design 5.4). Not on textAnnotation or group.",
+          "items": {
+            "type": "object",
+            "required": [
+              "type",
+              "actor"
+            ],
+            "properties": {
+              "type": {
+                "$ref": "https://bpmn-generator.local/catalog.schema.json#/$defs/SchemeKey"
+              },
+              "actor": {
+                "$ref": "https://bpmn-generator.local/catalog.schema.json#/$defs/ActorId"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false,
+      "if": {
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "enum": [
+              "textAnnotation",
+              "group"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "assignments": false
+        }
+      }
+    },
+    "Edge": {
+      "type": "object",
+      "required": [
+        "source",
+        "target"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "description": "Source node ID"
+        },
+        "target": {
+          "type": "string",
+          "description": "Target node ID"
+        },
+        "label": {
+          "type": "string",
+          "description": "Edge label (condition text)"
+        },
+        "condition": {
+          "type": "string",
+          "description": "Formal condition expression"
+        },
+        "isHappyPath": {
+          "type": "boolean",
+          "description": "Preferred path for layout ordering"
+        },
+        "isDefault": {
+          "type": "boolean",
+          "description": "Default sequence flow from gateway"
+        },
+        "isConditional": {
+          "type": "boolean",
+          "description": "Conditional sequence flow"
+        }
+      },
+      "additionalProperties": false
+    },
+    "MessageFlow": {
+      "type": "object",
+      "required": [
+        "id",
+        "source",
+        "target"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "description": "Source node or pool ID"
+        },
+        "target": {
+          "type": "string",
+          "description": "Target node or pool ID"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Association": {
+      "type": "object",
+      "required": [
+        "id",
+        "source",
+        "target"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "directed": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Control": {
+      "type": "object",
+      "description": "Format 2.2, on an activity: marks the step as an approval, for rule K01 (who approves has not done the work).",
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "approval", "description": "What the step is: an approval of work done before it." },
+        "secures": {
+          "oneOf": [
+            {
+              "type": "array", "minItems": 1, "maxItems": 5000,
+              "items": { "type": "string", "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$" }
+            },
+            { "$ref": "https://bpmn-generator.local/catalog.schema.json#/$defs/ActorId" }
+          ],
+          "description": "What is approved: a list of step ids, or the id of a data item, which stands for every step that writes it. Omitted: the steps that write the data this step reads, else every manual step on a path to this one."
+        },
+        "risk": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f]*$", "description": "The risk the approval covers: free text, or an id of your own risk map. With it the step gets a row in the control overview of the process document." },
+        "sameRoleAllowed": { "type": "boolean", "description": "true: a second person of the role that did the work approves. K01 then reports the hint H33 instead of a finding." },
+        "compensatingControl": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f]*$", "description": "What replaces the missing separation of roles; only together with sameRoleAllowed true." }
+      },
+      "additionalProperties": false,
+      "if": { "required": ["compensatingControl"] },
+      "then": { "required": ["sameRoleAllowed"], "properties": { "sameRoleAllowed": { "const": true } } }
+    },
+    "NodeType": {
+      "enum": [
+        "task",
+        "userTask",
+        "serviceTask",
+        "scriptTask",
+        "sendTask",
+        "receiveTask",
+        "manualTask",
+        "businessRuleTask",
+        "callActivity",
+        "subProcess",
+        "transaction",
+        "startEvent",
+        "endEvent",
+        "intermediateCatchEvent",
+        "intermediateThrowEvent",
+        "boundaryEvent",
+        "exclusiveGateway",
+        "parallelGateway",
+        "inclusiveGateway",
+        "eventBasedGateway",
+        "complexGateway",
+        "textAnnotation",
+        "group"
+      ]
+    },
+    "EventMarker": {
+      "description": "The event definition (trigger or result) of an event. \"none\" is a plain event on purpose: no event definition and no marker inferred from the name; valid on an end and intermediate throw event and on a start event outside an event subprocess (rule S15 reports it on a boundary or intermediate catch event and on the start event of an event subprocess).",
+      "enum": [
+        "message",
+        "timer",
+        "error",
+        "signal",
+        "escalation",
+        "compensation",
+        "conditional",
+        "link",
+        "cancel",
+        "terminate",
+        "multiple",
+        "parallelMultiple",
+        "none"
+      ]
+    },
+    "TopLevelDefinition": {
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "name"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "error",
+            "message",
+            "signal",
+            "escalation"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "errorCode": {
+          "type": "string"
+        },
+        "escalationCode": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

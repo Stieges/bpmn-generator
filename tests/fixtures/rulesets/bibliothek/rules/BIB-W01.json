@@ -1,0 +1,22 @@
+{
+  "id": "BIB-W01",
+  "title": { "de": "Aufgaben enden mit einem Bibliotheksverb", "en": "Tasks end with a library verb" },
+  "category": "wording",
+  "notation": "BPMN",
+  "layer": "style",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "description": { "de": "Der Name einer Aufgabe endet mit einem Verb der Liste bibliothekVerben.", "en": "The name of a task ends with a verb of the list bibliothekVerben." },
+  "appliesTo": ["task", "userTask"],
+  "check": { "nameEndsWith": { "list": "bibliothekVerben" } },
+  "messages": {
+    "default": {
+      "de": "Aufgabe „{name}“ endet nicht mit einem Bibliotheksverb.",
+      "en": "Task \"{name}\" does not end with a library verb."
+    }
+  },
+  "tests": [
+    { "element": { "type": "task", "name": "Medium vorgemerkt" }, "language": "de", "expect": "hit" },
+    { "element": { "type": "task", "name": "Medium vormerken" }, "language": "de", "expect": "ok" }
+  ]
+}

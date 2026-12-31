@@ -195,6 +195,24 @@ describe('parallelize', () => {
     expect(r.reason).toMatch(/unbekannt/i);
   });
 
+  test.each(['a', 'c'])('verweigert, wenn %s als Freigabe markiert ist (control) — sie stünde neben dem, was sie freigibt', (id) => {
+    for (const control of [{ type: 'approval' }, { type: 'approval', secures: ['b'] }]) {
+      const marked = { ...lcChain, nodes: lcChain.nodes.map(n => n.id === id ? { ...n, control } : n) };
+      const params = { nodeIds: ['a', 'b', 'c'] };
+      const r = previewParallelize(marked, params);
+      expect(r.feasible).toBe('none');
+      expect(r.reason).toMatch(new RegExp(`control.*\\(${id}\\)`));
+      expect(() => applyParallelize(marked, params)).toThrow(/control/);
+    }
+  });
+
+  test('die Schritte vor einer Freigabe lassen sich parallel führen, der Befund von K01 bleibt', () => {
+    const marked = { ...lcChain, nodes: lcChain.nodes.map(n => n.id === 'c' ? { ...n, control: { type: 'approval' } } : n) };
+    const k01 = (lc) => runRules(lc).warnings.filter(w => w.startsWith('Approval step "c"'));
+    expect(k01(marked)).toHaveLength(1);
+    expect(k01(applyParallelize(marked, { nodeIds: ['a', 'b'] }).lc)).toEqual(k01(marked));
+  });
+
   test('preview verweigert bei geschuetztem Element ueber den Anzeigenamen', () => {
     const r = previewParallelize(lcChain, { nodeIds: ['a', 'b', 'c'],
                                             policy: { protectLanes: ['Sachbearbeiter'] } });
@@ -536,6 +554,46 @@ describe('mergeTasks', () => {
     expect(r.change.modified).toContain('m1');
     expect(r.change.modified).toContain('g2');
     expect(r.change.modified.length).toBe(2);
+  });
+
+  test.each(['m1', 'm2'])('verweigert, wenn %s als Freigabe markiert ist (control) — die Trennung von Ausführung und Freigabe ginge verloren', (id) => {
+    const marked = { ...lcMerge, nodes: lcMerge.nodes.map(n => n.id === id ? { ...n, control: { type: 'approval' } } : n) };
+    const params = { nodeIds: ['m1', 'm2'], name: 'Daten erfassen und sichern' };
+    const r = previewMergeTasks(marked, params);
+    expect(r.feasible).toBe('none');
+    expect(r.reason).toMatch(new RegExp(`control.*\\(${id}\\)`));
+    expect(() => applyMergeTasks(marked, params)).toThrow(/control/);
+  });
+
+  describe('Freigabe ausserhalb der Kette, die Schritte der Kette in secures nennt', () => {
+    const params = { nodeIds: ['m1', 'm2'], name: 'Daten erfassen und sichern' };
+    const k01 = (lc) => runRules(lc).warnings.filter(w => /Approval step/.test(w));
+    /** s → m1 → m2 → f → …, `f` gibt `secures` frei. */
+    const securedBy = (secures) => ({ ...lcMerge,
+      nodes: [...lcMerge.nodes, { id: 'f', type: 'userTask', name: 'Daten prüfen', lane: 'L', control: { type: 'approval', ...(secures && { secures }) } }],
+      edges: [...lcMerge.edges.filter(e => e.source !== 'm2'), { id: 'n1', source: 'm2', target: 'f' }, { ...lcMerge.edges.find(e => e.source === 'm2'), source: 'f' }] });
+
+    test.each([[['m2']], [['m1', 'm2']]])('verweigert, wenn secures %j einen Schritt nennt, der wegfiele — der K01-Befund ginge verloren', (secures) => {
+      const lc = securedBy(secures);
+      expect(k01(lc)).toHaveLength(1);
+      const r = previewMergeTasks(lc, params);
+      expect(r.feasible).toBe('none');
+      expect(r.reason).toMatch(/secures.*\(f\)/);
+      expect(() => applyMergeTasks(lc, params)).toThrow(/secures/);
+    });
+
+    test.each([['der bleibende Schritt', ['m1']], ['kein Schritt', undefined]])('bündelt, wenn %s in secures steht; der K01-Befund bleibt', (_, secures) => {
+      const r = applyMergeTasks(securedBy(secures), params);
+      expect(k01(r.lc)).toEqual([expect.stringContaining('"m1"')]);
+    });
+
+    test('verweigert auch, wenn die Freigabe in einem anderen Pool oder in einem Unterprozess liegt', () => {
+      const approval = { id: 'f', type: 'userTask', name: 'Daten prüfen', control: { type: 'approval', secures: ['m2'] } };
+      const inPool = { pools: [lcMerge, { id: 'Q', nodes: [approval], edges: [] }] };
+      const inSubprocess = { ...lcMerge, nodes: [...lcMerge.nodes,
+        { id: 'sub', type: 'subProcess', name: 'Prüfung', isExpanded: true, nodes: [{ id: 'sub2', type: 'subProcess', nodes: [approval], edges: [] }], edges: [] }] };
+      for (const lc of [inPool, inSubprocess]) expect(previewMergeTasks(lc, params).reason).toMatch(/secures.*\(f\)/);
+    });
   });
 
   test('preview verweigert bei weniger als zwei Schritten', () => {
@@ -1316,7 +1374,7 @@ describe('isolateException', () => {
 
   test('akzeptiert einen Sub-Prozess als Host — BoundaryEvent.attachedToRef ist Activity, nicht Task', () => {
     // Die alte Pruefung las eine private TASK_TYPES-Liste ohne die Container-Klassen und
-    // verweigerte damit legales BPMN: ein Boundary-Ereignis haengt laut OMG §10.4.3 Table 10.86
+    // verweigerte damit legales BPMN: ein Boundary-Ereignis haengt laut OMG §10.5.4 Table 10.91
     // an einer *Activity*, und SubProcess/Transaction/CallActivity sind Activity-Unterklassen.
     // Der Eingriff selbst kennt keinen Grund fuer die Engfassung — applyIsolateException haengt
     // nur ein Boundary-Ereignis an den Host und leitet die vorhandene Ausnahme-Kante darauf um;

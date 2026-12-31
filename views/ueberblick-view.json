@@ -1,0 +1,7 @@
+{
+  "view": "ueberblick",
+  "version": "1.0",
+  "description": "Overview: lanes per performer, automatic steps hidden (their flows bridged). Format 2.x models only.",
+  "lanes": "role",
+  "hide": { "automatic": true }
+}

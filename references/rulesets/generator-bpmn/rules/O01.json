@@ -1,0 +1,42 @@
+{
+  "id": "O01",
+  "title": {
+    "de": "Ausnahmen vom Hauptfluss trennen",
+    "en": "Exception isolation"
+  },
+  "category": "domain",
+  "notation": "BPMN",
+  "layer": "optimization",
+  "runsIn": "main",
+  "severity": "ADVISORY",
+  "check": {
+    "impl": "O01"
+  },
+  "description": {
+    "de": "Schlägt vor, Ausnahmen vom Hauptfluss zu trennen, etwa mit einem Randereignis oder einem Ereignis-Unterprozess. Der Hinweis erscheint, wenn mindestens 2 Ausnahme-Enden (Parameter `minExceptionEnds`) direkt auf ein Gateway oder eine Aufgabe folgen. Als Ausnahme-Ende gilt ein Endereignis mit entsprechendem Marker (zum Beispiel Fehler oder Abbruch) oder Namen (zum Beispiel „storniert“). Betrachtet wird die oberste Ebene.",
+    "en": "Suggests separating exceptions from the main flow, for example with a boundary event or an event subprocess. The advice appears when at least 2 exception ends (parameter `minExceptionEnds`) directly follow a gateway or a task. An exception end is an end event with a matching marker (such as error or cancel) or name (such as \"rejected\"). The rule looks at the top level."
+  },
+  "params": {
+    "minExceptionEnds": {
+      "type": "integer",
+      "default": 2,
+      "min": 0,
+      "description": {
+        "de": "Zahl der Ausnahme-Enden, ab der der Hinweis erscheint",
+        "en": "Number of exception ends from which the advice appears"
+      }
+    }
+  },
+  "source": [
+    {
+      "ref": {
+        "reijers": "exception"
+      }
+    }
+  ],
+  "advisory": {
+    "tradeoff": {
+      "quality": "+"
+    }
+  }
+}
