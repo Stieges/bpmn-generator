@@ -208,11 +208,11 @@ changes after it. Commands run from `scripts/`: `node bpmn/pipeline.js <input.js
   to the target, both with `"marker": "link"` and the same `linkName`. A matching pair passes
   `--strict`, but the workflow-net check (next item) does not translate link pairs yet and reports a
   deadlock there by mistake (known limit). A loop with no further gateway inside kept the reading
-  direction.
-- **A backward edge into an AND split deadlocks.** The default run stays silent; the workflow-net
-  check (a rule set with `layers.workflow_net`, see `references/cli.md`) reports `Deadlock state
-  reachable`. `--view=lint-sauber` does not repair it: it draws a second AND join in front. Put an
-  **exclusive merge gateway before the split** and send both edges into it.
+  direction, unless `isHappyPath` marked the main path with gaps.
+- **A backward edge into an AND split deadlocks.** The default run and `--strict` stay silent; the
+  workflow-net check (a rule set with `layers.workflow_net`, see `references/cli.md`) reports
+  `Deadlock state reachable`. `--view=lint-sauber` does not repair it: it draws a second AND join in
+  front. Put an **exclusive merge gateway before the split** and send both edges into it.
 - **`--drill-down` drops the roles.** A subprocess cannot have `lanes`; each sub-diagram is one pool
   with a single lane named after the subprocess. For a detail model with roles, write a separate
   Logic-Core. Without `"isExpanded": true` you get `1 parent + 0 subprocess diagram(s)` and exit 0.
@@ -225,16 +225,17 @@ changes after it. Commands run from `scripts/`: `node bpmn/pipeline.js <input.js
   also names a message start event. With `--drill-down`, a flow to a step inside is refused
   (`unknown source` or `unknown target`). If an overview needs the flow on the subprocess, treat it as
   an **exception**: run with `--strict` and check that only the accepted warnings are listed, then
-  generate without `--strict`. Without it findings are printed but none stops the run, and a
-  `--strict` run can stop before it reaches the diagram findings, so read the whole output of both
-  runs, again after every change, and state the exception.
+  generate without `--strict`. Without it warnings are printed but do not stop the run (errors still
+  do), and a `--strict` run can stop before it reaches the diagram findings, so read the whole output
+  of both runs, again after every change, and state the exception.
 - **Event names give markers.** Without a `language`, words such as "Frist", "Deadline", "message",
   "error" or "cancel" mark **every** event type, so an end event "Order cancelled" gets a cancel
   marker that BPMN allows only in a transaction. Declare `"language"` (keywords of that language,
   legal places only, reported as `H10`) or set `"marker": "none"` on a plain event.
 - **IDs take no umlauts, spaces or dots** (`^[a-zA-Z_][a-zA-Z0-9_-]*$`). The schema gate stops the
-  run for a node id; a bad id of a flow, lane, pool or message flow is only a serialisation warning,
-  so without `--strict` a broken `.bpmn` is written. Do not replace umlauts across the whole JSON:
+  run for a node id. In the id of a flow, lane, pool or message flow an umlaut or a space is only a
+  serialisation warning, so without `--strict` a broken `.bpmn` is written; a dot passes there. (In
+  format 2.x the gate checks the pool id too.) Do not replace umlauts across the whole JSON:
   that hits `name` and `label` too.
 - **Message cycles cross a pool (DI05).** With A → B → C → A one flow passes the pool between, in any
   order, and a 1.x model fails `--strict`. First try to get out: merge black-box participants that
