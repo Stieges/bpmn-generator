@@ -7,7 +7,7 @@ import { isEvent, isGateway, isBoundaryEvent, isArtifact } from './types.js';
 import { taskMarkerSpans } from './icons.js';
 import { SHAPE, LANE_HEADER_W, LANE_PADDING, LABEL_DISTANCE, EXTERNAL_LABEL_H, POOL_GAP, MESSAGE_FLOW_FAN, ARTIFACT_GAP } from './constants.js';
 import { CFG } from '../shared/utils.js';
-import { identifyHappyPathNodes, resolveLaneId, assignEdgeIds, flattenLanes, hasNestedLanes } from './topology.js';
+import { identifyHappyPathNodes, resolveLaneId, assignEdgeIds, flattenLanes, hasNestedLanes, backEdgeIdsOf } from './topology.js';
 import { clipStraight, segmentEntersBox, boxOverlap, LABEL_CROSS_DEPTH_PX } from '../shared/geometry.js';
 import { layoutText, lineWidth } from '../shared/text-layout.js';
 import { idMap } from '../shared/id-map.js';
@@ -1354,6 +1354,95 @@ function alignmentHarms(aligned, coords, proc, pool) {
 function overlapsBeyondTouch(a, b) {
   return Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > TOUCH_PX
     && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > TOUCH_PX;
+}
+
+const CHAIN_Y_SPAN = 40;
+const CHAIN_CLEARANCE = 4;
+const centreY = (box) => box.y + box.h / 2;
+
+/** Align nearby forward chains within one lane, with ports outside the chain held fixed. */
+function alignSameLaneChains(coordMap, lc) {
+  const { coords, laneCoords } = coordMap;
+  const processes = lc.pools ?? [lc];
+  const fixed = carryingNodes(processes, lc.associations);
+  for (const link of [...(lc.associations ?? []), ...(lc.messageFlows ?? [])]) {
+    fixed.add(link.source);
+    fixed.add(link.target);
+  }
+  const groups = new Set((lc.groups ?? []).map(group => group.id));
+  for (const proc of processes) {
+    for (const node of flattenProcessNodes(proc.nodes ?? [])) if (node.type === 'group') groups.add(node.id);
+  }
+
+  const returnFlows = backEdgeIdsOf(lc);
+  let routes = coordMap.edgeCoords;
+  for (const proc of processes) {
+    const lane = new Map((proc.nodes ?? []).filter(node =>
+      coords[node.id] && !isBoundaryEvent(node) && !isArtifact(node.type))
+      .map(node => [node.id, resolveLaneId(proc, node)]));
+    const edges = proc.edges ?? [];
+    const inCount = new Map(), outCount = new Map();
+    for (const { source, target } of edges) {
+      inCount.set(target, (inCount.get(target) ?? 0) + 1);
+      outCount.set(source, (outCount.get(source) ?? 0) + 1);
+    }
+    const next = new Map(), previous = new Set();
+    for (const edge of edges) {
+      const { id, source, target } = edge;
+      const from = coords[source], to = coords[target], band = lane.get(source);
+      if (!band || band !== lane.get(target) || !laneCoords[band] || !routes[id]
+        || returnFlows.has(id) || outCount.get(source) !== 1 || inCount.get(target) !== 1
+        || from.x + from.w + CHAIN_CLEARANCE >= to.x || Math.abs(centreY(from) - centreY(to)) > CHAIN_Y_SPAN) continue;
+      next.set(source, edge);
+      previous.add(target);
+    }
+
+    for (const head of next.keys()) {
+      if (previous.has(head)) continue;
+      const path = [], ids = [head];
+      for (let edge = next.get(head); edge; edge = next.get(edge.target)) {
+        path.push(edge);
+        ids.push(edge.target);
+      }
+      const tail = ids.at(-1);
+      const pinned = ids.filter(id => fixed.has(id)
+        || (id === head && inCount.has(id)) || (id === tail && outCount.has(id)));
+      const centres = ids.map(id => centreY(coords[id])).sort((a, b) => a - b);
+      if (centres.at(-1) - centres[0] > CHAIN_Y_SPAN) continue;
+      const y = pinned.length ? centreY(coords[pinned[0]]) : centres[Math.floor(centres.length / 2)];
+      if (pinned.some(id => Math.abs(centreY(coords[id]) - y) > 1e-6)) continue;
+      const moved = new Map(ids.filter(id => !pinned.includes(id) && centreY(coords[id]) !== y)
+        .map(id => [id, { ...coords[id], y: y - coords[id].h / 2 }]));
+      if (!moved.size) continue;
+
+      const band = laneCoords[lane.get(head)];
+      const owned = new Set(path.map(edge => edge.id));
+      const foreignRoutes = Object.entries(routes).filter(([id]) => !owned.has(id)).map(([, pts]) => pts);
+      const foreignLabels = Object.entries(coordMap.edgeLabels ?? {}).filter(([id]) => !owned.has(id))
+        .map(([, label]) => edgeLabelBox(label));
+      const shapes = Object.entries(coords).filter(([id]) => !groups.has(id))
+        .map(([id, box]) => [id, moved.get(id) ?? box]);
+      const hits = (pts, box) => pts?.some((point, i) => i > 0 && segmentEntersBox(pts[i - 1], point, box, 0.25));
+      if ([...moved].some(([id, box]) => box.y < band.y + CHAIN_CLEARANCE
+        || box.y + box.h > band.y + band.h - CHAIN_CLEARANCE
+        || shapes.some(([other, shape]) => other !== id && overlapsBeyondTouch(box, shape))
+        || foreignRoutes.some(pts => hits(pts, box)) || foreignLabels.some(label => overlapsBeyondTouch(box, label)))) continue;
+
+      const replacements = path.map(({ id, source, target }) => {
+        const x1 = coords[source].x + coords[source].w, x2 = coords[target].x;
+        return { id, source, target, pts: [{ x: x1, y }, { x: x2, y }], band: { x: x1, y: y - 1, w: x2 - x1, h: 2 } };
+      });
+      if (replacements.some(({ source, target, pts, band: corridor }) =>
+        shapes.some(([id, box]) => id !== source && id !== target && hits(pts, box))
+        || foreignLabels.some(box => hits(pts, box))
+        || foreignRoutes.some(route => hits(route, corridor)))) continue;
+
+      for (const [id, box] of moved) coords[id].y = box.y;
+      if (routes === coordMap.edgeCoords) routes = idMap(routes);
+      for (const { id, pts } of replacements) routes[id] = pts;
+    }
+  }
+  return routes;
 }
 
 /**
@@ -3243,4 +3332,4 @@ function besideDistance(L, a, b, horizontal) {
   return Math.hypot(L.x - a.x, dy);
 }
 
-export { buildCoordinateMap, artifactRoom, artifactSize, artifactPartners, dataRefSlot, textAnnotationTextStyle, placeNodeLabels, placeNodeLabelsAvoidingFlows, nodeLabelCandidates, slotsClearOfMarkers, enforceOrthogonal, findNodeInAllProcesses, clipOrthogonal, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, unclearMessageFlowLabels, participantHeaders, participantOutlines, participantBoxes, computeSequenceFlowLabel, edgeLabelLayout, edgeLabelTextStyle, edgeLabelBox, labelBounds, placeEdgeLabel, labelHitsRoute, boxWithin, boxCrossesLines, innerLaneLines, flattenProcessNodes, flattenProcessEdges, messageFlowKey };
+export { buildCoordinateMap, alignSameLaneChains, artifactRoom, artifactSize, artifactPartners, dataRefSlot, textAnnotationTextStyle, placeNodeLabels, placeNodeLabelsAvoidingFlows, nodeLabelCandidates, slotsClearOfMarkers, enforceOrthogonal, findNodeInAllProcesses, clipOrthogonal, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, unclearMessageFlowLabels, participantHeaders, participantOutlines, participantBoxes, computeSequenceFlowLabel, edgeLabelLayout, edgeLabelTextStyle, edgeLabelBox, labelBounds, placeEdgeLabel, labelHitsRoute, boxWithin, boxCrossesLines, innerLaneLines, flattenProcessNodes, flattenProcessEdges, messageFlowKey };

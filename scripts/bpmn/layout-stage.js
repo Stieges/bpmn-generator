@@ -9,7 +9,7 @@
 
 import { CFG } from '../shared/utils.js';
 import { logicCoreToElk, runElkLayout } from './layout.js';
-import { buildCoordinateMap, artifactRoom, placeNodeLabels, placeNodeLabelsAvoidingFlows, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, computeSequenceFlowLabel, flattenProcessEdges, flattenProcessNodes, edgeLabelBox, labelHitsRoute, messageFlowKey } from './coordinates.js';
+import { buildCoordinateMap, alignSameLaneChains, artifactRoom, placeNodeLabels, placeNodeLabelsAvoidingFlows, routeMessageFlows, repairMessageFlowLabels, growParticipantGapsForLabels, computeSequenceFlowLabel, flattenProcessEdges, flattenProcessNodes, edgeLabelBox, labelHitsRoute, messageFlowKey } from './coordinates.js';
 import { sequenceFlowDefects, checkDiagramIntegrity } from './di-check.js';
 import { isArtifact } from './types.js';
 import { simplifyAllEdges, repairCrossings, guardAgainstLegacy, reclipStuckEnds, reclipOptionsFor, repairRemainingFlowDefects, centreCornerDocks, rerouteAfterCompaction, snapGatewayTips } from './edge-simplify.js';
@@ -243,6 +243,15 @@ async function layoutRun(lc, opts, refine, { shareBands, sideBendBudget, backEdg
       coordMap.edgeCoords = reclipStuckEnds(coordMap.edgeCoords, coordMap.coords, allEdges, skipSimplify, reclipOpts);
     }
     refreshMovedLabels(coordMap, allEdges, beforeReroute, laneLines);
+  }
+
+  // Check the final lane geometry after compaction before aligning any plain chains.
+  if (opts.sameLaneChainAlign === true) {
+    const beforeAlign = coordMap.edgeCoords;
+    coordMap.edgeCoords = alignSameLaneChains(coordMap, lc);
+    if (coordMap.edgeCoords !== beforeAlign) {
+      refreshMovedLabels(coordMap, allEdges, beforeAlign, laneLines, { avoidOtherRoutes: true });
+    }
   }
 
   // Node labels follow their node: buildCoordinateMap placed them, lane compaction may have moved
