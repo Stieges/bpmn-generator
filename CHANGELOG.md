@@ -7,6 +7,1071 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Behaviour change of existing output, only for boundary events on the bottom edge of an activity with a marker there:** an event on the middle of the edge covered the marker drawn at that place, the "+" of a collapsed subprocess or call activity, loop, multi-instance, compensation or ad hoc. Events now move beside the middle, to the places the top edge already uses or their mirror image, if they stand side by side there, no marker gets more hidden than before and less is hidden in all. The side of their targets comes first; the other side is taken where it hides less. On a task-sized activity this moves one or two events; three or more stay spread evenly, as before, and can cover a marker. An activity with several markers can still have one of them partly or wholly under an event. A note linked to a moved event moves with it. A message flow at such an activity can dock at another place and, with two events on the bottom edge and a note linked to the activity, may then run through the note. Of the shipped examples and fixtures none changes.
+- **Behaviour change of existing output, only for the label of a boundary event on the bottom edge that had no free place:** a lane border or a flow close below the event left every place taken, so the label stayed on the line. Such a label can now also go to the left or right of the event, right under its activity. It does so only after all other labels have their place, so no other label has to give way, and a label that had a free place keeps it. Of the shipped examples and fixtures three change (`all-element-classes`, `example-rechnungspruefung`, `example-urlaubsantrag`), without a view and with some of the shipped views, as do two of the generated format 2.x test diagrams. With `nodeLabelsAvoidFlows: false` no label moves this way.
+- **Behaviour change of existing output, only for flow labels inside an expanded subprocess or a group:** the repair of overlapping edge labels took the frame around a label for an obstacle, so a label near the border could be pushed out of its subprocess or group. An expanded subprocess or group that wraps the whole label no longer counts, and the label now stays inside it; this holds for a group as it does for a subprocess. Such a label also takes no new place on a flow it did not already lie on, be it a sequence flow, an association (judged along its slanted line) or a message flow: it goes to another free place inside the frame, and where there is none it stays where it was. Labels outside every subprocess and group are placed as before. Of the shipped examples and fixtures none changes.
+- **Behaviour change of existing output, only for expanded subprocesses with several notes or data objects under different steps:** the frame kept one row free per artifact, as if all of them were stacked under one step, and was far higher than its content. Notes under different steps hang side by side and now share that room; only what is stacked under one step adds up. The name below a data object or data store counts with its stack, so it stays inside the lower frame. As before, one row per artifact stays where the place is not plain: an artifact without an association, an association to something outside the subprocess, to the subprocess itself or to another artifact, or data reference rows of format 2.1. A diagram in which an artifact is linked into an expanded subprocess from outside keeps all its frames as they were. Notes below a step are placed without a collision check, and a lower frame can make the layout arrange what is around it taller or wrap it into a later row, so the finished drawing is compared with the one with full frames: where the lower frames would make any expanded subprocess, pool or the diagram as a whole higher, put a shape or label on another that the full frames keep clear, lead a flow through a shape or label or further through it (measured along the line, which for an association is slanted), make two flows cross, push two that already overlap deeper into each other, leave one further outside its subprocess, or add a diagram finding, the whole diagram keeps its full frames. Bends and flows running along each other are not compared. Neither are boxes that overlap by 1 px or come close without overlapping, so the lower frames can bring two labels that near, which the hint H18 reports. A diagram with a lower frame therefore takes one further layout run, and one that keeps its full frames two. With `reserveAttachedSpace` nothing changes. Of the shipped examples and fixtures none changes.
+- **Behaviour change of existing output, only for diagrams where a sequence flow runs straight between two gateways:** such a flow could dock beside the vertices of both diamonds, 12.5 px off or half a pixel, although the two facing vertices were free. The pass that docks gateway flows on the vertices (`layout.gatewayTips`) moved one end at a time, and a straight flow would have needed a step for that. Now both ends move together when the two gateways lie on one axis.
+  - Another flow on one of the two vertices makes way when another vertex towards its other end is free and it needs no bend more; for that it may enter or leave its task on another side. Otherwise everything stays as it was.
+  - The pass takes the change only when no flow it moves gets more bends, crossings, overlap or shapes in its way. Gateways that are not on one axis keep their docks. With `gatewayTips: false` nothing changes.
+  - Of the shipped examples and fixtures none changes without a view. With `--view=lint-sauber` five change (`bibliothek-ausleihe-gemischt`, `example-bestellung-versand`, `example-onboarding`, `example-rechnungspruefung`, `raumbuchung-gemischt-parallel`), with `--view=explicit-joins` the three `example-` ones of these.
+  - This holds for the pass itself, not for every number of the finished diagram: the later repair of flows that still have a finding sees the new docks and may choose another route, which can share a vertex with another flow or cross one more.
+
+## [4.1.0] - 2026-12-24
+
+New since 4.0.0: rule sets (switch rules, set severities and parameters, add data rules and language packs), the
+shipped rule set `controls` with rule K01 (whoever approves has not performed what the approval secures) and the
+control overview in the process document, three more views (`lint-sauber`, `schleifen-vorwaerts`, `seitenregel`;
+twelve ship), and further view keys for wide diagrams. The `.bpmn` and `.svg` of the fixtures shipped with 4.0.0
+do not change. Other models can: the entries marked "Behaviour change of existing output" under Changed and Fixed
+say for which. Most of them repair the drawing of wide branches, notes and data objects. Two reach further: S05 now
+stops the generation of a model with a deadlock through a boundary event, which 4.0.0 let pass, and the outgoing
+flows of a mixed gateway carry conditions and a default in the XML.
+
+### Added
+
+- **View option `lanes: { "by": "system", "mergeLane": "predecessors" }`** (format 2.x, system lanes only): a merge gateway goes into the lane its predecessors agree on instead of its successor's. A step counts with its recorded system, a boundary event with its host's, a gateway or another event does not count; when the predecessors disagree the successor decides as before. Another gateway or event beside such a merge or beside a boundary event can change its lane too; a step never does. `"successor"` is the default and equals the string `"system"`; `mergeLane` is refused with `by: "role"` or `"unit"`, and `{ "by": "system" }` without it stays refused. Without the option no output changes. No shipped view sets it; pass a view file or an inline view (CLI, library, HTTP, MCP).
+  - Measured on the 21 system-view shapes of the stage matrix, option off and on: the findings `--strict` fails on go from 52 in 12 shapes to 0; the total length of the sequence flows falls by 14.5 % (shorter in 20 shapes, equal in one).
+  - What it costs, and what stays visible although `--strict` passes: more bends in 14 of 21 shapes (1 399 to 1 468 in total); label hints (H18) fall from 129 to 97 in total but rise in 7 shapes; flow labels on a node's label go from 10 to 27 and on a pool or lane border from 0 to 9. The error flow of a route now runs along the lower edge of the step its event sits on, 32 px each (102 flows, none before), often followed by a step of under 10 px (such short steps: 12 before, 64 after). No diagram check covers a flow along the host of its own boundary event; the pooled drawing of such stages has the same flaw.
+- A view refused for its `lanes` object names the reasons of the form chosen by `by` only (`"/lanes/mergeLane" must be one of successor, predecessors`), no longer those of every other form as well; without `by`, or with one that names no form, it says just that.
+- Tooling: the stage matrix has a third view for the system-view shapes, `mergeLane` (21 cells added to `tests/bench/stage-matrix-baseline.json`, two of them in the normal suite), and `tests/bench/v2-output-hashes.json` pins one generated stage with the option. The refusal text pinned for the 21 `acceptance` cells of the system view lost the part about `mergeLane`, which is valid now.
+- `workflowNet: { maxStates }`, an option of `runRules`, `validateLogicCore`, `validateModel` and `runPipeline`: the state limit of the opt-in workflow-net check per process, an integer from 1 000 to 2 000 000 (default 10 000, unchanged). `workflowNet: null` is the default as well (`{ maxStates: null }` is not: it throws a `TypeError`); any other value, an unknown key or a non-object throws a `TypeError` or `RangeError`, also when the layer is off. Time and memory grow with the states the search visits, up to about 3 KB per state: a stage of ten parallel branches with 40 966 states takes about 2 s and 300 MB, 177 151 states about 6 s and 540–590 MB, 1 594 323 states about 62 s and 2 GB; a limit above about 1 000 000 that a model reaches can need `node --max-old-space-size`.
+- A heap guard in the workflow-net search: every 4096 states it reads `v8.getHeapStatistics()` and stops when the used heap passes 70 % of the heap limit, exactly like a stop at `maxStates` (no WF01, `WF_LIMIT` with ` (memory limit)` after the state count, findings made before the stop kept), instead of letting the process die without a result. `metrics.workflowNet[<process>].stopReason` is `"states"`, `"memory"` or `null` (complete). The memory stop depends on the machine's heap limit, so a truncated result can differ between machines; complete searches never reach it and stay deterministic, and no bundled model comes near it. Overhead not measurable (177 151 states: 5.1–5.4 s with and without). With a `--max-old-space-size` far below 512 MB the process can run out of heap before the guard fires. HTTP, MCP and the CLI keep the default; there is no flag.
+- The CLI prints `ℹ [<process id>] workflow-net check stopped after <n> states: WF01/WF03 not fully checked` (with ` (memory limit)` after the count for a memory stop) for each process whose workflow-net search stopped (only under a profile with the workflow-net layer). Information on stdout, never fatal, also with `--strict`.
+- **Tooling: a view snapshot and a layout metrics runner.** `scripts/bench/view-output-hashes.mjs` hashes the BPMN XML and SVG of every top-level fixture under each view it lists (`default`, `schleifen-vorwaerts`, `lint-sauber` and `seitenregel`), with the shipped layout switches; `tests/bench/view-output-hashes.json` is compared by `view-output-hashes.test.js`. `node bench/view-metrics.mjs [--view=<name|path>] [--fixtures=a,b]` prints per fixture and in total, over the 27 fixtures of 4.0.0 that lay out and on the model as drawn (derived flows included, hidden steps left out): crossings, bends and length of the sequence flows, the area of the bounding box of the node boxes (no pool or lane frames, routes or labels), collisions of edge labels (a label too far from its own route included), DI05 findings, overlapping length and the number of routes not measured (the flows of `nested-lanes-role-system.json`, which have no `id`; associations are not measured).
+- **Tooling: a byte fence for the default output with the layout switches as they ship.** `scripts/bench/shipped-output-hashes.mjs` hashes the BPMN XML and SVG of every top-level fixture in the four modes of `output-hashes.mjs`, with no switch forced (`gatewayTips`, `bendRule`, `foreignShapeRepair` and the others on, as `scripts/config.json` ships them); `scripts/bench/shipped-output-hashes.test.js` compares with `tests/bench/shipped-output-hashes.json` (108 entries, written on 4.0.0). The switches-off fence (`default-output-hashes.json`) does not see a change in a pass that only a shipped switch turns on, in any mode; this one does. No output changes.
+- **Tooling: the stage matrix.** `npm run bench:stages` (`scripts/bench/stage-matrix.mjs`) generates wide parallel stages the way a downstream adapter draws them (`tests/support/stage-builder.mjs`: routes before work, automatic steps, fallback pairs, abort notes, optional neighbour stages, in a neutral lending domain), 23 shapes: 21 pooled with two partners and as a system view with lanes, two pooled only, one also as 1.x; each with the caller's view of today and with an acceptance view that sets the view keys new in this version. Each cell runs in its own child process with a 120 s limit and records its DI findings, the number of findings `--strict` fails on and the run time; `tests/bench/stage-matrix-baseline.json` pins the state, first written on 4.0.0. With the acceptance view every shape passes `--strict`, except pooled Z with the pools in declared order (DI05: message flows cross the pool in between), which is there for documentation. `scripts/bench/stage-matrix.test.js` runs five rows of it in the normal suite and compares findings and counts exactly (run time is reported only). No output changes.
+- **Tooling: acceptance of the wide stage.** `tests/fixtures-v2/stufen/` holds shape Z of the stage matrix (pooled and as a system view) with its catalogues, the two views that set the new keys and the system view a downstream adapter calls today, all in a neutral library domain. `scripts/bench/stage-acceptance.test.js` runs the CLI on them: with `--strict` and the new keys both variants exit 0, give the same XML twice and finish within 20 s, and each new key changes the drawing; the baseline calls are not worse than the pinned state of the matrix; under `rules/strict-profile.json` with `workflowNet: { maxStates: 50000 }` the workflow net is searched fully and reports nothing.
+- `scripts/bpmn/strict-verdict.js`: `strictFindings(result)`, the verdict of the CLI's `--strict` as a pure function of a `runPipeline` result (rule warnings, DI findings except a DI05 that H15 names, Petri-net warnings, serialisation warnings, plus what fails without `--strict`). Internal, not in the package exports. The CLI now takes its `--strict` counts from it; its messages, exit codes and files are unchanged (compared byte for byte on every top-level fixture, the negative fixtures and the pipeline diagram, with and without `--strict`).
+- View key `layout.cycleBreaking` (`"model-order-greedy"` default, `"depth-first"`); without it the output is unchanged. It applies to every process and every expanded subprocess, is set in a view (no request field, no CLI flag; the library's `runPipeline` also takes it as an option) and is documented in `references/api-reference.md`, "Views over HTTP".
+- View key `layout.layerSpacing` (px between two layers, 20 to 400, unset 80); without it the output is unchanged. It applies to every process and every expanded subprocess, also without lanes, is set in a view (no request field, no CLI flag; the library's `runPipeline` also takes it as an option) and belongs to no shipped view. Idea from Jérôme Fenal (jfenal) in #136, rebuilt on the current code.
+  - At 110 px, over the 27 fixtures of 4.0.0 that lay out: sequence-flow crossings 5 to 3 (`example-kreditantrag` and `example-rechnungspruefung` 1 to 0 each), bends 149 to 147.
+  - What it costs: length of the sequence flows +18.3 %, area of the nodes +18.7 %, and flows lying on top of each other 326 to 466 px in total (`example-kreditantrag`: 0 to 343 px, the rerouted flow on a message flow; `--strict` does not report it). 140 px gives the same 3 crossings at +36 % length and +38 % area. Below 80 px no crossing goes and more flows overlap; at 20 px event labels reach into neighbouring tasks.
+- **View key `layout.reserveAttachedSpace`** (`true` or `false`, default `false`); without it the output is unchanged. The layout keeps room for the notes and data objects linked to a step (as wide as the widest, as long as their stack) and for the lower half of its boundary events, so parallel branches and message flows stay clear of them. It is set in a view (no request field, no CLI flag; the library's `runPipeline` also takes it as an option), works for models of every format, also inside expanded subprocesses, and belongs to no shipped view. `references/api-reference.md`, "Views over HTTP", has an example view for a pooled diagram and one for a system view.
+  - With the key, late steps change routes as well. A flow that would end less than 15 px from a corner of an activity docks nearer to the middle of that side, and a flow in and a flow out that dock on one point of an activity are parted, both where a clear route allows; this also happens where nothing is attached. A boundary event's flow drawn along the edge of its host is re-routed, in expanded subprocesses too; it stays there when every other way leads through a note. That re-route belongs to `layout.foreignShapeRepair` and is off with it. The re-route of a boundary flow stays inside its pool.
+  - Measured on the stage matrix, key off and on. 23 pooled shapes: message flows through a shape (DI10) 34 to 0, notes on a flow node 61 to 0, sequence flows through a note 38 to 0, flows along their host 124 to 0, crossings (all pairs of sequence flows) 66 to 53, label hints (H18) 182 to 70. 21 system-view shapes with `mergeLane: "predecessors"` (no `--strict` finding either way): notes on a flow node 49 to 0, flows along their host 102 to 0, activities entered and left on one point 21 to 0, crossings 1 224 to 1 140, H18 97 to 17.
+  - What it costs there: area +23.0 % pooled and +21.7 % in the system view, length of the sequence flows +10.5 % and +12.1 %, bends 1 043 to 1 172 and 1 468 to 1 454. Flows lie on top of each other for more length, which `--strict` does not report. In the pooled shapes, message flows +43 %, mostly in a shared column, and sequence flows +81 % (12 394 to 22 372 px, more in 22 of the 23 shapes); in the system view sequence flows +24 % (29 113 to 36 105 px). Sequence flows are counted where they run less than 3 px apart.
+  - Known limit: a boundary event's flow can run a few pixels beside another flow into the same gateway, so that the two read as one (about 2.5 px apart in three of the stages measured). In the two pooled ones every route found that would part them puts a flow through a label or its own label under a message flow, so both stay.
+  - Models unlike the stages gain less and can get worse in single points. Over 900 generated models (subprocesses one level deep): flows through a foreign shape (DI11) 130 to 4, sequence flows through a note 423 to 174, notes on a flow node 245 to 24, for crossings +15.6 %, bends +21.5 %, length +11.9 %, area +3.3 %, H18 +5.1 %. Three of the 900 get a DI09 or DI11 finding they did not have. With `layout.foreignShapeRepair: false` flows along an outline (DI08) go from 16 to 97.
+  - Ten of the 28 fixtures that lay out change (area -0.7 %, length +0.9 %, bends 157 to 180). Their crossings go from 10 to 11 over all pairs of sequence flows, and from 5 to 3 when flows that share a node are left out. A straight flow into a step with a note can get a step there, as in `example-onboarding`.
+  - Tooling: the 45 `acceptance` cells of the stage matrix, refused until now, are pinned from a real run, and `tests/bench/v2-output-hashes.json` pins one generated stage with the key.
+- **View key `layout.sideBendBudget`** (an integer from 0 to 4, default 0); without it the output is unchanged. A forward sequence flow may take up to that many bends more than it had before the bend rule to leave a step or event to the right and enter one from the left, and it gives up no side for a route with fewer bends. Flows that close a loop keep the rule as it was. It is set in a view (no request field, no CLI flag; the library's `runPipeline` also takes it as an option) or, for a whole project, as `layout.bendRuleLimits.sideBendBudget` in the file named by `BPMN_CONFIG`. It applies in expanded subprocesses and in the diagrams of collapsed ones as well. Idea from Jérôme Fenal (jfenal) in #140/#150/#155, rebuilt on the current code.
+- **View `seitenregel`** (one of three new views; twelve ship now): sets `layout.sideBendBudget` to 1. It reverses the documented order of the bend rule, "fewest bends first": the sides come first, so a flow also keeps a bend it could lose when losing it would cost a side. Without the view no output changes. Idea from Jérôme Fenal (jfenal) in #140/#150/#155, rebuilt on the current code.
+  - Over the 27 fixtures of 4.0.0 that lay out (`node bench/view-metrics.mjs --view=seitenregel`), 14 change. Forward flows that leave a step or event to the right: 231 to 247 of 249; that enter one from the left: 263 to 273 of 281. Flows lie on top of each other for 123 instead of 326 px, the length of the sequence flows goes from 69 697 to 69 109 px, crossings (5) and DI05 findings (4) stay.
+  - What it costs: bends 149 to 174 (+17 %). The count of crossings leaves out flows that share a node, and those cross more often: 5 to 8. Three flows end in a last leg so short that the arrowhead sits on the bend (`bpmn-generator-pipeline`, `example-onboarding`, `multi-pool-collaboration`), and in `example-rechnungspruefung` one flow leaves its gateway beside the corner instead of on it, because another flow now takes the place opposite.
+  - Ten ends in seven fixtures stay as they were: every better route there is too long, crosses more flows, runs too close to a shape or needs a side that another flow or a message flow uses.
+- **Tooling: the sides of forward flows are counted.** `node bench/view-metrics.mjs` prints how many forward flows leave a step or event to the right (`fwdSrcRight` of `fwdSrcN`) and enter one from the left (`fwdTgtLeft` of `fwdTgtN`), and how many back edges have four bends or more (`back4`); `sideRest` in `scripts/bench/flow-metrics.mjs` lists the ends that do not. `measureLayout` does not count a bend as avoidable that the side bend budget of the view paid for a side.
+- **View `schleifen-vorwaerts`** (one of three new views; twelve ship now): sets `layout.cycleBreaking` to `"depth-first"`, so a review loop reads from left to right. Idea from Jérôme Fenal (jfenal) in #153/#155, rebuilt on the current code.
+  - Of the 27 fixtures of 4.0.0 that lay out, only `example-schadenmeldung` changes; the other 26 are byte-identical to the output without a view. There no forward flow runs leftward any more (one before), the bends of the sequence flows go from 13 to 9 and their length from 6 477 to 5 707 px, the area grows by 0.8 %.
+  - What it costs: the diagram gets wider (the nodes of `example-schadenmeldung` span 2 344 instead of 2 072 px, those of `fernleihe-schleife` 1 272 instead of 1 020), the true back edge can run about 2000 px back, and it can cross other flows (`example-schadenmeldung`: 0 to 1 crossing) or a label (`fernleihe-schleife`: two hints H18, none without the view).
+- **Tooling: forward flows that run from right to left are counted.** `measureLayout` lists them as `leftward`, `node bench/view-metrics.mjs` prints their number as `fwdLeft`, and `layout-metrics.test.js` pins them for every top-level fixture in the modes without row wrapping: one in `example-schadenmeldung` (f306) and one in the new fixture `fernleihe-schleife` (f3), none elsewhere. A flow that closes a loop (`backEdgeIdsOf` in `scripts/bpmn/topology.js`) is not a forward flow, except one that leaves a boundary event: the search does not link the event to its host.
+- **View key `derivations.mixedGateways`:** a gateway that several flows enter and several leave is split in the output into a join in front of it (`gw_mixed_<gateway>`, of the same type; exclusive in front of an event-based gateway) and the gateway itself, at the top level and inside subprocesses. The join is marked `<bg:derived>mixedGatewayJoin</bg:derived>`, reported as `H01`, and both importers fold it back unless someone edited it; the author's model does not change. A mixed complex gateway is left alone and stays a `no-gateway-join-fork` finding of bpmnlint. The shipped view `lint-sauber` sets it together with others; without the key no output changes. Idea from Jérôme Fenal (jfenal) in #152, rebuilt on the current code.
+  - Without a view and with `mixedGateways` alone: `bibliothek-ausleihe-gemischt` (two exclusive) loses both `no-gateway-join-fork` findings, `raumbuchung-gemischt-parallel` (one parallel) its one. Together with `joinGateways` neither has a bpmnlint finding left.
+  - What it costs: the drawing gets larger. Bends 8 to 10, length of the sequence flows +8.7 % and area of the nodes +17.0 % in `bibliothek-ausleihe-gemischt`; 5 to 4, +5.1 % and +14.8 % in `raumbuchung-gemischt-parallel`, where 41 px of overlapping flows go; 4 to 4, +24.9 % and +20.3 % in the event-based `sichten/bibliothek-ereignis-gemischt`. Where a loop returns to the gateway, the flow from the join to the gateway is not straight. The 27 fixtures of 4.0.0 that lay out have no mixed gateway and do not change.
+  - The view can add layout warnings (DI08, DI09, DI11, DI12), mainly in models with a loop back to the gateway, and `--strict` then fails. Of 48 generated models, none of the 8 without a loop got a warning; of the 40 with one, 9 got more warnings than without the view and 6 fewer. A flow from the gateway straight back to itself is the worst case (4 of 8). The same model with the join drawn by hand gives the same drawing.
+- **Rule sets.** A rule set (`references/ruleset-schema.json`) switches rules, sets their severity and parameters and builds on other sets (`extends`); it takes the place of a rule profile, and both in one call are an error. Without a rule set every output is unchanged. Described in `references/api-reference.md`, "Rule sets", and `references/fachliches-regelwerk.md`, "Regelsets".
+  - Library: options `rules`, `rulesDirs` and `rulesChannel` of `runPipeline`, `generateDiagramSet`, `orchestrate`, `runDmnPipeline` and `runScenarioPipeline`, and `rules`, `rulesDirs`, `mode` and `channel` of `validateModel`; `scripts/bpmn/pipeline.js` also exports `resolveRuleSet` and `resolvedSetOf`.
+  - CLI: `--rules=<name|path/to/set.json>` and `--rules-dir=<dir>` (repeatable) for `bpmn/pipeline.js` and `dmn/pipeline.js`.
+  - MCP: argument `rules` (a name) of `generate_bpmn`, `validate_bpmn` and `orchestrate_bpmn`; the server takes `--rules-dir=<dir>`, `--default-rules=<name>` and the environment variable `BPMN_RULESETS`. The call wins over the view, the view over the default set. An unknown `--` argument of the server is now reported on stderr and ignored as before.
+  - HTTP: field `rules` (an inline object) of `/generate`, `/validate` and `/orchestrate`; no file is read, `extends` names shipped sets only, and `namePattern` and the parameter `maxStates` cannot be set. A refusal is `400 profile_error`.
+  - A view's `ruleProfile` may name a rule set. A name that stands for a profile in `rules/` and for a set is refused.
+  - `validation.rulesFingerprint` (the last key) and `bg:rules` on `definitions` identify the set; both importers read past the attribute.
+  - The hints of a set (`H26` to `H31`) and of rule K01 (`H32`, `H33`) come with every BPMN result, also one with errors, and with validate calls: `/validate` and `validate_bpmn` have the key `hints` only when a rule set is in effect, the library's `validateModel` only when called with `rules`. The DMN pipeline prints them on stderr; the scenario pipeline does not report them.
+  - Hints `H26` to `H29`: a former, a deprecated and a removed rule id in a set, and rules newer than the `generatorVersion` a set names; at most 20 of a code, then one that counts the rest.
+  - No set can weaken the soundness layer. `severity` on O01 to O04 has no effect: their findings stay advisories.
+- **Data rules and language packs of a rule set.** Without a rule set every output is unchanged. Example: `tests/fixtures/rulesets/bibliothek/`.
+  - Data rules (`elementsAllowed`, `elementsForbidden`, `nameStartsWith`, `nameEndsWith`, `namePattern`, `nameLength`, `nameRequired`) with message templates per language and self-tests that run when the set is loaded; one finding per element, at most 200 per rule and about 128 KiB in all written out (the first of every rule always, cut to 200 characters once that is spent, then by severity), the rest counted per rule. `namePattern` is refused over HTTP; elsewhere it has no time limit.
+  - Language packs per rule set (`add`, `remove`, `replace`, `wordOrder`, `version`, `minimumLangpackVersion`; `references/langpack-schema.json`) lie over the word lists of the generator and count for the fingerprint.
+  - A rule set with one language gives it to a model without `language`, for the naming rules and the hints H12 to H14. Hints `H30` (the model declares no language and the set has several) and `H31` (no word lists for the language) name each rule that did not run. A data rule with `namePattern` and `byLanguage` needs no word list: for a language without a pack it runs on the pattern of that language, else on `pattern`.
+  - Option `messageLanguage` (library, HTTP, MCP) and `--message-language=<tag>` (CLI): the language of the messages of data rules, a tag of at most 35 characters.
+  - `references/naming/*.json` carry a `version`.
+- **Shipped rule set `controls`** with its own layer `controls` and the rule K01 (WARNING, on by default): whoever approves has not performed what the approval secures. In a 1.x model the `role` of a step is its performer, else its lane, identified by its pool and the path of lane names; in 2.x the performer in `assignments`. It lies with the other shipped sets below every rule set; `off: ["controls"]` in a rule set or `layers.controls.enabled: false` in a profile switches it off. A finding on a step without `secures` says that `secures` names the steps when the approval is for others. Hint H32: K01 cannot decide a marked step (no performer, `secures` names nothing or no activity, or only automatic steps are left). Hint H33: the marking declares with `sameRoleAllowed` that a second person of the same role approves. It brings the word list `approvalWords` (`references/rulesets/controls/lang/`), which a language pack of a rule set can change and a data rule can name. In the ontology a rule or layer of a shipped set other than the generator's own carries `set`.
+- **View `lint-sauber`** (one of three new views; twelve ship now): `derivations.joinGateways`, `derivations.mixedGateways` and `layout.collapsedSubPlanes` together, so that `bpmnlint:recommended` reports nothing on the bundled models that the generator causes (class `generator`: 0). It is not an empty report: model findings in deliberate edge-case fixtures stay pinned with a reason (7 in 3 fixtures). One view applies per call; for lanes as well, write a view file with the same keys. Without the view no output changes.
+  - What it costs, against no view, over the 27 fixtures of 4.0.0 that lay out (`node bench/view-metrics.mjs --view=lint-sauber`): sequence-flow length 69 697 → 71 602 px (+2.7 %), area of the node bounding boxes 23 250 → 24 437 thousand px² (+5.1 %), bends 149 → 146, overlap 326 → 331 px; crossings stay 5 in total, but `bpmn-generator-pipeline` gains two while `example-kreditantrag` and `example-rechnungspruefung` lose one each. The main diagram changes only through the added gateways; the sub-planes are further diagrams.
+- **Layout switch `layout.collapsedSubPlanes`** (default `false`; without it no output changes): the content of every collapsed subprocess or transaction with children gets a diagram of its own in the `.bpmn`, at any depth, so bpmn.io and the Camunda Modeler no longer open an empty level on drill-down. CLI `--sub-planes` / `--no-sub-planes`, `collapsedSubPlanes` on `POST /api/v1/generate` and `/api/v1/orchestrate`, on the MCP tools `generate_bpmn` and `orchestrate_bpmn` and on `runPipeline`, or the view key. The main diagram, the SVG and the PNG are the same with and without it. Idea from Jérôme Fenal (jfenal) in #155, rebuilt on the current code.
+  - The diagram checks DI01–DI12 run on each of these diagrams; a finding names the plane (`[BPMNPlane_<id>] …`, the plane's id last in `elements`), an ERROR stops the CLI and `--strict` counts a warning. The hints H16 and H18 look at the main diagram only.
+  - Under bpmnlint the 18 `no-bpmndi` findings of the bundled models go; without it they stay (known limitation).
+  - With it a re-import by either importer gives back `isExpanded` and the colours inside collapsed subprocesses; without it they are still lost (known limitation).
+  - What it costs: about 7 ms per collapsed subprocess (measured on `subprocess-collapsed-children`: 13 ms for the call without it, 15 ms more for two).
+  - Not drawn there, and still only in the XML: a message flow or an association that ends inside a collapsed subprocess, and the data references of a step in one (format 2.1). A note, group or data object inside one is drawn in its diagram, at the bottom and without its line.
+- Tooling: `node bench/bpmnlint-fixtures.mjs --inline-view=<json>` lints the fixtures under a view given as JSON; the pinned findings have a third setting, `lint-sauber`; `--model=<path>` lints a model outside the fixture lists.
+- **Control overview.** The process document (`--doc`) ends with the table `## Kontrollübersicht` when an approval step states a `risk`: control, risk, secured steps, who performs them, who approves, compensating control. Two roles of the same name in one row stand with their path of lanes. Without a `risk` the document is unchanged. `references/fachliches-regelwerk.md` describes how to set `bg:control` in a `.bpmn` file by hand.
+- **Marking an approval.** Input schema 1.4 and format 2.2: an activity may carry `control` (`{ "type": "approval", "secures", "risk", "sameRoleAllowed", "compensatingControl" }`); `compensatingControl` needs `sameRoleAllowed: true`. A `"2.0"` or `"2.1"` model with `control` gets F06, and the F02 text names `"2.2"` as well. On anything but an activity S15 reports the field. `node bpmn/migrate.js` carries it and writes `"2.2"`. The redesign transforms `mergeTasks` and `parallelize` refuse a chain with a marked step, and O04 does not propose one; `mergeTasks` also refuses to remove a step that an approval names in `secures`. Ontology 1.4. In the XML it is `<bg:control>` in `extensionElements`, which both importers read back. A model without `control` gives the same output as before.
+
+### Changed
+
+- **Behaviour change of existing output:** generate (CLI, library, MCP `generate_bpmn` and `orchestrate_bpmn`, HTTP `/generate` and `/orchestrate`) adds hint H34 for a step that looks like an approval by its name and carries no `control` marking; it says how to mark the step and that `secures` names the steps it approves. An automatic step gets none. Validate calls and results with errors do not show it, and `--strict` never fails on it. XML and SVG do not change. Switch it off with `off: ["controls"]` in a rule set or `layers.controls.enabled: false` in a rule profile.
+- Behaviour change of existing output: the outgoing flows of a mixed exclusive or inclusive gateway (several in, several out) now carry their condition and the gateway its default, in the XML and in the SVG (default marker), at the top level and inside subprocesses, as for a gateway with one incoming flow. Before, the label of such a flow was written as its name only, and no default was chosen. Now the label is also the condition (an explicit `condition` still comes first), and when no flow is marked `isDefault` the last one without an authored condition becomes the default; a flow with neither label nor condition that is not the default gets an empty condition, as at any other split. Mark `isDefault` yourself when the last flow is not the right one. No model shipped before has such a gateway, so no existing output hash changes; the new fixture `bibliothek-ausleihe-gemischt` covers it. Idea from Jérôme Fenal (jfenal) in #152, rebuilt on the current code.
+- Behaviour change of existing output: both importers read `isExpanded` and colours from every `BPMNDiagram`, not only the first; an element drawn in two diagrams keeps what the first says. This fixes the loss for files with sub-planes, as bpmn.io writes them for the content of a collapsed sub-process. A file with one diagram imports as before. Without a sub-plane an expanded container inside a collapsed one still comes back without `isExpanded` (known limitation).
+- The prompt of the modeler agent changed by one sentence: in `references/prompt-template.md` the line "Maximum 10 elements per level" now ends with "(A guide for the model; rule P01 reports more than 50 elements per process, 7PMG G7.)". The extraction prompt (`orchestrate` with an LLM, first draft) carries it, the prompts for refining and amending and the chat prompt do not; the models an LLM returns can differ for that reason. No generated output changes for a given Logic-Core.
+- Rule metadata (titles, descriptions, sources, tradeoffs, parameter defaults) now lives in a rule register under `references/rulesets/`; the ontology's rule and layer nodes are derived from it. No output changes.
+- The rule thresholds of `scripts/config.json` (`optimization.*`, `dmn.maxRulesPerTable`, `dmn.maxDrgDepth`) moved into the rule register; `BPMN_CONFIG` still overrides them. The exported `CFG` no longer has these keys. No output changes.
+- The state limit of the workflow-net check is the parameter `maxStates` of WF03 in a rule set; the option `workflowNet.maxStates` still wins. Not settable over HTTP. Without a rule set the limit stays 10 000.
+- The refusal of a view whose `ruleProfile` is found nowhere reads `rule profile or rule set "<name>" not found` (before: `unknown rule profile "<name>"`), since the name may stand for either; the CLI and the library add the folders searched. In an npm install, which has no `rules/`, the note that named rule profiles need a repository checkout follows as before.
+
+### Known limitations
+
+Found in the review before this release. The first concerns a new view; the others are in 4.0.0 as well.
+
+- The view `lint-sauber` does not keep room for data objects and notes: one drawn over a parallel step is still reported by bpmnlint. Add `layout.reserveAttachedSpace` in a view of your own.
+- Inside an expanded subprocess a flow can start or end up to about 20 px beside the diamond of a gateway. Mostly no diagram check reports it. Where the end also lies outside the gateway's box (seen with six or more parallel branches, and in models with loops or empty branches), DI07 stops the generation and the CLI writes no files.
+- `--drill-down` refuses a model whose message flow ends at a step inside an expanded subprocess.
+- The opt-in workflow-net check reports an exclusive gateway with several flows in and several out as a deadlock by mistake.
+- Layout time grows quickly above about 100 nodes: one model of 131 nodes took 16 s (4.0.0: 125 s), and about 50 s with `layout.cycleBreaking: "depth-first"` or `derivations.joinGateways`.
+
+### Fixed
+
+- **A long pool name is no longer repeated in full with every finding.** In a collaboration a finding of one pool starts with `[<pool name>] `, and outside the data rules the name was written whole: a model of 223 KB with a pool name of 200 000 characters and 500 unconnected tasks got 1 504 messages of 301 million characters in all from `validateModel`. The name in the prefix is now cut at 200 characters, the length the data rules cut it at (`poolPrefix` in `scripts/bpmn/pool-prefix.js`); the same model gets 616 359 characters, 200 071 of them the one M10 finding that names the pool.
+  - Where: the findings of the code rules that run per pool (S, M and P), of the workflow-net layer (WF01 to WF03, WF_OR, WF_LIMIT), the net check in `netDiagnostics` (NC), and the hints H01 (derived join), H10 and H11 (event markers), the lane hints of format 2.x (H02 to H06, H08, H19, H20) and the hints of a view that hides steps (H22 to H24). Since 4.0.0.
+  - How: a name of more than 200 characters (UTF-16 units) is cut to its first 200, not inside a character outside the BMP, and gets `…`. What is kept of the name is written as it is. The data rules, new in this version, also write control characters, line and paragraph separators and format characters of the name as `\uXXXX`; so for a pool name with a line break the prefix of a data rule differs from that of the other findings.
+  - A pool name of up to 200 characters reads as before, and no generated file changes. Not cut, because written once per pool or once per model: M10 on the pool's own name, `process "<name>"` in H06 and `pool` on an advisory (at most four per pool).
+- The OMG citations of the validation rules, of `references/fachliches-regelwerk.md`, of `references/omg-compliance.md` and of code comments follow the numbering of BPMN 2.0.2; many followed 2.0. S01, S02 and S11 say that the events they ask for are optional in OMG, S16 and S17 have their rows in the rule table, and a test holds the BPMN clauses of the register and of the tables together. No rule behaves differently; the fingerprint of a rule set changes, because it covers the sources.
+- **Drill-down: an association across the split no longer makes the parent file invalid.** With `--drill-down` (MCP `drillDown`, the library's `generateDiagramSet`), an association between a note, group or data object in the parent and a step or flow inside an expanded subprocess was written with `sourceRef="undefined"` or `targetRef="undefined"`, and one between two elements inside the subprocess was in no diagram at all.
+  - In the parent the association now points at the collapsed subprocess; a second one of the same note into the same subprocess, in the same direction, is left out.
+  - The diagram of a subprocess has the associations whose two ends lie inside it.
+  - An association of a note inside the subprocess to a step outside is in neither diagram, as before; the single diagram shows it.
+
+- The prompts of the modeler agent (`orchestrate` with an LLM) take the names, findings and feedback put into them as text. Before, `$'`, `` $` `` or `$&` in one of them was read as a replacement pattern and copied the template in again (a model of 1 KB gave a prompt of 5.85 MB), and a placeholder such as `{{CURRENT_JSON}}` in a finding was filled in. This fix leaves a prompt without such text as it was; the template itself gained one sentence in this version (see Changed).
+- The hints H10, H11 and H12 quote a `language` tag of more than 35 characters cut. H10 and H11 come once per event, so a model with a very long tag swelled its own answer (300 KB on 400 events gave 121 MB). A shorter tag reads as before.
+- Both importers keep a derived join gateway that someone moved to another lane than that of the node it leads to (or whose node was moved away from it). Before, the join from `joinGateways` was folded away and the move lost without a hint. An untouched file imports as before.
+- **Behaviour change of existing output, only for diagrams where an exclusive gateway has three or more outgoing flows and something is attached to one of the branches:** the first steps of such branches, and the steps right behind them, are aligned in one column each, but only the box of a step was moved. The children of an expanded subprocess stayed behind and lay outside it (DI06), and the CLI then wrote no files; a boundary event or a note was drawn off its step. Such a split is no longer aligned when one of its branches, or a step right behind one, has children, a boundary event, a linked note or a linked data object: its steps stay where the layout puts them. The view key `layout.reserveAttachedSpace` already did this; its output does not change.
+  - No bundled example changes (every pinned output hash is the same). Over 900 generated models 144 change, all with such a split: children outside their subprocess (DI06) 389 to 103, nodes outside their pool (DI03) 40 to 28, models with an error in the diagram check 113 to 94, sequence-flow crossings 1 347 to 1 240, bends 10 256 to 10 022.
+  - What it costs: the branches of such a split can start at slightly different x positions, also when the step that carries something would not have moved itself.
+  - A split with nothing attached is still aligned, but only where that does no harm (next entry). The errors that remain in those 900 models have another cause, which the entry on artifacts below fixes.
+- **Behaviour change of existing output, only for diagrams where the branches behind an exclusive gateway with three or more outgoing flows have different lengths:** the first steps of the branches, and the steps right behind them, are drawn in one column each. With branches of different lengths this put steps on top of each other (DI12), outside their pool (DI03), or to the right of the step they lead to. Now a split is aligned only when afterwards no step lies on another one, every step is in its pool and no flow between two steps has turned round; otherwise all its steps stay where the layout puts them. New example `rueckgabe-drei-wege`.
+  - No bundled example changes (every pinned output hash is the same). Over 900 generated models with such splits 107 change, all with one of these faults before: steps on top of each other (DI12) 102 to 0, nodes outside their pool (DI03) 88 to 79, flows through a foreign shape (DI11) 99 to 59, forward flows that run to the left 137 to 27, crossings 1 811 to 1 699, bends 11 728 to 11 481. Over 900 other models 8 change. No model gets an additional error in the diagram check.
+  - What it costs: the branches of such a split start at different x positions.
+  - Not fixed: a split that passes the check can still put a step above or below the step it leads to, in the same column. When a third step lies between them, the flow runs through it (DI11, one of the 900 models).
+- **Behaviour change of existing output, only for diagrams where a note, data object, data store or group reached beyond its expanded subprocess (DI06) or its pool (DI03):** such an artifact is centred under its step, and near a border it could be wider than the room beside it. The diagram check then reported an error and the CLI wrote no files. Now the diagram is laid out again with the missing room in that subprocess, and a pool with lanes gets wider to the right; the artifact stays under its step. An artifact that a subprocess declares but that is linked to a step outside it is now placed at the bottom of its subprocess, with free-standing ones, if it would not lie inside below that step. A subprocess that holds only artifacts gets as high as they need.
+  - No bundled example changes (every pinned output hash is the same). Over 900 generated models exactly the 94 with this error change, and none has an error afterwards (DI06 103 to 0, DI03 28 to 0). Over 900 others, among them format 2.x models and other layout options, 122 change and 116 of these have no error afterwards. None of the 1 800 gets a finding it did not have.
+  - What it costs: in the changed diagrams the area grows by 2 to 3 % and the sequence flows get about 1 % longer; in crowded ones more labels find no free place (H18), mostly those of boundary events; a diagram with this error in a subprocess is laid out again once or twice; if no further layout leaves fewer errors of this kind, the first one is drawn (four runs at most). In a second comparison, with crowded models, one flow now runs through a step (DI11) in 4 of 2 070; all four failed before as well.
+  - Not fixed: an artifact can still lie on a neighbouring step or flow, as before.
+- **Behaviour change of existing output, only for models with a note, data object, data store or group inside a collapsed subprocess:** such an artifact has no shape in the drawing, but it still got a place. The SVG was larger than needed, and the diagram check could report the place as outside the pool (DI03) or outside the expanded subprocess that holds the collapsed one (DI06); the CLI then wrote no files. Now it takes no place, like the steps beside it, and `layout.reserveAttachedSpace` keeps no room for it. It stays in the XML. No pinned output hash changes.
+- **Behaviour change of existing output, only for models with a note or group inside a subprocess, expanded or collapsed:** it stood before the sequence flows of the subprocess in the XML, where the BPMN schema does not allow it, so a file that was checked against `BPMN20.xsd` was invalid (bpmn.io and both importers read it all the same). Now it follows them, as at the top level of a process. Only the order of the elements in the XML changes, not the drawing. No pinned output hash changes.
+- **Behaviour change of existing output (only with the workflow-net layer on, as in `rules/strict-profile.json`):** a state search that stops at its limit no longer reports WF01 "dead transitions". The search had not reached the transitions it named (typically the join and the end of a wide parallel stage), so the warning was false and failed `--strict` with the strict profile. A stopped search now reports the information `WF_LIMIT` (`Workflow-net analysis stopped after <n> states: liveness (WF01) and reachability of the end (WF03) are not fully checked.`; code `WF_LIMIT`, severity `INFO` in `findings`) and `metrics.workflowNet[<process>].truncated` stays `true`. A deadlock, an improper completion or an unsafe place found before the stop is still reported. `runPipeline` drops rule infos as before, so on the generate path the stop shows only in `metrics.workflowNet` (the CLI prints a line for it, see Added). `metrics.workflowNet[<process>].deadTransitions` is `null` after a stopped search instead of counting the transitions not reached yet. The default profile does not run the layer and is unaffected. Of the 114 bundled models, two reach the limit under the strict profile: `tests/fixtures/negative/duplicate-ids-across-containers.json` gains the `WF_LIMIT` information only, and `references/review-set/all_activity_types.bpmn` reports `WF_LIMIT` instead of a WF01 naming 61 transitions. A complete search of that model (98 340 states, `maxStates: 100000`) finds 17 of them really dead, and three deadlocks the stopped search had not reached: raise the limit to see them (library option only).
+- **Behaviour change of existing output, only for format 2.1:** a step with data references (`dataAccess`) two or more subprocesses deep was drawn as wide as the row of its references, about 308 instead of 100 px with three of them, and could cover the step after it (DI09, DI12). It now has its own size at every depth, as it already had in the outer two levels. No bundled example has such a step, so no pinned output hash changes.
+- The workflow-net search takes its queue through a head index instead of `Array#shift`, cutting off the processed part once it exceeds 65 536 states and half the queue: the same order and results, amortised constant time per state, and the processed states do not stay in memory (measured: 59 053 states as before, 177 151 states in 6.0 s instead of 9.5 s).
+- **Behaviour change of existing output:** S05 also reports a deadlock through a boundary event of the host. An interrupting event is an exclusive choice between the normal exit of its host and its own path; when both feed one AND-join, the join never receives all its tokens, and generation now stops with an ERROR instead of passing the default profile (only WF03 in the opt-in workflow-net layer saw it). A non-interrupting event is reported when its path feeds the join beside the host exit, because the join then waits for an event that may never fire; a path ending in its own end event is not reported. The rule forms one branch for the host and one per event, each taking all of its outgoing flows, so an activity with several outgoing flows (an implicit AND fork) is not mistaken for a choice. Compensation boundary events are skipped. Known limits, left to WF03: a path that escapes an enclosing AND block and nested scopes (an expanded subProcess is not looked into). No bundled model is affected (scan of 114 models); the XOR and inclusive checks behave as before.
+- **Behaviour change of existing output, only for flows that would otherwise end through a shape or along an outline:** the routing of sequence flows in wide parallel stages. No bundled example changes (every pinned output hash is the same).
+  - Moving a gateway end onto a vertex of the diamond (`layout.gatewayTips`) no longer takes a route that enters a task, event or gateway the flow was clear of (DI11). Which ends sit on a vertex therefore changes in such a diagram: an end that could reach its vertex only that way takes another route or vertex, or keeps its dock on the edge of the diamond, and other ends of the same gateway can be assigned differently.
+  - A flow that still runs along an outline or through a shape once every other routing pass is done (DI08, DI09, DI11) gets a second search. Artifacts are a cost there instead of an obstacle (a text annotation right under a boundary event used to block its flow's only way out), two more crossings are allowed, and a route is taken only when it has fewer findings than the current one. Part of `layout.foreignShapeRepair`; `false` switches it off with the rest of that repair.
+  - In a very wide stage the search grid can exceed `layout.orthogonalRouterMaxGridPoints` (4 000). The second search then tries once more with four times the limit when it finds nothing within it, which clears a flow that started along the lower side of a split with twelve branches, and the flows drawn through a column of gateways in the lane view of a ten-route stage. Both stuck-end passes now also follow a changed `orthogonalRouterMaxGridPoints`; before, they always used 4 000.
+  - What it costs: a repaired flow can be longer, cross more flows or run close beside another line, and the hints about labels crossed by a flow (H18) can increase on a repaired diagram (of nine measured stages one went from 12 to 16, six went down, two stayed the same). A few findings stay where a boundary event has no free way out.
+- The obstacle-aware router tests each step of its search grid once instead of once per direction it is reached from. Same routes. With the larger grid above included, the widest measured stages take a third to a half of the time they took before (ten routes in the lane view: 82 s to 36 s).
+- Docs: P01 threshold is 50 elements (7PMG G7), not 30; M02, P02 and P03 sources now match the code.
+- P01–P03 read their threshold with `??` instead of `||`; a threshold of 0 no longer falls back to the default. A rule profile cannot carry a threshold, so no existing output changes.
+- **Behaviour change of existing output, only for profiles that switched O rules off:** switching off O01–O04 (rule profile or rule set) now drops their advisories; before, they were still listed. `metrics.optimization` stays.
+- A rule set switches SC01–SC06 and sets their severity in `runScenarioPipeline` (option `rules`, a name with `rulesDirs`), and WF_OR and WF_LIMIT in the workflow-net check. Switching WF_LIMIT off removes the finding only: `metrics.workflowNet[<process>].truncated` still says that the search stopped.
+
+### Security
+
+- **Ids that are also names of JavaScript's object prototype** (`constructor`, `toString`, `__proto__`). A model with such an id could stop the generator with an error (HTTP 500), lose the element on import, or, with `__proto__`, write into an object the whole process shares: an HTTP or MCP server then failed on every further request until it was restarted, and a decision model with such a node id ran without end. 4.0.0 is affected too; update a server that takes models from others. Every map keyed by input is now an object without a prototype (`scripts/shared/id-map.js`), also the id table of the moddle readers, so these ids work like any other, `__proto__` included, in the library, on the CLI, over HTTP and over MCP. Catalogue ids start with a letter as before, so the schema refuses `__proto__` there. Output and JSON do not change. For library callers: the maps of a result that are keyed by ids (`coordMap.coords` and the others there, `metrics.workflowNet`, `subProcesses`, `coordMap` of a DMN diagram, `cycleUseCounts`, `sinkTokens`) no longer have methods such as `hasOwnProperty`; use `Object.hasOwn(map, id)`.
+- Lockfile: `hono` 4.13.21 → 4.13.27, for a low advisory in its AWS Lambda adapters (fixed in 4.13.26). It reaches the tree through the MCP SDK (shipped); the generator does not use those adapters. No source change.
+
+## [4.0.0] - 2026-12-10
+
+The final release of 4.0.0, after two release candidates, published as a GitHub release (not on npm). Coming
+from 3.6.0, read "Migrating from 3.6.0" (rc.1) and "Changes from rc.1 to watch for" (rc.2) first, then the list
+below; coming from rc.2, the list below is enough. New since rc.2: views (nine ship, `--view`), the model
+formats 2.0 and 2.1 (an actor catalogue, lanes formed from assignments, systems, data objects and data stores),
+`node bpmn/migrate.js` from 1.x to 2.x, the responsibility matrix and the data access table (`--tables`), an
+optional `language` of a model for the naming rules, the event markers and the hyphenation of labels, a PNG
+preview (`--png`), the hints in `validation.hints` and the diagram check DI12. The default output changes as
+well: of the 26 top-level test fixtures that rc.2 also generates, every `.bpmn` differs from rc.2's and 21 of
+the 26 SVGs do.
+
+### Changes from rc.2 to watch for
+
+Measured over `tests/fixtures/*.json` with `runPipeline(lc, {})`, rc.2 (with its own lockfile) against this
+release: 26 of 26 `.bpmn` files differ, 13 of them in the process XML beyond the new process name, and 21 SVGs.
+
+- **Diagram output without any option, and the way back.**
+  - Sequence flows at a gateway dock on the diamond's vertices, in every model with a gateway. Way back:
+    `{ "layout": { "gatewayTips": false } }` in `scripts/config.json` or in a file named by `BPMN_CONFIG`, or
+    `runPipeline(lc, { gatewayTips: false })`. There is no CLI flag, view key, HTTP or MCP option for it.
+  - A message flow to or from a participant (a black-box pool, or an expanded pool as the endpoint) docks
+    level with its other end, not at the middle of the band. Way back: `--view=centered-ports` (also as
+    `view` over MCP and HTTP), `runPipeline(lc, { alignParticipantPorts: false })`, or
+    `"alignParticipantPorts": false` under `layout` in `scripts/config.json`, a `BPMN_CONFIG` file or a view
+    of your own.
+  - A message-flow label that another message flow runs as close to as its own moves beside its own flow.
+    Way back: `"messageFlowLabelForeignClearancePx": 0` under `layout` (config file only).
+  - An event or gateway label that a foreign flow crosses moves off it, and an edge label keeps
+    `layout.edgeLabelGap` from its whole route. No switch of their own: `layout.nodeLabelsAvoidFlows: false`
+    switches the whole label avoidance off, the part rc.2 had included.
+  - Line breaking: a word that fits its line is no longer cut inside, and a soft hyphen measures zero width.
+    No switch. Only a label rc.2 cut inside a word or broke at a soft hyphen changes.
+  - The `BPMNLabel` bounds of event, gateway, data and flow labels are wider (same centre), so bpmn.io breaks
+    the lines as the SVG does. XML only, no switch.
+  - Models of a particular shape: nested lanes of a 1.x model are drawn, a boundary event's flow is routed
+    round the shapes after its host, a join gateway no longer lands under the task after it. No switch.
+  - With `gatewayTips` and `alignParticipantPorts` off and `messageFlowLabelForeignClearancePx` at 0, 23 of
+    the 26 SVGs equal rc.2's; the `.bpmn` files still all differ (label bounds, process name). No setting
+    gives rc.2's bytes back, and `--view=centered-ports` takes back the docking only.
+- **The process XML** (the semantics of the Logic-Core are unchanged):
+  - Every `bpmn:process` with a name carries it as `name` (the top-level `name` of a single process, the
+    `name` of an expanded pool); before, only the participant had it.
+  - `gatewayDirection` follows the flow counts: a join is `Converging` even without `has_join` (seven 1.x
+    fixtures). A gateway's lone outgoing flow without `condition` or `label` gets no empty
+    `<bpmn:conditionExpression>`.
+  - A flow node inside a subprocess carries `<bpmn:incoming>` and `<bpmn:outgoing>` (nine 1.x fixtures), and a
+    message, error, signal or escalation event inside a subprocess gets its derived top-level definition.
+  - Without explicit `definitions`, `Message`, `Error`, `Signal` and `Escalation` are derived from events only,
+    not from a task's name, so every derived definition is referenced.
+  - An association between two elements inside a subprocess is written; before, it was dropped and its
+    BPMNEdge pointed at `undefined`.
+  - An end event named "… beendet" is no longer a terminate end event in a model without `language`. Set
+    `"marker": "terminate"` where a model relied on the word.
+  - The diagram interchange changes with the layout changes above.
+- **Import.** Both importers read native data input and output associations as directed associations (1.x
+  too) and the associations inside subprocesses, which rc.2 dropped, and name a process after its participant
+  first, then the process's own name, then its id. A join now written `Converging` comes back with
+  `has_join: true`.
+- **`--strict`.**
+  - New and blocking: DI12, two flow nodes of one container drawn on top of each other (WARNING, so the CLI
+    stops on it under `--strict` like DI08–DI11).
+  - Looser: a link throw and catch event pair with the same link name on one level passes (rc.2 reported the
+    catch event as dead and the throw event as open). Two link catch events with the same link name on one
+    level still fail `--strict`, now with S04's own message for it. A boundary event's flow that ran through
+    the shapes after its host (DI11) is routed round them. In the new format 2.x, a DI05 no participant
+    order avoids does not count (hint H15).
+- **Command line.** The CLIs `bpmn/pipeline.js`, `dmn/pipeline.js`, `dmn/import.js` and `scenarios/pipeline.js`
+  refuse an unknown flag with exit 2 before reading or writing anything (rc.2 ignored it, so `--strcit` ran
+  without the check); `-h` and `--help` print the usage and exit 0 (rc.2: exit 1). A bare `--` ends the
+  options.
+- **Responses.**
+  - Every generate result (CLI, `runPipeline`, MCP `generate_bpmn` and `orchestrate_bpmn`, HTTP
+    `/api/v1/generate` and `/api/v1/orchestrate`) has `validation.hints`, an array. A 1.x model without a
+    view can have entries: H16 (a word cut inside), H17 (a message catcher without a message flow), H18 (a
+    label in the way) and H25 (an ad-hoc or multiple marker the XML cannot carry); 8 of the 26 fixtures get
+    at least one. Hints never fail `--strict` or a request. The validate calls have no hints.
+  - MCP `generate_bpmn` accepts `'tables'` in `include` (a `schema_error` for a 1.x model). HTTP
+    `/api/v1/generate` reads the body fields `view` and `tables`, which rc.2 ignored: an invalid view is
+    `400 view_error`, a `tables` on a 1.x model or of the wrong shape `400 schema_error`.
+  - `/api/v1/chat` takes only `{ role: "user" | "assistant", content: <string> }` messages, at most 50 of at
+    most 20 000 characters; anything else is `400`. Its `readyToGenerate` is `true` only for the boolean
+    `true`.
+- **Operations.**
+  - The HTTP server listens on `127.0.0.1` by default. rc.2 called `server.listen(PORT)` without an address,
+    so Node bound it to every interface and a server started on a workstation was reachable from the
+    network. The environment variable `HOST` names another address: `HOST=0.0.0.0` (every IPv4 interface)
+    for a container behind a published port or a reverse proxy on another host. **A deployment that reached
+    the server from outside needs `HOST` set now**, or clients get "connection refused". On start it logs
+    the bound address (`BPMN Generator HTTP API listening on http://127.0.0.1:3000`).
+  - The MCP SDK is `^1.32.2`, and `npm install` also fetches the optional `@resvg/resvg-wasm` for `--png`
+    (`npm install --omit=optional` leaves it out).
+
+### Added
+
+- **Hint H25: the `.bpmn` cannot carry an ad-hoc marker or a multiple event marker, and now says so (#87, #99).**
+  A subprocess (or other activity) with `isAdHoc: true` is drawn with the ad-hoc tilde in the SVG but written as a
+  plain `bpmn:subProcess`; an event with the marker `multiple` or `parallelMultiple` is drawn with the pentagon or
+  plus but written without an event definition. BPMN editors show neither, and a re-import loses both. Until now
+  this passed `--strict` without a word; the rc.1 release notes listed it as a known limitation only. Every generate
+  run (CLI, `runPipeline`, MCP `generate_bpmn` and `orchestrate_bpmn`, HTTP `/api/v1/generate` and
+  `/api/v1/orchestrate`) now adds one **H25** per such element, at any depth, as the last hints in
+  `validation.hints` (`elements` is `[id]`; an element with both features gets one hint). A child of a collapsed
+  subprocess is reported too, since the XML loses its feature as well, but no diagram draws it (the SVG draws the
+  children of an expanded subprocess only), so its message says that instead of naming the SVG. It is a hint: it never
+  fails `--strict` or a request, and the validate calls carry no hints as before. The features are read from the
+  metadata that already records the loss, not from a list of their own: the `types.js` node rows with
+  `roundTrip: 'none'` (without `extensions`, which the importer fills and nothing draws) and the ontology's event
+  markers of status `lossy`. The serialisation itself is not implemented yet. **The default `validation.hints`
+  changes** for every model that uses one of these features (the CLI prints an `ℹ [H25]` line per element); the
+  BPMN XML, the SVG, the PNG and the layout are byte-identical. The registry has 59 codes and the hint pattern of
+  `references/api-schema.json` is `^H(0[1-9]|1[0-9]|2[0-5])$`. `references/logic-core-schema.md` says at `marker`,
+  `isAdHoc` and the marker tables that these features are drawn only.
+
+- **Tooling: a visual diff of the layout output for review.** `scripts/bench/visual-diff.mjs` emits every fixture × mode of
+  the hash bench (plus the shipped defaults and the v2 pairs) from any checkout, then compares two such runs: BPMN-DI
+  changes per element (moves relative to a global shift, bends, labels), layout-metric deltas, an overlay PNG and
+  enlarged crops of the changed regions, as `index.html`, `summary.md` and `summary.json`. Bench only, not shipped.
+
+- **The generated fixtures are linted with bpmnlint in the test suite.** `scripts/bench/bpmnlint-fixtures.mjs`
+  generates every top-level fixture and every `tests/fixtures-v2` model and checks the XML with `bpmnlint`
+  (`bpmnlint:recommended`, no plugin; a new dev dependency pinned to exactly 12.2.0, not shipped), without a view
+  and under the view `explicit-joins`. The known findings are pinned per fixture, rule and element in
+  `tests/bench/bpmnlint-known-findings.json`, each with a reason and a class: `model` (the fixture models it that
+  way) or `generator` (caused by the generator, to be fixed). The test fails on a new finding and on a pinned
+  finding that no longer occurs. Pinned now: 14 errors and 22 warnings without a view, 14 errors and 1 warning
+  under `explicit-joins`; all 14 errors sit in two fixtures about subprocesses (`subprocess-collapsed-children`,
+  `subprocess-merge-fanout`). No output changes. Idea from Jérôme Fenal (jfenal).
+
+- **The view `explicit-joins` reaches into subprocesses.** `derivations.joinGateways` now also puts a join gateway in
+  front of a child of a subprocess that two or more sequence flows enter, in expanded and collapsed subprocesses at
+  every nesting level; the gateway and its onward flow become children of the same subprocess. Everything else is as
+  at the top level: both carry `<bg:derived>`, each gateway is reported as `H01`, both importers remove an untouched
+  one again (one a person changed or attached a text annotation to stays), an event behind an event-based gateway
+  gets none, and the caller's model is not changed. In a collapsed subprocess the gateway and its flow are in the
+  XML only, without a shape, like every child there. Without the
+  view the output is byte-identical. Over the fixtures the view derives 17 gateways in 13 fixtures, two of them
+  inside a subprocess (`example-onboarding`, `subprocess-child-fidelity`), and leaves no bpmnlint `fake-join`
+  warning. Idea from Jérôme Fenal (jfenal).
+
+- **Hyphenation of labels by the model's language, in the SVG and PNG.** A model with `language`
+  `de` or `en` (any region, `de-AT`) gives each word that cannot fit its box break points (in task and collapsed
+  subprocess text, event, gateway, data object, data store, group, flow label and text annotation texts; lane, pool
+  and expanded subprocess titles break between words but get no hyphenation points) from a
+  small German or English rule set (not a dictionary: some compound joints before a vowel are
+  wrong; on neutral compound lists 8 of 203 German and 6 of 69 English words have at least one
+  wrong point) and draws a hyphen where the word breaks. A label keeps its authored text, drawn
+  as without a language, when the break points would not cut fewer words or would leave an added
+  soft hyphen inside a drawn line; a word the break points cannot save is still cut, and H16 names
+  it. The names in the `.bpmn` stay exactly as written (no soft hyphen
+  is added) and H17 quotes the original names. An author's soft hyphen still wins, with or without
+  a language. See `references/modeling-guide.md`, "Long compound names".
+
+- **Hiding steps in a view (format 2.x).** A view may carry `hide`, which leaves steps out of the
+  diagram without changing the model, its rule verdict or its tables. Three selectors, a union:
+  `automatic: true` (every automatic task without a performer, the steps of H03), `types` (a list of
+  activity or intermediate event types) and `steps` (ids). A hidden step is bridged: the flows entering
+  it keep their id, label and condition and now end at its successor, and the flow leaving it is
+  dropped. A step the flow cannot do without (a start, end, boundary or link event, a gateway, a
+  subprocess, a step with several leaving flows, and the other cases listed in
+  `references/logic-core-schema.md`, "Hiding steps") stays visible with hint **H22**; a message flow
+  of a hidden step moves to its pool and a text annotation left with no step is left out, both with
+  hint **H23**; a gateway whose branches all lead to one step after hiding stays drawn with hint
+  **H24**. A step without a name is named by its id in H22 and H24 (`Step "<id>" stays visible: …`,
+  `Gateway "<id>" stays drawn: …`). A moved message flow between two participants docks between the
+  drawn steps its hidden step lay between, the flows that share those steps spread evenly over that span
+  (or one label width apart when it is too narrow), in the same column on both participants; one whose
+  other end is a drawn step docks level with that step. A view with `hide` on a format 1.x model is
+  refused (`view_error`, ending with `translate it with node bpmn/migrate.js`). `validate_bpmn` and HTTP
+  `/validate` check such a view and derive nothing from it, as for every view.
+- **The shipped view `ueberblick`**: lanes per performer (as `rollen`) with the automatic steps hidden.
+  On a format 1.x model it is refused with the text about lanes formed from assignments, as `rollen` is.
+- **A reduced diagram says so.** `bpmn:definitions` carries `bg:reduced="true"` when a view hid
+  steps, each hidden step is named by `<bg:hidden ref="<id>"/>` in the `extensionElements` of its
+  process, and each flow that skips hidden steps carries `<bg:derived>bridgedFlow</bg:derived>`. An
+  import of such a diagram gives notice **N02** after N01 on every surface (CLI stderr, MCP second
+  text block, HTTP `notices`); the import still succeeds. Treat the diagram as read-only and save it as
+  `<process>.<view>.bpmn`, so it is never taken for the process's source file.
+- **MCP takes inline view objects.** `view` on `generate_bpmn`, `validate_bpmn` and
+  `orchestrate_bpmn` is a shipped view name or a view object (a `ruleProfile` inside it is refused;
+  give the profile in the tool argument), so a view that hides steps by id can be written for one model.
+  A value that is neither a string nor an object is refused.
+
+- **Responsibility matrix and data access table (format 2.x).** A format 2.x model and its catalogue give
+  two read-only tables beside the diagram: the responsibility matrix (steps by actors at the level
+  `role` or `unit`, each cell the assignment types of the scheme) and the data access table (steps by
+  data items, each cell read, write or not recorded). Ask for them per call, independent of the view:
+  CLI `--tables[=role|unit]` (writes `<output>.tables.md`), MCP `generate_bpmn` with `include: ['tables']`
+  and `matrixBy`, HTTP `/api/v1/generate` with `tables: { by }`, and the library functions `buildTables`
+  and `formatTablesMarkdown` (`scripts/bpmn/tables.js`, also exported by `pipeline.js`). The MCP and
+  HTTP responses get the key `tables` (structure plus `markdown`) as their last key whenever a diagram
+  exists (HTTP: also with status `diagram_error`). The tables are never read back, never written into the XML and never edited; a call
+  that does not ask for them gets no `tables` key. A 1.x model that asks for them is refused: over MCP a
+  `schema_error` with one entry at `/include` (`tables apply to format 2.x models only`), over HTTP a
+  `400 schema_error` at `/tables`, as for a `tables` that is not an object `{ by? }` with `by` `role` or
+  `unit`, or `tables: null`. Rows follow the topological order of the
+  sequence flows (the diagram from left to right), see `references/logic-core-schema.md` (Tables) and
+  `docs/roles-and-systems.md` section 8. The words of the Markdown come from
+  `scripts/config.json` under `tables` and follow the model's `language`: `de` (and every `de-…` tag)
+  gives German, with the data access letters `L` (lesen) and `S` (schreiben); anything else or no
+  `language` gives English. The structure names the choice as `locale`. An automatic task without a performer (the steps of H03) is
+  marked: `automatic: true` on its matrix row (with `system` when the task records one) and
+  `Step (automatic)` or `Step (automatic, System)` in the Markdown, so it is told apart from a missing
+  performer.
+- **The responsibility scheme `raci` ships** beside `demi` (`references/schemes/raci-scheme.json`):
+  `R` Responsible (the performer), `A` Accountable (at most one per node, needs an `R`), `C` Consulted
+  (needs an `R`) and `I` Informed. Name it with `"scheme": "raci"` in the catalogue. An unknown scheme is
+  `[C06] responsibility scheme "<name>" is unknown (shipped: demi, raci)`.
+- **Count rules on a scheme type.** A type of a responsibility scheme may carry `max` (at most this many
+  assignments of the type on one node) and `requires` (a node with the type also has one of these
+  types). C06 refuses a rule that names an unknown type or the type itself, and `max` above 1 on the
+  performs type.
+- **C09, a broken count rule as information.** A node whose assignments break `max` or `requires` gives
+  `[C09] step "<name>" (<id>): type "<k>" occurs <n> times; scheme "<scheme>" allows at most <max>` or
+  `[C09] step "<name>" (<id>): type "<k>" needs "<r>" on the same step (scheme "<scheme>")` (several keys:
+  `needs one of "<r1>", "<r2>"`; a step without a name reads `step "<id>"`). Activities only, in model order.
+  An automatic step without a performer (the steps of H03) does not report a `requires` that only the
+  performer type meets, such as `C` needs `R` under `raci`; `max` still applies. It is never an error and never
+  fails `--strict`: a generate result that has a diagram lists the lines first in `validation.infos`
+  and last in `validation.findings` (severity `INFO`); `validateModel`, `validate_bpmn`,
+  `/api/v1/validate` and the orchestrator's `compliance` list them first in `infos` and `findings`,
+  also beside rule errors; a generate result blocked by errors has none. The CLI prints `ℹ [C09] …`,
+  and the tables end with a `Checks` section that lists them. A scheme without count rules (such as
+  `demi`) gives none, so its output is unchanged.
+- **Views.** A view is a small named JSON file under `views/`, outside the model, that decides how
+  a model is processed: its rule profile, layout switches and derivations. The model is not
+  changed. Nine views ship (`aligned-ports`, `centered-ports`, `default`, `einheiten`, `explicit-joins`,
+  `organigramm`, `rollen`, `systeme`, `ueberblick`); `default` derives nothing. Choose one with
+  `--view=<name|path>` or `--view <name|path>` (CLI), `view` (a name or an inline object on MCP
+  `generate_bpmn`, `validate_bpmn` and `orchestrate_bpmn`; an inline object on HTTP `/api/v1/generate`,
+  `/api/v1/validate` and `/api/v1/orchestrate`) or `runPipeline(lc, { view })`, which takes a path or an
+  object. An explicit option of the call wins over the view, which wins over `scripts/config.json`. The
+  skill bundle carries `views/`, so a view name works there too.
+- **Join-gateway derivation.** With `derivations.joinGateways`, the output gets an explicit exclusive
+  join gateway in front of every node with two or more incoming flows (not in front of an event an
+  event-based gateway leads to). The gateway and its onward
+  flow are marked in the XML (`<bg:derived>joinGateway</bg:derived>` and
+  `<bg:derived>joinGatewayFlow</bg:derived>`). Import removes a derived gateway that nobody changed
+  again, through both importers (`import_bpmn` and `/api/v1/import`); a gateway edited in a modeler
+  stays, and so does one whose removal would change the process (its onward flow re-pointed at a
+  gateway or a missing element, no incoming flow). Each derived gateway is reported as hint `H01`
+  in `validation.hints` with `elements: [gatewayId, targetId, flowId]`; hints never fail `--strict`. For every example model, the `explicit-joins`
+  diagram imports to the same model as the default one. Not covered yet: splitting mixed gateways, and
+  layout parameters per view.
+
+- **Format 2.0: catalogue and lane views.** A model with `"$schemaVersion": "2.0"` has no
+  lanes. Its steps carry `assignments` (a type of the DEMI responsibility scheme, `D` for the performer, and an
+  actor id) that point into an actor catalogue, passed with `--catalog <path>`, named by the model's `"catalog"`
+  field, or given as an object to `runPipeline(model, { catalog })`. The view decides the lanes: `rollen` (one
+  lane per performer, also the default for 2.0) and `einheiten` (one lane per unit of the performer). Steps
+  without a performer go to the placeholder lane `(nicht zugeordnet)`, unit-less performers to
+  `(Einheit nicht erhoben)`. An event takes every assignment type of the scheme, so an end event can name who is
+  informed when it is reached (`{ "type": "I", "actor": … }`); a gateway carries only the performer type
+  (`[C05] gateway "<id>": only the performer type "<p>" is allowed, not "<k>"`), and a node has at most one
+  performer (C04), who decides the lane; an event with assignments gets a row in the responsibility matrix.
+  Hints H02–H06 and H08 go to `validation.hints` and never fail
+  `--strict`; a process with assignments but no performer gets H06 `No performer in process "<name>": no
+  lanes.`, one without any assignment `No assignments in process "<name>": no lanes.`. The XML
+  keeps the assignments (`bg:assignment`), the formed lanes (`bg:derived`) and the origin (`bg:modelVersion`,
+  `bg:view`, `bg:catalog` with a SHA-256 fingerprint of the catalogue). The importers read such a diagram, report
+  that it was generated from a 2.0 model and return a 1.x model. A lanes view on a 1.x model is a view error.
+  The rules are in `references/logic-core-schema.md`, section Format 2.0.
+  - Known limitations: redesign and the scenario pipeline refuse 2.0 (F03). On the CLI `--optimize`,
+    `--mode=soll`, `--dot` and `--drill-down` refuse it; `--doc` works. 2.0 output has no
+    `bpmn:performer`. The other entry points are listed under the continued entry below.
+
+- **Format 2.0 (continued): organigram, replacement and every generate surface.** A unit (and an
+  actor without `kind`) may carry `partOf`, the parent unit; roles do not (a role's unit is `unit`). A
+  cycle is error C07, once per cycle. An actor without `kind` that another actor names as `unit` or
+  `partOf`, or that has a `partOf` of its own, counts as a unit, so a unit view keys such a performer on
+  itself; one with a `partOf` of its own nests under its parent. The view's `lanes` also takes the object `{ "by": "unit", "level"?, "nested"? }`
+  (the view schema stays `1.0`): `level` (1–16) counts from the top, 1 being a unit without `partOf`, and
+  a unit shallower than the level keeps its own lane; `nested` draws every unit of a chain as child lanes
+  along the organigram, a unit with sub-units and steps of its own holding them in the child lane
+  `L.<process>.<unit>._own`, placeholders as top-level lanes after the tree. The shipped view
+  `organigramm` is `{ "by": "unit", "nested": true }`. A process file's `actors` beside a catalogue replace
+  the entry of the same id in place and add new ids, hint H09 per replaced entry; a `scheme` beside a
+  catalogue is C13; the `bg:catalog` fingerprint is over the effective catalogue. The entry points: the
+  library functions `validateModel` and `orchestrate`, MCP `generate_bpmn`, `validate_bpmn` and
+  `orchestrate_bpmn` (an embedded `catalog` object) and HTTP `/generate`, `/validate` and `/orchestrate`
+  (a body `catalog` object) read 2.0 now; a path is never read, `/import` is unchanged, and `validate`
+  does not report C10, which depends on the view. `orchestrate` skips the Modeler's refine and amend
+  steps for a 2.0 model (history `skipped: 'format 2.0'`); `optimize` and `soll` are F04, and so is drill-down (library and MCP; HTTP has no drill-down parameter).
+  `node orchestrator.js --input` reads a 2.0 model's catalogue as `node bpmn/pipeline.js` does: `--catalog <path>`,
+  else the model's `catalog` field relative to the model file; with a 1.x model the flag is refused.
+  Redesign and the scenario pipeline still refuse 2.0 (F03). The 2.0 entry points change nothing for a 1.x model.
+  Rules: `references/logic-core-schema.md`, section Format 2.0.
+- **Message codes for format 2.x.** The messages of the 2.0-specific path (catalogue, format, lane formation, import
+  notice) carry a code from one registry (`scripts/shared/message-codes.js`): a string leads with `[<code>] `, an object
+  has `code`. Rule messages keep their text; their rule id is only the `code` in `validation.findings`. New codes: C07 (units nest in a cycle), C11–C13
+  (catalogue unreadable, refused, wrong source), H09 (see the organigram entry), F01–F05 (format, entry points, options, `decisions`), N01 (import
+  notice). `validation.findings` (`{ code, severity, message }`) appears on 2.x runs only; import `notices` are
+  `[{ code, message }]` and MCP `import_bpmn` sends them as a JSON second block; HTTP error bodies gain `code`,
+  `CatalogRejectedError` `messageCode`. The codes add nothing to a response for a 1.x model. Table: `references/api-reference.md`, "Message codes".
+- **Views `aligned-ports` and `centered-ports`.** `views/aligned-ports-view.json` sets
+  `layout.alignParticipantPorts: true`, which is the default now (see Changed), so its diagram equals a call
+  without a view; it stays as a compatibility alias. `views/centered-ports-view.json` sets it to `false`: a
+  message flow to or from a participant docks at the middle of the participant's band, as in rc.2.
+
+- **Language-aware naming rules (`de`, `en`).** A model may declare the language of its labels in
+  the optional top-level field `language`, a language tag with a lowercase primary subtag
+  (`"de"`, `"en-GB"`; both input formats). Ontology version 1.3; both `$schemaVersion` defaults
+  follow (1.0–1.2 documents stay valid). The XML carries it as `bg:language` on
+  `bpmn:definitions`, both importers read it back, and drill-down child diagrams, `refine` and
+  `amend` keep it. A model without the field, or with a value that is no tag, keeps the naming checks
+  of rc.2: M01 is the legacy `Objekt+Verb` heuristic, no naming file is read, M05 and M06 stay silent,
+  and no language hint (H10 to H14) appears; other hints such as H16, H18 and H25 still can (see
+  "Changes from rc.2 to watch for").
+  Under `de` (verb last) and `en` (verb first) the rules judge each label by that language's
+  convention: M01 every named task and every sub-process and call-activity name at every nesting
+  level (a task is an instruction, a sub-process names a topic and not a bare verb or a state),
+  M02 gateway names through the language's question test, M05 message-flow names and M06 event
+  names (an event names a state, a message its content). M05 and M06 are WARNING by default now
+  and silent without `language`; before they were registered with severity `OFF`, so a profile
+  that sets either to `OFF` still switches it off. The word lists are data, not code:
+  `references/naming/de.json`, `references/naming/en.json`, checked by
+  `references/naming-schema.json`. Each file says why its lists exist: the optional top-level
+  `purpose` and `listNotes` (documentation only; no rule reads them, and the overlay has neither).
+- **English word lists.** `references/naming/en.json` builds on the verb corpus, the verb phrases
+  (`hand off`, `carry out`) and the hyphen handling of PR #151, adapted to the data format above, so
+  that `Hand off case`, `Pre-approve loan` and `E-mail customer` pass the verb-first convention.
+  Contributed by Jérôme Fenal (@jfenal) in #151.
+- **English M01 flags only on evidence.** No word list holds every English verb, so under `en` a
+  task name is flagged only when its form is shown to be wrong: one word, nothing with a letter after
+  the first word (`Step 3`), a label prefix (`SAP: …`), two words ending in a participle (`Invoice
+  checked`), an auxiliary second (`Invoice is checked`), a first word that is an article, pronoun,
+  preposition, frequent or placeholder noun (`nonVerbStarters`, `nounStarters`: `The invoice`, `Path
+  A`), a gerund (`Checking invoice`), a noun that is also a verb before a state word (`Request
+  pending`), or, after a first word known as no verb (`Certificate`), a participle, state, verb or
+  action noun at the end (`Certificate check`). A name whose first word is merely unlisted passes, and the
+  model gets one hint `H14` naming up to ten such words; the verb list is read only to recognise a
+  word as a verb, so a shorter list gives more hints, never more findings. The lists grew to 452
+  verbs and 52 verb phrases (`back up`, `shut down`, `log in`, `step up`, …), a hyphenated first word ending in a verb counts as
+  one (`Quality-check`), and `-ate` counts as a verb ending from six letters (less 30 nouns and
+  adjectives such as `certificate`, `template`). On 539 correct and 115 wrong English task names
+  (`tests/fixtures/naming/en-task-names.json`) no correct name is a finding and 98 wrong ones are; on
+  143 correct and 55 wrong names written later (`heldOut`) none and 48. Under `en`, M05 no longer
+  flags a message flow that ends in a message noun (`Deploy request`, `Sell order`) for starting
+  with a verb, unless the verb sends or decides on the message (`Send invoice`, `Approve order`).
+- **One-word container names.** A sub-process or call-activity name of one word is flagged as a
+  bare verb only when it reads as a task: under `en` a listed verb that is no noun-verb homograph
+  (`Validate`; `Review`, `Audit`, `Support`, `Order`, `Archive` pass; `control` and `research`
+  joined the verb and homograph lists), under `de` a lower-case infinitive (`prüfen`); a
+  capitalised infinitive is a nominalised verb and passes (`Verpacken`, `Versenden`,
+  `Kommissionieren`, `Bezahlen`). A state form (`Antrag geprüft`, `Order shipped`) stays flagged, and so does a placeholder (`Step 3`, `Teil 2`: a word followed only by numbers, the list-free test M01 uses for tasks).
+- **Event markers by language.** Under a supported `language` the marker of an event without
+  `marker` is inferred from its name by that language's keywords (message, timer, error, signal,
+  escalation, conditional), only where the marker is legal on the event type; the rules and both
+  writers read the same marker. New hints in `validation.hints`, on the generate path only and
+  never failing `--strict`: `H10` per marker inferred, `H11` per event whose name gave a marker
+  before a language was declared and gives none or another one now (set `marker` to the symbol
+  you want, or to `"none"` for a plain event),
+  `H12` for a valid tag without naming conventions (M01, M05, M06 are skipped; supported: `de`,
+  `en`), `H13` when the task names look like another supported language than the declared one and
+  else `H14` naming the first words of English task names that are not on the verb list.
+  Under `de` a keyword also matches in a compound (`Fristablauf`, `Fehlermeldung`); the data list
+  `compoundExceptions` names words that only begin like a keyword (`Zeitschrift`, `Zeitung`,
+  `Zeitarbeit`, `Signalwirkung`, `Zeitermittlung`, `Fristverlängerung`) and give no marker, in
+  any inflected or longer form. On an event that may be plain (a start event outside an event
+  subprocess), a timer keyword that names a duration (`durationKeywords`: `zeit`, `zeiten`,
+  `wartezeit`) at the end of a compound gives a timer only when the label also has a word of
+  `expiryWords` (`Lieferzeit überschritten`, `Lieferzeit um`); `Arbeitszeit erfasst` and
+  `Lieferzeit bestätigt` get no marker and no `H10`, and `H11` reports the change against the
+  inference without a language. On an event that needs a trigger the duration word alone gives the
+  timer (`Karenzzeit` on a boundary event).
+- **`marker: "none"`.** A new value of `marker` (input schemas 1.3 and 2.0, ontology 1.3): a
+  plain event on purpose. It stops the marker inference from the name, with and without a declared
+  `language` (no H10, no H11 for that event), and the event is drawn and written without an event
+  definition. The XML carries `bg:marker="none"` on the event, and only then; both importers read
+  it back. Valid on end and intermediate throw events and on start events outside an event
+  subprocess; S15 reports it on a boundary or intermediate catch event and on the start event of
+  an event subprocess. A model without `"none"` gives the same output as before, except that the
+  schema error for an invalid `marker` value now lists `none` among the allowed values.
+- **`BPMN_NAMING` overlay.** The environment variable names a JSON file that adds words to, and
+  removes words from, twelve flat word lists of a shipped language
+  (`{ "languages": { "en": { "add": { "verbs": ["invoice"] }, "remove": { … } } } }`, add first,
+  then remove), so a correct label that a rule flags is fixed by data. The file is read once per
+  process (the servers at start, the CLI and the library on first use) and a change needs a restart;
+  any failure is a `NamingDataError` naming the path and the reason. The HTTP and MCP servers check
+  it at start and refuse to start with a broken file; the `500` `naming data unavailable` (also
+  inside `orchestrate`; MCP: a tool error with that text) is only a safeguard for a process that did
+  not run that check (an embedding library caller), and the path goes only to the server log. A
+  naming data failure that `orchestrate` survives (an LLM amendment, the compliance gate) puts only
+  that fixed text into `history` and `compliance.errors`; the detail goes to stderr.
+- **Hint `H16`: a label broken inside a word.** A word wider than its line, with no blank, hyphen
+  soft hyphen or (under `de`/`en`) hyphenation point to break at, is cut mid-word in the SVG (see Changed for how lines break now).
+  One hint per label (task and subprocess text, event,
+  gateway, data object, data store and group labels, sequence and message flow labels, text annotations,
+  participant, collapsed pool and lane names) names the element and every such word, and says that
+  a soft hyphen (U+00AD) in the name sets where the word may break; in a model that declares no
+  `language` of `de` or `en` it adds `declare the model's language ("de" or "en") so the generator can
+  hyphenate it`. The names are quoted as written. Any format; after H15 in `validation.hints`; never
+  fails `--strict`. `layoutText` returns the words as `cuts`. The hint changes no output file.
+- **Hint `H17`: a message catcher no message flow arrives at.** In a model with more than one
+  participant (an expanded or a black-box pool), a message start event, intermediate message catch
+  event, message boundary event or receive task that no message flow targets by its own id gets one
+  hint naming it. The marker is the one the XML writer writes, so the hint matches the
+  `messageEventDefinition`; an event subprocess start and a catcher inside a subprocess count; a
+  flow that ends at the enclosing subprocess or pool does not. A single-participant model gets none.
+  Any format; after H16 in `validation.hints`; generate path only; never fails `--strict`.
+  The hint changes no output file.
+- **Hint `H18`: a label in the way or in the wrong place.** No diagnostic looked at labels, so a flow
+  through a gateway's label passed `--strict` unseen. One hint per finding, three cases, each named
+  in the message: a sequence or message flow that crosses the label of an event, a gateway, a data
+  object or store, or of another flow (`crosses the label of`; its own label does not count, the
+  label of the node it starts or ends at does); an edge label more than 6 px from its own route and
+  more than 10 px nearer to a shape that is neither its source nor its target (`sits nearer to`);
+  two labels that overlap or are less than 2 px apart (`overlaps`, `is too close to`; each pair
+  once). A route has to run at least 2 px inside a label box to cross it. The boxes are the
+  `BPMNLabel` bounds the DI writes and the SVG draws, the routes the written waypoints, after every
+  layout pass; nothing is moved. `elements` names the two elements. Any format; after H17, last in
+  `validation.hints`; generate path only; never fails `--strict`. Of the fixtures,
+  `bpmn-generator-pipeline.json` (the loop-back `fu6` through the label of `gw_ok`, and four more),
+  five example models and a format 2.0 golden gain the hint. The hint changes no output file.
+- **Documentation: format 2.0 quick start, long names, `--wrap` with lanes.** `docs/roles-and-systems.md`
+  gains section 6, a minimal catalogue, a minimal 2.0 model, one command per shipped lanes view
+  (`rollen`, `einheiten`, `organigramm`) and the meaning of the placeholder lanes `(nicht zugeordnet)`
+  and `(Einheit nicht erhoben)`; its commands are run with `--strict` by
+  `scripts/bpmn/roles-and-systems-quickstart.test.js`. `references/modeling-guide.md` tells how to set
+  a soft hyphen in a long compound (hint `H16`) and that English names declare `"language": "en"`.
+  Known limitation, now documented where `--wrap` is: with lanes it is accepted, but the result is a
+  staircase (the rows shift and the lane bands grow tall); leave it off for a laned model.
+
+- **`migrate`: translate a 1.x model into format 2.0 (2.1 when it carries systems or data).** `node bpmn/migrate.js <input.json> [output-base]
+  [--catalog <path>] [--drop-unsupported] [--force]` (library: `migrateModel`) turns each lane into an actor
+  without `kind` and gives each activity the assignment of its lane (or role). It writes the 2.0 model
+  (`<base>.json`), a catalogue supplement (`<base>.catalog.json`) and a report (`<base>.migrate-report.json`).
+  New codes: hint H07 (a lane or role became an actor without kind) and MG01-MG10 (input refused, field
+  without a place in 2.x, role differs from lane, node moved by the inheritance rule, activity without
+  lane, id renamed, lane or system matched to a catalogue entry, system carried into the catalogue, data node carried, data node linked to no activity; see
+  the bullet "Systems (format 2.1)" below; data nodes are carried too, see "Data objects and data
+  stores (format 2.1)"). A `system` off a task has no place in
+  format 2.x and is refused (MG02) unless `--drop-unsupported` drops it. A 1.x model with the same lane id in two
+  pools, or any duplicate id, is refused by `migrate` (MG01). All 28 of the 28 1.x fixtures translate without
+  the flag. `-h` and `--help`, anywhere on the command line, print the usage on stdout and exit 0; an unknown
+  flag exits 1. A lanes view or a view with `hide` on a 1.x model is refused with a message that ends with
+  `translate it with node bpmn/migrate.js`. There is no MCP tool or HTTP endpoint for it yet. Mapping and rules:
+  `references/logic-core-schema.md`, section Translating 1.x models; flags and exit codes: `references/cli.md`.
+
+- **Systems (format 2.1).** The catalogue gains a list `systems` (`{ id, name }`, one id space with
+  `actors`) and a task names the system it uses by id: `"system": "s_portal"`, one per task. A model that
+  uses them declares `"$schemaVersion": "2.1"`; a model without them stays `"2.0"` and its output is
+  byte-identical. A `"2.0"` model with `system` or `systems` gets one error F06 per use. The
+  references are checked by C01 (an assignment naming a system), C03 (an id in both lists), C14 (a
+  `system` that names no system, an actor, or no catalogue) and C15 (a `system` off a task); H09 also
+  names a system the process file replaces. The XML keeps the system as `<bg:system ref="…">name</bg:system>`,
+  a system lane is marked `<bg:derived by="system" system="…">`, and the fingerprint `bg:catalog` covers
+  `systems` only when there are any, so catalogues without systems keep their value. The new view
+  `systeme` (`lanes: "system"`, `views/systeme-view.json`) forms one lane per system of the task; a task
+  without one goes to the placeholder lane `(System nicht erhoben)` with the new hint H20, and a process
+  without any system gets no lanes (H06). `migrate` carries a 1.x `system` on a task into the
+  catalogue as `sys_<slug>` (MG08; MG07 for a system of a given catalogue; MG06 when a lane id meets a
+  system id) and writes `"2.1"` when it created or reused a system; a `system` off a task stays MG02. New
+  codes: C14, C15, F06, H20, MG08. An unsupported `$schemaVersion` is F02 `$schemaVersion "<v>" is not
+  supported; only "2.0" and "2.1" are supported` (`params: { supported: ["2.0", "2.1"] }`); messages that
+  say "format 2.0" (F03, F04, N01, C13) mean both versions. The quick start in `docs/roles-and-systems.md`
+  is format 2.1 and gains the view `systeme`.
+- **Data objects and data stores (format 2.1).** The catalogue gains a list `data`
+  (`{ id, name, kind?, layer?, isCollection? }`, `kind` `object` or `store`, `layer` `business` or
+  `technical`, one id space with `actors` and `systems`), and an activity (a task, `subProcess`,
+  `transaction` or `callActivity`) names the data it uses in `dataAccess`:
+  `[{ "data": "d_order", "access": "read" }]`, `access` being `read`, `write` or missing (not
+  recorded). A model that uses `data` or `dataAccess` declares `"$schemaVersion": "2.1"`; one without
+  stays as it was, byte for byte. The generator draws one reference per distinct item in a row below
+  the step (a data object reference, or a data store reference), and in every lanes view; the
+  references never change a lane or the order of the lanes. The XML is native: `<bg:data ref="…"/>` on
+  the reference, a shared `bpmn:dataObject` per process and item (`<process>__<data>`), a root
+  `bpmn:dataStore` per store (`<data>__store`), a `dataInputAssociation` per read (from the reference to
+  the placeholder property `<step>__input` of the step) and a `dataOutputAssociation` per write; an
+  access that is not recorded is a plain association without a direction. The derived ids are
+  `<step>__<data>` for the reference and `<step>__<data>__read`, `__write` or `__link` for its link.
+  New codes: C16 (a `dataAccess` entry that names no data item, lists the same access twice or both a
+  recorded and an unrecorded access of one item, or data without a catalogue), C17 (a derived id
+  collides with another id of the model), H21 (a data item used by a step has no `kind`, drawn as a
+  data object), MG09 and MG10. C01, C03, C14, C15, F06 and H09 are widened to data (C15 now also says
+  data access off an activity). `migrate` carries each 1.x data node into the catalogue `data` and each
+  association between a data node and an activity into that activity's `dataAccess` (MG09; MG10 for a
+  node linked to no activity; MG07 and MG06 for a given catalogue and for ids), so all 28 of the 28
+  1.x fixtures translate without `--drop-unsupported`. A step that reads and writes the same item gets two
+  parallel lines `layout.dataLinkPairGap` (new, 8) px apart. Both importers read the diagram back
+  (see the changed entry about native data associations). Not covered yet: data on events and
+  gateways, data states, hiding data in a view; the references of a step in a collapsed subprocess are
+  written to the XML but not drawn, and the data rows do not avoid the routes of sequence or message
+  flows. Regenerating an imported 2.1 diagram as a 1.x model may order its lanes differently, because
+  the 1.x path still counts data references when it orders the lanes.
+- **PNG preview (`--png`).** `node bpmn/pipeline.js model.json out --png` also writes `out.png`, the
+  whole diagram at scale 2 with no side larger than 8192 px (a wider diagram renders at a smaller
+  scale, which the console prints). A diagram larger than one part also gets
+  `out.part-<i>-of-<n>.png`: crops of that same image, 1600 diagram units with 160 overlap, numbered
+  left→right then top→bottom; part files an earlier run left for `out` are removed. With
+  `--drill-down`, every written diagram gets its PNG. Text renders with the bundled Arimo font
+  (metric-compatible with Arial, `scripts/fonts/`), the same on every machine. The renderer is the
+  new optional dependency `@resvg/resvg-wasm` 2.6.2 (wasm, exact pin), loaded only for `--png`.
+  Without it (`npm install --omit=optional`) `--png` exits 1 with a message before anything is
+  written; a render failure after the model files are written exits 1 and says that `out.bpmn` and
+  `out.svg` are valid. `--png` with `--import-dot` is refused. `--png` adds no warning, and a run
+  that `--strict` stops writes no PNG. Without the flag, output is unchanged. Not covered yet: DMN
+  tables and the MCP server.
+
+- **Automatic steps in a lane of their own (view switch).** A view file can set
+  `lanes: { "by": "role" | "unit", "automatic": "lane", "automaticName"? }` (for `unit` also `level` and
+  `nested`). Every automatic task (service, script, business rule, send, receive) without a performer then goes
+  into the placeholder lane `(automatisch)` (`config.json` `laneFormation.automaticName`, or the view's own
+  `automaticName`, 1-25 characters) instead of its neighbour's lane, each with the new hint H19. Only these tasks,
+  their boundary events and the annotations attached to them move; events and gateways keep their lane, and the
+  placeholder is never passed on by inheritance. The view `systeme` does not take the switch. The default is
+  `"neighbour"`, and no shipped view sets the switch, so the default output is unchanged. The object form of
+  `lanes` now also takes `by: "role"`. The switch is set in a view, so it is reached by the CLI
+  (`--view <path>`), an inline view over MCP and HTTP, and the library (`runPipeline`). Hint H03 (an
+  automatic step without a performer) ends with ` Set lanes.automatic to "lane" for a lane of its own.`
+  Rules:
+  `references/logic-core-schema.md`, section Lanes by view.
+- **An unavoidable DI05 does not block `--strict` (format 2.x).** All participants are stacked in
+  one column, so a participant with three or more message partners (or partners that exchange
+  messages in a cycle) always has a message flow crossing an uninvolved participant. When no order of the
+  participants avoids every crossing (an exact search up to 16 participants), each DI05 of the
+  drawn order keeps its code and gains the clause `No order of the participants avoids every
+  crossing.`, hint `H15` names the flows (at most 10 in its message, then `and <n> more`) and
+  explains what to do (accept the crossing or reduce the message partners), and the CLI's
+  `--strict` does not count those findings; this holds for `poolOrder: "declared"` too, even where
+  another order would cross less. Above `diagnostics.di05GroupThreshold` the grouped DI05 line says
+  so. A DI05 in a model that some order draws without any crossing still fails `--strict`. Format
+  1.x responses are unchanged. The geometry is unchanged.
+- **DI12 — two flow nodes on top of each other (WARNING).** `checkDiagramIntegrity` now reports two
+  flow nodes of the same container (a process or pool, or one expanded subprocess) whose shapes
+  overlap: `Flow nodes "<a>" and "<b>" overlap by <w> × <h> px; one hides the other.` Not counted: a
+  boundary event on its own host, a node with the subprocess it lies in, and artifacts (data objects,
+  data stores, annotations, groups). Before, a join gateway drawn inside the task after it passed
+  `--strict`. Closed DI enum in `references/api-schema.json` and the table in
+  `references/api-reference.md` extended. Behaviour: new entries in `diagnostics.issues` (CLI, MCP,
+  HTTP); `diagnostics.ok` is unchanged (WARNING), and the CLI prints them under "Diagram diagnostics"
+  and aborts on them under `--strict` like DI08–DI11. No committed fixture reports one; the overlap it was written for is fixed (see Fixed).
+
+### Changed
+
+- **Two link catch events with the same link name on one level are reported, and fail `--strict`** (1.x too). A link
+  name has one target: a `LinkEventDefinition` has any number of sources but at most one target (BPMN 2.0.2 §10.4.5;
+  `target` has `maxOccurs="1"` in the XSD). Such a model is ambiguous although its XML is XSD-valid. rc.2 refused it
+  under `--strict` only because it called every link catch event dead; with link pairs accepted (see Fixed), the
+  pairing would lead a throw event of that name to both. S04 (WARNING) reports it once per link name, at every level: the process and each
+  subprocess, expanded or collapsed, on its own, since a link name is matched per level. The message is `Link catch
+  events "<id1>", "<id2>" share the link name "<link>" on one level (the process | subprocess "<id>") — a link name
+  has one target only, so a link throw event with that name has no single continuation.` The same link name with
+  one catch event on each of two levels is still fine. Without `--strict` the model generates as before, with the
+  warning; a profile can lower S04 as for its other findings. No fixture or example model has such a pair, and no
+  golden and no output hash changes.
+
+- **The command-line tools refuse an unknown flag, and `--help` exits 0.** `bpmn/pipeline.js`, `dmn/pipeline.js`,
+  `dmn/import.js` and `scenarios/pipeline.js` read their flags by name and ignored any other `--` token, so a typo ran
+  the command without the flag: `node bpmn/pipeline.js my-process.json my-process --strcit` wrote the files with exit 0
+  and without the `--strict` check the caller meant. A `--` token that is no flag of the command now stops the run
+  before anything is read or written, with `✗ unknown flag --strcit; did you mean --strict?` (the nearest known flag,
+  when one is close) and the usage line on stderr, **exit 2**. `-h` or `--help`, anywhere on the command line, prints
+  the usage line on stdout and exits 0 without reading or writing anything; before, `--help` printed the usage only
+  because no input was given, and exited 1. The usage line of `bpmn/pipeline.js` now lists every flag it reads,
+  including `--drill-down`, `--mode=optimize|soll` and `--format=dot`. A bare `--` ends the options, as is usual for
+  command-line tools: everything after it is a file name, even a name that starts with `-`; before, it was dropped,
+  and so was any name after it that starts with `--`. Every flag written after one of these commands in the code spans
+  and blocks of README.md, SKILL.md, CLAUDE.md, CONTRIBUTING.md, references/ and docs/, synopsis lines included, is
+  still accepted (a test collects them and runs each command with them); a call that passes a flag the command never
+  read now fails instead of being ignored. Without an input the usage error is exit 1 as before. The check is
+  `scripts/shared/cli-flags.js`.
+
+- **A message flow to or from a participant docks level with its other end by default.**
+  `layout.alignParticipantPorts` is `true` now. Every model with a black-box pool (or an expanded pool named as the
+  endpoint of a message flow) changes: such a flow no longer runs to the middle of the pool's band, where all of
+  them met, but straight up or down from its task or event, clamped to the band. Pool-to-pool flows and flows
+  between two shapes are untouched. Measured on the fixtures in `tests/fixtures` with default options: 26 message
+  flows in nine fixtures touch a participant; 23 of them are one straight segment now (none before) and their bends
+  fall from 58 to 6 (all message flows: 88 to 36); the flows that lay on each other at the middle of a band no
+  longer do (`overlapLen` falls to 0 in `bpmn-generator-pipeline`, `example-kreditantrag`,
+  `example-schadenmeldung`, `loop-with-join`, `message-flow-participant-ports` and `realistic-collaboration`, and
+  by 23 px in `example-bestellung-versand` and `example-onboarding`). No fixture gains a DI diagnostic, and no
+  `--strict` verdict changes. The costs: where a port is already taken on a band edge, the next flow docks 10 px
+  (`columnStep`) beside it, so in `realistic-collaboration` the reply `mf4` enters `as_query` 10 px off the middle
+  of its edge, beside the request `mf3` (one more end off a side midpoint, 2 to 3); and in
+  `example-schadenmeldung` the ports of `mf321` and `mf324` on the black-box pool are 28 px apart, closer than the
+  label of `mf321` is wide, so `mf324` runs through that label and the model gets one more `H18` hint (2, before 1).
+  Three ways back to the docking at the middle of the band, each giving the same output (under a named view the
+  `.bpmn` of a format 2.x model records the view's name, as always); the other changes since rc.2 stay:
+  `--view=centered-ports` (a new shipped view, `views/centered-ports-view.json`; nine views ship now),
+  `runPipeline(lc, { alignParticipantPorts: false })`, or `"alignParticipantPorts": false` under `layout` in
+  `scripts/config.json` or in a view of your own. The view `aligned-ports` stays as a compatibility alias: it names
+  the value that is the default now, so its diagram equals a call without a view.
+  `tests/bench/default-output-hashes.json` is unchanged: that fence switches the key off explicitly, like the other
+  layout switches.
+
+- **A model without `language` no longer gets a terminate end event from the word "beendet" in an event's name.**
+  The legacy inference that reads an event's marker from its name took "beendet" for a terminate end event, so a
+  plain end event such as "Auftrag beendet" was written and drawn as one. "terminat" in the name still gives
+  terminate, and `"marker": "terminate"` always does; set it where a model relied on the word. Of the fixtures,
+  `example-schadenmeldung` changes: its subprocess end event `sp_end` ("Prüfung beendet") is a plain end now, as the
+  fixture declares it (four hash entries in `tests/bench/default-output-hashes.json`), which removes the pinned
+  bpmnlint `superfluous-termination` finding (one warning in each of the two runs). Models with `language` are
+  unaffected.
+
+- **A word that fits its line is no longer cut inside, in every BPMN model.** Every BPMN text (task
+  and subprocess text, event, gateway, data object, data store and group labels, sequence and message
+  flow labels, text annotations, and lane, pool and subprocess titles) now breaks between words
+  first, with or without `language`: the event "Fernleihbestellung eingegangen" was drawn
+  "Fernleihbestellu | ng eingegangen" and is now "Fernleihbestellung | eingegangen". Only a label that
+  the old layout cut inside a word, or broke at a soft hyphen, can change (and a label containing a soft hyphen, through its zero width); the box sizes still follow
+  bpmn-js. bpmn.io breaks an external label at its `BPMNLabel` bounds on import, which are now sized for
+  that (see Fixed), so it draws the lines of the SVG; a word wider than 90 px is still cut inside, and a
+  soft hyphen (U+00AD) the author wrote helps there too.
+- **A soft hyphen counts as zero width in the text measurement.** It was measured as a full-width
+  character, so a label with a soft hyphen came out too wide. This is the shared measurement
+  (`scripts/shared/text-layout.js`): it also applies to DMN text, which uses neither the
+  word-boundary breaker nor the hyphenation; only a DMN text that contains U+00AD can be laid out
+  differently now.
+- **Gateway flows dock on the diamond's vertices** (#122). A new pass after the bend rule
+  (`snapGatewayTips`, `layout.gatewayTips`, default on) moves every sequence-flow end at a gateway
+  onto a vertex, one flow per vertex: on each side the flow best aligned with the gateway keeps the
+  side (the outgoing one on the right, the incoming one on the left), the others move to the top or
+  bottom vertex towards their other end, with a rebuilt orthogonal end segment. A single flow sits on
+  the exact vertex, no longer half a pixel off. A flow with no free vertex towards its other end keeps
+  its dock on the facet, and so does a flow that would need more than one extra bend for the vertex,
+  or a jog (two bends under 30 px apart) on a loop-back spanning 300 px or more. Changes the default
+  output of every model with a gateway. Way back: `{ "layout": { "gatewayTips": false } }` in
+  `scripts/config.json` or in a file named by `BPMN_CONFIG`, or `runPipeline(lc, { gatewayTips: false })`;
+  there is no CLI flag, view key, HTTP or MCP option for it. `false` gives the routes from before the pass.
+- **Import reads native data associations** (1.x too). Both importers (`import_bpmn`,
+  `/api/v1/import`, `node bpmn/import.js`) read a `dataInputAssociation` or `dataOutputAssociation`
+  on a task, subprocess or event, at any depth, as a directed association between the element and
+  its data object or data store reference; before, the link was lost. They come after the plain
+  associations in `associations`. An input with several sources gives one association per source
+  (`<id>`, then `<id>_2`, … avoiding ids in use). One without an `id`, or one naming a property or an
+  `ioSpecification` input, is skipped. Regenerating the file writes plain directed associations.
+
+### Fixed
+
+- **bpmn.io draws external labels with the lines of the SVG: no mid-word break in short labels ("Star/t",
+  "ye/s"), no extra line in labels of several lines.** bpmn-js 18 draws an external label into its `BPMNLabel`
+  bounds as they stand on import and wraps it at their width; it re-sizes the box to its own 90 px layout only
+  when the text is edited. The bounds had exactly the width of the text, written to 0.1 px and as often rounded
+  down as up ("Start": 23.2 px written, 23.23 px measured in Chromium), so a one-line label could break inside a
+  word. A label of several lines broke differently too, because diagram-js `Text.js` does not wrap greedily: it
+  estimates the cut of a line too wide from the box width and cuts at the last blank before that estimate, so a
+  narrower box cuts earlier ("Is the form complete?" becomes "Is the" / "form" / "complete?" instead of "Is the
+  form" / "complete?") and the extra line hangs below the box across the flow the label names. The `BPMNLabel`
+  bounds of every event, gateway, data object and data store label and of every sequence-flow and message-flow
+  label are now widened about the same centre (`coordinates.js` `labelBounds`): a one-line label to its text
+  width rounded up to a whole pixel plus 1 px, a label of several lines to the 90 px wrap width its lines were
+  broken at. **The default BPMN XML changes** for every model with such a label: the label bounds get wider (1
+  to 2 px for one line, up to 90 px for several) and x moves left by half of that; nothing else in the XML
+  changes. The SVG and PNG are byte-identical, and so are every layout pass, the layout metrics, the DI
+  diagnostics, `--strict` and hint H18, which keep measuring the text box (the added width holds no text).
+  Measured with bpmn-js 18.33.1 over the 140 outputs of the visual diff (1330 external labels), counting the
+  drawn lines against the height of the DI bounds: before, 514 labels were drawn with more lines than their
+  bounds hold and 374 with a break that is not between words; now 0 with more lines (0 with fewer) and 25 with
+  such a break — 20 are words wider than 90 px and 5 the break after the hyphen of "Compliance-Report", and
+  bpmn.io now cuts each of them where the SVG does (with the bounds of the widest line it cut those words one
+  or two letters earlier).
+
+- **Every generated `bpmn:process` carries its name.** The generator wrote the name of a process only on its
+  participant, never on the `bpmn:process` itself (0 of the 185 processes in the 140 outputs of the visual diff had
+  one). bpmn-js titles the breadcrumb of a drilled-down subprocess with the process name, so bpmn.io showed the
+  process id there (`Pool_Collapsed` instead of "Collapsed Containers" in `subprocess-collapsed-children`), and a
+  single process without lanes, which has no participant, lost its name on import: both importers gave the process
+  id instead. `bpmn-xml.js` `buildProcess` now writes the Logic-Core name of the process (the top-level `name` of a
+  single process, the `name` of each expanded pool; a format 2.x model the same fields) as `name` of the
+  `bpmn:process`, escaped like every other name, so it equals the participant's name; a process without a name, or
+  with an empty one, gets none. **The default BPMN XML changes** for every model whose process has a name: the
+  `bpmn:process` start tag gains `name="…"`; nothing else in the XML changes, and the SVG, the PNG and the layout
+  are byte-identical. **The import order of a process name changes** in both importers (`import.js` and
+  `moddle-import.js`): the participant's name (the pool header) first, then the process's own name, then the process
+  id. It was the process name first; an editor renames a pool on its participant and leaves the process name as it
+  was, so the old order would have brought a renamed pool back under its old name. A foreign file whose process and
+  participant names differ now imports with the participant's name.
+
+- **An association inside a subprocess survives the import.** bpmn-js and the Camunda Modeler keep an association
+  drawn inside a subprocess (an annotation on a task of an expanded subprocess, say) in that subprocess, not at
+  process level. Both importers (`import.js` and `moddle-import.js`) read only the associations of the process
+  itself, so `import_bpmn`, `bpmnToLogicCore` and the CLI importer dropped such a line without a word, while its
+  annotation came back; the documented path "edit in VS Code, import, generate again" lost it. They now read the
+  associations of every subprocess and transaction at any depth, expanded or collapsed, into the model's
+  `associations`: the process's own first, then each container's in document order, a container before the ones it
+  holds. Generating the result writes each at the level of its process, as before for a model with such an
+  association, with its line in the diagram when the subprocess is expanded, and that file imports to the same
+  model. **The import result changes** for every file with an association inside a subprocess: it gains that
+  association. The generator's own output is unchanged; it never writes an association inside a subprocess.
+
+- **LICENSE ships in the npm package and the skill bundle.** Neither carried the MIT licence. `prepack`
+  copies the repository's `LICENSE` into the package (removed again by `postpack`, like `references/`),
+  and the skill bundle has it at its root. The package no longer ships the two SLM dev scripts
+  `evaluate-slm.js` and `prepare-training-data.js`, which nothing shipped imports.
+
+- **A message-flow label that could name either of two dashed lines moves to its own.** A label
+  sits `layout.edgeLabelGap` (4) px beside its flow. Where two message flows run on one line (a
+  request and its reply at the same task, several flows to one black-box participant) or a fanned
+  neighbour passes just above it, another message flow was as near to the label as its own, and
+  the label repair judged it clear. `repairMessageFlowLabels` now has a second phase: a clear label
+  with another message flow's route nearer than `layout.messageFlowLabelForeignClearancePx` (new,
+  12; 0 switches the phase off) moves to the nearest clear spot beside one of its own segments
+  where no other message flow is that near — in practice the stretch only its own flow has (at most
+  `layout.messageFlowLabelMaxMovePx` per move; a label both phases move can end up to twice that
+  from where routing put it). Labels
+  only: no route, shape or participant moves, and sequence flows do not count as foreign lines.
+  With the default settings it moves the labels of `bpmn-generator-pipeline` (mf3, mf4) and
+  `messageflow-to-subprocess` (mf_container); every other fixture gives the same output as with the
+  phase off. What stays: a label whose flow shares its whole route with another flow, or that has no
+  such spot within `layout.messageFlowLabelMaxMovePx` (`example-schadenmeldung` mf324 under
+  `--view=centered-ports`), and a label between aligned ports closer together than it is wide
+  (`example-schadenmeldung` mf321, #113). Nothing reports such a label. Way back:
+  `"messageFlowLabelForeignClearancePx": 0` under `layout` in the config file.
+
+- **An event or gateway label that another flow crosses moves off it.** With
+  `layout.nodeLabelsAvoidFlows` on (the default), an event's or a gateway's label left its place below
+  the node only when one of the node's own flows docked at the bottom or ran through the label. It now
+  also moves when any other sequence or message flow runs at least 2 px into the label box (the
+  crossing test of hint H18; associations do not count), or when a shape other than the node (an
+  expanded subprocess or a group excepted) lies on the box more than 2 px deep on both axes. The label goes to the first free candidate, as
+  before (above, right-below, left-below; right-above, left-above for a boundary event on its host's
+  top edge), where no route, shape or other label lies; with none free it stays where it was. Of the
+  top-level test fixtures one diagram changes with the default settings,
+  `example-bestellung-versand.json`: the label of the end event `b_end2`, crossed by a sequence flow
+  and a message flow, now sits to the right below the event (H18 crossings over the fixtures: 11 → 9). Output with
+  the switch off, the output hashes and the golden files are unchanged.
+
+- **Two labelled flows between the same pair of nodes no longer crash the layout.** When two sequence
+  flows between the same two nodes of equal size (two gateways, two tasks or two events) both carry a
+  label, ELK's post-compaction stopped with `Invalid hitboxes for scanline constraint calculation`. The
+  layout is now retried once, only after that error, with the labels of the extra parallel flows at
+  their source end. A diagram that laid out before is not touched. Hiding a step between an exclusive
+  split and its merge reaches this shape.
+
+- **A link-event pair passes `--strict`** (1.x too). A link throw event and a link catch event with the
+  same link name on the same level (process or subprocess) are an off-page connector: the catch event
+  continues where the throw event left off, with no sequence flow between them. S04 used to call the
+  catch event dead (`has no incoming flow`) and S07 said of the throw event `has no outgoing flow`, so
+  a correct model could not pass `--strict`. S04, S07 and S08 now treat a matched pair as connected
+  (several throw events may lead to one catch event); the link name is `linkName`, else `name`, as in
+  the written `LinkEventDefinition`. A link event without a partner is still reported under the same
+  code, and the message names the missing partner: `Link catch event "<id>" (<name>) has no incoming
+  flow and no link throw event with link name "<link>" on its level — …` (S04) and `Link throw event
+  "<id>" has no outgoing flow and no link catch event with link name "<link>" on its level — path may
+  not terminate.` (S07). The XML writes no sequence flow between the pair, and both importers read the
+  link name back. The opt-in `workflow_net` layer does not translate the pair yet (WF01 still reports
+  the catch event as dead there). No golden and no output hash changes.
+- **A flow from a boundary event no longer runs through the shapes after its host** (1.x too). A
+  boundary event's flow to a node further along the row (a join, the end event) left the event on the
+  side facing the target, along the host's bottom edge, and ran straight through every shape in between
+  (DI11, so `--strict` refused the model; the only way out was a change to the model). The route comes
+  from coordinates.js §5.2, which builds it without an obstacle test; the repair of flows through a
+  foreign shape (`layout.foreignShapeRepair`) could not re-route it, because the event's port was
+  fixed and every route from it touched the host. That repair may now also leave the event on the side
+  facing away from its host, so the flow runs down, below the row and round the shapes. The event
+  stays where it was placed. Over 150 generated models with boundary events, DI11 fell from 206
+  findings in 80 models to 5 in one; no other diagnostic appeared. No committed fixture has this
+  shape, so no golden and no output hash changes (the hashes are taken with the repair off).
+- **A join gateway is no longer drawn under the task after it** (1.x too, every view). An exclusive
+  gateway with three or more outgoing flows has its targets aligned in one column and their
+  successors in a second one (coordinates.js, fan-out alignment). When one flow went straight to the
+  join of a split whose branches have different lengths (optional step, else skip; or cancel), the
+  join counted as a branch: the task on the other branch moved to the join's column, and the join,
+  as that task's successor, to the column of the task after it, hidden inside it (DI12). The flow from
+  the moved task back to the join also ran through its own source (DI09). Now only the branch heads
+  are aligned, the targets no other target leads to; a join keeps the place ELK gave it, and no target
+  of the gateway moves into the successor column. No committed fixture has this shape, so no golden
+  and no output hash changes.
+- **An association whose two ends are nested is written** (1.x too). An association between two
+  elements inside a subprocess (an annotation and a task in an expanded subprocess, say) was silently
+  dropped from the XML, while its BPMNEdge was written with `bpmnElement="undefined"` and
+  `validation.xmlWarnings` reported `unresolved reference <undefined>`. It is now written at the level
+  of the process that contains it, with its DI, and both importers read it back. An association with
+  an end at the top level of a process stays where it was written before; no committed fixture
+  changes its output.
+- **Nested lanes of 1.x models are drawn.** A lane with `children` was written to the XML
+  but not laid out: its child lanes had no shape, their steps were drawn in the band of another
+  lane or outside the pool, and the parent stayed an empty strip. Each child lane is now its own
+  band inside its parent, one header strip further in per level, at any depth; the parent spans
+  its child lanes. Steps placed directly in a parent lane get a band of their own at the top of
+  that parent. This changes the diagram of every 1.x model with nested lanes; models without
+  them are drawn exactly as before. Lane compaction leaves a process with nested lanes as laid
+  out, so such a diagram is taller than a flat one. In such a process the bend rule does not move
+  a flow onto the leg of the flow it meets at a step: the flow into a task no longer ends at the
+  point where the task's outgoing flow starts and runs back along it.
+- **A derived top-level definition is always referenced** (#121). Without explicit `definitions`
+  the writer derived a `Message` / `Error` / `Signal` / `Escalation` from every node's name, so a
+  user task called "Review via e-mail" left a `Message_1` that no element pointed at, and
+  bpmnlint reported an unused global element. Definitions are now derived from events only: an
+  event carries the event definition that references the element, a task does not. A send or
+  receive task still references a message through an explicit `messageRef` and `definitions`.
+  No committed fixture changes its output. Contributed by Jérôme Fenal (@jfenal) in #132, with a
+  follow-up that also keeps send and receive tasks from deriving an unreferenced message.
+- **`gatewayDirection` follows the flow counts; a gateway's lone outgoing flow gets no empty
+  condition** (behaviour change of existing output, XML only). The writer trusted the `has_join`
+  hint before the flow counts, so a join written without `has_join` came out `Diverging`, and an
+  exclusive or inclusive one then treated its single outgoing flow as a conditional split and wrote
+  an empty `<bpmn:conditionExpression>`. The counts now decide wherever they are unambiguous:
+  several incoming flows and at most one outgoing is `Converging`, at most one incoming and several
+  outgoing `Diverging`, several of both `Mixed`, whatever `has_join` says. The hint decides only a
+  gateway with at most one flow on each side (`true` is `Converging`, as before). A gateway's lone
+  outgoing flow without `condition` or `label` gets no condition at all, instead of an empty one.
+  Seven 1.x fixtures change: one join each in `dense-edge-labels`, `example-bestellung-versand`,
+  `example-kreditantrag`, `example-onboarding`, `example-schadenmeldung`, `parallel-split-join` and
+  `sparse-lanes` is now written `Converging`, and `dense-edge-labels` loses its one empty condition;
+  the SVG and the DI are unchanged, and so is every format 2.x golden. Both importers map
+  `Converging` to `has_join: true`, so such a join comes back with `has_join: true` after a round
+  trip; nothing else in the imported model changes, and no fixture's round-trip stability does. Idea from Jérôme Fenal (jfenal) in #136, rebuilt on
+  the current code.
+- **Children of a subprocess are written as at the top level** (behaviour change of existing
+  output, XML only). A flow node inside a subprocess, expanded or collapsed, at any depth, now
+  carries its `<bpmn:incoming>` and `<bpmn:outgoing>` references like every top-level flow node;
+  they were missing, so a tool that follows them (bpmnlint's `no-disconnected`,
+  `no-implicit-start`, `no-implicit-end`) read every child as disconnected. A message, error, signal
+  or escalation event inside a subprocess now also gets its derived top-level definition and a
+  reference to it when no explicit `definitions` are given; the derivation looked at top-level
+  events only, so an event whose marker occurred only inside a subprocess got an event definition
+  without a reference. Nested events are derived after the top-level ones, so no existing
+  definition id changes. Nine 1.x fixtures change (`boundary-event-shapes`,
+  `example-bestellung-versand`, `example-onboarding`, `example-schadenmeldung`,
+  `expanded-subprocess`, `messageflow-to-subprocess`, `subprocess-child-fidelity`,
+  `subprocess-collapsed-children`, `subprocess-merge-fanout`), each only by the added references;
+  none has a nested-only marker. The SVG, the DI, the format 2.x goldens and what both importers
+  read back are unchanged. A collapsed subprocess's children still have no diagram of their own.
+  Idea from Jérôme Fenal (jfenal) in #155, rebuilt on the current code.
+- **An edge label keeps `layout.edgeLabelGap` from its whole route** (behaviour change of existing
+  output: label positions). `placeEdgeLabel` took the first candidate whose box did not cross the
+  flow's own route, so beside a short leg next to a turn a label could end a pixel or two before
+  the next leg, closer than the gap without crossing it. The first candidate that keeps the gap to
+  every segment of its own route now wins; when none does, the choice falls back to the rule as it
+  was (off the route), so the gap never picks a candidate the old rule rejected. With other flows to
+  avoid (the bend rule's label refresh), staying off them still comes before the gap. Over the 1.x
+  fixtures and format 2.x goldens, three message-flow labels of `realistic-collaboration` move (one
+  per mode: default, without refinement, refinement with wrapping), each beside another leg of its
+  own flow; no sequence-flow label moves, no label overlap, H15–H18 hint or canvas
+  size changes, and the goldens are unchanged. Idea from Jérôme Fenal (jfenal) in #138, rebuilt on
+  the current code.
+- **The Logic-Core examples in the docs pass `--strict`.** The lanes example in
+  `references/logic-core-schema.md` left "Rückfrage stellen" without an outgoing flow; it now leads back
+  to "Rechnung erfassen". The collaboration shape in the Master Extraction Prompt
+  (`references/prompt-template.md`) failed on the task name "Ship goods" and, once renamed, on DI05: three
+  participants that all exchange messages cannot be stacked without one flow crossing a third pool. Its
+  warehouse now requests a pickup from a second black-box participant, "Carrier", so the participants form
+  a chain. `scripts/docs-examples.test.js` runs every complete example of both files with `--strict`.
+- **The README gallery and the pipeline diagram show the current output.** The four gallery images had
+  last been rendered before rc.1 (grey pool and lane headers, black lines; in the collaboration image the
+  "Yes" flow shared a leg with the flow out of "Approve request", and the flow out of "Valid?" ran through
+  its label), and three of their inputs failed `--strict` on task names. They are now rendered from their
+  own inputs in `docs/screenshots/` (based on the fixtures, with a declared language and the failing or
+  placeholder names replaced), with the `.bpmn` beside each SVG; the fixtures, and so the goldens, stay as
+  they were. The pipeline's own diagram (`docs/bpmn-generator-pipeline.*`, last rendered in March) has its
+  own input too, `docs/bpmn-generator-pipeline.json`: lane names within 25 characters, a language, and the
+  element texts of its `.md` (Style now M01–M13), so `.bpmn`, `.svg` and `.md` agree. It fails `--strict`
+  only on three DI05 that no participant order avoids. `scripts/docs-examples.test.js` checks the gallery
+  inputs and that exception; it does not compare the images with fresh output. How to regenerate both:
+  CLAUDE.md, "Regenerate the docs diagrams".
+
+### Known limitations
+
+- **The children of a collapsed subprocess have no diagram interchange.** They are in the XML, with their flows,
+  but get no `BPMNShape` or `BPMNEdge` and no diagram plane of their own, so bpmn.io and the Camunda Modeler open
+  an empty drill-down plane for such a subprocess; the children stay in the file. To see them, set
+  `isExpanded: true` on the subprocess (with `--drill-down`, a 1.x model then also gets a diagram of its own
+  per expanded subprocess). The bpmnlint findings `no-bpmndi` of `subprocess-collapsed-children` are pinned
+  for this.
+- **Ad-hoc subprocesses and multiple or parallel-multiple events are drawn but not serialised** (#87, #99): the
+  SVG shows the tilde, the pentagon or the plus, the XML a plain `subProcess` or an event without an event
+  definition, so a BPMN editor shows neither and a re-import loses both. Hint H25 names every such element.
+- **A word wider than 90 px is cut inside the word in bpmn.io.** bpmn-js wraps an external label (event,
+  gateway, data object and store, flow label) at 90 px; a single word wider than that has no place to break,
+  and the `.bpmn` carries the names as written. The SVG cuts it at the same place unless the model declares
+  `language` `de` or `en` and the word has a hyphenation point; a soft hyphen (U+00AD) written in the name
+  gives both a place to break. Hint H16 names every word the SVG cuts.
+- **Format 2.x is not taken everywhere.** Redesign (`redesign-cli.js`) and the scenario pipeline refuse it
+  (F03); the CLI's `--optimize`, `--mode=soll`, `--dot` and `--drill-down` and the library's drill-down refuse
+  it (F04). `migrate` has no MCP tool or HTTP endpoint.
+- **Data references (format 2.1)** of a step inside a collapsed subprocess are written to the XML but not
+  drawn, and the rows of data references do not avoid the routes of sequence or message flows.
+- **`--wrap` with lanes** is accepted, but the result is a staircase; leave it off for a laned model.
+- **`--png` is CLI only**: MCP and HTTP return no PNG, and DMN tables get none.
+- **Hint H18 sees the external labels only**: a flow through a task's text, a participant or lane name or a text
+  annotation is not reported.
+- The other open limits, among them the layout limits tracked in #71–#78, are listed in `CLAUDE.md`, section
+  Known Limitations.
+
+### Security
+
+- **`/api/v1/chat` accepts only `user` and `assistant` turns** (#117, point 1). The chat agent puts
+  its own system prompt first, and the client's `messages` followed it unfiltered, so a client
+  could add `system` (or any other role) messages with that authority on the server's LLM key.
+  Each message must now be `{ role: "user" | "assistant", content: <string> }`, at most 50 messages
+  of at most 20 000 characters each; anything else is a `400 { error }` naming the first offending
+  message by index, before any LLM call. Other fields of a message are dropped, never forwarded.
+  `chatAgent` applies the same check for library callers. Its reply is also read strictly (#117,
+  point 3): `readyToGenerate` is `true` only for the boolean `true` (the string `"false"` was
+  `true`), and a `suggestedSummary` that is not a string is `null`, so it cannot travel on as an
+  object into `/api/v1/orchestrate`'s `userText`.
+
+- Lockfile refresh for two high advisories in transitive dependencies of the MCP SDK:
+  `body-parser` 2.3.0 → 2.4.0 (GHSA-27r3-jxmh-p828) and `zod` 4.3.6 → 4.6.7 (GHSA-mrhx-c7xc-m3w5).
+  Also lifts `fast-uri` to 3.1.9 and `hono` to 4.13.21 (moderate). No source change.
+- `cross-spawn` 7.0.6 → 7.1.2 through an npm override (`"cross-spawn": "^7.1.1"`), for one critical and two high
+  advisories that only affect Windows (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f). It reaches
+  the tree through the MCP SDK (shipped) and jest (test only). No source change.
+- `minimatch` 10.2.6 → 11.0.12 through an npm override (`"minimatch": "^11.0.1"`, GHSA-g3hv-75wg-m249). Test
+  tooling only (`dev` in the lockfile), not shipped. No source change.
+- Runtime dependencies lifted within their ranges: `elkjs` ^0.12.0 → ^0.12.1 (lockfile 0.12.0 → 0.12.1) and
+  `@modelcontextprotocol/sdk` ^1.29.0 → ^1.32.2 (lockfile 1.32.1 → 1.32.2). rc.2's code gives the same output
+  for every top-level fixture with elkjs 0.12.0 and 0.12.1.
+
 ## [4.0.0-rc.2] - 2026-10-12
 
 Second release candidate, published as a GitHub pre-release only (not on npm). It fixes the

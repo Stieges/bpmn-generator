@@ -1,0 +1,28 @@
+{
+  "id": "S02",
+  "title": {
+    "de": "Endereignis vorhanden",
+    "en": "End event present"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "soundness",
+  "runsIn": "main",
+  "severity": "ERROR",
+  "check": {
+    "impl": "S02"
+  },
+  "description": {
+    "de": "Jeder Prozess hat auf der obersten Ebene mindestens ein Endereignis.",
+    "en": "Every process has at least one end event at its top level."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "§10.5.3",
+        "pmg": "G3",
+        "note": "generator convention: OMG makes the end event optional, but requires one when there is a start event"
+      }
+    }
+  ]
+}

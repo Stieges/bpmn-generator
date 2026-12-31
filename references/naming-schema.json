@@ -1,0 +1,818 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bpmn-generator.local/naming.schema.json",
+  "title": "Naming data",
+  "description": "The word lists and switches the naming rules use for one language (references/naming/<language>.json).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "language",
+    "wordOrder",
+    "version",
+    "verbs",
+    "nounVerbHomographs",
+    "participles",
+    "eventMarkers",
+    "questionMarks",
+    "examples",
+    "sources"
+  ],
+  "properties": {
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+    },
+    "wordOrder": {
+      "enum": [
+        "verb-last",
+        "verb-first"
+      ]
+    },
+    "version": {
+      "type": "string",
+      "maxLength": 20,
+      "pattern": "^\\d+\\.\\d+(\\.\\d+)?$",
+      "description": "The generator version in which these data last changed."
+    },
+    "purpose": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1500
+    },
+    "listNotes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "verbs": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "verbPhrases": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "verbPrefixes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "nounVerbHomographs": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "participles": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "stateWords": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "stateMarkers": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "infinitiveSuffixes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "participleHomographs": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "inseparablePrefixes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "separablePrefixes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "geInfinitives": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "adjectiveStoplist": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "conjunctions": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "eventMarkers": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "questionMarks": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "nonVerbStarters": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "nounStarters": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "messageNouns": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "instructionVerbs": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "auxiliaries": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "compoundExceptions": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "durationKeywords": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "expiryWords": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      }
+    },
+    "verbs": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    },
+    "nounVerbHomographs": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    },
+    "participles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "suffix"
+      ],
+      "properties": {
+        "suffix": {
+          "type": "string",
+          "pattern": "^[\\p{Ll}]+$"
+        },
+        "irregular": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 2000,
+          "items": {
+            "$ref": "#/$defs/Word"
+          }
+        },
+        "exceptions": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 2000,
+          "items": {
+            "$ref": "#/$defs/Word"
+          }
+        }
+      }
+    },
+    "eventMarkers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message",
+        "timer",
+        "error",
+        "signal",
+        "escalation",
+        "conditional"
+      ],
+      "properties": {
+        "message": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 2000,
+          "items": {
+            "$ref": "#/$defs/Word"
+          }
+        },
+        "timer": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 2000,
+          "items": {
+            "$ref": "#/$defs/Word"
+          }
+        },
+        "error": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 2000,
+          "items": {
+            "$ref": "#/$defs/Word"
+          }
+        },
+        "signal": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 2000,
+          "items": {
+            "$ref": "#/$defs/Word"
+          }
+        },
+        "escalation": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 2000,
+          "items": {
+            "$ref": "#/$defs/Word"
+          }
+        },
+        "conditional": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 2000,
+          "items": {
+            "$ref": "#/$defs/Word"
+          }
+        }
+      }
+    },
+    "questionMarks": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+      }
+    },
+    "examples": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task",
+        "event",
+        "message",
+        "subprocess"
+      ],
+      "properties": {
+        "task": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "event": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "subprocess": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2000,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "author": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "verbPhrases": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Phrase"
+      }
+    },
+    "verbPrefixes": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    },
+    "stateWords": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    },
+    "stateMarkers": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    },
+    "infinitiveSuffixes": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "suffix",
+          "minLength"
+        ],
+        "properties": {
+          "suffix": {
+            "type": "string",
+            "pattern": "^[\\p{Ll}]+$"
+          },
+          "minLength": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "exceptions": {
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 2000,
+            "items": {
+              "$ref": "#/$defs/Word"
+            }
+          }
+        }
+      }
+    },
+    "nounsCapitalized": {
+      "type": "boolean"
+    },
+    "compoundMarkers": {
+      "type": "boolean"
+    },
+    "participleHomographs": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    },
+    "inseparablePrefixes": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    },
+    "separablePrefixes": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    },
+    "geInfinitives": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    },
+    "adjectiveStoplist": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    },
+    "conjunctions": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    },
+    "nonVerbStarters": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    },
+    "nounStarters": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    },
+    "messageNouns": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    },
+    "instructionVerbs": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    },
+    "auxiliaries": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    },
+    "compoundExceptions": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    },
+    "durationKeywords": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    },
+    "expiryWords": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/Word"
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "wordOrder": {
+            "const": "verb-first"
+          }
+        },
+        "required": [
+          "wordOrder"
+        ]
+      },
+      "then": {
+        "required": [
+          "verbPrefixes",
+          "stateWords"
+        ],
+        "properties": {
+          "verbPrefixes": true,
+          "stateWords": true
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "wordOrder": {
+            "const": "verb-last"
+          }
+        },
+        "required": [
+          "wordOrder"
+        ]
+      },
+      "then": {
+        "required": [
+          "infinitiveSuffixes",
+          "geInfinitives",
+          "separablePrefixes",
+          "adjectiveStoplist",
+          "participleHomographs",
+          "stateMarkers"
+        ],
+        "properties": {
+          "infinitiveSuffixes": true,
+          "geInfinitives": true,
+          "separablePrefixes": true,
+          "adjectiveStoplist": true,
+          "participleHomographs": true,
+          "stateMarkers": true
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "Word": {
+      "type": "string",
+      "pattern": "^[\\p{Ll}]+$"
+    },
+    "Phrase": {
+      "type": "string",
+      "pattern": "^[\\p{Ll}]+( [\\p{Ll}]+)*$"
+    },
+    "LanguageOverlay": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "add": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "verbs": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "verbPhrases": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Phrase"
+              }
+            },
+            "nounVerbHomographs": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "stateWords": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "stateMarkers": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "participleHomographs": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "geInfinitives": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "adjectiveStoplist": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "nounStarters": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "messageNouns": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "compoundExceptions": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "expiryWords": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            }
+          }
+        },
+        "remove": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "verbs": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "verbPhrases": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Phrase"
+              }
+            },
+            "nounVerbHomographs": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "stateWords": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "stateMarkers": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "participleHomographs": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "geInfinitives": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "adjectiveStoplist": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "nounStarters": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "messageNouns": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "compoundExceptions": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            },
+            "expiryWords": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 2000,
+              "items": {
+                "$ref": "#/$defs/Word"
+              }
+            }
+          }
+        }
+      }
+    },
+    "Overlay": {
+      "description": "The BPMN_NAMING overlay: words added to, then removed from, the flat word lists of a shipped language.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "languages"
+      ],
+      "properties": {
+        "languages": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z]{2,3}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/LanguageOverlay"
+          }
+        }
+      }
+    }
+  }
+}

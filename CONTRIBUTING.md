@@ -33,7 +33,7 @@ See [README.md](README.md) for the full module architecture and dependency graph
 
 - **ES Modules** — `import`/`export`, no `require()`
 - **Pure functions** — no global state except `CFG` (loaded from config.json)
-- **Minimal dependencies** — 5 at runtime (`elkjs`, `bpmn-moddle`, `@modelcontextprotocol/sdk`, `ajv`, `ajv-formats`); adding one needs prior discussion, see [SECURITY.md](SECURITY.md#dependencies-and-supply-chain)
+- **Minimal dependencies** — 6 at runtime (`elkjs`, `bpmn-moddle`, `dmn-moddle`, `@modelcontextprotocol/sdk`, `ajv`, `ajv-formats`) plus one optional renderer for `--png`, `@resvg/resvg-wasm` (one package, no dependencies, no install scripts, wasm; npm shows a registry signature but no provenance attestation); adding one needs prior discussion, see [SECURITY.md](SECURITY.md#dependencies-and-supply-chain)
 - **Config over code** — visual constants live in `scripts/config.json`
 - **XML escaping** — always use `esc()` from `utils.js`
 - **IDs** — must match `^[a-zA-Z_][a-zA-Z0-9_-]*$`
@@ -64,11 +64,28 @@ See [README.md](README.md) for the full module architecture and dependency graph
 
 ## Adding a New Rule
 
-1. Add a rule object to `scripts/bpmn/rules.js` → `RULES` array
-2. Fields: `id`, `layer`, `defaultSeverity`, `description`, `ref`, `check(proc)`
-3. `check` returns `{ pass: true }` or `{ pass: false, message: '...' }`
-4. Document in `references/fachliches-regelwerk.md`
-5. Add test in `pipeline.test.js`
+A rule has two halves: the check in code and its metadata in the rule register.
+
+1. Add the check to `scripts/bpmn/rules.js` (DMN: `scripts/dmn/rules.js`). The entry holds only
+   `id`, `check` and, for BPMN, `scope`; `check` returns `{ pass: true }` or `{ pass: false, message: '...' }`
+2. Add the metadata as `references/rulesets/<set>/rules/<ID>.json` (schema:
+   `references/rule-schema.json`; easiest: copy a neighbouring rule). The file name, `id` and
+   `check.impl` are all the rule's ID. Title and description are needed in German and English.
+   Layer, default severity, description and sources belong here. In code they make the import fail
+   - List the **file path** in `rules` of `references/rulesets/<set>/set.json`, written
+     `"rules/<ID>.json"`, not the bare ID, at the position the check has in the code
+3. In `scripts/`, run `node rulesets/derive.mjs --write` to update the rule nodes of
+   `references/ontology.jsonld`
+4. Document it in `references/fachliches-regelwerk.md`, which also explains the register fields
+5. Add a test next to the checks
+6. Raise the numbers that are pinned on purpose. The failing tests and `npm run docs-gate` name them:
+   - the counts in `scripts/shared/ontology.test.js`, `scripts/shared/rule-registers.test.js`,
+     `scripts/shared/rule-register.test.js`, `scripts/shared/register-files.test.js`,
+     `scripts/shared/register-pin.test.js` and `scripts/docs-gate.test.js`
+   - the counts such as "42 BPMN rules, 5 layers" in the documents the docs gate lists. Ranges such as
+     "M01-M13" it does not check: search for them
+   - title, description and source of the new rule: `UPDATE_REGISTER_PIN=1 npm test -- shared/register-pin`
+     writes them; a category other than `technical` goes into the table in `scripts/shared/register-pin.test.js`
 
 ## Adding a New BPMN Element
 

@@ -9,6 +9,10 @@
  *   WF02 — 1-Boundedness:   No place ever holds more than 1 token
  *   WF03 — Proper Completion: Final marking is always reachable (no deadlocks)
  *
+ * The search stops after `maxStates` markings (default 10 000), or earlier when the used heap
+ * passes 70 % of the heap limit. A stopped search reports the INFO WF_LIMIT instead of WF01 and of
+ * "sink unreachable"; what it found before the stop stays.
+ *
  * Scope:
  *   ✅ XOR gateways (exclusive choice)
  *   ✅ AND gateways (parallel fork/join)
@@ -22,7 +26,10 @@
  * Reference: van der Aalst, "Workflow Nets" (1998), "Soundness of WF-Nets" (2011)
  */
 
+import { getHeapStatistics } from 'node:v8';
 import { isGateway, isBoundaryEvent, isArtifact } from './types.js';
+import { poolPrefix } from './pool-prefix.js';
+import { idMap } from '../shared/id-map.js';
 
 // ═══════════════════════════════════════════════════════════════════════
 // BPMN → Petri-Net Conversion
@@ -425,7 +432,7 @@ function buildScope(container, scopeSource, scopeSink, ctx) {
     connectTransition(tId, node.id, ctx);
 
     // Start event: this scope's source place → transition. Several start events in one scope
-    // are XOR alternatives over that scope's single entry token — OMG §10.4.2's reading, and
+    // are XOR alternatives over that scope's single entry token — OMG §10.5.2's reading, and
     // what the process level has always done.
     if (node.type === 'startEvent') {
       arcs.push({ from: scopeSource, to: tId, type: 'P→T' });
@@ -673,7 +680,7 @@ function wireBoundaryEvents(ctx) {
       if (inPlaces.length > 0) groups.push(inPlaces);
     }
 
-    // A boundary event carries no incoming sequence flow in BPMN (OMG §10.4.4) — but nothing
+    // A boundary event carries no incoming sequence flow in BPMN (OMG §10.5.4) — but nothing
     // upstream of this file enforces that, and dropping such an edge here would leave its
     // place produced and never consumed, which `net-check.js` would then report as a
     // TRANSLATION defect (NC03b, ERROR) for what is really a malformed model. Counting it as
@@ -855,15 +862,98 @@ function fireTransition(marking, tId, arcs) {
   return newMarking;
 }
 
+/** The state limit of the search when the caller names none. */
+const DEFAULT_MAX_STATES = 10_000;
+/** The range a caller may set through the API option `workflowNet.maxStates` (validateWorkflowNetOptions). */
+const MAX_STATES_RANGE = Object.freeze({ min: 1_000, max: 2_000_000 });
+/** Processed markings at the head of the queue before it is cut off (see checkSoundness). */
+const QUEUE_COMPACTION_AT = 65_536;
+/** The heap guard of the search: every this many markings it reads the heap statistics ... */
+const HEAP_CHECK_EVERY = 4096;
+/** ... and stops when the used heap exceeds this share of the heap limit (see checkSoundness). */
+const HEAP_LIMIT_RATIO = 0.7;
+
+/** A value as an error message shows it: JSON for strings, `<n>n` for a BigInt, else its type. */
+function shownValue(value) {
+  if (typeof value === 'bigint') return `${value}n (a BigInt)`;
+  if (typeof value === 'number') return String(value);
+  if (typeof value === 'string') return JSON.stringify(value);
+  return value === null ? 'null' : `a value of type ${Array.isArray(value) ? 'array' : typeof value}`;
+}
+
+/**
+ * Check the API option `workflowNet` of runRules, validateLogicCore, validateModel and runPipeline
+ * and return it as given. `undefined` and `null` are the empty option (as `view` and `catalog`
+ * take `null`). Its one key `maxStates` is an integer from 1 000 to 2 000 000; anything else
+ * throws, whether or not the workflow-net layer is on, so a wrong option fails on the call that
+ * names it rather than on the first strict run.
+ *
+ * Cost: up to about 3 KB of memory per marking (177 151 markings: about 6 s and 540–590 MB;
+ * 1 594 323: about 62 s and 2 GB). The range is also that of the parameter
+ * `maxStates` of WF03 in the rule register; a limit above about 1 000 000 that the search actually reaches can need a
+ * larger heap (`node --max-old-space-size`), else the heap guard of checkSoundness stops it.
+ * @param {unknown} workflowNet
+ * @returns {{ maxStates?: number }}
+ * @throws {TypeError} not a plain object, an unknown key, or a `maxStates` that is not an integer
+ * @throws {RangeError} a `maxStates` outside 1 000–2 000 000
+ */
+function validateWorkflowNetOptions(workflowNet) {
+  if (workflowNet === undefined || workflowNet === null) return {};
+  if (typeof workflowNet !== 'object' || Array.isArray(workflowNet)) {
+    throw new TypeError(`workflowNet must be an object { maxStates?: integer }, got ${shownValue(workflowNet)}`);
+  }
+  for (const key of Object.keys(workflowNet)) {
+    if (key !== 'maxStates') throw new TypeError(`workflowNet has no option "${key}"; known: maxStates`);
+  }
+  const { maxStates } = workflowNet;
+  if (maxStates === undefined) return workflowNet;
+  if (typeof maxStates !== 'number' || !Number.isInteger(maxStates)) {
+    throw new TypeError(`workflowNet.maxStates must be an integer (a number), got ${shownValue(maxStates)}`);
+  }
+  if (maxStates < MAX_STATES_RANGE.min || maxStates > MAX_STATES_RANGE.max) {
+    throw new RangeError(`workflowNet.maxStates must be from ${MAX_STATES_RANGE.min} to ${MAX_STATES_RANGE.max}, got ${maxStates}`);
+  }
+  return workflowNet;
+}
+
 /**
  * Run state-space exploration (BFS) on a Petri-Net.
  *
+ * The search stops after `maxStates` markings (`stats.truncated`). A stopped search has not seen
+ * every transition that can fire, so it reports no WF01 and no "sink unreachable" (WF03): it
+ * reports the INFO `WF_LIMIT` instead. A deadlock marking, an improper completion and an unsafe
+ * place (WF02) found before the stop are reachable all the same and are reported.
+ *
+ * The queue is an array read through a head index; once more than `QUEUE_COMPACTION_AT` markings
+ * have been taken and they are more than half of it, the processed part is cut off. Same order as
+ * `Array#shift`, amortised O(1) per marking, and the processed markings do not stay in memory.
+ *
+ * Heap guard: every `HEAP_CHECK_EVERY` markings the search reads `v8.getHeapStatistics()`; when
+ * `used_heap_size` exceeds `HEAP_LIMIT_RATIO` of `heap_size_limit` it stops exactly as at
+ * `maxStates`, with `stats.stopReason` "memory" instead of "states". A process that runs out of
+ * heap dies without a result; this stop leaves one. The heap limit is the machine's (and
+ * `--max-old-space-size`'s) and the used heap is the whole process's (in a busy server other work
+ * counts too), so a stop for memory can differ between machines and runs; a search that completes
+ * was not touched by the guard and its result is deterministic.
+ *
+ * `stats.deadTransitions` is the number of transitions that never fired, after a complete search
+ * only; a stopped search gives `null` (it cannot tell "dead" from "not reached yet").
+ * `stats.stopReason` is `null` after a complete search, else "states" or "memory".
+ *
  * @param {object} pn - Petri-Net from bpmnToPN()
- * @param {object} options - { maxStates: number }
+ * @param {object} options - { maxStates: number } (internal: any positive count; the API range is
+ *   checked by validateWorkflowNetOptions). Tests only: `queueCompactionAt` sets the threshold, and
+ *   with it `stats.queueCompactions` counts how often the queue was cut; `heapCheckEvery` and
+ *   `heapLimitRatio` replace the guard's interval and share
  * @returns {{ issues, stats }}
  */
 function checkSoundness(pn, options = {}) {
-  const maxStates = options.maxStates || 10_000;
+  const maxStates = options.maxStates || DEFAULT_MAX_STATES;
+  const compactionAt = options.queueCompactionAt || QUEUE_COMPACTION_AT;
+  let queueCompactions = 0;
+  const heapCheckEvery = options.heapCheckEvery || HEAP_CHECK_EVERY;
+  const heapLimitRatio = options.heapLimitRatio ?? HEAP_LIMIT_RATIO;
+  let stopReason = null;
   const { places, transitions, arcs, initialMarking, sinkPlace, sourcePlace, orGateways } = pn;
 
   const issues = [];
@@ -877,16 +967,31 @@ function checkSoundness(pn, options = {}) {
   let truncated = false;
 
   // BFS
-  const queue = [initialMarking];
+  let queue = [initialMarking];
+  let head = 0;
   visitedEncodings.add(encodeMarking(initialMarking));
 
-  while (queue.length > 0) {
+  while (head < queue.length) {
     if (statesExplored >= maxStates) {
       truncated = true;
+      stopReason = 'states';
       break;
     }
+    if (statesExplored > 0 && statesExplored % heapCheckEvery === 0) {
+      const heap = getHeapStatistics();
+      if (heap.used_heap_size > heapLimitRatio * heap.heap_size_limit) {
+        truncated = true;
+        stopReason = 'memory';
+        break;
+      }
+    }
 
-    const marking = queue.shift();
+    const marking = queue[head++];
+    if (head > compactionAt && head * 2 > queue.length) {
+      queue = queue.slice(head);
+      head = 0;
+      queueCompactions++;
+    }
     statesExplored++;
 
     // Check boundedness
@@ -954,14 +1059,21 @@ function checkSoundness(pn, options = {}) {
 
   // ── Evaluate results ──
 
-  // WF01 — Liveness: every transition should fire at least once
+  // WF01 — Liveness: every transition should fire at least once. Only a complete search can say
+  // that one never does; a stopped one says so instead (WF_LIMIT).
   const deadTransitions = [];
   for (const [tId, tInfo] of transitions) {
     if (!firedTransitions.has(tId)) {
       deadTransitions.push(tInfo);
     }
   }
-  if (deadTransitions.length > 0) {
+  if (truncated) {
+    issues.push({
+      rule: 'WF_LIMIT',
+      severity: 'INFO',
+      message: `Workflow-net analysis stopped after ${statesExplored} states${stopReason === 'memory' ? ' (memory limit)' : ''}: liveness (WF01) and reachability of the end (WF03) are not fully checked.`,
+    });
+  } else if (deadTransitions.length > 0) {
     const names = deadTransitions.slice(0, 5).map(t => `"${t.label}" (${t.bpmnNodeId})`).join(', ');
     issues.push({
       rule: 'WF01',
@@ -1013,17 +1125,19 @@ function checkSoundness(pn, options = {}) {
     stats: {
       statesExplored,
       truncated,
+      stopReason,
       places: places.size,
       transitions: transitions.size,
       arcs: arcs.length,
       firedTransitions: firedTransitions.size,
-      deadTransitions: deadTransitions.length,
+      deadTransitions: truncated ? null : deadTransitions.length,
       maxTokens,
       deadlockStates: deadlockStates.length,
       sinkReached,
       orGateways: orGateways.length,
       skipped: pn.skipped.length,
       approximations: (pn.approximations || []).length,
+      ...(options.queueCompactionAt ? { queueCompactions } : {}),
     },
   };
 }
@@ -1037,16 +1151,17 @@ function checkSoundness(pn, options = {}) {
  * Runs per-process analysis.
  *
  * @param {object} lc - Logic-Core JSON
- * @param {object} options - { maxStates: number }
+ * @param {object} options - { maxStates: number } per process, default 10 000; a stopped search
+ *   reports WF_LIMIT instead of WF01 (checkSoundness)
  * @returns {{ issues: Array<{rule, severity, message, process?}>, stats: object }}
  */
 export function checkWorkflowNetSoundness(lc, options = {}) {
   const processes = lc.pools ? lc.pools : [lc];
   const allIssues = [];
-  const allStats = {};
+  const allStats = idMap();
 
   for (const proc of processes) {
-    const prefix = lc.pools ? `[${proc.name || proc.id}] ` : '';
+    const prefix = lc.pools ? poolPrefix(proc) : '';
     const pn = bpmnToPN(proc);
     const result = checkSoundness(pn, options);
 
@@ -1063,7 +1178,7 @@ export function checkWorkflowNetSoundness(lc, options = {}) {
   return { issues: allIssues, stats: allStats };
 }
 
-export { bpmnToPN, checkSoundness };
+export { bpmnToPN, checkSoundness, validateWorkflowNetOptions, DEFAULT_MAX_STATES, MAX_STATES_RANGE };
 
 // Firing primitives, exported verbatim (no behaviour change) for
 // scripts/scenarios/enumerate.js. The scenario enumerator needs its own traversal loop —

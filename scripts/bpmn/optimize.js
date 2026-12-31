@@ -17,7 +17,10 @@
  */
 
 import { isGateway, TASK_TYPES, MARKER_GROUPS } from './types.js';
-import { resolveLaneId } from './topology.js';
+import { resolveLaneId, findBackEdges } from './topology.js';
+import { registerRule } from '../shared/rule-register.js';
+import { optimizationParams } from '../shared/rule-sets.js';
+import { idMap } from '../shared/id-map.js';
 
 const EXCEPTION_MARKERS = MARKER_GROUPS.exception;
 // German-first exception stems (match inflected forms: eskaliert/eskalation,
@@ -25,16 +28,18 @@ const EXCEPTION_MARKERS = MARKER_GROUPS.exception;
 const EXCEPTION_NAME_RE = /fehler|error|abbruch|abgebroch|eskal|storn|ablehn|abgelehnt|reject|cancel|verwerf|verworf/i;
 const WAIT_MARKERS = MARKER_GROUPS.wait;
 
-const DEFAULTS = {
-  minParallelChain: 3,   // O04: linear same-lane task run length to flag
-  minKnockoutChain: 2,   // O02: consecutive knock-out gateways to flag
-  maxHandoffs: 6,        // O03: lane-crossing edges above which to advise
-  minExceptionEnds: 2,   // O01: interleaved exception ends to advise
+/** The limits of the register, for each one a caller leaves out. */
+const DEFAULTS = optimizationParams(null, {});
+
+/** What an advisory takes from its rule in the register, as copies: the trade-off and the source. */
+const adviceOf = (id) => {
+  const { advisory, source } = registerRule(id);
+  return { tradeoff: { ...advisory.tradeoff }, ref: { ...source[0].ref } };
 };
 
-const out = (edges) => { const m = {}; for (const e of edges) (m[e.source] ??= []).push(e); return m; };
-const inc = (edges) => { const m = {}; for (const e of edges) (m[e.target] ??= []).push(e); return m; };
-const byId = (nodes) => { const m = {}; for (const n of nodes) m[n.id] = n; return m; };
+const out = (edges) => { const m = idMap(); for (const e of edges) (m[e.source] ??= []).push(e); return m; };
+const inc = (edges) => { const m = idMap(); for (const e of edges) (m[e.target] ??= []).push(e); return m; };
+const byId = (nodes) => { const m = idMap(); for (const n of nodes) m[n.id] = n; return m; };
 // The shared `TASK_TYPES` (types.js), not a private copy of the same eight names, and
 // deliberately NOT the wider `isActivity`. Every advisory that reads this predicate is about a
 // leaf work step: O04 nominates a linear same-lane chain for parallelisation, and the transform
@@ -85,8 +90,7 @@ function checkExceptionIsolation(proc, cfg) {
       transform: 'isolateException',
       targets: excEndIds,
       message: `${interleaved} Ausnahme-Enden zweigen aus dem Hauptfluss ab — Exception-Isolation prüfen (Boundary-Event/Event-Subprocess statt inline) [Reijers 2005: exception]. Trade-off: Klarheit ↑.`,
-      tradeoff: { quality: '+' },
-      ref: { reijers: 'exception' },
+      ...adviceOf('O01'),
       judgment: true,
     };
   }
@@ -113,8 +117,7 @@ function checkKnockoutOrdering(proc, cfg) {
       transform: 'reorderKnockouts',
       targets: chainIds,
       message: `Knock-out-Kette erkannt (${chain} Prüfungen, die den Fall je beenden können) — Reihenfolge nach steigendem Aufwand / sinkender Durchlaufwahrscheinlichkeit prüfen [Reijers 2005: knock-out]. Trade-off: Kosten ↓.`,
-      tradeoff: { cost: '−' },
-      ref: { reijers: 'knock-out' },
+      ...adviceOf('O02'),
       judgment: true,
     };
   }
@@ -129,24 +132,25 @@ function checkHandoffs(proc, cfg, handoffCount, handoffTargetIds) {
       transform: 'relane',
       targets: handoffTargetIds,
       message: `${handoffCount} Rollen-Übergaben (Lane-wechselnde Flüsse) — Übergaben reduzieren / Aufgaben je Rolle bündeln [BABOK §10.34 Lean; Reijers 2005: task composition]. Trade-off: Zeit ↓, Fehler ↓.`,
-      tradeoff: { time: '−' },
-      ref: { reijers: 'task-composition', babok: '§10.34' },
+      ...adviceOf('O03'),
       judgment: true,
     };
   }
   return null;
 }
 
-// O04 — Parallelism candidate. Maximal linear same-lane task run (no gateway/branch).
+// O04 — Parallelism candidate. Maximal linear same-lane task run (no gateway/branch), without a step marked as an
+// approval (`control`): parallelize refuses those (redesign.js).
 function checkParallelismCandidate(proc, cfg) {
   const nodes = proc.nodes || [], edges = proc.edges || [];
   const nmap = byId(nodes), outMap = out(edges), incMap = inc(edges);
   const min = cfg.minParallelChain ?? DEFAULTS.minParallelChain;
-  const linear = (id) => isTask(nmap[id]) && (outMap[id] || []).length === 1 && (incMap[id] || []).length === 1;
+  const candidate = (n) => isTask(n) && (n.control === undefined || n.control === null);
+  const linear = (id) => candidate(nmap[id]) && (outMap[id] || []).length === 1 && (incMap[id] || []).length === 1;
   const seen = new Set();
   let best = null;
   for (const n of nodes) {
-    if (!isTask(n) || seen.has(n.id)) continue;
+    if (!candidate(n) || seen.has(n.id)) continue;
     // walk forward while linear + same lane + task.
     // Bahn formatuebergreifend aufloesen: bei einem Format-B-Modell (Zuordnung nur
     // ueber Lane.nodeIds) waere rohes n.lane bei JEDEM Knoten undefined, und
@@ -170,8 +174,7 @@ function checkParallelismCandidate(proc, cfg) {
       transform: 'parallelize',
       targets: best,
       message: `Sequenz gleicher Rolle ohne Verzweigung (${names}) — Parallelisierung prüfen; keine Datenabhängigkeit im Modell erkennbar (Kandidat, prüfen) [Reijers 2005: parallelism]. Trade-off: Zeit ↓.`,
-      tradeoff: { time: '−' },
-      ref: { reijers: 'parallelism' },
+      ...adviceOf('O04'),
       judgment: true,
     };
   }
@@ -204,29 +207,16 @@ function computeMetrics(proc) {
 }
 
 // Rework loops ≈ back edges (DFS): edges pointing to an ancestor on the current stack.
+// Counted via the shared findBackEdges, rooted at the start events only (no restart).
 function countBackEdges(nodes, edges) {
-  const outMap = out(edges);
-  const starts = nodes.filter(n => n.type === 'startEvent').map(n => n.id);
-  const roots = starts.length ? starts : (nodes[0] ? [nodes[0].id] : []);
-  const state = {}; // 0=unvisited,1=on-stack,2=done
-  let back = 0;
-  const dfs = (id) => {
-    state[id] = 1;
-    for (const e of (outMap[id] || [])) {
-      const t = e.target;
-      if (state[t] === 1) back++;
-      else if (!state[t]) dfs(t);
-    }
-    state[id] = 2;
-  };
-  for (const r of roots) if (!state[r]) dfs(r);
-  return back;
+  return findBackEdges(nodes, edges, { restartFromUnvisited: false }).size;
 }
 
 /**
  * Run the optimization analysis over a Logic-Core (all processes / pools).
  * @param {object} lc - Logic-Core JSON
- * @param {object} [cfg] - thresholds (from CFG.optimization); falls back to DEFAULTS
+ * @param {object} [cfg] - limits by parameter name (optimizationParams in rule-sets.js); one left out
+ *   has its default in the register
  * @returns {{ advisories: object[], metrics: object }}
  */
 export function runOptimizationAnalysis(lc, cfg = {}) {

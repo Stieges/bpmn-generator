@@ -8,15 +8,26 @@
  *
  * Supports: processes, collaborations, lanes, message flows,
  *           collapsed pools, gateways, all task/event types,
- *           boundary events, loop/MI markers, data objects, associations.
+ *           boundary events, loop/MI markers, data objects, associations,
+ *           data input/output associations (read as directed associations).
  */
 
 import { readFileSync, writeFileSync } from 'fs';
 import { resolve } from 'path';
 import { fileURLToPath } from 'url';
-import { moddleParse, moddleToLogicCore, EVENT_SUBPROCESS_TYPES, INSTANTIATE_TYPES, findNodeDeep } from './moddle-import.js';
-import { isBpmnArtifact, SUPPORTED_NODE_TYPES, EVENT_DEFINITION_BY_MARKER } from './types.js';
+import {
+  moddleParse, moddleToLogicCore, EVENT_SUBPROCESS_TYPES, INSTANTIATE_TYPES, findNodeDeep, extensionPrefixes, markerNoneAttribute,
+  dataReferenceIds, dataAssociationEntries,
+} from './moddle-import.js';
+import { collectDocumentIds } from './topology.js';
+import { isBpmnArtifact, isEvent, SUPPORTED_NODE_TYPES, EVENT_DEFINITION_BY_MARKER, ACTIVITY_TYPES, CONTAINER_TYPES } from './types.js';
+import { MARKER_NONE } from './naming/markers.js';
 import { isMainModule } from '../shared/entry-point.js';
+import { removeDerivedElements, DERIVED_JOIN_FLOW } from './derivations.js';
+import { EXTENSION_NS } from '../shared/utils.js';
+import { LANGUAGE_TAG } from './naming/index.js';
+import { controlFromAttributes, securedDataToSteps } from './control-xml.js';
+import { idMap } from '../shared/id-map.js';
 
 // ═══════════════════════════════════════════════════════════════
 // Simple XML parser (no dependencies, handles BPMN subset)
@@ -40,7 +51,7 @@ function parseElement(xml, pos) {
   while (pos < xml.length && !/[\s/>]/.test(xml[pos])) { tagName += xml[pos]; pos++; }
 
   // Parse attributes
-  const attrs = {};
+  const attrs = idMap();
   while (pos < xml.length && xml[pos] !== '>' && !(xml[pos] === '/' && xml[pos+1] === '>')) {
     while (pos < xml.length && /\s/.test(xml[pos])) pos++;
     if (xml[pos] === '>' || (xml[pos] === '/' && xml[pos+1] === '>')) break;
@@ -109,18 +120,34 @@ function decodeXmlEntities(s) {
 /**
  * Import BPMN XML → Logic-Core JSON (async, uses bpmn-moddle).
  * Falls back to legacy parser on moddle failure.
+ *
+ * Derived elements are removed OUTSIDE the `try`: the bare `catch` exists for files moddle cannot
+ * read, and a defect in removeDerivedElements must surface instead of quietly switching readers.
  */
 async function bpmnToLogicCore(xml) {
+  let raw;
   try {
     const { rootElement } = await moddleParse(xml);
-    return moddleToLogicCore(rootElement);
+    raw = moddleToLogicCore(rootElement);
   } catch {
     return bpmnToLogicCoreLegacy(xml);
   }
+  return withModelLanguage(securedDataToSteps(removeDerivedElements(raw)), xml);
 }
 
 /** Legacy sync parser (custom XML parser, kept for fallback/comparison). */
 function bpmnToLogicCoreLegacy(xml) {
+  return withModelLanguage(securedDataToSteps(removeDerivedElements(readLegacy(xml))), xml);
+}
+
+/** `result` with `language` as its last key when the XML carries a valid `bg:language`; else unchanged. */
+function withModelLanguage(result, xml) {
+  const language = readModelLanguage(xml);
+  if (language !== null) result.language = language;
+  return result;
+}
+
+function readLegacy(xml) {
   const root = parseXml(xml);
   if (!root) throw new Error('Failed to parse BPMN XML');
 
@@ -133,7 +160,7 @@ function bpmnToLogicCoreLegacy(xml) {
   const xmlMessageFlows = collab ? findChildren(collab, 'messageFlow') : [];
 
   // Build participant → process mapping
-  const partMap = {};
+  const partMap = idMap();
   for (const p of participants) {
     partMap[p.attrs.id] = {
       processRef: p.attrs.processRef || null,
@@ -152,7 +179,7 @@ function bpmnToLogicCoreLegacy(xml) {
   // A Group's label lives in a CategoryValue held by a top-level Category, which
   // the Group references. Flatten them to id → value so convertProcess can
   // resolve categoryValueRef without walking back up to the root.
-  const categoryValues = {};
+  const categoryValues = idMap();
   for (const child of defs.children) {
     if (stripNs(child.tag) !== 'category') continue;
     for (const cv of findChildren(child, 'categoryValue')) {
@@ -161,7 +188,7 @@ function bpmnToLogicCoreLegacy(xml) {
   }
 
   // `<bpmn:resource>` RootElements, id → name, for the `role` read (a performer's resourceRef).
-  const resourcesById = {};
+  const resourcesById = idMap();
   for (const child of defs.children) {
     if (stripNs(child.tag) === 'resource' && child.attrs.id) resourcesById[child.attrs.id] = child.attrs.name || '';
   }
@@ -170,20 +197,16 @@ function bpmnToLogicCoreLegacy(xml) {
   // infer from a subprocess having content — see the same collection in
   // moddle-import.js.
   const expandedIds = new Set();
-  const diDiagram = findChild(defs, 'BPMNDiagram');
-  const diPlane = diDiagram ? findChild(diDiagram, 'BPMNPlane') : null;
-  if (diPlane) {
-    for (const shape of findChildren(diPlane, 'BPMNShape')) {
-      if (shape.attrs.isExpanded === 'true' && shape.attrs.bpmnElement) {
-        expandedIds.add(shape.attrs.bpmnElement);
-      }
-    }
+  const shapes = diagramShapes(defs);
+  for (const shape of shapes) {
+    if (shape.attrs.isExpanded === 'true') expandedIds.add(shape.attrs.bpmnElement);
   }
 
-  // Convert each process
+  // Convert each process; `prefixes` are those `definitions` binds to the extension namespace.
+  const prefixes = extensionPrefixes(defs.attrs);
   const pools = [];
   for (const proc of processes) {
-    const pool = convertProcess(proc, partMap, categoryValues, expandedIds, resourcesById);
+    const pool = convertProcess(proc, partMap, categoryValues, expandedIds, resourcesById, prefixes);
     pools.push(pool);
   }
 
@@ -201,12 +224,12 @@ function bpmnToLogicCoreLegacy(xml) {
     target: resolveParticipantRef(mf.attrs.targetRef, partMap),
   }));
 
-  // Extract top-level definitions (error, message, signal, escalation) — OMG spec §8.4
+  // Extract top-level definitions (error, message, signal, escalation) — OMG spec §8.4, §10.5.5
   const topLevelDefs = [];
   const defTags = { 'error': 'error', 'message': 'message', 'signal': 'signal', 'escalation': 'escalation' };
   for (const child of defs.children) {
     const tag = stripNs(child.tag);
-    if (defTags[tag]) {
+    if (Object.hasOwn(defTags, tag)) {
       const def = { type: tag, id: child.attrs.id, name: child.attrs.name || '' };
       if (tag === 'error' && child.attrs.errorCode) def.errorCode = child.attrs.errorCode;
       if (tag === 'escalation' && child.attrs.escalationCode) def.escalationCode = child.attrs.escalationCode;
@@ -214,36 +237,28 @@ function bpmnToLogicCoreLegacy(xml) {
     }
   }
 
-  // Build associations (from all processes)
+  // Build associations (from all processes, and from the subprocesses inside them at any depth)
   const associations = [];
-  for (const proc of processes) {
-    for (const assoc of findChildren(proc, 'association')) {
-      associations.push({
-        id: assoc.attrs.id,
-        source: assoc.attrs.sourceRef,
-        target: assoc.attrs.targetRef,
-        directed: assoc.attrs.associationDirection === 'One',
-      });
-    }
-  }
+  for (const proc of processes) readAssociations(proc, associations);
+  // Then the native data associations of every process, read as directed associations.
+  const dataRefIds = dataReferenceIds(pools);
+  const usedIds = collectDocumentIds({ pools, collapsedPools, messageFlows, associations, definitions: topLevelDefs });
+  for (const proc of processes) collectDataAssociationIds(proc, usedIds);
+  for (const proc of processes) associations.push(...readDataAssociations(proc, dataRefIds, usedIds));
 
   // Parse bioc: color attributes from DI shapes
-  const diagram = findChild(defs, 'BPMNDiagram');
-  const plane = diagram ? findChild(diagram, 'BPMNPlane') : null;
-  if (plane) {
-    for (const shape of findChildren(plane, 'BPMNShape')) {
-      const bpmnElement = shape.attrs.bpmnElement;
-      const biocStroke = shape.attrs['bioc:stroke'];
-      const biocFill = shape.attrs['bioc:fill'];
-      if (bpmnElement && (biocStroke || biocFill)) {
-        for (const pool of pools) {
-          const node = findNodeDeep(pool.nodes, bpmnElement);
-          if (node) {
-            node.color = {};
-            if (biocStroke) node.color.stroke = biocStroke;
-            if (biocFill) node.color.fill = biocFill;
-            break;
-          }
+  for (const shape of shapes) {
+    const bpmnElement = shape.attrs.bpmnElement;
+    const biocStroke = shape.attrs['bioc:stroke'];
+    const biocFill = shape.attrs['bioc:fill'];
+    if (biocStroke || biocFill) {
+      for (const pool of pools) {
+        const node = findNodeDeep(pool.nodes, bpmnElement);
+        if (node) {
+          node.color = {};
+          if (biocStroke) node.color.stroke = biocStroke;
+          if (biocFill) node.color.fill = biocFill;
+          break;
         }
       }
     }
@@ -266,6 +281,108 @@ function bpmnToLogicCoreLegacy(xml) {
 }
 
 /**
+ * The shapes of every BPMNDiagram, in document order. A file can hold several, e.g. one more plane
+ * for the content of a collapsed sub-process. An element drawn in more than one of them keeps the
+ * shapes of the first. The twin of `diagramShapesOf` in moddle-import.js.
+ */
+function diagramShapes(defs) {
+  const seen = new Set();
+  const out = [];
+  for (const diagram of findChildren(defs, 'BPMNDiagram')) {
+    const shapes = findChildren(findChild(diagram, 'BPMNPlane'), 'BPMNShape')
+      .filter(s => s.attrs.bpmnElement && !seen.has(s.attrs.bpmnElement));
+    for (const s of shapes) {
+      seen.add(s.attrs.bpmnElement);
+      out.push(s);
+    }
+  }
+  return out;
+}
+
+/**
+ * The plain `<association>` elements of a DOM process into `out`: the process's own first, then
+ * those of each subprocess or transaction, in document order, at any depth — the containers whose
+ * children `convertProcess` reads. All of them land in the model's one `associations` list, since
+ * Logic-Core has no per-container one (the writer puts each back at process level, with its DI).
+ * The twin of `readAssociations` in moddle-import.js, in the same order.
+ */
+function readAssociations(container, out) {
+  for (const assoc of findChildren(container, 'association')) {
+    out.push({
+      id: assoc.attrs.id,
+      source: assoc.attrs.sourceRef,
+      target: assoc.attrs.targetRef,
+      directed: assoc.attrs.associationDirection === 'One',
+    });
+  }
+  for (const child of container.children) {
+    const tag = stripNs(child.tag);
+    if (tag === 'subProcess' || tag === 'transaction') readAssociations(child, out);
+  }
+  return out;
+}
+
+/**
+ * Where the BPMN schema allows a data association: an input on an Activity or a ThrowEvent, an
+ * output on an Activity or a CatchEvent. bpmn-moddle keeps them only there (it drops one on a
+ * gateway, an input on a start event, an output on an end event), so the raw reader keeps them
+ * only there too, or the two readers would disagree.
+ */
+const DATA_INPUT_OWNERS = new Set([...ACTIVITY_TYPES, 'intermediateThrowEvent', 'endEvent']);
+const DATA_OUTPUT_OWNERS = new Set([...ACTIVITY_TYPES, 'startEvent', 'intermediateCatchEvent', 'boundaryEvent']);
+/** An element's own data associations of one kind, if the schema allows them on its tag. */
+function ownDataAssociations(element, tag, kind) {
+  if (kind === 'input') return DATA_INPUT_OWNERS.has(tag) ? findChildren(element, 'dataInputAssociation') : [];
+  return DATA_OUTPUT_OWNERS.has(tag) ? findChildren(element, 'dataOutputAssociation') : [];
+}
+
+/**
+ * The native data associations of a DOM process, read as directed associations — the twin of
+ * `readDataAssociations` in moddle-import.js over the raw DOM, with the shared rule in
+ * `dataAssociationEntries`. A known difference: the `sourceRef`/`targetRef` text is taken as this
+ * parser trims it, while bpmn-moddle resolves it as written, so a ref padded with whitespace may
+ * be read here and missed there.
+ */
+function readDataAssociations(proc, dataRefIds, used) {
+  const out = [];
+  const visit = (container) => {
+    for (const child of container.children) {
+      const tag = stripNs(child.tag);
+      if (!SUPPORTED_NODE_TYPES.has(tag)) continue;
+      for (const da of ownDataAssociations(child, tag, 'input')) {
+        out.push(...dataAssociationEntries({
+          kind: 'input', id: da.attrs.id, owner: child.attrs.id,
+          sourceRefs: findChildren(da, 'sourceRef').map(ref => ref.text),
+        }, dataRefIds, used));
+      }
+      for (const da of ownDataAssociations(child, tag, 'output')) {
+        out.push(...dataAssociationEntries({
+          kind: 'output', id: da.attrs.id, owner: child.attrs.id, targetRef: findChild(da, 'targetRef')?.text,
+        }, dataRefIds, used));
+      }
+      if (tag === 'subProcess' || tag === 'transaction') visit(child);
+    }
+  };
+  visit(proc);
+  return out;
+}
+
+/**
+ * The ids of the data associations of a DOM process into `used`: from the same places the moddle
+ * twin collects them (allowed owners, in every flow-element container at any depth).
+ */
+function collectDataAssociationIds(container, used) {
+  for (const child of container.children || []) {
+    const tag = stripNs(child.tag);
+    for (const kind of ['input', 'output']) {
+      for (const da of ownDataAssociations(child, tag, kind)) if (da.attrs.id) used.add(da.attrs.id);
+    }
+    // Every container bpmn-moddle holds `flowElements` in (a call activity has no children to visit).
+    if (CONTAINER_TYPES.has(tag)) collectDataAssociationIds(child, used);
+  }
+}
+
+/**
  * One `<sequenceFlow>` as a Logic-Core edge — at process level and inside a container alike, so a
  * nested flow keeps its condition and its default mark exactly as a top-level one does.
  * `siblings` is the children of the flow's own container: the element naming it as `default` is
@@ -280,9 +397,10 @@ function edgeFromSeqFlow(sf, siblings = []) {
   return edge;
 }
 
-function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Set(), resourcesById = {}) {
+function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Set(), resourcesById = {}, prefixes = []) {
   const processId = proc.attrs.id;
-  const processName = proc.attrs.name || findPartNameForProcess(processId, partMap) || processId;
+  // Same order as moddle-import.js: the participant (pool header), then the process's own name, then the id.
+  const processName = findPartNameForProcess(processId, partMap) || proc.attrs.name || processId;
 
   // Documentation
   const docEl = findChild(proc, 'documentation');
@@ -291,7 +409,7 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
   // Lanes
   const laneSet = findChild(proc, 'laneSet');
   const lanes = [];
-  const nodeLaneMap = {};
+  const nodeLaneMap = idMap();
 
   if (laneSet) {
     parseLanes(laneSet, lanes, nodeLaneMap);
@@ -307,7 +425,7 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
   // the same wherever it is looked up — and because a nested data object lives in its subprocess's
   // flowElements while the reference to it may be read from any level. Built once instead of
   // rescanning per reference.
-  const dataObjectsById = {};
+  const dataObjectsById = idMap();
   (function indexDataObjects(element) {
     for (const c of (element.children || [])) {
       if (stripNs(c.tag) === 'dataObject' && c.attrs.id) dataObjectsById[c.attrs.id] = c;
@@ -319,7 +437,7 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
   // in moddle-import.js and buildFlowNode in bpmn-xml.js: subprocess children
   // must be read with the same field set as top-level nodes, or the round trip
   // drops data on the way back in.
-  const nodeFromChild = (child) => {
+  const nodeFromChild = (child, siblings) => {
     const tag = stripNs(child.tag);
 
     const node = {
@@ -359,6 +477,9 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
     // Event marker + event-definition details
     const markerInfo = detectEventMarkerFull(child);
     if (markerInfo.marker) node.marker = markerInfo.marker;
+    // `bg:marker="none"`: a plain event on purpose, read only when the event has no event definition.
+    const hasDefinition = child.children.some((c) => stripNs(c.tag).endsWith('EventDefinition'));
+    if (isEvent(tag) && !hasDefinition && markerNoneAttribute(child.attrs, prefixes)) node.marker = MARKER_NONE;
     if (markerInfo.linkName) node.linkName = markerInfo.linkName;
     if (markerInfo.conditionExpression) node.conditionExpression = markerInfo.conditionExpression;
     if (markerInfo.timerExpression) node.timerExpression = markerInfo.timerExpression;
@@ -369,7 +490,7 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
       node.messageRef = child.attrs.messageRef;
     }
 
-    // isForCompensation (OMG spec §10.2.1)
+    // isForCompensation (OMG spec §10.3)
     if (child.attrs.isForCompensation === 'true') node.isCompensation = true;
 
     // isCollection is read off the companion <bpmn:dataObject>, NOT off the reference.
@@ -391,17 +512,17 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
       if (companion?.attrs.isCollection === 'true') node.isCollection = true;
     }
 
-    // CallActivity: calledElement (OMG spec §10.2.3)
+    // CallActivity: calledElement (OMG spec §10.3.6)
     if (tag === 'callActivity' && child.attrs.calledElement) node.calledElement = child.attrs.calledElement;
 
-    // ScriptTask: scriptFormat + script body (OMG spec §10.2.5)
+    // ScriptTask: scriptFormat + script body (OMG spec §10.3.3)
     if (tag === 'scriptTask') {
       if (child.attrs.scriptFormat) node.scriptFormat = child.attrs.scriptFormat;
       const scriptEl = findChild(child, 'script');
       if (scriptEl?.text) node.script = scriptEl.text;
     }
 
-    // ServiceTask/SendTask/ReceiveTask: implementation, messageRef (OMG spec §10.2.5)
+    // ServiceTask/SendTask/ReceiveTask: implementation, messageRef (OMG spec §10.3.3)
     if (child.attrs.implementation && child.attrs.implementation !== '##WebService' && child.attrs.implementation !== '##unspecified') {
       node.implementation = child.attrs.implementation;
     }
@@ -415,19 +536,30 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
     const systemEl = findChild(findChild(child, 'extensionElements'), 'system');
     if (systemEl?.text) node.system = systemEl.text;
 
+    // control — by namespace, as moddle-import.js reads it: under a prefix bound on `definitions` or
+    // on the element itself.
+    const controlEl = findChildren(findChild(child, 'extensionElements'), 'control')
+      .find((c) => [...prefixes, ...extensionPrefixes(c.attrs)].includes(c.tag.split(':')[0]));
+    if (controlEl) node.control = controlFromAttributes(controlEl.attrs);
+
+    // derived — the view marker, read only while the element and its onward flow are as the
+    // writer left them; see readDerivedMarkerFromDom.
+    const derived = readDerivedMarkerFromDom(child, siblings);
+    if (derived) node._derived = derived;
+
     // role — the same single form moddle-import.js's `readRole` reads, over the raw DOM.
     const roleName = readRoleFromDom(child, resourcesById);
     if (roleName) node.role = roleName;
 
-    // EventBasedGateway: eventGatewayType (OMG spec §10.5.6). `instantiate` is read one line down
-    // and NOT under this guard — OMG grants it to ReceiveTask too (§10.2.4); see
+    // EventBasedGateway: eventGatewayType (OMG spec §10.6.6). `instantiate` is read one line down
+    // and NOT under this guard — OMG grants it to ReceiveTask too (§10.3.3); see
     // INSTANTIATE_TYPES's doc comment in moddle-import.js.
     if (tag === 'eventBasedGateway') {
       if (child.attrs.eventGatewayType && child.attrs.eventGatewayType !== 'Exclusive') node.eventGatewayType = child.attrs.eventGatewayType;
     }
     if (INSTANTIATE_TYPES.has(tag) && child.attrs.instantiate === 'true') node.instantiate = true;
 
-    // Event SubProcess: triggeredByEvent (OMG spec §10.2.4), also a Transaction —
+    // Event SubProcess: triggeredByEvent (OMG spec §10.3.5), also a Transaction —
     // see EVENT_SUBPROCESS_TYPES's doc comment in moddle-import.js
     if (EVENT_SUBPROCESS_TYPES.has(tag) && child.attrs.triggeredByEvent === 'true') node.isEventSubProcess = true;
 
@@ -465,7 +597,7 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
         const subFlowNodes = child.children.filter(c => flowNodeTags.has(stripNs(c.tag)));
         const subSeqFlows = findChildren(child, 'sequenceFlow');
         if (subFlowNodes.length > 0) {
-          node.nodes = subFlowNodes.map(nodeFromChild);
+          node.nodes = subFlowNodes.map(c => nodeFromChild(c, child.children));
         }
         // `edges` is keyed off the FLOW-node children, not off `subFlowNodes`, which this DOM
         // parser also fills with artifacts (it has no `flowElements`-vs-`artifacts` split to go on).
@@ -486,7 +618,7 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
 
   for (const child of proc.children) {
     if (!flowNodeTags.has(stripNs(child.tag))) continue;
-    nodes.push(nodeFromChild(child));
+    nodes.push(nodeFromChild(child, proc.children));
   }
 
   // Sequence flows
@@ -503,7 +635,7 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
 function parseLanes(laneSet, lanes, nodeLaneMap) {
   for (const lane of findChildren(laneSet, 'lane')) {
     const laneObj = { id: lane.attrs.id, name: lane.attrs.name || lane.attrs.id };
-    // Nested lanes via childLaneSet (OMG spec §10.5)
+    // Nested lanes via childLaneSet (OMG spec §10.8)
     const childLaneSet = findChild(lane, 'childLaneSet');
     if (childLaneSet) {
       laneObj.children = [];
@@ -514,6 +646,48 @@ function parseLanes(laneSet, lanes, nodeLaneMap) {
       nodeLaneMap[ref.text] = lane.attrs.id;
     }
   }
+}
+
+// What the writer puts on a derived gateway and on its onward flow (bpmn-xml.js): attributes and
+// child elements. Anything else is a person's edit, including edits this reader does not read into
+// Logic-Core. The twin rule over the moddle tree is `readDerivedMarker` in moddle-import.js;
+// change both together.
+const WRITTEN_DERIVED_ATTRS = new Set(['id', 'name', 'gatewayDirection']);
+const WRITTEN_DERIVED_CHILDREN = new Set(['incoming', 'outgoing', 'extensionElements']);
+const WRITTEN_ONWARD_ATTRS = new Set(['id', 'sourceRef', 'targetRef', 'name']);
+
+/**
+ * The `<bg:derived>` marker of `element` (its text, trimmed by `parseElement`), or `undefined`
+ * when there is none or when the element or its one onward flow among `siblings` carries anything
+ * the writer does not write, or an association among `siblings` ends at either. The onward flow
+ * must carry the flow marker (`joinGatewayFlow`) as its only extension element; a flow's marker
+ * is never read into the result.
+ */
+function readDerivedMarkerFromDom(element, siblings = []) {
+  const ext = findChild(element, 'extensionElements');
+  const marker = findChild(ext, 'derived')?.text;
+  if (!marker) return undefined;
+  if (ext.children.length !== 1 || Object.keys(ext.attrs).length > 0) return undefined;
+  if (!Object.keys(element.attrs).every(a => WRITTEN_DERIVED_ATTRS.has(a))) return undefined;
+  if (!element.children.every(c => WRITTEN_DERIVED_CHILDREN.has(stripNs(c.tag)))) return undefined;
+  if (findChildren(element, 'extensionElements').length !== 1) return undefined;
+  const outgoing = siblings.filter(c => stripNs(c.tag) === 'sequenceFlow' && c.attrs.sourceRef === element.attrs.id);
+  if (outgoing.length !== 1) return undefined;
+  const [onward] = outgoing;
+  if (onward.attrs.name) return undefined;
+  if (!Object.keys(onward.attrs).every(a => WRITTEN_ONWARD_ATTRS.has(a))) return undefined;
+  // The onward flow's one child is its extensionElements, holding the flow marker and nothing else.
+  if (onward.children.length !== 1 || stripNs(onward.children[0].tag) !== 'extensionElements') return undefined;
+  const [onwardExt] = onward.children;
+  if (Object.keys(onwardExt.attrs).length > 0 || onwardExt.children.length !== 1) return undefined;
+  const [flowMarker] = onwardExt.children;
+  if (stripNs(flowMarker.tag) !== 'derived' || flowMarker.text !== DERIVED_JOIN_FLOW) return undefined;
+  // An association in the same container that ends at the gateway or at its onward flow was drawn
+  // by a person. removeDerivedElements sees it too, since associations are read at any depth; the
+  // marker is still refused here, so the reader alone never hands it on.
+  const own = new Set([element.attrs.id, onward.attrs.id]);
+  if (siblings.some(c => stripNs(c.tag) === 'association' && (own.has(c.attrs.sourceRef) || own.has(c.attrs.targetRef)))) return undefined;
+  return marker;
 }
 
 // The ResourceRole subclasses an Activity can carry (bpmn.json: ResourceRole, Performer,
@@ -546,7 +720,7 @@ function detectEventMarkerFull(element) {
 
   for (const child of element.children) {
     const tag = stripNs(child.tag);
-    if (!markerMap[tag]) continue;
+    if (!Object.hasOwn(markerMap, tag)) continue;
     result.marker = markerMap[tag];
 
     // Message / signal / error / escalation: the referenced top-level definition
@@ -617,6 +791,96 @@ function findChildren(element, localName) {
 }
 
 // ═══════════════════════════════════════════════════════════════
+// Origin marker of a diagram generated from a format 2.0 model
+// ═══════════════════════════════════════════════════════════════
+
+/**
+ * Reported by every import entry point (CLI on stderr, MCP as a second text block, HTTP as
+ * `notices`) when `readModelMarker` finds the origin attributes. The import never refuses.
+ */
+export const MODEL_V2_IMPORT_NOTICE = 'Diagram generated from a format 2.0 model. Changes belong in the model. '
+  + 'Importing yields a format 1.x model; assignments and catalogue references are lost.';
+
+/** The code of the import notice in `shared/message-codes.js`. */
+export const MODEL_V2_IMPORT_NOTICE_CODE = 'N01';
+
+/** Reported after N01 when the diagram is one of a view that hides or merges steps (`reduced: true`). */
+export const MODEL_V2_REDUCED_NOTICE = 'Diagram of a view that hides or merges steps. '
+  + 'An import lacks the hidden steps and reads merged steps as a subprocess.';
+
+/** The code of the reduced-diagram notice in `shared/message-codes.js`. */
+export const MODEL_V2_REDUCED_NOTICE_CODE = 'N02';
+
+/**
+ * The notices of an import, in order: N01 for a diagram with the origin marker, then N02 when that
+ * marker says `reduced`. An empty list when there is no marker. Shared by every import surface.
+ */
+export function importNotices(xml) {
+  const marker = readModelMarker(xml);
+  if (!marker) return [];
+  const notices = [{ code: MODEL_V2_IMPORT_NOTICE_CODE, message: MODEL_V2_IMPORT_NOTICE }];
+  if (marker.reduced) notices.push({ code: MODEL_V2_REDUCED_NOTICE_CODE, message: MODEL_V2_REDUCED_NOTICE });
+  return notices;
+}
+
+/**
+ * The origin attributes a format 2.0 model leaves on `bpmn:definitions` (`modelVersion`, `view`,
+ * `catalog` in the namespace `EXTENSION_NS`), or `null` when there are none or the text cannot be
+ * parsed. The prefix is found by its namespace URI, so any prefix works. A foreign tool may drop
+ * the attributes on saving; the diagram then reads as plain 1.x output. Reads only: what the
+ * importers return is the same with or without the marker.
+ */
+export function readModelMarker(xml) {
+  const ext = definitionsExtension(xml);
+  if (!ext) return null;
+  const { attrs, prefixes } = ext;
+  for (const prefix of prefixes) {
+    const modelVersion = attrs[`${prefix}:modelVersion`];
+    if (typeof modelVersion !== 'string') continue;
+    const marker = {
+      modelVersion,
+      view: attrs[`${prefix}:view`] ?? null,
+      catalog: attrs[`${prefix}:catalog`] ?? null,
+    };
+    // Only a diagram a view reduced says so; every other marker keeps its three keys.
+    if (attrs[`${prefix}:reduced`] === 'true') marker.reduced = true;
+    return marker;
+  }
+  return null;
+}
+
+/**
+ * The attributes of the root `definitions` element and the prefixes bound there to
+ * `EXTENSION_NS`, or `null` when the text cannot be parsed or its root is no `definitions`.
+ */
+function definitionsExtension(xml) {
+  if (typeof xml !== 'string') return null;
+  let root;
+  try { root = parseXml(xml); } catch { return null; }
+  const attrs = root?.attrs;
+  if (!attrs || stripNs(root.tag) !== 'definitions') return null;
+  const prefixes = Object.keys(attrs)
+    .filter((name) => name.startsWith('xmlns:') && attrs[name] === EXTENSION_NS)
+    .map((name) => name.slice('xmlns:'.length));
+  return { attrs, prefixes };
+}
+
+/**
+ * The language tag a model left on `bpmn:definitions` (`<prefix>:language` for a prefix bound to
+ * `EXTENSION_NS`, any prefix), when it matches `LANGUAGE_TAG`; else `null`. Never throws. The
+ * attribute is no origin marker: `readModelMarker` and the N01 notice ignore it.
+ */
+export function readModelLanguage(xml) {
+  const ext = definitionsExtension(xml);
+  if (!ext) return null;
+  for (const prefix of ext.prefixes) {
+    const tag = ext.attrs[`${prefix}:language`];
+    if (typeof tag === 'string' && LANGUAGE_TAG.test(tag)) return tag;
+  }
+  return null;
+}
+
+// ═══════════════════════════════════════════════════════════════
 // MAIN
 // ═══════════════════════════════════════════════════════════════
 
@@ -662,6 +926,7 @@ async function main() {
   if (logicCore.collapsedPools?.length) console.log(`  Black-Box:  ${logicCore.collapsedPools.length}`);
   console.log(`  Nodes:      ${totalNodes}`);
   console.log(`  Edges:      ${totalEdges}`);
+  for (const n of importNotices(xmlInput)) console.error(`[${n.code}] ${n.message}`);
 }
 
 export { bpmnToLogicCore, bpmnToLogicCoreLegacy, parseXml };

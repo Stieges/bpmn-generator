@@ -32,7 +32,7 @@ export const ORDER_SENSITIVE_HIT_POLICIES = Object.freeze(new Set(['FIRST', 'RUL
  * locale throws rather than silently falling back to another language.
  */
 export function dmnLabels(locale = CFG.dmn.labels.locale) {
-  const table = locale !== 'locale' ? CFG.dmn.labels[locale] : undefined;
+  const table = locale !== 'locale' && Object.hasOwn(CFG.dmn.labels, locale) ? CFG.dmn.labels[locale] : undefined;
   if (!table || typeof table !== 'object') throw new Error(`config.json dmn.labels has no locale "${locale}"`);
   return table;
 }

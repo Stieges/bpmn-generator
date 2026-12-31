@@ -1,0 +1,27 @@
+{
+  "id": "B01",
+  "title": {
+    "de": "Trefferrichtlinie FIRST vermeiden",
+    "en": "Avoid the FIRST hit policy"
+  },
+  "category": "technical",
+  "notation": "DMN",
+  "layer": "best_practice",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "B01"
+  },
+  "description": {
+    "de": "Keine Entscheidungstabelle verwendet die Trefferrichtlinie FIRST. Ihr Ergebnis hängt von der Reihenfolge der Regeln ab, und das macht die Tabelle schwer überprüfbar.",
+    "en": "No decision table uses the hit policy FIRST. Its result depends on the order of the rules, which makes the table hard to verify."
+  },
+  "source": [
+    {
+      "ref": {
+        "omg": "DMN 1.3 §8.2.11",
+        "quote": "first hit tables are not considered good practice because they do not offer a clear overview of the decision logic"
+      }
+    }
+  ]
+}

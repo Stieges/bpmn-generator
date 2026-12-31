@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import {
   FIXTURES, ALONG_MIN_PX, alongSide, edgeEndsAlongBorder, laneGaps,
   messageFlowThroughNodes, seqFlowThroughNodes, seqThroughOwnShape, edgeLabelHits, LABEL_DISTANCE_TOLERANCE_PX, measureLayout, summarize,
-  summarizeDirection,
+  summarizeDirection, forwardLeftwardFlows,
 } from './layout-metrics.mjs';
 import { flowMetrics, LANE_LINE_HUG_PX } from './flow-metrics.mjs';
 import { CFG } from '../shared/utils.js';
@@ -23,7 +23,9 @@ const load = (name) => JSON.parse(readFileSync(join(fixturesDir, name), 'utf8'))
 // layout.nodeLabelsAvoidFlows (both on since 4.0.0). plain / plain-on: default resp. on with both
 // switches explicitly off — what default and on were before the bend rule; their rows are the
 // former default and on rows, kept verbatim so the pre-switch geometry stays fenced.
-const PLAIN = { bendRule: false, nodeLabelsAvoidFlows: false };
+// layout.alignParticipantPorts (on by default) is switched off there with the others: plain and
+// plain-on keep the docking at the middle of a participant's band; default / off / on run with it on.
+const PLAIN = { bendRule: false, nodeLabelsAvoidFlows: false, gatewayTips: false, alignParticipantPorts: false };
 const MODES = { default: {}, off: { visualRefinement: false }, on: { visualRefinement: true, elkWrapping: 'auto' },
   plain: PLAIN, 'plain-on': { ...PLAIN, visualRefinement: true, elkWrapping: 'auto' } };
 
@@ -314,6 +316,8 @@ const same = (row) => ({ default: row, on: row });
 const BUDGET_PLAIN = {
   'all-element-classes.json':           same(r({ bendsMax: 2, offOver5: 2 })),
   'artifacts-laneless-pool.json':       same(r({})),
+  'bibliothek-ausleihe-ausweis.json':   same(r()),
+  'bibliothek-ausleihe-gemischt.json':  same(r({ bendsMax: 2, offOver5: 8, overlapLen: 316 })),
   'boundary-event-shapes.json':         same(r({ crossings: 1, bendsMax: 2, offOver5: 9 })),
   'bpmn-generator-pipeline.json':       { default: r({ bendsMax: 4, mfCrowd: 2, offOver5: 13, overlapLen: 310 }),
                                           on: r({ bendsMax: 4, mfCrowd: 2, offOver5: 14, overlapLen: 906 }) },
@@ -331,15 +335,19 @@ const BUDGET_PLAIN = {
   'example-urlaubsantrag.json':         { default: r({ bendsMax: 2, offOver5: 4, overlapLen: 133 }),
                                           on: r({ bendsMax: 2, offOver5: 4, overlapLen: 133 }) },
   'expanded-subprocess.json':           same(r()),
+  'fernleihe-schleife.json':            same(r({ bendsMax: 2, offOver5: 5 })),
   'long-lane-names.json':               { default: r({ bendsMax: 2 }), on: r({ bendsMax: 2 }) },
   'loop-with-join.json':                same(r({ bendsMax: 2, offOver5: 6, overlapLen: 23 })),
   'messageflow-to-subprocess.json':     same(r({ mfCrowd: 1, overlapLen: 83 })),
   'message-flow-participant-ports.json': same(r({ overlapLen: 62 })),
   'multi-pool-collaboration.json':      { default: r({ bendsMax: 2, offOver5: 2, overlapLen: 50 }),
                                           on: r({ bendsMax: 2, offOver5: 2, overlapLen: 50 }) },
+  'nested-lanes-role-system.json':      same(r({})),
   'parallel-split-join.json':           same(r({ bendsMax: 1, offOver5: 4 })),
+  'raumbuchung-gemischt-parallel.json': same(r({ bendsMax: 2, offOver5: 4, overlapLen: 124 })),
   'realistic-collaboration.json':       { default: r({ bendsMax: 2, offOver5: 4, overlapLen: 386 }),
                                           on: r({ bendsMax: 4, mfCrowd: 7, offOver5: 4, overlapLen: 646 }) },
+  'rueckgabe-drei-wege.json':           same(r({ bendsMax: 2, offOver5: 4 })),
   'simple-approval.json':               same(r({ bendsMax: 2, offOver5: 6 })),
   'sparse-lanes.json':                  { default: r({ bendsMax: 2, offOver5: 4, overlapLen: 184 }),
                                           on: r({ bendsMax: 2, offOver5: 4, overlapLen: 184 }) },
@@ -362,39 +370,64 @@ const BUDGET_PLAIN = {
 // against default wherever a moved route left another flow's line: bpmn-generator-pipeline
 // 227 → 187, multi-pool-collaboration 50 → 0, realistic-collaboration 386 → 226, sparse-lanes
 // 184 → 0 (f3).
+// layout.gatewayTips (#122, on since 4.0.0, in default / off / on; plain / plain-on switch it off
+// with the other two so their rows stay the pre-switch geometry): offOver5 falls in every fixture
+// with a gateway whose flows ELK docked on a facet — the ends now sit on the diamond's vertices
+// (boundary-event-shapes, bpmn-generator-pipeline, example-bestellung-versand, -kreditantrag,
+// -onboarding, -rechnungspruefung, -schadenmeldung, loop-with-join, multi-pool-collaboration,
+// parallel-split-join, realistic-collaboration, simple-approval, subprocess-merge-fanout); what
+// stays is non-gateway ends, loop-with-join Flow_7 (a long loop-back left on its facet rather than
+// given a jog) and ends with more flows than vertices. bpmn-generator-pipeline overlapLen falls
+// 270 → 190 (default) and 255 → 175 (off): fo2 leaves its gateway's bottom vertex and no longer
+// shares 80 px of fo3's line. No count rises.
+// layout.alignParticipantPorts (on by default, in default / off / on; plain / plain-on switch it off
+// so their rows stay the pre-switch geometry): a message flow to or from a participant docks level
+// with its other end, so the flows that met at the middle of a black-box pool's band no longer lie
+// on each other. overlapLen falls in default / off / on: bpmn-generator-pipeline 190 / 175 / 232 → 0
+// (mfCrowd 2 → 0 in all three), example-bestellung-versand 197 / 262 / 197 → 174 / 239 / 174,
+// example-kreditantrag 62 → 0, example-onboarding 92 → 69, example-schadenmeldung 230 / 242 / 230
+// → 0, loop-with-join 23 → 0, message-flow-participant-ports 62 → 0 (mf_ack and mf_inv shared the
+// pool's centre column on their last leg), realistic-collaboration 226 / 356 / 586 → 0 / 0 / 570.
+// One count rises: realistic-collaboration offOver5 2 → 3 in default and off — the reply mf4 runs
+// straight beside its request mf3, columnStep (10 px) off the middle of as_query's bottom edge,
+// where both met on one line before. Its on row keeps 3.
 const BUDGET_DEFAULT = {
   'all-element-classes.json':           r({ bendsMax: 2, offOver5: 2 }),
   'artifacts-laneless-pool.json':       r({}),
-  'boundary-event-shapes.json':         r({ crossings: 1, bendsMax: 2, offOver5: 10 }),
-  'bpmn-generator-pipeline.json':       r({ bendsMax: 4, mfCrowd: 2, offOver5: 15, overlapLen: 270 }),
+  'bibliothek-ausleihe-ausweis.json':   r(),
+  'bibliothek-ausleihe-gemischt.json':  r({ bendsMax: 1, offOver5: 4 }),
+  'boundary-event-shapes.json':         r({ crossings: 1, bendsMax: 2, offOver5: 9 }),
+  'bpmn-generator-pipeline.json':       r({ bendsMax: 4, offOver5: 11 }),
   'deadlock-process.json':              null,
   'dense-edge-labels.json':             r({ bendsMax: 1, offOver5: 4 }),
-  'example-bestellung-versand.json':   r({ crossings: 2, bendsMax: 3, offOver5: 6, overlapLen: 197 }),
-  'example-kreditantrag.json':          r({ crossings: 1, bendsMax: 2, offOver5: 10, overlapLen: 62 }),
-  'example-onboarding.json':            r({ bendsMax: 2, offOver5: 10, overlapLen: 92 }),
-  'example-rechnungspruefung.json':     r({ crossings: 1, bendsMax: 6, offOver5: 3 }),
-  'example-schadenmeldung.json':        r({ bendsMax: 2, offOver5: 6, overlapLen: 230 }),
+  'example-bestellung-versand.json':   r({ crossings: 2, bendsMax: 3, offOver5: 4, overlapLen: 174 }),
+  'example-kreditantrag.json':          r({ crossings: 1, bendsMax: 2, offOver5: 8 }),
+  'example-onboarding.json':            r({ bendsMax: 2, offOver5: 7, overlapLen: 69 }),
+  'example-rechnungspruefung.json':     r({ crossings: 1, bendsMax: 6 }),
+  'example-schadenmeldung.json':        r({ bendsMax: 2, offOver5: 3 }),
   'example-urlaubsantrag.json':         r({ bendsMax: 2, offOver5: 4 }),
   'expanded-subprocess.json':           r(),
+  'fernleihe-schleife.json':            r({ bendsMax: 1, offOver5: 1 }),
   'long-lane-names.json':               r({ bendsMax: 1 }),
-  'loop-with-join.json':                r({ bendsMax: 1, offOver5: 7, overlapLen: 23 }),
-  // overlapLen 62: mf_ack and mf_inv share the black-box pool's centre column on their last leg —
-  // the docking layout.alignParticipantPorts removes (off by default, so every mode keeps it).
-  'message-flow-participant-ports.json': r({ overlapLen: 62 }),
+  'loop-with-join.json':                r({ bendsMax: 1, offOver5: 5 }),
+  'message-flow-participant-ports.json': r(),
   'messageflow-to-subprocess.json':     r({ mfCrowd: 1, overlapLen: 83 }),
-  'multi-pool-collaboration.json':      r({ bendsMax: 1, offOver5: 2 }),
-  'parallel-split-join.json':           r({ bendsMax: 1, offOver5: 4 }),
-  'realistic-collaboration.json':       r({ bendsMax: 2, offOver5: 4, overlapLen: 226 }),
-  'simple-approval.json':               r({ bendsMax: 1, offOver5: 5 }),
+  'multi-pool-collaboration.json':      r({ bendsMax: 1, offOver5: 1 }),
+  'nested-lanes-role-system.json':      r({}),
+  'parallel-split-join.json':           r({ bendsMax: 1 }),
+  'raumbuchung-gemischt-parallel.json': r({ bendsMax: 2, offOver5: 4, overlapLen: 41 }),
+  'realistic-collaboration.json':       r({ bendsMax: 2, offOver5: 3 }),
+  'rueckgabe-drei-wege.json':           r({ bendsMax: 2, offOver5: 1 }),
+  'simple-approval.json':               r({ bendsMax: 1, offOver5: 4 }),
   'sparse-lanes.json':                  r({ bendsMax: 1, offOver5: 4 }),
   'subprocess-child-fidelity.json':     r({ bendsMax: 2, offOver5: 3 }),
   'subprocess-collapsed-children.json': r(),
-  'subprocess-merge-fanout.json':       r({ bendsMax: 1, offOver5: 8 }),
+  'subprocess-merge-fanout.json':       r({ bendsMax: 1, offOver5: 6 }),
   'wide-pipeline.json':                 r(),
   'wrapping-back-edge.json':            r({ bendsMax: 2, offOver5: 2 }),
 };
 
-// off / on modes with the bend rule on: the default row, except in the five fixtures below. Measured
+// off / on modes with the bend rule on: the default row, except in the four fixtures below. Measured
 // 2026-10-11 when both switches became defaults. off (no compaction, no wrapping) leaves more or less
 // overlap than default because the rule judges different geometry: bpmn-generator-pipeline 255,
 // example-bestellung-versand 262, example-schadenmeldung 242, realistic-collaboration 356 (px).
@@ -403,6 +436,11 @@ const BUDGET_DEFAULT = {
 // offOver5 4, overlapLen 586. bpmn-generator-pipeline (172 / 112 when measured) and
 // example-schadenmeldung off (110) rose with #88's grown participant gaps — see the #88 note above
 // the plain rows.
+// With layout.alignParticipantPorts on by default (see the note above the default rows) the off rows
+// of bpmn-generator-pipeline, example-schadenmeldung and realistic-collaboration equal their default
+// rows, example-bestellung-versand off keeps 239, and the on rows lose the overlap of the flows that
+// met at a band's middle: bpmn-generator-pipeline 232 → 0 (mfCrowd 2 → 0), example-kreditantrag
+// 62 → 0, realistic-collaboration 586 → 570.
 // #91: realistic-collaboration's seqThrough 1 / crowd 2 (inf8 through in_gw) are gone in every mode
 // — the timer sits on its host's top edge, facing "Send reminder" in the lane above. Its plain-on
 // row would show inf2 through in_remind and the timer without layout.foreignShapeRepair.
@@ -412,17 +450,15 @@ const BUDGET_DEFAULT = {
 const BUDGET = Object.fromEntries(Object.entries(BUDGET_DEFAULT).map(([name, row]) => [name,
   { default: row, off: row, on: row, plain: BUDGET_PLAIN[name].default, 'plain-on': BUDGET_PLAIN[name].on }]));
 Object.assign(BUDGET['bpmn-generator-pipeline.json'], {
-  off: r({ bendsMax: 4, mfCrowd: 2, offOver5: 15, overlapLen: 255 }),
-  on: r({ bendsMax: 4, mfCrowd: 2, offOver5: 16, overlapLen: 232 }) });
+  on: r({ bendsMax: 4, offOver5: 13 }) });
 Object.assign(BUDGET['example-bestellung-versand.json'], {
-  off: r({ crossings: 2, bendsMax: 3, offOver5: 6, overlapLen: 262 }) });
+  off: r({ crossings: 2, bendsMax: 3, offOver5: 4, overlapLen: 239 }) });
 Object.assign(BUDGET['example-kreditantrag.json'], {
-  on: r({ crossings: 1, bendsMax: 4, offOver5: 11, overlapLen: 62 }) });
-Object.assign(BUDGET['example-schadenmeldung.json'], {
-  off: r({ bendsMax: 2, offOver5: 6, overlapLen: 242 }) });
+  on: r({ crossings: 1, bendsMax: 4, offOver5: 9 }) });
+Object.assign(BUDGET['raumbuchung-gemischt-parallel.json'], {
+  off: r({ bendsMax: 2, offOver5: 4, overlapLen: 74 }) });
 Object.assign(BUDGET['realistic-collaboration.json'], {
-  off: r({ bendsMax: 2, offOver5: 4, overlapLen: 356 }),
-  on: r({ bendsMax: 4, mfCrowd: 6, offOver5: 4, overlapLen: 586 }) });
+  on: r({ bendsMax: 4, mfCrowd: 6, offOver5: 3, overlapLen: 570 }) });
 
 // Flow direction (bend-rule.js bendMetrics, through flow-metrics.mjs flowDirectionMetrics), every
 // mode: [avoidableBends, againstFlowEntries]. avoidableBends sums current − fewest admissible bends
@@ -444,6 +480,8 @@ const dir = (row, on = row) => ({ default: NONE, off: NONE, on: NONE, plain: row
 const DIRECTION = {
   'all-element-classes.json':           dir(NONE),
   'artifacts-laneless-pool.json':       dir(NONE),
+  'bibliothek-ausleihe-ausweis.json':   dir(NONE),
+  'bibliothek-ausleihe-gemischt.json':  dir(d(4, 3)),
   'boundary-event-shapes.json':         dir(d(2, 0)),
   'bpmn-generator-pipeline.json':       dir(d(7, 2), d(12, 6)),
   'deadlock-process.json':              { default: null, off: null, on: null, plain: null, 'plain-on': null },
@@ -455,11 +493,17 @@ const DIRECTION = {
   'example-schadenmeldung.json':        dir(d(8, 2)),
   'example-urlaubsantrag.json':         { ...dir(d(3, 2)), default: d(0, 1), off: d(0, 1), on: d(0, 1) }, // f213: an even trade, see above
   'expanded-subprocess.json':           dir(NONE),
+  'fernleihe-schleife.json':            dir(d(6, 3)),
   'long-lane-names.json':               dir(d(2, 2)),
   'loop-with-join.json':                dir(d(2, 0)),
   'message-flow-participant-ports.json': dir(NONE),
   'messageflow-to-subprocess.json':     dir(NONE),
   'multi-pool-collaboration.json':      dir(d(2, 1)),
+  // d(3, 4) is measured, not a defect of this fixture: lane compaction skips a process with nested
+  // lanes, so the cross-lane flows keep the routes coordinates.js §5.2 gives them (plain: no bend rule).
+  // 3, not 4: with nested lanes the search does not offer flow_gw_pruefen the one-bend route that
+  // would lie on the leg flow_pruefen_end leaves by.
+  'nested-lanes-role-system.json':      dir(d(3, 4)),
   'parallel-split-join.json':           dir(NONE),
   // #91 raised the plain rows (bend rule off) from d(2, 4) / d(1, 1); default, off and on stay 0,
   // so the shipped output is unaffected — the rule takes the routes below. plain (+1, +1): inf8
@@ -468,7 +512,9 @@ const DIRECTION = {
   // (0 needed) — before #91 the boundary flow crossed it and the crossing repair happened to
   // straighten it on the way; and inf2 now docks at the middle of "Check completeness"'s top edge,
   // which the timer leaves free, with a bend and a top entry the rule would trade for a left one.
+  'raumbuchung-gemischt-parallel.json': dir(d(4, 2)),
   'realistic-collaboration.json':       dir(d(3, 5), d(6, 2)),
+  'rueckgabe-drei-wege.json':           dir(NONE),
   'simple-approval.json':               dir(d(1, 0)),
   'sparse-lanes.json':                  dir(d(3, 3)),
   'subprocess-child-fidelity.json':     dir(d(2, 0)),
@@ -522,6 +568,41 @@ describe('message flows and uninvolved participants (realistic-collaboration)', 
     test(`no flow runs through a shape of a participant it does not involve (${mode})`, async () => {
       const m = await measureLayout(load('realistic-collaboration.json'), MODES[mode]);
       expect(m.mfThroughNodes.filter((x) => x.relation === 'uninvolved')).toEqual([]);
+    }, 30000);
+  }
+});
+
+describe('forwardLeftwardFlows', () => {
+  const box = (x) => ({ x, y: 0, w: 100, h: 80 });
+  const lc = { id: 'P', nodes: [{ id: 's', type: 'startEvent' }, { id: 'a', type: 'task' }, { id: 'b', type: 'task' }],
+    edges: [{ id: 'f1', source: 's', target: 'a' }, { id: 'f2', source: 'a', target: 'b' }, { id: 'back', source: 'b', target: 'a' }] };
+  const at = (s, a, b) => ({ coords: { s: box(s), a: box(a), b: box(b) } });
+  test('a back edge running leftward does not count; a forward flow does', () => {
+    expect(forwardLeftwardFlows(at(0, 200, 400), lc)).toEqual([]);
+    expect(forwardLeftwardFlows(at(0, 400, 200), lc)).toEqual(['f2']);
+  });
+  test('1 px left is not leftward, more is', () => {
+    expect(forwardLeftwardFlows(at(0, 200, 199), lc)).toEqual([]);
+    expect(forwardLeftwardFlows(at(0, 200, 198), lc)).toEqual(['f2']);
+  });
+  test('flows inside a subprocess count too, and a flow without an id gets the one the pipeline gives it', () => {
+    const nested = { id: 'P', nodes: [{ id: 'sub', type: 'subProcess', isExpanded: true, nodes: lc.nodes,
+      edges: lc.edges.map(({ source, target }) => ({ source, target })) }], edges: [] };
+    expect(forwardLeftwardFlows(at(0, 400, 200), nested)).toEqual(['flow_a_b']);
+    expect(forwardLeftwardFlows(at(0, 200, 400), nested)).toEqual([]); // the back edge has no id either
+    expect(nested.nodes[0].edges.every((e) => e.id === undefined)).toBe(true); // the caller's model is not changed
+  });
+});
+
+// Forward flows (not a back edge per findBackEdges) whose target centre lies more than 1 px left of
+// the source centre. Modes without wrapping only: a row fold runs leftward by design.
+const LEFTWARD = { 'example-schadenmeldung.json': ['f306'], 'fernleihe-schleife.json': ['f3'] };
+describe('forward flows running leftward — every fixture, modes without wrapping', () => {
+  for (const name of FIXTURES) for (const mode of ['default', 'off', 'plain']) {
+    test(`${name} ${mode}`, async () => {
+      const m = await measureLayout(load(name), MODES[mode]);
+      if (!m) return; // blocked on purpose
+      expect(`${name} ${mode} ${JSON.stringify(m.leftward)}`).toBe(`${name} ${mode} ${JSON.stringify(LEFTWARD[name] ?? [])}`);
     }, 30000);
   }
 });

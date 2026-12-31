@@ -1,0 +1,26 @@
+{
+  "id": "M06",
+  "title": {
+    "de": "Ereignis mit Zustand oder Substantiv benennen",
+    "en": "Name events with a state or a noun"
+  },
+  "category": "wording",
+  "notation": "BPMN",
+  "layer": "style",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "M06"
+  },
+  "description": {
+    "de": "Der Name eines Ereignisses nennt einen Zustand oder ein Substantiv („Antrag eingegangen“), keine Tätigkeit. Die Regel prüft nur Modelle mit einer Modellsprache (`language`), für die es Namensdaten gibt, dort alle Ebenen. Ereignisse ohne Namen meldet sie nicht.",
+    "en": "The name of an event states a state or a noun (\"Application received\"), not an activity. The rule checks only models with a model language (`language`) that has naming data, and there all levels. It does not report events without a name."
+  },
+  "source": [
+    {
+      "ref": {
+        "silver": "Ch.3"
+      }
+    }
+  ]
+}

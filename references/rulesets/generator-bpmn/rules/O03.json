@@ -1,0 +1,43 @@
+{
+  "id": "O03",
+  "title": {
+    "de": "Übergaben zwischen Rollen verringern",
+    "en": "Handoffs and task composition"
+  },
+  "category": "domain",
+  "notation": "BPMN",
+  "layer": "optimization",
+  "runsIn": "main",
+  "severity": "ADVISORY",
+  "check": {
+    "impl": "O03"
+  },
+  "description": {
+    "de": "Schlägt vor, Übergaben zwischen Rollen zu verringern und Aufgaben je Rolle zu bündeln. Der Hinweis erscheint, wenn in einem Prozess mehr als 6 Sequenzflüsse (Parameter `maxHandoffs`) von einer Lane in eine andere führen. Betrachtet wird die oberste Ebene.",
+    "en": "Suggests reducing handoffs between roles and bundling the tasks of a role. The advice appears when more than 6 sequence flows of a process (parameter `maxHandoffs`) lead from one lane to another. The rule looks at the top level."
+  },
+  "params": {
+    "maxHandoffs": {
+      "type": "integer",
+      "default": 6,
+      "min": 0,
+      "description": {
+        "de": "Höchstzahl der Übergaben ohne Hinweis",
+        "en": "Maximum number of handoffs without advice"
+      }
+    }
+  },
+  "source": [
+    {
+      "ref": {
+        "reijers": "task-composition",
+        "babok": "§10.34"
+      }
+    }
+  ],
+  "advisory": {
+    "tradeoff": {
+      "time": "−"
+    }
+  }
+}
