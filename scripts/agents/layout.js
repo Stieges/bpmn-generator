@@ -1,6 +1,6 @@
 /**
  * Layout Agent — Runs the BPMN pipeline (ELK layout → XML + SVG) with the caller's rule profile and
- * mode, the ones the reviewer and compliance apply.
+ * mode, the ones the reviewer and compliance apply, and the actor catalogue of a format 2.0 model.
  * Optionally reviews the diagram via an LLM: the SVG markup goes as text (the first 50 000
  * characters), not as an image.
  *
@@ -59,10 +59,17 @@ export async function layoutAgent(state) {
   const result = await runPipeline(state.logicCore, {
     mode: state.options?.mode,
     ruleProfile: state.options?.ruleProfile,
+    rules: state.options?.rules,
+    rulesDirs: state.options?.rulesDirs,
+    rulesChannel: state.options?.rulesChannel,
+    messageLanguage: state.options?.messageLanguage,
     visualRefinement: state.options?.visualRefinement,
     bendRule: state.options?.bendRule,
     nodeLabelsAvoidFlows: state.options?.nodeLabelsAvoidFlows,
     foreignShapeRepair: state.options?.foreignShapeRepair,
+    collapsedSubPlanes: state.options?.collapsedSubPlanes,
+    view: state.options?.view,
+    ...(state.options?.catalog != null && { catalog: state.options.catalog }),
   });
 
   const update = {

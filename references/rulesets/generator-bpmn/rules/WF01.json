@@ -1,0 +1,26 @@
+{
+  "id": "WF01",
+  "title": {
+    "de": "Jeder Schritt ist ausführbar (Liveness)",
+    "en": "Every step can run (liveness)"
+  },
+  "category": "technical",
+  "notation": "BPMN",
+  "layer": "workflow_net",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "WF01"
+  },
+  "description": {
+    "de": "Die Prüfung übersetzt den Prozess in ein Petrinetz und durchsucht seine erreichbaren Zustände. Gemeldet werden Schritte, die dabei nie ausgeführt werden. Bricht die Suche an ihrer Grenze ab, entfällt diese Meldung; dann erscheint WF_LIMIT.",
+    "en": "The check translates the process into a Petri net and searches its reachable states. It reports steps that never run in any of them. If the search stops at its limit, this finding is left out and WF_LIMIT appears instead."
+  },
+  "source": [
+    {
+      "ref": {
+        "vdaalst": "Soundness Def. 1"
+      }
+    }
+  ]
+}

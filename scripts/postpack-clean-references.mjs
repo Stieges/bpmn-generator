@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * postpack step — removes the scripts/references/ copy that prepack made.
+ * postpack step — removes the scripts/references/ copy and the scripts/LICENSE
+ * copy that prepack made.
  *
  * The copy exists only so `npm pack` can put those files in the tarball
  * (see prepack-copy-references.mjs for why a copy is the only option). Once the
@@ -27,6 +28,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const DEST_DIR = join(__dirname, 'references');
 
 rmSync(DEST_DIR, { recursive: true, force: true });
+rmSync(join(__dirname, 'LICENSE'), { force: true });
 // stderr for the same reason prepack uses it: `npm pack --json` writes its
 // payload to stdout and must not be polluted.
-console.error('postpack: removed scripts/references/ (build artifact)');
+console.error('postpack: removed scripts/references/ and scripts/LICENSE (build artifacts)');

@@ -408,7 +408,7 @@ describe('#83 — a non-interrupting event-subprocess start event is non-interru
     }
   }, 60000);
 
-  // OMG §10.3.5: isInterrupting is meaningful only on the start event of an event subprocess.
+  // OMG §10.5.2: isInterrupting is meaningful only on the start event of an event subprocess.
   const withStart = (container) => ({
     id: 'P', nodes: [
       { id: 's', type: 'startEvent' },
@@ -473,8 +473,8 @@ describe('#84 — the conditional marker follows the conditionExpression', () =>
     expect(svgIndex(r.svg).paths.get('fa')['marker-start']).toBeUndefined();
   });
 
-  // OMG §10.3.1: a conditionExpression only on a flow leaving an Activity or an exclusive,
-  // inclusive or complex Gateway; §10.5: a default flow's condition is ignored — the default wins.
+  // OMG §8.4.13: a conditionExpression only on a flow leaving an Activity or an exclusive,
+  // inclusive or complex Gateway; §10.6: a default flow's condition is ignored — the default wins.
   const fromSource = (sourceType, edgeExtra, { nested = false } = {}) => {
     const body = {
       nodes: [

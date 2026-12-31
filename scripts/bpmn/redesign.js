@@ -16,11 +16,12 @@
 
 import { cloneLc, checkGate, nextId, isProtected, refusal, resolveLaneId, warningsDelta } from './redesign-core.js';
 import { TASK_TYPES, isActivity, MARKER_GROUPS } from './types.js';
+import { idMap } from '../shared/id-map.js';
 
 const procOf = (lc) => (lc.pools ? lc.pools[0] : lc);
 
 function findNodes(proc, ids) {
-  const map = {};
+  const map = idMap();
   for (const n of (proc.nodes || [])) map[n.id] = n;
   return ids.map(id => map[id]);
 }
@@ -92,7 +93,7 @@ function dependencyState(lc, ids) {
   if (touching.length === 0) return 'unmodelled';
   if (touching.some(a => !a.directed)) return 'unprovable';
   // Schreibt ein Schritt ein Datenobjekt, das ein späterer Schritt liest?
-  const writes = {}, reads = {};
+  const writes = idMap(), reads = idMap();
   for (const a of touching) {
     if (ids.includes(a.source)) (writes[a.target] ??= []).push(a.source);
     if (ids.includes(a.target)) (reads[a.source] ??= []).push(a.target);
@@ -173,6 +174,22 @@ function addToLane(proc, nodeIds, laneId) {
   return changed ? [lane.id] : [];
 }
 
+/** Die als Freigabe markierten Schritte (`control`): sie bleiben ein eigener Schritt nach dem, was sie freigeben. */
+const markedAsApproval = (nodes) => nodes.filter(n => n.control !== undefined && n.control !== null);
+
+/** Die Freigaben des ganzen Modells (alle Pools, auch in Unterprozessen), deren `secures` einen der Schritte `ids` nennt. */
+function approvalsNaming(lc, ids) {
+  const found = [];
+  const stack = (lc.pools || [lc]).map(p => p.nodes);
+  while (stack.length) {
+    for (const n of (stack.pop() || [])) {
+      if (Array.isArray(n.control?.secures) && n.control.secures.some(id => ids.includes(id))) found.push(n);
+      if (n.nodes) stack.push(n.nodes);
+    }
+  }
+  return found;
+}
+
 export function previewParallelize(lc, { nodeIds = [], policy = {} } = {}) {
   const proc = procOf(lc);
   if (nodeIds.length < 2) return refusal('Mindestens zwei Schritte nötig.');
@@ -206,6 +223,11 @@ export function previewParallelize(lc, { nodeIds = [], policy = {} } = {}) {
   // einem Format-B-only-Modell (Lane.nodeIds ohne node.lane) wirkungslos.
   const laneSet = new Set(nodes.map(n => currentLaneOf(proc, n)));
   if (laneSet.size > 1) return refusal('Die Schritte liegen in verschiedenen Bahnen.');
+  const marked = markedAsApproval(nodes);
+  if (marked.length) {
+    return refusal(`Als Freigabe markierter Schritt (control) betroffen (${marked.map(n => n.id).join(', ')}) — ` +
+                   `Parallelisieren würde die Freigabe neben das stellen, was sie freigibt, Regel K01 könnte die Trennung nicht mehr prüfen.`);
+  }
   if (!isLinearChain(proc, nodeIds)) return refusal('Die Schritte bilden keine zusammenhängende Kette.');
 
   const dep = dependencyState(lc, nodeIds);
@@ -313,6 +335,11 @@ export function previewMergeTasks(lc, { nodeIds = [], name = '', policy = {} } =
   if (nodes.some(n => n.loopType || n.multiInstance)) {
     return refusal('Schleifen- oder Mehrfach-Marker vorhanden — Bündeln würde die Semantik verändern.');
   }
+  const marked = markedAsApproval(nodes);
+  if (marked.length) {
+    return refusal(`Als Freigabe markierter Schritt (control) betroffen (${marked.map(n => n.id).join(', ')}) — ` +
+                   `Bündeln würde Ausführung und Freigabe zusammenlegen, Regel K01 könnte die Trennung nicht mehr prüfen.`);
+  }
   const boundaries = (proc.nodes || []).filter(n => n.type === 'boundaryEvent' && nodeIds.includes(n.attachedTo));
   if (boundaries.length) {
     return refusal(`Angehängtes Boundary-Event (${boundaries.map(b => b.id).join(', ')}) würde heimatlos.`);
@@ -334,6 +361,12 @@ export function previewMergeTasks(lc, { nodeIds = [], name = '', policy = {} } =
   if (orphaned.length) {
     return refusal(`Assoziation(en) (${orphaned.map(a => a.id).join(', ')}) verweisen auf Schritte, ` +
                    `die entfernt würden — Bündeln würde das Modell strukturell ungültig machen.`);
+  }
+  // `secures` wird nicht umgeschrieben: ob die Freigabe auch für den gebündelten Schritt gilt, ist ein Urteil.
+  const approvals = approvalsNaming(lc, drop);
+  if (approvals.length) {
+    return refusal(`Freigabe nennt in secures einen Schritt, der entfernt würde (${approvals.map(n => n.id).join(', ')}) — ` +
+                   `nach dem Bündeln könnte Regel K01 die Trennung nicht mehr prüfen.`);
   }
   return { feasible: 'full', scope: [...nodeIds], reason: '' };
 }
@@ -390,7 +423,7 @@ export function applyMergeTasks(lc, params = {}) {
  * und handoffsBefore/handoffsAfter würden faelschlich immer 0 melden.
  */
 function countHandoffs(proc) {
-  const map = {};
+  const map = idMap();
   for (const n of (proc.nodes || [])) map[n.id] = n;
   let c = 0;
   for (const e of (proc.edges || [])) {
@@ -485,7 +518,7 @@ const EXCEPTION_END_MARKERS = MARKER_GROUPS.exception;
 const EXCEPTION_END_NAME_RE = /fehler|error|abbruch|abgebroch|eskal|storn|ablehn|abgelehnt|reject|cancel|verwerf|verworf/i;
 
 function buildNodeMap(proc) {
-  const map = {};
+  const map = idMap();
   for (const n of (proc.nodes || [])) map[n.id] = n;
   return map;
 }
@@ -705,7 +738,7 @@ export function previewIsolateException(lc, { endId, attachTo, marker, cancelAct
   if (!host) return refusal(`Unbekannte Aufgabe: ${attachTo}`);
   // isActivity statt der frueheren TASK_TYPES-Pruefung: die alte Fassung ("Boundary-Ereignisse
   // haengen nur an Aufgaben") verweigerte legales BPMN. BoundaryEvent.attachedToRef ist laut OMG
-  // §10.4.3 Table 10.86 auf *Activity* typisiert, und SubProcess/Transaction/CallActivity sind
+  // §10.5.4 Table 10.91 auf *Activity* typisiert, und SubProcess/Transaction/CallActivity sind
   // Activity-Unterklassen — an einem Sub-Prozess haengt ein Boundary-Ereignis genauso zulaessig
   // wie an einer Aufgabe (der uebliche Fall fuer ein Error-Boundary-Event ueberhaupt).
   //
@@ -740,7 +773,7 @@ export function previewIsolateException(lc, { endId, attachTo, marker, cancelAct
   // oben) — entweder ist die Lage unzweideutig (genau eine eingehende Kante),
   // oder der Aufrufer benennt sie explizit über edgeIds.
   const allIncoming = (proc.edges || []).filter(e => e.target === endId);
-  const edgeById = {};
+  const edgeById = idMap();
   for (const e of (proc.edges || [])) edgeById[e.id] = e;
 
   let incomingToEnd;
@@ -783,9 +816,9 @@ export function previewIsolateException(lc, { endId, attachTo, marker, cancelAct
   // Zweigen wird zu einem trivialen Durchlauf-Gateway mit einem Zweig —
   // strukturell gueltig, hoechstens stilistisch fragwuerdig, das bereits M02
   // als WARNUNG abdeckt).
-  const outgoingCount = {};
+  const outgoingCount = idMap();
   for (const e of (proc.edges || [])) outgoingCount[e.source] = (outgoingCount[e.source] || 0) + 1;
-  const removedCount = {};
+  const removedCount = idMap();
   for (const e of incomingToEnd) removedCount[e.source] = (removedCount[e.source] || 0) + 1;
   const stranded = Object.keys(removedCount)
     .filter(src => (outgoingCount[src] || 0) - removedCount[src] <= 0);

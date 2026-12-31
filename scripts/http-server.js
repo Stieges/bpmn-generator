@@ -20,28 +20,49 @@ const NO_FRONTEND = {
 
 const MIME = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
 
-import { runPipeline, validateLogicCore } from './bpmn/pipeline.js';
+import { runPipeline } from './bpmn/pipeline.js';
+import { validateModel } from './bpmn/validate.js';
 import { profileForMode, checkRuleProfile } from './bpmn/rules.js';
 import { ProfileRejectedError, assertLayerNotWeakened } from './shared/rule-profile.js';
+import { profileOrRuleSet } from './shared/rule-sets.js';
+import { ViewRejectedError, assertView } from './shared/view.js';
 import { profileContext } from './shared/rule-catalog.js';
-import { bpmnToLogicCore } from './bpmn/import.js';
+import { bpmnToLogicCore, importNotices } from './bpmn/import.js';
 import { orchestrate } from './orchestrator.js';
-import { chatAgent } from './agents/chat.js';
+import { chatAgent, chatMessagesError } from './agents/chat.js';
 import { createLlmProvider, LlmProviderError } from './agents/llm-provider.js';
 import { deliver } from './delivery.js';
 import { auditLog } from './audit.js';
-import { validateLogicCoreSchema, validateLayoutOptions, layoutOptionsOf, boundSchemaErrors } from './bpmn/schema-gate.js';
+import { checkNamingOverlay, NamingDataError, namingDataErrorOf } from './bpmn/naming/index.js';
+import { validateModelSchema, v2RequestErrors, catalogOptionFor, validateLayoutOptions, layoutOptionsOf, boundSchemaErrors, assertViewFitsModel, tablesRequestErrors, messageLanguageErrors } from './bpmn/schema-gate.js';
+import { tablesResponse } from './bpmn/tables.js';
 import { checkUrlShape, resolveOutboundUrl, pinnedRequest, _setResolver } from './shared/outbound-url.js';
 import { isMainModule } from './shared/entry-point.js';
 import { PACKAGE_VERSION } from './shared/version.js';
 import { quoteForMessage, boundText } from './shared/safe-text.js';
 
 const PORT = process.env.PORT || 3000;
+const HOST = listenHost(process.env);
 const API_KEY = process.env.BPMN_API_KEY || null; // null = no auth (dev mode)
 const MAX_BODY_SIZE = 10 * 1024 * 1024; // 10 MB
 const RATE_LIMIT = { windowMs: 60_000, max: 30 };
 const rateBuckets = new Map();
 const startTime = Date.now();
+
+/**
+ * The address the server binds to: loopback unless the operator names another one in `HOST`
+ * (`HOST=0.0.0.0` for every IPv4 interface, as in a container behind a published port). A server
+ * reachable from the network is an explicit decision, never the default.
+ */
+export function listenHost(env) {
+  return env.HOST || '127.0.0.1';
+}
+
+/** The base URL of a bound server address (`server.address()`), an IPv6 host in brackets. */
+export function listenUrl({ address, port, family }) {
+  const host = family === 'IPv6' || family === 6 ? `[${address}]` : address;
+  return `http://${host}:${port}`;
+}
 
 export function startupCheck(env, logger = console.warn) {
   if (env.NODE_ENV === 'production' && !env.BPMN_API_KEY) {
@@ -194,6 +215,58 @@ export function clientRuleProfile(body) {
   checkRuleProfile(profile);
   assertLayerNotWeakened(profile, 'soundness', BPMN_PROFILE_CONTEXT);
   return profile;
+}
+
+/**
+ * The rule set a client sent, resolved, or null. Over HTTP a set is an inline object only, extends
+ * shipped sets only and reads no file (the channel `http` in rule-sets.js); it cannot weaken the
+ * soundness layer. A `ruleProfile` beside it is an error.
+ * Throws RuleSetRejectedError, a ProfileRejectedError (→ 400 profile_error).
+ */
+export function clientRuleSet(body) {
+  return (body.rules ?? null) === null ? null
+    : profileOrRuleSet(body.ruleProfile ?? null, { rules: body.rules, channel: 'http' });
+}
+
+/**
+ * What a request is judged by: the options for the pipeline, a rule set or a profile. The set is
+ * resolved here, before any work; the channel goes along, so nothing behind can take it for a local one.
+ */
+function clientJudgement(body, view) {
+  const rules = clientRuleSet(body);
+  return rules ? { rules, rulesChannel: 'http' } : { ruleProfile: clientRuleProfile(body) ?? (view ? undefined : null) };
+}
+
+/**
+ * The view a client sent, or null. Over HTTP a view is an inline object only — a string would name
+ * a file or a views/ entry on the server, so it is refused — and it passes the view schema gate.
+ * Its `ruleProfile` field names a file on the server, which HTTP never reads, so a view carrying
+ * one is refused; the request's own `ruleProfile` field takes an inline profile.
+ * Throws ViewRejectedError (→ 400 view_error).
+ */
+export function clientView(body) {
+  const view = body.view;
+  if (view === undefined || view === null) return null;
+  if (typeof view !== 'object' || Array.isArray(view)) {
+    throw new ViewRejectedError('view must be an inline JSON object; view names and file paths are not accepted over HTTP');
+  }
+  assertView(view);
+  if (view.ruleProfile !== undefined) {
+    throw new ViewRejectedError('an inline view may not name a ruleProfile over HTTP (profile names are not accepted); send the profile in the request field ruleProfile instead');
+  }
+  return view;
+}
+
+/**
+ * The schema gate of a request that reads format 1.x and 2.0: the model's schema, then (2.0 only) the
+ * embedded catalogue and the mode, then `messageLanguage`. Returns the errors, or null when the model is fine. A path is never read.
+ */
+function modelGateErrors(body) {
+  const check = validateModelSchema(body.logicCore, { accept: ['1', '2'] });
+  if (!check.valid) return check.errors;
+  const v2 = v2RequestErrors(body.logicCore, { catalog: body.catalog, mode: body.mode });
+  const errors = v2.length ? v2 : messageLanguageErrors(body.messageLanguage);
+  return errors.length ? errors : null;
 }
 
 const AUDIT_ID_MAX = 128;
@@ -389,21 +462,30 @@ const server = createServer(async (req, res) => {
     // Generate
     if (url === '/api/v1/generate') {
       auditLog({ event: 'request', correlationId, clientId, endpoint: '/generate' });
-      const schemaCheck = validateLogicCoreSchema(body.logicCore);
-      if (!schemaCheck.valid) {
-        auditLog({ event: 'schema_rejected', correlationId, clientId, endpoint: '/generate', errorCount: schemaCheck.errors.length });
-        return json(res, 400, { correlationId, status: 'schema_error', errors: boundSchemaErrors(schemaCheck.errors) });
+      const gateErrors = modelGateErrors(body);
+      if (gateErrors) {
+        auditLog({ event: 'schema_rejected', correlationId, clientId, endpoint: '/generate', errorCount: gateErrors.length });
+        return json(res, 400, { correlationId, status: 'schema_error', errors: boundSchemaErrors(gateErrors) });
       }
-      // visualRefinement, bendRule, nodeLabelsAvoidFlows, foreignShapeRepair — client options, gated before use
+      // tables: { by? } — format 2.x only; a 1.x model asking for them is refused, not silently answered without
+      const tablesErrors = tablesRequestErrors(body.logicCore, body.tables);
+      if (tablesErrors.length) {
+        auditLog({ event: 'schema_rejected', correlationId, clientId, endpoint: '/generate', errorCount: tablesErrors.length });
+        return json(res, 400, { correlationId, status: 'schema_error', errors: boundSchemaErrors(tablesErrors) });
+      }
+      // visualRefinement and the layout switches (LAYOUT_SWITCHES) — client options, gated before use
       const layoutCheck = validateLayoutOptions(body);
       if (!layoutCheck.valid) {
         auditLog({ event: 'schema_rejected', correlationId, clientId, endpoint: '/generate', errorCount: layoutCheck.errors.length });
         return json(res, 400, { correlationId, status: 'schema_error', errors: boundSchemaErrors(layoutCheck.errors) });
       }
       const mode = (body.mode === 'optimize' || body.mode === 'soll') ? 'optimize' : 'document';
-      const poolOrder = body.poolOrder === 'declared' ? 'declared' : 'auto';
-      const ruleProfile = clientRuleProfile(body);
-      const result = await runPipeline(body.logicCore, { mode, poolOrder, ruleProfile, ...layoutOptionsOf(body) });
+      const view = clientView(body);
+      assertViewFitsModel(body.logicCore, view);
+      // With a view, an option the caller did not give (absent or null) stays undefined so the view's
+      // value can apply. Without a view every value but 'declared' is 'auto', as before.
+      const poolOrder = body.poolOrder === 'declared' ? 'declared' : (view && body.poolOrder == null ? undefined : 'auto');
+      const result = await runPipeline(body.logicCore, { mode, poolOrder, ...clientJudgement(body, view), view: view ?? undefined, messageLanguage: body.messageLanguage, ...layoutOptionsOf(body), ...catalogOptionFor(body.logicCore, body.catalog) });
       const durationMs = Date.now() - t0;
       const hasErrors = result.validation.errors.length > 0;
       // A green validation says nothing about the layout — the rule engine never
@@ -412,7 +494,7 @@ const server = createServer(async (req, res) => {
       const diBroken = result.diagnostics ? !result.diagnostics.ok : false;
       auditLog({ event: 'completed', correlationId, durationMs, hasErrors, diBroken });
 
-      const payload = {
+      const base = {
         correlationId,
         status: hasErrors ? 'validation_error' : (diBroken ? 'diagram_error' : 'success'),
         bpmnXml: result.bpmnXml,
@@ -420,6 +502,12 @@ const server = createServer(async (req, res) => {
         validation: result.validation,
         diagnostics: result.diagnostics,
       };
+      // Only when asked and with a diagram (also on diagram_error); the last key of the response and of the callback payload
+      const tables = body.tables !== undefined && result.bpmnXml !== null
+        ? tablesResponse(body.logicCore, { ...catalogOptionFor(body.logicCore, body.catalog), by: body.tables.by })
+        : null;
+      const tablesPart = tables ? { tables } : {};
+      const payload = { ...base, ...tablesPart };
 
       let callbackStatus = 'not_requested';
       if (body.callbackUrl) {
@@ -436,20 +524,26 @@ const server = createServer(async (req, res) => {
         callbackStatus = 'pending';
       }
 
-      return json(res, 200, { ...payload, callbackStatus });
+      return json(res, 200, { ...base, callbackStatus, ...tablesPart });
     }
 
     // Validate
     if (url === '/api/v1/validate') {
       auditLog({ event: 'request', correlationId, clientId, endpoint: '/validate' });
-      const schemaCheck = validateLogicCoreSchema(body.logicCore);
-      if (!schemaCheck.valid) {
-        auditLog({ event: 'schema_rejected', correlationId, clientId, endpoint: '/validate', errorCount: schemaCheck.errors.length });
-        return json(res, 400, { correlationId, status: 'schema_error', errors: boundSchemaErrors(schemaCheck.errors) });
+      const gateErrors = modelGateErrors(body);
+      if (gateErrors) {
+        auditLog({ event: 'schema_rejected', correlationId, clientId, endpoint: '/validate', errorCount: gateErrors.length });
+        return json(res, 400, { correlationId, status: 'schema_error', errors: boundSchemaErrors(gateErrors) });
       }
       const mode = (body.mode === 'optimize' || body.mode === 'soll') ? 'optimize' : 'document';
-      const ruleProfile = clientRuleProfile(body);
-      const validation = validateLogicCore(body.logicCore, profileForMode(ruleProfile, mode));
+      // Gated like the other endpoints; a view's values reach validation only through runPipeline,
+      // but a lanes view on a 1.x model is refused here too (one view error on every surface).
+      assertViewFitsModel(body.logicCore, clientView(body));
+      const { rules, rulesChannel, ruleProfile } = clientJudgement(body, null);
+      const options = { ...catalogOptionFor(body.logicCore, body.catalog), messageLanguage: body.messageLanguage };
+      const validation = rules
+        ? validateModel(body.logicCore, null, { ...options, rules, channel: rulesChannel, mode })
+        : validateModel(body.logicCore, profileForMode(ruleProfile, mode), options);
       const durationMs = Date.now() - t0;
       auditLog({ event: 'completed', correlationId, durationMs, hasErrors: validation.errors.length > 0 });
       return json(res, 200, { correlationId, status: 'success', validation });
@@ -461,7 +555,10 @@ const server = createServer(async (req, res) => {
       const logicCore = await bpmnToLogicCore(body.bpmnXml);
       const durationMs = Date.now() - t0;
       auditLog({ event: 'completed', correlationId, durationMs });
-      return json(res, 200, { correlationId, status: 'success', logicCore });
+      // `notices` only for a diagram generated from a format 2.0 model: 1.x responses keep their keys.
+      const found = importNotices(body.bpmnXml);
+      const notices = found.length > 0 ? { notices: found } : {};
+      return json(res, 200, { correlationId, status: 'success', logicCore, ...notices });
     }
 
     // Orchestrate
@@ -469,14 +566,17 @@ const server = createServer(async (req, res) => {
       auditLog({ event: 'request', correlationId, clientId, endpoint: '/orchestrate' });
 
       // Gated before any outbound work (LLM provider, callback).
-      const layoutCheck = validateLayoutOptions(body);
-      if (!layoutCheck.valid) {
-        auditLog({ event: 'schema_rejected', correlationId, clientId, endpoint: '/orchestrate', errorCount: layoutCheck.errors.length });
-        return json(res, 400, { correlationId, status: 'schema_error', errors: boundSchemaErrors(layoutCheck.errors) });
+      const optionErrors = [...validateLayoutOptions(body).errors, ...messageLanguageErrors(body.messageLanguage)];
+      if (optionErrors.length) {
+        auditLog({ event: 'schema_rejected', correlationId, clientId, endpoint: '/orchestrate', errorCount: optionErrors.length });
+        return json(res, 400, { correlationId, status: 'schema_error', errors: boundSchemaErrors(optionErrors) });
       }
+      const view = clientView(body);
       const options = {
         ...layoutOptionsOf(body),
-        ruleProfile: clientRuleProfile(body),
+        ...clientJudgement(body, view),
+        view: view ?? undefined,
+        messageLanguage: body.messageLanguage,
         mode: (body.mode === 'optimize' || body.mode === 'soll') ? 'optimize' : 'document',
       };
 
@@ -500,12 +600,14 @@ const server = createServer(async (req, res) => {
       }
 
       if (body.logicCore) {
-        const schemaCheck = validateLogicCoreSchema(body.logicCore);
-        if (!schemaCheck.valid) {
-          auditLog({ event: 'schema_rejected', correlationId, clientId, endpoint: '/orchestrate', errorCount: schemaCheck.errors.length });
-          return json(res, 400, { correlationId, status: 'schema_error', errors: boundSchemaErrors(schemaCheck.errors) });
+        const gateErrors = modelGateErrors(body);
+        if (gateErrors) {
+          auditLog({ event: 'schema_rejected', correlationId, clientId, endpoint: '/orchestrate', errorCount: gateErrors.length });
+          return json(res, 400, { correlationId, status: 'schema_error', errors: boundSchemaErrors(gateErrors) });
         }
       }
+      // userText always yields a 1.x model (the library throws for a catalogue beside one): no catalogue then
+      if (input === body.logicCore) Object.assign(options, catalogOptionFor(body.logicCore, body.catalog));
 
       const result = await orchestrate(input, options);
       const durationMs = Date.now() - t0;
@@ -529,8 +631,10 @@ const server = createServer(async (req, res) => {
     if (url === '/api/v1/chat') {
       auditLog({ event: 'request', correlationId, clientId, endpoint: '/chat' });
 
-      if (!Array.isArray(body.messages) || body.messages.length === 0) {
-        return json(res, 400, { error: 'messages must be a non-empty array' });
+      const messagesError = chatMessagesError(body.messages);
+      if (messagesError) {
+        auditLog({ event: 'chat_rejected', correlationId, error: messagesError });
+        return json(res, 400, { error: messagesError });
       }
 
       let envLlmConfig = null;
@@ -575,7 +679,21 @@ const server = createServer(async (req, res) => {
     // A refused rule profile is the caller's input, not a server fault.
     if (err instanceof ProfileRejectedError) {
       auditLog({ event: 'profile_rejected', correlationId, error: truncateForAudit(err.message) });
-      return json(res, 400, { correlationId, status: 'profile_error', error: err.message });
+      return json(res, 400, { correlationId, status: 'profile_error', error: err.message, ...(err.messageCode ? { code: err.messageCode } : {}) });
+    }
+    // Likewise a refused view.
+    if (err instanceof ViewRejectedError) {
+      auditLog({ event: 'view_rejected', correlationId, error: truncateForAudit(err.message) });
+      return json(res, 400, { correlationId, status: 'view_error', error: err.message, ...(err.messageCode ? { code: err.messageCode } : {}) });
+    }
+    // An unusable BPMN_NAMING file is the operator's fault and its message names a server path:
+    // log it here, keep the path out of the audit record and the response. Found through `cause`:
+    // the orchestrator wraps agent errors.
+    const namingFailure = namingDataErrorOf(err);
+    if (namingFailure) {
+      console.error(`Naming data failure (correlationId ${correlationId}): ${namingFailure.message}`);
+      auditLog({ event: 'naming_data_error', correlationId });
+      return json(res, 500, { correlationId, status: 'internal_error', error: namingFailure.publicMessage });
     }
     // An LLM endpoint's answer can carry anything: log the detail here, return only the class.
     const llmFailure = llmFailureOf(err);
@@ -595,8 +713,15 @@ const server = createServer(async (req, res) => {
 const isEntryPoint = isMainModule(import.meta.url, process.argv[1]);
 if (isEntryPoint) {
   startupCheck(process.env);
-  server.listen(PORT, () => {
-    console.log(`BPMN Generator HTTP API listening on port ${PORT}`);
+  try {
+    checkNamingOverlay(process.env);
+  } catch (err) {
+    if (!(err instanceof NamingDataError)) throw err;
+    process.stderr.write(`✗ BPMN_NAMING: ${err.message}\n`);
+    process.exit(1);
+  }
+  server.listen(PORT, HOST, () => {
+    console.log(`BPMN Generator HTTP API listening on ${listenUrl(server.address())}`);
     console.log(`  POST /api/v1/generate   — Logic-Core → BPMN + SVG`);
     console.log(`  POST /api/v1/validate   — Logic-Core → Validation`);
     console.log(`  POST /api/v1/import     — BPMN XML → Logic-Core`);

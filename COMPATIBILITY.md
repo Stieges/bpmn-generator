@@ -21,9 +21,9 @@ The generated `.bpmn` files are designed to be compatible with [bpmn.io](https:/
 |---------|-----------|-------------------|-------|
 | Task types (user, service, script, send, receive, manual, business rule) | Yes | Yes | |
 | Call Activity | Yes | Yes | Bold border |
-| Sub-Process (collapsed) | Yes | Yes | [+] marker |
+| Sub-Process (collapsed) | Yes | Partly | [+] marker. Its children are in the XML but have no diagram interchange (no `BPMNShape`/`BPMNEdge`, no plane of their own), so bpmn.io and the Camunda Modeler open an empty drill-down level; the children stay in the file. Set `isExpanded: true` to draw them, or give them a diagram of their own with `layout.collapsedSubPlanes` (view `lint-sauber`) |
 | Sub-Process (expanded) | Yes | Yes | Inline children |
-| Transaction | Yes | Yes | Double border (§13.2.2) |
+| Transaction | Yes | Yes | Double border (§10.3.5) |
 | Event Sub-Process | Yes | Yes | Dashed border |
 | Start/End Events | Yes | Yes | All marker types |
 | Intermediate Events (catch/throw) | Yes | Yes | |
@@ -39,6 +39,7 @@ The generated `.bpmn` files are designed to be compatible with [bpmn.io](https:/
 | Text Annotations | Yes | Yes | |
 | Groups | Yes | Yes | |
 | Associations | Yes | Yes | Directed/undirected |
+| Data input/output associations | Format 2.1 only | Yes | Read on import as directed associations, regenerated as plain directed associations; a format 2.1 model writes them natively (see references/omg-compliance.md) |
 
 ### DI (Diagram Interchange) Support
 

@@ -15,7 +15,7 @@
  *
  * Profile format:
  *   { layers:    { <layer>: { enabled: false } },
- *     overrides: { <ruleId>: { severity: <a severity of references/ontology.jsonld> } } }
+ *     overrides: { <ruleId>: { severity: <ERROR | WARNING | INFO | ADVISORY | OFF> } } }
  *
  * This module never prints. What a profile says that its rule set cannot honour is computed by
  * `auditProfile` and REPORTED by the runner that owns the rule set.
@@ -71,7 +71,7 @@ export function quoteForMessage(value, max = PROFILE_LIMITS.token) {
 }
 
 /** At most `PROFILE_LIMITS.messages` entries, then one line counting the rest. */
-function capMessages(list) {
+export function capMessages(list) {
   if (list.length <= PROFILE_LIMITS.messages) return list;
   return [...list.slice(0, PROFILE_LIMITS.messages), `… and ${list.length - PROFILE_LIMITS.messages} more`];
 }
@@ -85,10 +85,25 @@ export function profileProvenance(profile) {
   return (profile && typeof profile === 'object' && profile[PROVENANCE]) || null;
 }
 
-/** Copy the provenance onto a derived profile (profileForMode clones through JSON, which drops it). */
+const RESOLVED_SET = Symbol('resolved rule set');
+
+/** Mark `profile` as the outcome of a rule set (resolveRuleSet in rule-sets.js); returns it. */
+export function attachResolvedSet(profile, resolved) {
+  return Object.defineProperty(profile, RESOLVED_SET, { value: resolved, enumerable: false });
+}
+
+/** What `resolveRuleSet` found out beyond layers and overrides; null for a profile that is no rule set. */
+export function resolvedSetOf(profile) {
+  return (profile && typeof profile === 'object' && profile[RESOLVED_SET]) || null;
+}
+
+/** Copy the provenance and the rule set onto a derived profile (profileForMode clones through JSON, which drops both). */
 export function carryProvenance(from, to) {
+  if (!to || typeof to !== 'object') return to;
   const p = profileProvenance(from);
-  if (p && to && typeof to === 'object') Object.defineProperty(to, PROVENANCE, { value: p, enumerable: false });
+  if (p) Object.defineProperty(to, PROVENANCE, { value: p, enumerable: false });
+  const resolved = resolvedSetOf(from);
+  if (resolved) attachResolvedSet(to, resolved);
   return to;
 }
 
@@ -109,16 +124,17 @@ function profileLabel(profile) {
 const profileSchema = JSON.parse(readFileSync(ruleProfileSchemaPath(), 'utf8'));
 const validateSchema = new Ajv2020({ allErrors: true, strict: true }).compile(profileSchema);
 
-function isPlainObject(value) {
+export function isPlainObject(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
   const proto = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 }
 
-function describeSchemaError(e) {
+export function describeSchemaError(e) {
   const where = quoteForMessage(e.instancePath || '/');
   if (e.keyword === 'enum') return `${where} must be one of ${e.params.allowedValues.join(', ')}`;
   if (e.keyword === 'additionalProperties') return `${where} has an unknown key ${quoteForMessage(e.params.additionalProperty)}`;
+  if (e.keyword === 'false schema') return `${where} is not allowed here`;
   if (e.keyword === 'propertyNames') return `${where} has a key that is not a valid name`;
   return `${where} ${e.message}`;
 }
@@ -131,24 +147,24 @@ function describeSchemaError(e) {
  * nested millions of levels deep for seconds before the bound could say no.)
  * Returns the reason, or null.
  */
-function exceedsBounds(root) {
-  const tooLarge = `larger than ${PROFILE_LIMITS.inlineBytes / 1024} KiB`;
+export function exceedsBounds(root, limits = PROFILE_LIMITS) {
+  const tooLarge = `larger than ${limits.inlineBytes / 1024} KiB`;
   const stack = [[root, 1]];
   let size = 0;
   while (stack.length) {
     const [value, depth] = stack.pop();
     if (value !== null && typeof value === 'object') {
-      if (depth > PROFILE_LIMITS.depth) return `nested deeper than ${PROFILE_LIMITS.depth} levels`;
+      if (depth > limits.depth) return `nested deeper than ${limits.depth} levels`;
       size += 2;
       for (const key of Object.keys(value)) {
         size += key.length + 4;
-        if (size > PROFILE_LIMITS.inlineBytes) return tooLarge;
+        if (size > limits.inlineBytes) return tooLarge;
         stack.push([value[key], depth + 1]);
       }
     } else {
       size += typeof value === 'string' ? value.length + 2 : 5;
     }
-    if (size > PROFILE_LIMITS.inlineBytes) return tooLarge;
+    if (size > limits.inlineBytes) return tooLarge;
   }
   return null;
 }
@@ -156,10 +172,11 @@ function exceedsBounds(root) {
 /**
  * Refuse anything that is not a profile: not a plain object, nested deeper or larger than
  * `PROFILE_LIMITS` allows (checked first, by a walk whose cost the limits bound), or not matching
- * references/rule-profile-schema.json. `null`/`undefined` mean "no profile" and pass.
+ * references/rule-profile-schema.json. `null`/`undefined` mean "no profile" and pass; so does a
+ * resolved rule set, which passed its own checks and names rules the profile schema does not allow.
  */
 export function assertRuleProfile(profile, label) {
-  if (profile === null || profile === undefined) return;
+  if (profile === null || profile === undefined || resolvedSetOf(profile)) return;
   if (!isPlainObject(profile)) {
     const kind = Array.isArray(profile) ? 'an array' : typeof profile === 'object' ? 'a non-plain object' : `a ${typeof profile}`;
     throw new ProfileRejectedError(`a rule profile must be a JSON object, not ${kind}`);
@@ -175,7 +192,8 @@ export function assertRuleProfile(profile, label) {
   }
 }
 
-const SEVERITY_RANK = { OFF: 0, ADVISORY: 1, INFO: 2, WARNING: 3, ERROR: 4 };
+/** Severities by weight, for "below its default". */
+export const SEVERITY_RANK = { OFF: 0, ADVISORY: 1, INFO: 2, WARNING: 3, ERROR: 4 };
 
 /**
  * Refuse a profile that switches `layer` off, or sets one of its rules below the rule's ontology
@@ -205,42 +223,43 @@ export function assertLayerNotWeakened(profile, layer, context) {
 const O_NONBLOCK = FS.O_NONBLOCK ?? 0;
 
 /**
- * Read a profile file: open non-blocking (a FIFO without a writer would otherwise block the
+ * Read a bounded JSON file: open non-blocking (a FIFO without a writer would otherwise block the
  * thread), fstat the open descriptor (so what is checked is what is read), refuse anything that is
- * not a regular file or is larger than `PROFILE_LIMITS.fileBytes`, then read at most that many bytes.
- * `label` is how messages name the file; nothing of the file's content ever enters a message.
+ * not a regular file or is larger than `maxBytes`, then read at most that many bytes.
+ * `label` names the kind of file in messages (default 'rule profile'), `name` optionally the file
+ * itself; nothing of the file's content ever enters a message.
  */
-function readProfileText(path, label) {
+export function readBoundedJsonText(path, { label = 'rule profile', name, maxBytes = PROFILE_LIMITS.fileBytes } = {}) {
+  const who = name === undefined ? label : `${label} ${name}`;
+  const limit = maxBytes % 1024 === 0 ? `${maxBytes / 1024} KiB` : `${maxBytes} bytes`;
   let fd;
   try {
     fd = openSync(path, FS.O_RDONLY | O_NONBLOCK);
   } catch (err) {
-    throw new ProfileRejectedError(`rule profile ${label} cannot be read (${err.code ?? 'error'})`);
+    throw new ProfileRejectedError(`${who} cannot be read (${err.code ?? 'error'})`);
   }
   try {
     const st = fstatSync(fd);
-    if (!st.isFile()) throw new ProfileRejectedError(`rule profile ${label} is not a regular file`);
-    if (st.size > PROFILE_LIMITS.fileBytes) {
-      throw new ProfileRejectedError(`rule profile ${label} is larger than ${PROFILE_LIMITS.fileBytes / 1024} KiB`);
-    }
-    const buf = Buffer.alloc(PROFILE_LIMITS.fileBytes + 1);
+    if (!st.isFile()) throw new ProfileRejectedError(`${who} is not a regular file`);
+    if (st.size > maxBytes) throw new ProfileRejectedError(`${who} is larger than ${limit}`);
+    const buf = Buffer.alloc(maxBytes + 1);
     let n = 0;
     for (;;) {
       const r = readSync(fd, buf, n, buf.length - n, null);
       if (r === 0) break;
       n += r;
-      if (n > PROFILE_LIMITS.fileBytes) {
-        throw new ProfileRejectedError(`rule profile ${label} is larger than ${PROFILE_LIMITS.fileBytes / 1024} KiB`);
-      }
+      if (n > maxBytes) throw new ProfileRejectedError(`${who} is larger than ${limit}`);
     }
     return buf.toString('utf8', 0, n);
   } catch (err) {
     if (err instanceof ProfileRejectedError) throw err;
-    throw new ProfileRejectedError(`rule profile ${label} cannot be read (${err.code ?? 'error'})`);
+    throw new ProfileRejectedError(`${who} cannot be read (${err.code ?? 'error'})`);
   } finally {
     closeSync(fd);
   }
 }
+
+const readProfileText = (path, name) => readBoundedJsonText(path, { name });
 
 /** Parse, gate and label a profile's text. A leading UTF-8 BOM (Windows editors) is stripped. */
 function parseProfile(text, label) {
@@ -257,7 +276,7 @@ function parseProfile(text, label) {
 }
 
 /** "line L, column C" of a JSON.parse failure; the end of the text when the parser names no position. */
-function jsonErrorLocation(text, err) {
+export function jsonErrorLocation(text, err) {
   const m = /position (\d+)/.exec(err.message);
   const pos = m ? Number(m[1]) : text.length;
   const before = text.slice(0, pos);
@@ -284,7 +303,18 @@ export function loadRuleProfile(profilePath) {
   return parseProfile(readProfileText(real, label), label);
 }
 
+/** Said when a profile is named where there is no rules/ directory, as in an npm install. */
+export const NO_RULES_DIR = 'named rule profiles need a repository checkout; pass none or use the CLI with a file';
+
 const PROFILE_NAME = /^(custom\/)?[a-z0-9][a-z0-9-]{0,63}(\.json)?$/;
+
+/** The files a profile name may stand for in the rules directory, best match first; none for a name that is not valid. */
+export function profileFileCandidates(name) {
+  const bare = typeof name === 'string' ? name.replace(/^rules\//, '') : '';
+  if (!PROFILE_NAME.test(bare)) return [];
+  const base = bare.replace(/\.json$/, '');
+  return [`${base}.json`, ...(base.endsWith('-profile') ? [] : [`${base}-profile.json`])];
+}
 
 /**
  * Read a profile by NAME from `rulesDir` (resource-paths.js `rulesDirPath()`; null outside a
@@ -296,15 +326,13 @@ const PROFILE_NAME = /^(custom\/)?[a-z0-9][a-z0-9-]{0,63}(\.json)?$/;
  */
 export function loadNamedRuleProfile(name, rulesDir) {
   const shown = quoteForMessage(name);
-  const bare = typeof name === 'string' ? name.replace(/^rules\//, '') : '';
-  if (!PROFILE_NAME.test(bare)) {
+  const candidates = profileFileCandidates(name);
+  if (!candidates.length) {
     throw new ProfileRejectedError(`rule profile name ${shown} is not valid — use a name such as "strict" or "custom/my-team"`);
   }
   if (!rulesDir) {
-    throw new ProfileRejectedError('named rule profiles need a repository checkout; pass none or use the CLI with a file');
+    throw new ProfileRejectedError(NO_RULES_DIR);
   }
-  const base = bare.replace(/\.json$/, '');
-  const candidates = [`${base}.json`, ...(base.endsWith('-profile') ? [] : [`${base}-profile.json`])];
   let root;
   try {
     root = realpathSync(rulesDir);
@@ -342,7 +370,8 @@ export function loadNamedRuleProfile(name, rulesDir) {
 export function auditProfile(profile, context) {
   const warnings = [];
   const errors = [];
-  if (!profile) return { warnings, errors };
+  // A rule set was judged when it was resolved, and it may name rules of every notation.
+  if (!profile || resolvedSetOf(profile)) return { warnings, errors };
   const name = profileLabel(profile);
   if (profileProvenance(profile)?.missing) {
     warnings.push(`rule profile ${name} not found — every ${context.ruleSet} rule runs at its default severity`);

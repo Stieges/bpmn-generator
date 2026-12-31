@@ -40,6 +40,7 @@ const Math = globalThis.Math;
 
 const PAD = 12; // px clearance kept around every hard obstacle when building the grid
 export const ROUTER_PAD = PAD; // read by edge-simplify to assert layout.endStubPx stays above it
+export const DEFAULT_MAX_GRID_POINTS = 4000; // the limit without opts.maxGridPoints
 
 function segClearOfBox(a, b, box, pad = CFG.layout?.shapeClearance ?? 4) {
   const x1 = box.x - pad, y1 = box.y - pad, x2 = box.x + box.w + pad, y2 = box.y + box.h + pad;
@@ -139,7 +140,7 @@ class MinHeap {
 export function routeAroundObstacles(start, startDir, end, endDir, obstacles, opts = {}) {
   const bendPenalty = opts.bendPenalty ?? 60;
   const crossPenalty = opts.crossPenalty ?? 200;
-  const maxGridPoints = opts.maxGridPoints ?? 4000;
+  const maxGridPoints = opts.maxGridPoints ?? DEFAULT_MAX_GRID_POINTS;
   const soft = opts.softObstacles ?? [];
   const margins = opts.margins ?? [140, 400, 900];
   const endLines = opts.endLines ?? 0;
@@ -193,6 +194,18 @@ function attempt(start, startDir, end, endDir, obstacles, soft, margin, bendPena
   const startKey = stateKey(six, siy, NO_DIR);
   dist.set(startKey, 0);
 
+  // A step is reached once per direction the path came from, always with the same obstacles and the
+  // same crossings: the crossings of a step already looked at, -1 for one an obstacle blocks.
+  const steps = new Map();
+  const stepCrossings = (key, a, b) => {
+    let n = steps.get(key);
+    if (n === undefined) {
+      n = clearOfNodes(a, b) ? softCrossings(a, b) : -1;
+      steps.set(key, n);
+    }
+    return n;
+  };
+
   const heap = new MinHeap(cmpState);
   heap.push([0, six, siy, NO_DIR]);
 
@@ -215,10 +228,11 @@ function attempt(start, startDir, end, endDir, obstacles, soft, margin, bendPena
       if (nix < 0 || nix >= xs.length || niy < 0 || niy >= ys.length) continue;
       const a = { x: xs[ix], y: ys[iy] };
       const b = { x: xs[nix], y: ys[niy] };
-      if (!clearOfNodes(a, b)) continue;
+      const crossings = stepCrossings(gridKey(ix, iy) * DIRS.length + d, a, b);
+      if (crossings < 0) continue;
       const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
       const bend = (dirIdx !== NO_DIR && dirIdx !== d) ? bendPenalty : 0;
-      const cross = softCrossings(a, b) * crossPenalty;
+      const cross = crossings * crossPenalty;
       const nc = cost + len + bend + cross;
       const nk = stateKey(nix, niy, d);
       if (nc < (dist.get(nk) ?? Infinity)) {
