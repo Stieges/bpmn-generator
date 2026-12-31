@@ -298,6 +298,12 @@ ones are treated the same. Nothing happens with `bendRule: false`. A value outsi
 message names `/layout/sideBendBudget`. Over the example models, 2 and 4 gave the same diagrams as 1,
 the value of the shipped view `seitenregel`.
 
+Set `layout.miragonFlowSides: true` in a view to prefer right-side re-entry for return flows
+into activities or events, vertical gateway exits on return flows, and matching top or bottom
+tips for gateway bypasses. A return or bypass can add up to six bends if the route clears the
+existing geometry guards. Pair this with `layout.cycleBreaking: "depth-first"` to lay out the
+forward path of a loop from left to right. The default is false.
+
 A view may also carry `hide` (format 2.x models only), which leaves steps out of the diagram: `/generate` and `/orchestrate` apply it, `/validate` accepts it and derives nothing from it, and a 1.x model refuses it with `view_error`. Its hints are `H22`, `H23` and `H24`, and the import notice of such a diagram is `N02` (see "Message codes" and `references/logic-core-schema.md`, "Hiding steps").
 
 Twelve views ship: `default`, `explicit-joins`, `centered-ports` (sets `layout.alignParticipantPorts` to `false`: a message flow to or from a participant docks at the middle of its band, not level with its other end as by default), `aligned-ports` (sets it to `true`, the default; a compatibility alias), `rollen`, `einheiten`, `organigramm`, `systeme`, `ueberblick` (lanes per performer, automatic steps hidden; format 2.x models only), `lint-sauber` (explicit joins, mixed gateways split, a diagram per collapsed subprocess: `bpmnlint` reports nothing the generator causes on the bundled models, except what a sub-plane does not draw; over HTTP: `{"view":"lint-sauber","version":"1.0","derivations":{"joinGateways":true,"mixedGateways":true},"layout":{"collapsedSubPlanes":true}}`), `seitenregel` (sets `layout.sideBendBudget` to 1; over HTTP: `{"view":"seitenregel","version":"1.0","layout":{"sideBendBudget":1}}`) and `schleifen-vorwaerts` (sets `layout.cycleBreaking` to `"depth-first"`; over HTTP: `{"view":"schleifen-vorwaerts","version":"1.0","layout":{"cycleBreaking":"depth-first"}}`). The MCP tools are not described in this file: they take `view` as a shipped view name or as an inline view object (a `ruleProfile` inside it is refused; give the profile in the tool argument `ruleProfile`), see the MCP table in

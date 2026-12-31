@@ -506,16 +506,26 @@ export function findBackEdges(nodes, edges, { restartFromUnvisited = true } = {}
   if (restartFromUnvisited) for (const n of nodes) addRoot(n.id);
   const state = new Map(); // absent=unvisited,1=on-stack,2=done
   const back = new Set();
-  const dfs = (id) => {
-    state.set(id, 1);
-    for (const e of (outMap.get(id) || [])) {
-      const t = e.target;
-      if (state.get(t) === 1) back.add(e);
-      else if (!state.get(t)) dfs(t);
+  for (const root of roots) {
+    if (state.has(root)) continue;
+    state.set(root, 1);
+    const stack = [{ id: root, edges: (outMap.get(root) ?? [])[Symbol.iterator]() }];
+    while (stack.length) {
+      const current = stack[stack.length - 1];
+      const { value: edge, done } = current.edges.next();
+      if (done) {
+        state.set(current.id, 2);
+        stack.pop();
+        continue;
+      }
+      const targetState = state.get(edge.target);
+      if (targetState === 1) back.add(edge);
+      else if (targetState === undefined) {
+        state.set(edge.target, 1);
+        stack.push({ id: edge.target, edges: (outMap.get(edge.target) ?? [])[Symbol.iterator]() });
+      }
     }
-    state.set(id, 2);
-  };
-  for (const r of roots) if (!state.get(r)) dfs(r);
+  }
   return back;
 }
 

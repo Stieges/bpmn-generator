@@ -57,6 +57,13 @@ describe('findBackEdges', () => {
     expect(result.has(cb)).toBe(true);
   });
 
+  test('a 50,000-node chain can close a loop without overflowing the call stack', () => {
+    const nodes = Array.from({ length: 50_000 }, (_, i) => (i === 0 ? start(`n${i}`) : task(`n${i}`)));
+    const edges = nodes.slice(1).map((node, i) => flow(nodes[i].id, node.id));
+    const back = flow(nodes.at(-1).id, nodes[1].id);
+    expect([...findBackEdges(nodes, [...edges, back])]).toEqual([back]);
+  });
+
   test('a self-loop is a back edge', () => {
     const aa = flow('a', 'a');
     const result = findBackEdges([start('s'), task('a')], [flow('s', 'a'), aa]);

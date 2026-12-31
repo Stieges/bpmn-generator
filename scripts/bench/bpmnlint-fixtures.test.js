@@ -116,6 +116,14 @@ describe('the pinned list itself', () => {
   }, 120000);
 });
 
+(runComparison ? test : test.skip)('the Miragon profile runs alongside the recommended rules', async () => {
+  const result = await runScript(['--miragon', 'simple-approval']);
+  expect(result.parseWarnings).toEqual([]);
+  expect(result.findings.map((finding) => finding.rule)).toEqual(expect.arrayContaining([
+    '@miragon/rules/flow-connection-side', 'fake-join',
+  ]));
+}, 120000);
+
 (runComparison ? describe : describe.skip)('bpmnlint findings on the generated fixtures', () => {
   const results = {};
 
