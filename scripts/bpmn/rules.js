@@ -2,10 +2,12 @@
  * BPMN Fachliches Regelwerk — Modulare Regel-Engine
  *
  * The BPMN rule set's `main` partition: S01–S17, M01–M13, P01–P03, WF01–WF03, O01–O04 (SC01/SC06
- * belong to the same rule set but run in the scenario pipeline, scripts/bpmn/scenario-rules.js).
- * Each entry here carries id, description, ref, scope and check — never layer or defaultSeverity:
- * those come from references/ontology.jsonld via buildRuleCatalog (scripts/shared/rule-catalog.js),
- * which aborts this module's import when code and ontology disagree.
+ * belong to the same rule set but run in the scenario pipeline, scripts/bpmn/scenario-rules.js), and
+ * K01 of the shipped rule set `controls` (controls.js).
+ * Each entry here carries id, scope and check, nothing else. Title, description, source, trade-off,
+ * layer and default severity stand in the rule register (references/rulesets/);
+ * buildRuleCatalog (scripts/shared/rule-catalog.js) adds layer and defaultSeverity from there and
+ * aborts this module's import when code and register disagree.
  *
  * Quellen:
  *   - OMG BPMN 2.0.2 (ISO/IEC 19510:2013)
@@ -15,22 +17,27 @@
  *   - BEF4LLM (Kourani et al., 2025)
  */
 
-import { readFileSync } from 'fs';
-import { join, dirname } from 'path';
-import { fileURLToPath } from 'url';
-import { loadRuleProfile, isRuleEnabled, getEffectiveSeverity, auditProfile, assertRuleProfile, carryProvenance, ProfileRejectedError } from '../shared/rule-profile.js';
+import { loadRuleProfile, isRuleEnabled, getEffectiveSeverity, auditProfile, assertRuleProfile, carryProvenance, resolvedSetOf, ProfileRejectedError } from '../shared/rule-profile.js';
 import { buildRuleCatalog, profileContext } from '../shared/rule-catalog.js';
+import { registerRule } from '../shared/rule-register.js';
+import { hintCollector, optimizationParams, paramsFor, profileOrRuleSet } from '../shared/rule-sets.js';
+import { assertMessageLanguage, compileDataRule, cutText, messageLanguages, renderMessage } from '../shared/data-rules.js';
+import { boundText } from '../shared/safe-text.js';
+import { poolPrefix, POOL_NAME_MAX } from './pool-prefix.js';
 import {
   isEvent, isGateway, isBoundaryEvent, isArtifact, isContainerNode, CONTAINER_TYPES, TASK_TYPES,
-  isActivity, isInteractionNode, isSequenceFlowExempt,
+  isActivity, isInteractionNode, isSequenceFlowExempt, isLinkThrowEvent, isLinkCatchEvent, linkPairs,
   OMG_NODE_FIELD_SCOPE, isFieldOutOfScope, isFieldWrongType, resolveDefinitionRef,
   edgeFieldSpec, writesIsInterrupting,
 } from './types.js';
 import { resolveFlowSemantics, resolveLaneId, emptyLeafLanes } from './topology.js';
-import { checkWorkflowNetSoundness } from './workflow-net.js';
+import { checkWorkflowNetSoundness, validateWorkflowNetOptions } from './workflow-net.js';
 import { runOptimizationAnalysis } from './optimize.js';
-import { CFG } from '../shared/utils.js';
-import { inferEventMarker } from './icons.js';
+import { CONTROLS_CHECKS } from './controls.js';
+import { markerOf } from './icons.js';
+import { NAMING_LANGUAGES, modelLanguage, namingFor, namingMessage, wordListsFor } from './naming/index.js';
+import { MARKER_NONE, allowsMarkerNone } from './naming/markers.js';
+import { idMap } from '../shared/id-map.js';
 
 /** How a finding names an edge: its id, or `source→target` for an edge that has none yet. */
 function edgeRef(e) {
@@ -42,7 +49,7 @@ function edgeRef(e) {
 // ═══════════════════════════════════════════════════════════════════════
 
 function buildAdjacency(edges, fromKey, toKey) {
-  const adj = {};
+  const adj = idMap();
   for (const e of edges) {
     if (!adj[e[fromKey]]) adj[e[fromKey]] = [];
     adj[e[fromKey]].push(e);
@@ -113,6 +120,43 @@ function everyNode(lc) {
   return out;
 }
 
+/**
+ * Link catch events that share a link name on one level, as S04 findings — at EVERY level of the
+ * process, each subprocess (expanded or collapsed, event subprocesses and transactions included)
+ * on its own.
+ *
+ * A link name names one target: a `LinkEventDefinition` has any number of `source` but at most
+ * one `target` (Semantic.xsd, tLinkEventDefinition: `target` maxOccurs="1"; OMG §10.5.5), so
+ * several throw events may lead to one catch event, never one throw event to several. `linkPairs`
+ * pairs by name and so leads a throw event to every catch event of its name; with two of them the
+ * model is ambiguous, the written XML is still XSD-valid, and nothing else reports it.
+ *
+ * Why every level when the rest of S04 looks at the top level only ("Nicht rekursiv",
+ * references/fachliches-regelwerk.md): the level IS the scope of a link name — a pair never
+ * crosses a container boundary — so each level is judged by itself, the way `linkPairs` matches.
+ * A nameless catch event has no link name to share; S04 reports it as unreached already.
+ */
+function duplicateLinkCatches(proc) {
+  const msgs = [];
+  const visit = (container, where) => {
+    const nodes = container.nodes || [];
+    const { nameOf } = linkPairs(nodes);
+    const byName = new Map();
+    for (const n of nodes) {
+      const name = isLinkCatchEvent(n) && nameOf.get(n.id);
+      if (name) byName.set(name, [...(byName.get(name) || []), n.id]);
+    }
+    for (const [name, ids] of byName) {
+      if (ids.length < 2) continue;
+      msgs.push(`Link catch events ${ids.map(id => `"${id}"`).join(', ')} share the link name "${name}" on one level (${where}) — `
+        + 'a link name has one target only, so a link throw event with that name has no single continuation.');
+    }
+    for (const n of nodes) if (n.nodes) visit(n, `subprocess "${n.id}"`);
+  };
+  visit(proc, 'the process');
+  return msgs;
+}
+
 function traceReachable(startId, outgoing, nodeMap, maxDepth = 50) {
   const visited = new Set();
   const queue = [startId];
@@ -174,6 +218,12 @@ function flowRef(edge) {
   return edge.id || `${edge.source}→${edge.target}`;
 }
 
+/** Outgoing and incoming adjacency of one process, keyed by node id. */
+function processAdjacency(proc) {
+  const edges = proc.edges || [];
+  return { outgoing: buildAdjacency(edges, 'source', 'target'), incoming: buildAdjacency(edges, 'target', 'source') };
+}
+
 /**
  * S05/S06 — parallel joins that a mutually exclusive split can starve.
  *
@@ -214,12 +264,12 @@ function flowRef(edge) {
  * @param {object} proc - one process (pool) of a Logic-Core document
  * @param {string} splitType - 'exclusiveGateway' or 'inclusiveGateway'
  * @param {string} label - how the split is named in the message ('XOR'/'Inclusive')
+ * @param {{outgoing: object, incoming: object}} [adj] - adjacency maps, built once by the caller
  * @returns {string[]} one message per (split, join) pair that can starve
  */
-function starvedParallelJoins(proc, splitType, label) {
-  const nodes = proc.nodes || [], edges = proc.edges || [];
-  const outgoing = buildAdjacency(edges, 'source', 'target');
-  const incoming = buildAdjacency(edges, 'target', 'source');
+function starvedParallelJoins(proc, splitType, label, adj) {
+  const nodes = proc.nodes || [];
+  const { outgoing, incoming } = adj || processAdjacency(proc);
   const msgs = [];
 
   for (const split of nodes) {
@@ -231,47 +281,15 @@ function starvedParallelJoins(proc, splitType, label) {
     const branchEdges = outgoing[split.id] || [];
     if (branchEdges.length < 2) continue;
 
-    const branchReach = branchEdges.map(be => reachFromBranch(be.target, split.id, outgoing));
+    // One branch per outgoing flow: a gateway activates its flows as alternatives.
+    const branches = branchEdges.map(be => ({
+      parts: [{ edge: be, reach: reachFromBranch(be.target, split.id, outgoing) }],
+    }));
 
     for (const join of nodes) {
       if (join.type !== 'parallelGateway') continue;
       const joinIn = incoming[join.id] || [];
-      if (joinIn.length < 2) continue;
-
-      const suppliers = joinIn.map(e => {
-        const set = new Set();
-        for (let i = 0; i < branchReach.length; i++) {
-          // Two ways a branch supplies an incoming flow. Reaching its source is
-          // the ordinary one. The second is easy to lose: when the split's own
-          // branch edge IS the incoming flow (`gx --no--> gj`, the everyday skip
-          // path), its source is the split, and `reachFromBranch` deliberately
-          // never puts the split in any reach set — so without this the flow
-          // would look unsupplied, be discarded as "fed from outside" and take a
-          // real deadlock with it.
-          //
-          // Matched by object identity, not by endpoints: a split may carry two
-          // separate flows to the same join (`gx --yes--> gj`, `gx --no--> gj`),
-          // and those are two different branches. Comparing `e.source`/`e.target`
-          // would credit both branches with both flows, make the supplying sets
-          // agree, and lose that deadlock too.
-          if (branchReach[i].has(e.source) || branchEdges[i] === e) set.add(i);
-        }
-        return set;
-      });
-      const influenced = joinIn.map((_, i) => i).filter(i => suppliers[i].size > 0);
-      if (influenced.length < 2) continue;
-
-      // A witness: one branch, one flow it supplies, one flow it never supplies.
-      let witness = null;
-      for (let a = 0; a < influenced.length && !witness; a++) {
-        for (let b = a + 1; b < influenced.length && !witness; b++) {
-          const [ia, ib] = [influenced[a], influenced[b]];
-          const onlyA = [...suppliers[ia]].find(x => !suppliers[ib].has(x));
-          if (onlyA !== undefined) { witness = { branch: onlyA, fed: ia, starved: ib }; break; }
-          const onlyB = [...suppliers[ib]].find(x => !suppliers[ia].has(x));
-          if (onlyB !== undefined) witness = { branch: onlyB, fed: ib, starved: ia };
-        }
-      }
+      const witness = findStarvationWitness(joinIn, branches);
       if (!witness) continue;
 
       // The branch is named by its own outgoing flow AND its target: naming only
@@ -290,6 +308,136 @@ function starvedParallelJoins(proc, splitType, label) {
   return msgs;
 }
 
+/**
+ * The witness search shared by S05 and S06 (see starvedParallelJoins above).
+ *
+ * A branch is `{ parts: [{ edge, reach }] }`: the outgoing flows that start together and the nodes
+ * reachable from each. A branch supplies an incoming flow `e` of the join when it reaches the
+ * flow's source, or when `e` itself is one of its outgoing flows (matched by object identity, not
+ * by endpoints — see the comment in the loop). For a gateway every branch has exactly one part.
+ *
+ * @returns {{branch: number, fed: number, starved: number}|null} indices into `branches` / `joinIn`
+ */
+function findStarvationWitness(joinIn, branches) {
+  if (joinIn.length < 2) return null;
+  const suppliers = joinIn.map(e => {
+    const set = new Set();
+    for (let i = 0; i < branches.length; i++) {
+      // Two ways a branch supplies an incoming flow. Reaching its source is
+      // the ordinary one. The second is easy to lose: when the split's own
+      // branch edge IS the incoming flow (`gx --no--> gj`, the everyday skip
+      // path), its source is the split, and `reachFromBranch` deliberately
+      // never puts the split in any reach set — so without this the flow
+      // would look unsupplied, be discarded as "fed from outside" and take a
+      // real deadlock with it.
+      //
+      // Matched by object identity, not by endpoints: a split may carry two
+      // separate flows to the same join (`gx --yes--> gj`, `gx --no--> gj`),
+      // and those are two different branches. Comparing `e.source`/`e.target`
+      // would credit both branches with both flows, make the supplying sets
+      // agree, and lose that deadlock too.
+      if (branches[i].parts.some(p => p.edge === e || p.reach.has(e.source))) set.add(i);
+    }
+    return set;
+  });
+  const influenced = joinIn.map((_, i) => i).filter(i => suppliers[i].size > 0);
+  if (influenced.length < 2) return null;
+
+  // A witness: one branch, one flow it supplies, one flow it never supplies.
+  for (let a = 0; a < influenced.length; a++) {
+    for (let b = a + 1; b < influenced.length; b++) {
+      const [ia, ib] = [influenced[a], influenced[b]];
+      const onlyA = [...suppliers[ia]].find(x => !suppliers[ib].has(x));
+      if (onlyA !== undefined) return { branch: onlyA, fed: ia, starved: ib };
+      const onlyB = [...suppliers[ib]].find(x => !suppliers[ia].has(x));
+      if (onlyB !== undefined) return { branch: onlyB, fed: ib, starved: ia };
+    }
+  }
+  return null;
+}
+
+/**
+ * S05 — boundary events as splits of their host.
+ *
+ * An interrupting boundary event is an exclusive choice: the token that would have enabled the
+ * host enables the event instead (the workflow net models it that way), so the normal exit of the
+ * host and the path of each interrupting event are mutually exclusive. Per host: one branch for the
+ * host (all its outgoing flows) and one per interrupting event (all its outgoing flows). Several
+ * flows of one activity or event start together (an implicit AND fork), so they are one branch.
+ *
+ * A non-interrupting event runs beside the host, but only if it fires: the join cannot count on
+ * its path. It is modelled as two branches, "not fired" (the host parts, which is the host branch
+ * itself) and "fired" (host parts plus event parts), so the same witness search reports a join that
+ * needs the event path. An event path that ends in an end event supplies no flow and gives no
+ * finding. Compensation boundary events are neither and are skipped.
+ *
+ * The host is never expanded in a reach set, as for a gateway split. Known limits, both left to
+ * WF03: a path that escapes an enclosing AND block, and nested scopes (an expanded subProcess is
+ * not looked into, as for XOR).
+ *
+ * @param {object} proc - one process (pool) of a Logic-Core document
+ * @param {{outgoing: object, incoming: object}} [adj] - adjacency maps, built once by the caller
+ * @returns {string[]} one message per (host, join) pair that can starve
+ */
+function starvedJoinsAfterBoundary(proc, adj) {
+  const nodes = proc.nodes || [];
+  const { outgoing, incoming } = adj || processAdjacency(proc);
+  const msgs = [];
+  const partsOf = (id, hostId) =>
+    (outgoing[id] || []).map(edge => ({ edge, reach: reachFromBranch(edge.target, hostId, outgoing) }));
+
+  const eventsOf = new Map();
+  for (const n of nodes) {
+    if (n.type !== 'boundaryEvent' || n.marker === 'compensation' || !n.attachedTo) continue;
+    if (!eventsOf.has(n.attachedTo)) eventsOf.set(n.attachedTo, []);
+    eventsOf.get(n.attachedTo).push(n);
+  }
+  const joins = nodes.filter(n => n.type === 'parallelGateway');
+
+  for (const host of nodes) {
+    const events = eventsOf.get(host.id);
+    if (!events) continue;
+    const hostParts = partsOf(host.id, host.id);
+    const branches = [{ owner: null, parts: hostParts, ownParts: hostParts }];
+    for (const ev of events) {
+      const ownParts = partsOf(ev.id, host.id);
+      branches.push(ev.cancelActivity === false
+        ? { owner: ev, nonInterrupting: true, parts: [...hostParts, ...ownParts], ownParts }
+        : { owner: ev, parts: ownParts, ownParts });
+    }
+    const supplies = (b, flow) => b.parts.some(p => p.edge === flow || p.reach.has(flow.source));
+
+    for (const join of joins) {
+      const joinIn = incoming[join.id] || [];
+      const witness = findStarvationWitness(joinIn, branches);
+      if (!witness) continue;
+
+      const w = branches[witness.branch];
+      const fedFlow = joinIn[witness.fed];
+      const starvedFlow = joinIn[witness.starved];
+      // Name the event that takes part: the witness branch itself, or — when the witness is the
+      // host — the first event branch that supplies the flow the host never supplies.
+      const owner = w.owner || branches.find(b => b.owner && supplies(b, starvedFlow)).owner;
+      let supplier;
+      const own = w.ownParts.find(p => p.edge === fedFlow || p.reach.has(fedFlow.source));
+      if (w.owner && own) {
+        supplier = `its path "${flowRef(own.edge)}" → "${own.edge.target}"`;
+      } else {
+        supplier = `the normal exit of "${host.id}"`;
+      }
+      const kind = owner.cancelActivity === false ? 'non-interrupting' : 'interrupting';
+      const tail = owner.cancelActivity === false
+        ? 'so the join never receives all its tokens whenever that event does not fire.'
+        : 'so the join never receives all its tokens.';
+      msgs.push(
+        `Deadlock: ${kind} boundary event "${owner.id}" on "${host.id}" feeds AND-join "${join.id}" on mutually exclusive paths — ` +
+        `${supplier} supplies incoming flow "${flowRef(fedFlow)}" but never "${flowRef(starvedFlow)}", ` + tail
+      );
+    }
+  }
+  return msgs;
+}
+
 // ═══════════════════════════════════════════════════════════════════════
 // Schicht 1 — Strukturelle Soundness (ERROR)
 // ═══════════════════════════════════════════════════════════════════════
@@ -297,8 +445,6 @@ function starvedParallelJoins(proc, splitType, label) {
 const SOUNDNESS_CHECKS = [
   {
     id: 'S01',
-    description: 'Jeder Prozess hat mindestens ein Start-Event',
-    ref: { omg: '§10.4.2', pmg: 'G3' },
     scope: 'process',
     check: (proc) => {
       const starts = (proc.nodes || []).filter(n => n.type === 'startEvent');
@@ -309,8 +455,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S02',
-    description: 'Jeder Prozess hat mindestens ein End-Event',
-    ref: { omg: '§10.4.2', pmg: 'G3' },
     scope: 'process',
     check: (proc) => {
       const ends = (proc.nodes || []).filter(n => n.type === 'endEvent');
@@ -321,8 +465,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S03',
-    description: 'Edge referential integrity — alle Quellen und Ziele existieren',
-    ref: { omg: '§7.6.1' },
     scope: 'process',
     check: (proc) => {
       const nodeIds = new Set((proc.nodes || []).map(n => n.id));
@@ -338,9 +480,8 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S04',
-    description: 'Every node is reached by an incoming sequence flow — no isolated and no '
-      + 'unreachable nodes (Severity WARNING)',
-    // The old citation was `{ pmg: 'G2' }`, and it did not survive scrutiny. 7PMG G2 is
+    // The source of this rule (references/rulesets/generator-bpmn/rules/S04.json) once was
+    // `{ pmg: 'G2' }`, and that did not survive scrutiny. 7PMG G2 is
     // "minimize the routing paths per element" — a complexity guideline about how many arcs are
     // incident on an element, which says nothing about an element having none, and therefore did
     // not support even the narrow reading of this rule. What does support it is the
@@ -359,13 +500,6 @@ const SOUNDNESS_CHECKS = [
     // the spec expressly declines to require an incoming flow. So there is no clause to cite, and
     // citing one anyway would be the third S04 misattribution of this phase rather than the fix
     // for the second.
-    ref: {
-      wfnet: 'van der Aalst (1997), "Verification of Workflow Nets" — a WF-net requires every '
-        + 'node to lie on a directed path from source to sink, so a node no sequence flow '
-        + 'reaches lies on none. Exhaustively checked by WF01 (opt-in). S04 is the always-on '
-        + 'local case. Deliberately no OMG clause: §7.6.1/Table 7.3 constrains which pairs may '
-        + 'be connected and expressly leaves the quantity of connections unspecified.',
-    },
     scope: 'process',
     check: (proc) => {
       const edges = proc.edges || [];
@@ -377,6 +511,11 @@ const SOUNDNESS_CHECKS = [
       // flagged stops being flagged.
       const reached = new Set(edges.map(e => e.target));
       const hasOutgoing = new Set(edges.map(e => e.source));
+      // A link catch event is reached by the link throw events with its link name on the same
+      // level (`linkPairs`, types.js): the pair is an off-page connector, no sequence flow runs
+      // between them. One without a partner is reported, and the message names what is missing.
+      const links = linkPairs(proc.nodes);
+      for (const [catchId, throwIds] of links.sourcesOf) if (throwIds.length) reached.add(catchId);
       const msgs = [];
       for (const n of (proc.nodes || [])) {
         // `isSequenceFlowExempt` (types.js) instead of the hand-rolled startEvent/boundary/
@@ -388,10 +527,19 @@ const SOUNDNESS_CHECKS = [
         // Two messages, because the two cases are different mistakes. "Isolated" is simply
         // false about a node that has an outgoing flow — there the author wired the node up and
         // forgot only the way in, which is a different thing to go and look at.
+        if (isLinkCatchEvent(n)) {
+          const name = links.nameOf.get(n.id);
+          msgs.push(`Link catch event "${n.id}" (${n.name || ''}) has no incoming flow and `
+            + (name ? `no link throw event with link name "${name}" on its level` : 'no link name, so no link throw event leads to it')
+            + ' — nothing reaches it, so it and everything downstream of it is dead.');
+          continue;
+        }
         msgs.push(hasOutgoing.has(n.id)
           ? `Node "${n.id}" (${n.name || ''}) has no incoming flow — nothing reaches it, so it and everything downstream of it is dead.`
           : `Node "${n.id}" (${n.name || ''}) appears isolated.`);
       }
+      // A link name with two catch events: the throw events of that name have no single target.
+      msgs.push(...duplicateLinkCatches(proc));
       return msgs.length === 0
         ? { pass: true }
         : { pass: false, messages: msgs };
@@ -399,42 +547,31 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S05',
-    description: 'Deadlock: XOR-Split darf keinen AND-Join auf exklusiven Pfaden speisen',
-    ref: {
-      omg: '§10.5 Gateways',
-      // Cited by class rather than by page: an ExclusiveGateway activates exactly
-      // one of its outgoing flows, a ParallelGateway join consumes one token from
-      // every incoming flow. Combining the two on paths that are still mutually
-      // exclusive at the join is the deadlock 7PMG G4 warns about.
-      cmof: 'ExclusiveGateway superClass="Gateway", ParallelGateway superClass="Gateway", '
-        + 'Gateway isAbstract superClass="FlowNode" with gatewayDirection : GatewayDirection '
-        + '{Unspecified, Converging, Diverging, Mixed} — "Mixed" is why this rule tests the '
-        + 'outgoing degree instead of trusting the has_join hint.',
-      pmg: 'G4',
-    },
     scope: 'process',
+    // The register cites OMG by class rather than by page: an ExclusiveGateway
+    // activates exactly one of its outgoing flows, a ParallelGateway join consumes one token from
+    // every incoming flow. Combining the two on paths that are still mutually
+    // exclusive at the join is the deadlock 7PMG G4 warns about.
+    //
     // See starvedParallelJoins() above for why this is asked per incoming flow
     // and not per join node.
     check: (proc) => {
-      const msgs = starvedParallelJoins(proc, 'exclusiveGateway', 'XOR');
+      const adj = processAdjacency(proc);
+      const msgs = [
+        ...starvedParallelJoins(proc, 'exclusiveGateway', 'XOR', adj),
+        ...starvedJoinsAfterBoundary(proc, adj),
+      ];
       return msgs.length === 0 ? { pass: true } : { pass: false, messages: msgs };
     }
   },
   {
     id: 'S06',
-    description: 'Deadlock: Inclusive-Split darf keinen AND-Join auf exklusiven Pfaden speisen',
     // Same shape as S05: an InclusiveGateway may activate a single outgoing
     // flow, so any branch that can fire alone can starve the join exactly as an
     // exclusive branch does. What S06 does NOT cover is the opposite inclusive
     // hazard — several branches firing and re-converging at an XOR merge, which
     // puts several tokens into the parallel block. That is a boundedness /
     // proper-completion defect (WF02/WF03), not a deadlock.
-    ref: {
-      omg: '§10.5 Gateways',
-      cmof: 'InclusiveGateway superClass="Gateway" with default : SequenceFlow — an inclusive '
-        + 'split may activate a single outgoing flow, so one branch alone can starve a '
-        + 'ParallelGateway superClass="Gateway" join downstream.',
-    },
     scope: 'process',
     check: (proc) => {
       const msgs = starvedParallelJoins(proc, 'inclusiveGateway', 'Inclusive');
@@ -443,16 +580,25 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S07',
-    description: 'Pfade terminieren — Nodes ohne ausgehende Kante (außer EndEvents)',
-    ref: { omg: '§13.2', pmg: 'G3' },
     scope: 'process',
     check: (proc) => {
       const nodes = proc.nodes || [], edges = proc.edges || [];
       const outgoing = buildAdjacency(edges, 'source', 'target');
+      // A link throw event is continued by the link catch event with its link name on the same
+      // level (`linkPairs`, types.js) — no outgoing sequence flow is its correct shape.
+      const links = linkPairs(nodes);
       const msgs = [];
       for (const n of nodes) {
         if (n.type === 'endEvent') continue;
         if ((outgoing[n.id] || []).length > 0) continue;
+        if (isLinkThrowEvent(n)) {
+          if (links.targetsOf.get(n.id).length) continue;
+          const name = links.nameOf.get(n.id);
+          msgs.push(`Link throw event "${n.id}" has no outgoing flow and `
+            + (name ? `no link catch event with link name "${name}" on its level` : 'no link name, so no link catch event continues it')
+            + ' — path may not terminate.');
+          continue;
+        }
         // `isSequenceFlowExempt` (types.js) replaces the literal list this rule carried
         // (boundary event, dataObjectReference, dataStoreReference, textAnnotation, startEvent).
         // The list forgot `group` — an artifact like the other three — and knew nothing of a
@@ -473,12 +619,14 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S08',
-    description: 'Boundary-Event-Pfade müssen ein EndEvent erreichen',
-    ref: { silver: 'M14' },
     scope: 'process',
     check: (proc) => {
       const nodes = proc.nodes || [], edges = proc.edges || [];
       const outgoing = buildAdjacency(edges, 'source', 'target');
+      // A path continues across a link pair: throw event → its catch events (`linkPairs`).
+      for (const [throwId, catchIds] of linkPairs(nodes).targetsOf) {
+        for (const c of catchIds) (outgoing[throwId] ||= []).push({ source: throwId, target: c });
+      }
       const msgs = [];
       for (const n of nodes) {
         if (!isBoundaryEvent(n)) continue;
@@ -500,12 +648,10 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S09',
-    description: 'Message Flows nur zwischen Pools (nie innerhalb)',
-    ref: { omg: '§7.6.2' },
     scope: 'global',
     check: (proc, lc) => {
       if (!lc.messageFlows || !lc.pools) return { pass: true };
-      const nodePoolMap = {};
+      const nodePoolMap = idMap();
       for (const p of lc.pools) {
         for (const n of (p.nodes || [])) nodePoolMap[n.id] = p.id;
       }
@@ -521,20 +667,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S10',
-    description: 'Message Flow referential integrity — the endpoint exists, and (where it is a '
-      + 'node) it is an InteractionNode',
-    ref: {
-      omg: '§7.6.2',
-      cmof: 'MessageFlow.sourceRef/targetRef type=InteractionNode. Per BPMN20.cmof the property '
-        + 'is granted per class and never inherited: Task superClass="Activity InteractionNode", '
-        + 'Event superClass="FlowNode InteractionNode", Participant superClass="InteractionNode '
-        + 'BaseElement", ConversationNode likewise — and nothing else. TextAnnotation and Group '
-        + 'are superClass="Artifact" (Artifact superClass="BaseElement"), i.e. not even '
-        + 'FlowNodes, and DataObjectReference/DataStoreReference are FlowElements, not '
-        + 'InteractionNodes. Same argument S14 makes for the Activity container classes; the '
-        + 'class and superclass names are the reference, not line numbers into the untracked '
-        + 'references/omg-spec/.',
-    },
     scope: 'global',
     check: (proc, lc) => {
       if (!lc.messageFlows) return { pass: true };
@@ -592,8 +724,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S11',
-    description: 'Expanded SubProcess muss Start- und End-Event haben',
-    ref: { omg: '§10.2' },
     scope: 'process',
     check: (proc) => {
       const msgs = [];
@@ -618,8 +748,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S12',
-    description: 'Message Flow source/target darf kein Gateway sein (OMG §7.6.2 Table 7.4)',
-    ref: { omg: '§7.6.2 Table 7.4', cmof: 'MessageFlow.sourceRef/targetRef type=InteractionNode; Gateway extends FlowNode (not InteractionNode)' },
     scope: 'global',
     check: (proc, lc) => {
       if (!lc.messageFlows) return { pass: true };
@@ -649,8 +777,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S13',
-    description: 'Boundary Event muss an einer existierenden Aktivität hängen (OMG §10.4.3)',
-    ref: { omg: '§10.4.3 Table 10.86', cmof: 'BoundaryEvent.attachedToRef : Activity [1..1]' },
     scope: 'process',
     check: (proc) => {
       // attachedToRef is mandatory in the OMG schema. Without this check a
@@ -686,7 +812,7 @@ const SOUNDNESS_CHECKS = [
           } else if (containerOf.get(n.attachedTo) !== containerId) {
             msgs.push(`Boundary Event "${n.id}" liegt in "${containerId}", seine Aktivität "${n.attachedTo}" aber in "${containerOf.get(n.attachedTo)}" — beide müssen im selben Container liegen.`);
           } else if (!isActivity(nodeOf.get(n.attachedTo).type)) {
-            // The class check the rule's own `ref` (BoundaryEvent.attachedToRef : Activity
+            // The class check the rule's own source (BoundaryEvent.attachedToRef : Activity
             // [1..1]) and its own messages ("Aktivität") always claimed, and never made: until
             // now a gateway, an event, another boundary event or a textAnnotation could be the
             // host and S13 passed. `isActivity` and not a task list — a boundary event legally
@@ -706,25 +832,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S14',
-    description: 'Message Flow source/target darf kein Container sein — weder der Klasse nach '
-      + '(SubProcess/Transaction/AdHocSubProcess/CallActivity) noch der Struktur nach (ein Knoten '
-      + 'mit eigenem `nodes`-Array) (OMG §7.6.2 Table 7.4)',
-    ref: {
-      omg: '§7.6.2 Table 7.4',
-      cmof: 'MessageFlow.sourceRef/targetRef type=InteractionNode (BPMN20.cmof:851-852). '
-        + 'Task superClass="Activity InteractionNode" (:1191) and Event superClass="FlowNode '
-        + 'InteractionNode" (:287) get it by an explicit second superclass; Participant is '
-        + 'superClass="InteractionNode BaseElement" (:863). Activity is superClass="FlowNode" '
-        + 'only (:1095), and SubProcess (:1147, superClass="Activity FlowElementsContainer"), '
-        + 'CallActivity (:1188, superClass="Activity"), AdHocSubProcess (:1222, '
-        + 'superClass="SubProcess") and Transaction (:1233, superClass="SubProcess") inherit '
-        + 'from it — none of them is an InteractionNode. The line numbers are a convenience '
-        + 'for a local copy of BPMN20.cmof (references/omg-spec/ is not tracked); the class '
-        + 'and superclass names are the reference, and hold in any copy of the file. The rule '
-        + 'also covers the structural case — a node of any type carrying its own `nodes` array, '
-        + 'which `references/input-schema.json` permits and which `bpmnToPN` translates into an '
-        + 'entry/exit pair, i.e. a container whatever it calls itself.',
-    },
     scope: 'global',
     // Why WARNING and not ERROR: the soundness layer already carries WARNING-severity rules
     // (S04, S07, S08), so this is consistent with the layer rather than an exception to it; it
@@ -777,34 +884,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S15',
-    description: 'A per-node or per-edge field must sit where OMG defines it — isForCompensation '
-      + 'is an Activity attribute, implementation belongs to the five invoking Task types, '
-      + 'triggeredByEvent to SubProcess and its Transaction specialization, calledElement to '
-      + 'CallActivity, scriptFormat and the script body to ScriptTask, isCollection to '
-      + 'DataObjectReference, cancelActivity to BoundaryEvent, eventGatewayType to '
-      + 'EventBasedGateway, instantiate to EventBasedGateway and ReceiveTask, loop and '
-      + 'multi-instance characteristics to an Activity, a role (performer) to an Activity, a '
-      + 'system (generator extension) to a Task, and decisionRef to a businessRuleTask; '
-      + 'isInterrupting means something only on the start event of an event subprocess, and a '
-      + 'sequence-flow condition only on a non-default flow leaving an Activity or an exclusive, '
-      + 'inclusive or complex Gateway',
-    ref: {
-      omg: '§10.2 (Activity), §10.2.2/§10.2.3 (Task attributes), §10.2.5 (SubProcess), §10.2.6 (CallActivity), '
-        + '§10.3.1 (Sequence Flow conditionExpression), §10.3.5 (StartEvent isInterrupting in an Event '
-        + 'Sub-Process), §10.5 (a default flow\'s condition is ignored)',
-      cmof: 'Activity.isForCompensation (BPMN20.cmof:1095), SubProcess.triggeredByEvent (:1147, '
-        + 'inherited by Transaction :1233), '
-        + 'CallActivity.calledElement (:1188), ScriptTask.scriptFormat (:1251), '
-        + 'DataObjectReference.isCollection (:641), ScriptTask.script (:1251), '
-        + 'BoundaryEvent.cancelActivity (:301), EventBasedGateway.eventGatewayType (:1015), '
-        + '`instantiate` granted per class to EventBasedGateway (:1015) and ReceiveTask (:1214), '
-        + 'Activity.loopCharacteristics (:1095), Activity.resources (the ResourceRole a `role` '
-        + 'becomes), and `implementation` granted per class to '
-        + 'UserTask (:1263), ServiceTask (:1240), SendTask (:1229), ReceiveTask (:1214) and '
-        + 'BusinessRuleTask (:1177) — never inherited from Activity, which is why a plain Task, '
-        + 'a scriptTask, a manualTask and every container may not carry it. The scopes live once '
-        + 'in `OMG_NODE_FIELD_SCOPE` (types.js) and are shared with the serialiser.',
-    },
     scope: 'process',
     // Why this rule exists at all, given that the serialiser now drops these fields: because the
     // serialiser now drops these fields. Before the guards, an out-of-scope field reached the XML
@@ -835,9 +914,9 @@ const SOUNDNESS_CHECKS = [
       // level would be silent about exactly the nesting level CLAUDE.md says gets forgotten.
       const walk = (nodes, edges, parent) => {
         // The two scopes a class set cannot state (review of #84/#83), each dropped by the writer:
-        // `isInterrupting` needs the parent to be an event subprocess (OMG §10.3.5), and a
+        // `isInterrupting` needs the parent to be an event subprocess (OMG §10.5.2), and a
         // condition needs a source that may carry one and a flow that is not its source's default
-        // (OMG §10.3.1, §10.5). `resolveFlowSemantics` is the writer's own decision, so this
+        // (OMG §8.4.13, §10.6). `resolveFlowSemantics` is the writer's own decision, so this
         // reports exactly what it drops.
         const byId = new Map((nodes || []).map((n) => [n.id, n]));
         const { defaultBySource } = resolveFlowSemantics(nodes || [], edges || []);
@@ -867,6 +946,18 @@ const SOUNDNESS_CHECKS = [
               + 'only on the start event of an event subprocess. The field is dropped when the BPMN is '
               + 'written, so it has no effect — remove it, or mark the enclosing subprocess '
               + '`isEventSubProcess`.');
+          }
+          // A boundary or intermediate catch event, or the start event of an event subprocess, without
+          // a trigger has no meaning in OMG (§10.5, §10.5.2): `"none"` is written as asked (no
+          // definition, `bg:marker`), and this says it is no plain event.
+          if (node.marker === MARKER_NONE && isEvent(node.type) && !allowsMarkerNone(node, parent)) {
+            const espStart = node.type === 'startEvent';
+            msgs.push(`Node "${node.id}" (${node.name || ''}) is ${/^[aeiou]/i.test(node.type) ? 'an' : 'a'} ${node.type}${espStart ? ' of an event subprocess' : ''} `
+              + 'and carries "marker": "none", but OMG requires '
+              + (espStart ? 'the start event of an event subprocess' : 'a boundary event or an intermediate catch event')
+              + ' to carry an event definition (its trigger). The event is written without one — set "marker" '
+              + 'to its trigger, or use a start, end or intermediate throw event'
+              + (espStart ? ' outside an event subprocess' : '') + ' for a plain event.');
           }
           // `enforcedBy: 'table'` and nothing else. The table now covers every `$defs.Node`
           // property, but this rule's message says the field "is dropped when the BPMN is written",
@@ -924,16 +1015,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S16',
-    description: 'A definition reference (messageRef, signalRef, errorRef, escalationRef) must name '
-      + 'a top-level definition of the matching type, on a node whose marker matches the field '
-      + '(messageRef also on sendTask and receiveTask)',
-    ref: {
-      omg: '§8.4.3 (Message), §8.4.4 (Signal), §10.5.3 (Error, Escalation), §10.2.4 (SendTask, ReceiveTask)',
-      cmof: 'MessageEventDefinition.messageRef, SignalEventDefinition.signalRef, '
-        + 'ErrorEventDefinition.errorRef and EscalationEventDefinition.escalationRef are IDREFs to '
-        + 'the matching root element; SendTask.messageRef and ReceiveTask.messageRef likewise '
-        + '(bpmn-moddle bpmn.json). The domains live once in `OMG_NODE_FIELD_SCOPE` (types.js).',
-    },
     scope: 'global',
     // ERROR, unlike S15: a reference the writer cannot honour is not "ignored but harmless" — the
     // author pointed an event at a specific message and the file would say something else (no
@@ -941,6 +1022,7 @@ const SOUNDNESS_CHECKS = [
     check: (_proc, lc) => {
       const msgs = [];
       const defs = lc.definitions || [];
+      const language = modelLanguage(lc);
       for (const n of everyNode(lc)) {
         for (const spec of DEFINITION_REF_ROWS) {
           const value = n[spec.field];
@@ -955,9 +1037,10 @@ const SOUNDNESS_CHECKS = [
             continue;
           }
           if (isEvent(n.type)) {
-            const marker = n.marker || inferEventMarker(n.name || '');
+            const marker = markerOf(n, language);
             if (marker !== spec.kind) {
-              msgs.push(`${label} carries "${spec.field}" ("${value}"), but its marker is ${marker ? `"${marker}"` : 'absent'}, not "${spec.kind}". The reference is not written — set marker "${spec.kind}" or remove the field.`);
+              const is = marker ? `"${marker}"` : n.marker === MARKER_NONE ? `"${MARKER_NONE}" (a plain event)` : 'absent';
+              msgs.push(`${label} carries "${spec.field}" ("${value}"), but its marker is ${is}, not "${spec.kind}". The reference is not written — set marker "${spec.kind}" or remove the field.`);
               continue;
             }
           }
@@ -974,15 +1057,6 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S17',
-    description: 'An event with a message, signal, error or escalation marker and no definition '
-      + 'reference is ambiguous when several top-level definitions of that type exist — no '
-      + 'reference is written',
-    ref: {
-      omg: '§8.4.3, §8.4.4, §10.5.3 (the *Ref of an EventDefinition is optional, [0..1])',
-      cmof: 'MessageEventDefinition.messageRef, SignalEventDefinition.signalRef, '
-        + 'ErrorEventDefinition.errorRef, EscalationEventDefinition.escalationRef (multiplicity '
-        + '0..1) — which is why the XML stays valid and the finding is a WARNING.',
-    },
     scope: 'global',
     // WARNING: the file is valid and generates; what is lost is the link the author presumably
     // wanted. Before #53 the writer picked the LAST definition here, silently; it now refuses to
@@ -991,9 +1065,10 @@ const SOUNDNESS_CHECKS = [
     check: (_proc, lc) => {
       const defs = lc.definitions || [];
       const msgs = [];
+      const language = modelLanguage(lc);
       for (const n of everyNode(lc)) {
         if (!isEvent(n.type)) continue;
-        const marker = n.marker || inferEventMarker(n.name || '');
+        const marker = markerOf(n, language);
         const spec = DEFINITION_REF_ROWS.find((r) => r.kind === marker);
         if (!spec) continue;
         if (resolveDefinitionRef(n, marker, defs).reason !== 'ambiguous') continue;   // a chosen ref is S16's to judge
@@ -1009,47 +1084,22 @@ const SOUNDNESS_CHECKS = [
 // Schicht 2 — Method & Style (WARNING)
 // ═══════════════════════════════════════════════════════════════════════
 
+/** Lane and pool header names longer than this wrap (M10); formLanes (model-v2.js) reports formed lanes over it as H05. */
+export const LANE_NAME_LIMIT = 25;
+
 // M01 Objekt+Verb-Heuristik. Bewusst konservativ und nur WARNING — das ist KEIN
-// echter POS-Tagger (exakte Wortartanalyse bleibt M05/M06, aktuell OFF). Die
+// echter POS-Tagger (Wortartanalyse: M05 und M06 mit deklarierter Sprache). Die
 // deutsche BA-Konvention setzt das Verb ans Ende im Infinitiv ("Antrag prüfen");
 // zusätzlich akzeptieren wir das englische Verb-first-Muster ("Review application")
 // über eine kleine kuratierte Liste, um False-Positives zu vermeiden.
 const M01_GERMAN_VERB_SUFFIX = /(en|eln|ern|ieren)$/i;
-const M01_ENGLISH_VERBS_BUILTIN = [
+const M01_ENGLISH_VERBS = new Set([
   'review', 'approve', 'send', 'receive', 'check', 'create', 'update', 'delete',
   'reject', 'submit', 'notify', 'validate', 'process', 'archive', 'assign', 'verify',
   'confirm', 'record', 'issue', 'close', 'open', 'prepare', 'request', 'forward',
   'escalate', 'sign', 'evaluate', 'calculate', 'generate', 'publish', 'cancel',
   'release', 'collect', 'enter', 'add', 'remove', 'store', 'fetch', 'handle',
-];
-/**
- * The M01 naming lists, read additively on every run: naming.extra.json (the committed verb corpus
- * and verb-first phrases), naming.json (project additions) and BPMN_NAMING_JSON=<path> if set. A
- * missing or unreadable file is skipped. `englishVerbs` lead a label on their own; an
- * `englishVerbPhrases` entry ("hand off") leads it when the label's first words are that phrase.
- */
-function loadM01Naming() {
-  const verbs = new Set(M01_ENGLISH_VERBS_BUILTIN);
-  const phrases = new Set();
-  const dir = dirname(fileURLToPath(import.meta.url));
-  const paths = [join(dir, 'naming.extra.json'), join(dir, 'naming.json')];
-  if (process.env.BPMN_NAMING_JSON) paths.push(process.env.BPMN_NAMING_JSON);
-  const words = (v) => (typeof v === 'string' ? v.trim().toLowerCase().split(/\s+/).filter(Boolean).join(' ') : '');
-  for (const path of paths) {
-    let naming;
-    try {
-      naming = JSON.parse(readFileSync(path, 'utf8'));
-    } catch {
-      continue; // optional overlay
-    }
-    for (const v of naming.englishVerbs || []) if (words(v)) verbs.add(words(v));
-    for (const p of naming.englishVerbPhrases || []) if (words(p)) phrases.add(words(p));
-  }
-  return { verbs, phrases };
-}
-const { verbs: M01_ENGLISH_VERBS, phrases: M01_ENGLISH_VERB_PHRASES } = loadM01Naming();
-
-const m01Word = (token) => token.toLowerCase().replace(/[^a-zäöüß]/gi, '');
+]);
 
 // Returns true when a task label does NOT look like Objekt+Verb / Verb+Object.
 function violatesVerbObject(name) {
@@ -1059,48 +1109,70 @@ function violatesVerbObject(name) {
     .replace(/[/\n]+/g, ' ')      // Slash/Newline → Leerzeichen ("erfassen/ändern")
     .replace(/\s+/g, ' ')
     .trim();
-  // Einzelwort → Verstoß, gezählt vor dem Bindestrich-Split: "Follow-up" bleibt ein Wort.
-  if (!cleaned || cleaned.split(' ').length < 2) return true;
-  // Bindestrich → Leerzeichen für Verb-, Phrasen- und Suffixprüfung ("Pre-qualify lead").
-  const tokens = cleaned.replace(/-/g, ' ').split(' ').filter(Boolean);
-  if (M01_ENGLISH_VERBS.has(m01Word(tokens[0]))) return false; // englisch: Verb zuerst
-  for (const phrase of M01_ENGLISH_VERB_PHRASES) {          // englisch: Verbphrase zuerst,
-    const k = phrase.split(' ').length;                     // danach mindestens ein Objekt
-    if (tokens.length > k && tokens.slice(0, k).map(m01Word).join(' ') === phrase) return false;
-  }
+  const tokens = cleaned ? cleaned.split(' ') : [];
+  if (tokens.length < 2) return true;                       // Einzelwort → Verstoß
+  const first = tokens[0].toLowerCase().replace(/[^a-zäöüß]/gi, '');
+  if (M01_ENGLISH_VERBS.has(first)) return false;           // englisch: Verb zuerst
   const last = tokens[tokens.length - 1];
   if (last.length >= 4 && M01_GERMAN_VERB_SUFFIX.test(last)) return false; // deutsch: Infinitiv am Ende
   return true;
 }
 
+// M01 for a model without a (valid) language: the heuristic above on the process's own nodes.
+// Reads no word list and no BPMN_NAMING.
+function legacyM01(proc) {
+  const msgs = [];
+  for (const n of (proc.nodes || [])) {
+    if (TASK_TYPES.has(n.type) && n.name && violatesVerbObject(n.name))
+      msgs.push(`Task "${n.name}" folgt nicht der Objekt+Verb-Konvention (z.B. "Antrag prüfen"). Heuristik — exakte Wortartprüfung: M05/M06.`);
+  }
+  return msgs.length === 0 ? { pass: true } : { pass: false, messages: msgs };
+}
+
+/**
+ * The language and the naming strategy a naming rule judges by: those of the run (runRules), which a
+ * rule set can change; for a check called on its own those of the model.
+ */
+function namingOf(lc, ctx) {
+  if (ctx) return ctx;
+  const language = modelLanguage(lc);
+  return { language, naming: language === null ? null : namingFor(language) };
+}
+
 const STYLE_CHECKS = [
   {
     id: 'M01',
-    description: 'Activity-Labels: Objekt + Verb (Verb im Infinitiv)',
-    ref: { silver: 'Ch.3', pmg: 'G6' },
     scope: 'process',
-    check: (proc) => {
+    check: (proc, lc, _profile, ctx) => {
+      const { language, naming } = namingOf(lc, ctx);
+      if (language === null) return legacyM01(proc);
+      if (!naming) return { pass: true };
       const msgs = [];
-      for (const n of (proc.nodes || [])) {
-        if (TASK_TYPES.has(n.type) && n.name && violatesVerbObject(n.name))
-          msgs.push(`Task "${n.name}" folgt nicht der Objekt+Verb-Konvention (z.B. "Antrag prüfen"). Heuristik — exakte Wortartprüfung: M05/M06.`);
-      }
+      const walk = (nodes) => {
+        for (const n of (nodes || [])) {
+          if (n.name) {
+            if (TASK_TYPES.has(n.type) && naming.taskName(n.name)) msgs.push(namingMessage(naming, 'task', n.name));
+            else if (CONTAINER_TYPES.has(n.type) && naming.containerName(n.name)) msgs.push(namingMessage(naming, 'container', n.name, n.type));
+          }
+          walk(n.nodes);
+        }
+      };
+      walk(proc.nodes);
       return msgs.length === 0 ? { pass: true } : { pass: false, messages: msgs };
     }
   },
   {
     id: 'M02',
-    description: 'XOR-Gateway-Labels: Frageform (endet mit ?)',
-    ref: { silver: 'Ch.3' },
     scope: 'process',
-    check: (proc) => {
+    check: (proc, lc, _profile, ctx) => {
+      const { naming } = namingOf(lc, ctx);
       const msgs = [];
       const edges = proc.edges || [];
       for (const n of (proc.nodes || [])) {
         if (n.type !== 'exclusiveGateway' || n.has_join) continue;
         const outCount = edges.filter(e => e.source === n.id).length;
         if (outCount <= 1) continue; // converging/merge gateway — no label needed
-        if (!(n.name || '').replace(/\n/g, ' ').includes('?'))
+        if (naming ? !naming.isQuestion(n.name || '') : !(n.name || '').replace(/\n/g, ' ').includes('?'))
           msgs.push(`XOR gateway "${n.id}" should be a question (e.g. "Antrag gültig?").`);
       }
       return msgs.length === 0 ? { pass: true } : { pass: false, messages: msgs };
@@ -1108,8 +1180,6 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M03',
-    description: 'Converging Gateway: keine Labels an ausgehenden Kanten',
-    ref: { silver: 'Ch.4' },
     scope: 'process',
     check: (proc) => {
       const nodes = proc.nodes || [], edges = proc.edges || [];
@@ -1127,8 +1197,6 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M04',
-    description: 'XOR-Gateway ausgehende Kanten müssen Labels haben',
-    ref: { silver: 'Ch.4' },
     scope: 'process',
     check: (proc) => {
       const nodes = proc.nodes || [], edges = proc.edges || [];
@@ -1148,8 +1216,6 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M09',
-    description: 'Lane-Node-Zuweisung: Format B (lane.nodeIds) ohne Format A (node.lane)',
-    ref: {},
     scope: 'process',
     check: (proc) => {
       const lanes = proc.lanes || [], nodes = proc.nodes || [];
@@ -1167,25 +1233,40 @@ const STYLE_CHECKS = [
       return msgs.length === 0 ? { pass: true } : { pass: false, messages: msgs };
     }
   },
-  // Platzhalter für zukünftige Style-Regeln
+  // M05: under a declared language, message flow names are noun phrases; without one, nothing runs.
   {
-    id: 'M05', // NOT_IMPLEMENTED
-    description: 'Message-Flow-Labels: nur Substantive',
-    ref: { silver: 'Ch.5' },
+    id: 'M05',
     scope: 'global',
-    check: () => ({ pass: true }),
+    check: (_proc, lc, _profile, ctx) => {
+      const { naming } = namingOf(lc, ctx);
+      if (!naming || !Array.isArray(lc.messageFlows)) return { pass: true };
+      const msgs = [];
+      for (const mf of lc.messageFlows) {
+        if (mf && typeof mf.name === 'string' && naming.messageName(mf.name)) msgs.push(namingMessage(naming, 'message', mf.name));
+      }
+      return msgs.length === 0 ? { pass: true } : { pass: false, messages: msgs };
+    }
   },
+  // M06: under a declared language, event names are a state or a noun; without one, nothing runs.
   {
-    id: 'M06', // NOT_IMPLEMENTED
-    description: 'Event-Labels: Partizip/Zustand oder Substantiv',
-    ref: { silver: 'Ch.3' },
+    id: 'M06',
     scope: 'process',
-    check: () => ({ pass: true }),
+    check: (proc, lc, _profile, ctx) => {
+      const { naming } = namingOf(lc, ctx);
+      if (!naming) return { pass: true };
+      const msgs = [];
+      const walk = (nodes) => {
+        for (const n of (nodes || [])) {
+          if (isEvent(n.type) && typeof n.name === 'string' && naming.eventName(n.name)) msgs.push(namingMessage(naming, 'event', n.name));
+          walk(n.nodes);
+        }
+      };
+      walk(proc.nodes);
+      return msgs.length === 0 ? { pass: true } : { pass: false, messages: msgs };
+    }
   },
   {
     id: 'M07',
-    description: 'Vermeide OR-Gateways (inclusive)',
-    ref: { pmg: 'G5' },
     scope: 'process',
     check: (proc) => {
       const orGateways = (proc.nodes || []).filter(n => n.type === 'inclusiveGateway');
@@ -1196,8 +1277,6 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M08',
-    description: 'Jeder XOR-Split hat einen Default-Flow',
-    ref: { silver: 'Ch.4' },
     scope: 'process',
     check: (proc) => {
       const nodes = proc.nodes || [], edges = proc.edges || [];
@@ -1216,19 +1295,16 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M10',
-    description: 'Lane and pool names should be ≤ 25 characters for readable swimlane headers',
-    ref: { silver: '§4.2' },
     scope: 'global',
     check: (proc, lc) => {
-      const LIMIT = 25;
       const offenders = [];
       const pools = lc.pools ?? [lc];
       for (const pool of pools) {
-        if (pool.name && pool.name.length > LIMIT) {
+        if (pool.name && pool.name.length > LANE_NAME_LIMIT) {
           offenders.push(`pool "${pool.name}" (${pool.name.length} chars)`);
         }
         for (const lane of pool.lanes ?? []) {
-          if (lane.name && lane.name.length > LIMIT) {
+          if (lane.name && lane.name.length > LANE_NAME_LIMIT) {
             offenders.push(`lane "${lane.name}" (${lane.name.length} chars)`);
           }
         }
@@ -1240,12 +1316,11 @@ const STYLE_CHECKS = [
       // it). Naming each offender in its own complete sentence is what the rule meant all along.
       return offenders.length === 0
         ? { pass: true }
-        : { pass: false, messages: offenders.map(o => `Name exceeds ${LIMIT} chars — shorten for readability: ${o}`) };
+        : { pass: false, messages: offenders.map(o => `Name exceeds ${LANE_NAME_LIMIT} chars — shorten for readability: ${o}`) };
     }
   },
   {
     id: 'M11',
-    description: 'decisionRef belongs on a businessRuleTask — that is the element that invokes a decision',
     // Our own convention, not Bruce Silver: `decisionRef` is a generator extension
     // (see EXTENSION_NS in utils.js) and BPMN has no attribute for it at all, which
     // is why the scope cannot come from OMG and this rule rather than S15 is the one
@@ -1258,7 +1333,6 @@ const STYLE_CHECKS = [
     // businessRuleTask, so the message is not merely "this is meaningless" but
     // "this was ignored". Still WARNING, not ERROR, for the reason it always was:
     // the emitted file is valid, the modelling is not.
-    ref: { omg: '§10.2.5 Business Rule Task', note: 'generator extension, no OMG attribute exists' },
     scope: 'process',
     check: (proc) => {
       const offenders = [];
@@ -1279,12 +1353,12 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M12',
-    description: 'Every lane holds at least one element at the top level of its process',
     // Our own convention. A lane is a role (OMG §10.8: lanes partition the flow nodes of a process);
     // a lane with nothing in it at the top level shows a role that does no work in the diagram. In
     // practice that is the work of the role hidden in a collapsed subprocess, or a role the model
     // names but forgot — found after an LLM extraction that every other check called fine.
-    ref: { omg: '§10.8 Lanes', note: 'generator convention: a role without a step is a modelling gap' },
+    // In format 2.0 lanes come from assignments, not from the model (references/input-schema-v2.json):
+    // the rules judge the lane-less form, so this check sees lanes only in a 1.x model.
     scope: 'process',
     check: (proc) => {
       const empty = emptyLeafLanes(proc);
@@ -1295,12 +1369,10 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M13',
-    description: 'In a process with lanes, every top-level step belongs to a declared lane',
     // The layout places a node by its lane. A node in an undeclared lane, or in none, lands in no
     // band and the diagram says nobody does it; a `lane` on a node of a process with no lanes is
     // dropped without a word. Artifacts are not steps, a boundary event goes with its host, and a
     // subprocess's children are not laned.
-    ref: { omg: '§10.8 Lanes', note: 'generator convention: node.lane / lane.nodeIds must resolve to a declared lane' },
     scope: 'process',
     check: (proc) => {
       const steps = (proc.nodes || []).filter(n => !isArtifact(n.type) && !isBoundaryEvent(n));
@@ -1329,14 +1401,15 @@ const STYLE_CHECKS = [
 // Schicht 3 — Pragmatische Qualität (INFO)
 // ═══════════════════════════════════════════════════════════════════════
 
+/** The threshold of a P rule: an override of the caller, else the parameter in effect. 0 is a value. */
+const thresholdOf = (id, config, params = paramsFor(id)) => config?.overrides?.[id]?.threshold ?? params.threshold;
+
 const PRAGMATICS_CHECKS = [
   {
     id: 'P01',
-    description: 'Modellgröße ≤ 50 Elemente pro Prozess',
-    ref: { pmg: 'G1' },
     scope: 'process',
-    check: (proc, lc, config) => {
-      const threshold = config?.overrides?.P01?.threshold || 50;
+    check: (proc, lc, config, ctx) => {
+      const threshold = thresholdOf('P01', config, ctx?.params);
       const count = (proc.nodes || []).length;
       return count <= threshold
         ? { pass: true }
@@ -1345,11 +1418,9 @@ const PRAGMATICS_CHECKS = [
   },
   {
     id: 'P02',
-    description: 'Gateway-Verschachtelungstiefe ≤ 3',
-    ref: {},
     scope: 'process',
-    check: (proc, lc, config) => {
-      const threshold = config?.overrides?.P02?.threshold || 3;
+    check: (proc, lc, config, ctx) => {
+      const threshold = thresholdOf('P02', config, ctx?.params);
       const nodes = proc.nodes || [], edges = proc.edges || [];
       const outgoing = buildAdjacency(edges, 'source', 'target');
       const isGw = id => { const nd = nodes.find(x => x.id === id); return nd && isGateway(nd.type); };
@@ -1372,11 +1443,9 @@ const PRAGMATICS_CHECKS = [
   },
   {
     id: 'P03',
-    description: 'Control-Flow Complexity Score (CFC)',
-    ref: { pmg: 'Metrik' },
     scope: 'process',
-    check: (proc, lc, config) => {
-      const threshold = config?.overrides?.P03?.threshold || 30;
+    check: (proc, lc, config, ctx) => {
+      const threshold = thresholdOf('P03', config, ctx?.params);
       const nodes = proc.nodes || [], edges = proc.edges || [];
       const outgoing = buildAdjacency(edges, 'source', 'target');
       let cfc = 0;
@@ -1401,22 +1470,16 @@ const PRAGMATICS_CHECKS = [
 const WORKFLOW_NET_CHECKS = [
   {
     id: 'WF01',
-    description: 'Liveness — jede Transition feuert mindestens einmal',
-    ref: { vdaalst: 'Soundness Def. 1' },
     scope: 'global',
     check: () => ({ pass: true }), // Handled by runWfNetRules
   },
   {
     id: 'WF02',
-    description: '1-Boundedness — kein Place akkumuliert mehr als 1 Token',
-    ref: { vdaalst: 'Soundness Def. 2' },
     scope: 'global',
     check: () => ({ pass: true }), // Handled by runWfNetRules
   },
   {
     id: 'WF03',
-    description: 'Proper Completion — keine Deadlocks, Sink erreichbar',
-    ref: { vdaalst: 'Soundness Def. 3' },
     scope: 'global',
     check: () => ({ pass: true }), // Handled by runWfNetRules
   },
@@ -1433,26 +1496,18 @@ const WORKFLOW_NET_CHECKS = [
 const OPTIMIZATION_CHECKS = [
   {
     id: 'O01',
-    description: 'Exception isolation — Ausnahmen vom Hauptfluss trennen',
-    ref: { reijers: 'exception' }, tradeoff: { quality: '+' },
     scope: 'global', check: () => ({ pass: true }), // handled by runOptimizationAnalysis
   },
   {
     id: 'O02',
-    description: 'Knock-out ordering — Prüfungen nach Aufwand/Wahrscheinlichkeit ordnen',
-    ref: { reijers: 'knock-out' }, tradeoff: { cost: '−' },
     scope: 'global', check: () => ({ pass: true }),
   },
   {
     id: 'O03',
-    description: 'Handoffs / task composition — Rollen-Übergaben reduzieren',
-    ref: { reijers: 'task-composition', babok: '§10.34' }, tradeoff: { time: '−' },
     scope: 'global', check: () => ({ pass: true }),
   },
   {
     id: 'O04',
-    description: 'Parallelism candidate — sequentielle Aufgaben ggf. parallelisieren',
-    ref: { reijers: 'parallelism' }, tradeoff: { time: '−' },
     scope: 'global', check: () => ({ pass: true }),
   },
 ];
@@ -1465,10 +1520,10 @@ const OPTIMIZATION_CHECKS = [
 const RULE_REGISTER = {
   module: 'scripts/bpmn/rules.js',
   partition: { ruleSet: 'BPMN', runsIn: 'main' },
-  entries: [...SOUNDNESS_CHECKS, ...STYLE_CHECKS, ...PRAGMATICS_CHECKS, ...WORKFLOW_NET_CHECKS, ...OPTIMIZATION_CHECKS],
+  entries: [...SOUNDNESS_CHECKS, ...STYLE_CHECKS, ...PRAGMATICS_CHECKS, ...WORKFLOW_NET_CHECKS, ...OPTIMIZATION_CHECKS, ...CONTROLS_CHECKS],
 };
 
-/** The checks above, each completed with `layer` and `defaultSeverity` from the ontology. */
+/** The checks above, each completed with `layer` and `defaultSeverity` from the rule register. */
 const RULES = buildRuleCatalog(RULE_REGISTER);
 const inLayer = (layer) => RULES.filter(r => r.layer === layer);
 const SOUNDNESS_RULES = inLayer('soundness');
@@ -1528,10 +1583,128 @@ function profileForMode(baseProfile, mode = 'document') {
  * The profile a run judges by: a path is read through the safe loader, an object is used as it is
  * (it passes assertRuleProfile in profileForMode), and the mode is applied. The one derivation for
  * runPipeline and the orchestrator's reviewer and compliance agents, so all three judge a model by
- * the same rules.
+ * the same rules. With `rules` it is the rule set instead (profileOrRuleSet in rule-sets.js; both
+ * together are an error); `channel` says who hands the set over, `register` is for tests.
  */
-function resolveRuleProfile(given = null, mode = 'document') {
-  return profileForMode(typeof given === 'string' ? loadRuleProfile(given) : given, mode);
+function resolveRuleProfile(given = null, mode = 'document', options = {}) {
+  return profileForMode(profileOrRuleSet(given, options), mode);
+}
+
+/** Rules that say nothing without word lists for the language; M01 and M02 have a check of their own then. */
+const LANGUAGE_BOUND = new Set(['M05', 'M06']);
+
+/**
+ * The language a run checks names in: that of the model (its primary tag, `de` for `de-AT`), else the
+ * only language of the rule set, else `null`.
+ * @param {object} lc
+ * @param {object|null} resolved - what `resolvedSetOf` gives for the profile of the run
+ */
+export function checkLanguage(lc, resolved) {
+  return modelLanguage(lc) ?? (resolved?.languages.length === 1 ? resolved.languages[0] : null);
+}
+
+/**
+ * Why a language-bound rule cannot run under a rule set, as `[hint code, reason]`, or null when it can.
+ * With H31 a pattern rule with `byLanguage` still runs (runDataRules); only rules that need a word list wait.
+ */
+function unspoken(language, { setName, languages, packs }) {
+  if (language === null) return ['H30', `The model declares no language, and rule set "${setName}" has several (${languages.join(', ')})`];
+  if (Object.hasOwn(NAMING_LANGUAGES, language) || Object.hasOwn(packs, language)) return null;
+  return ['H31', `Rule set "${setName}" has no language pack for "${language}"`];
+}
+
+/**
+ * How much the data rules of one run may write out. They come from anywhere, and there can be
+ * hundreds of them on a model with thousands of elements. Every rule with a hit writes out its first
+ * finding, cut to `late` characters once the budget is spent; what is left of it goes to further
+ * findings. Both go to the errors first, then the warnings, then the infos. What is beyond is counted, per rule in one finding of its severity, so no verdict gets lost.
+ */
+const DATA_FINDINGS = { perRule: 200, chars: 128 * 1024, overhead: 40, late: 200, latePool: 60 }; // overhead: what each one costs in an answer besides its text
+
+const BUDGET_ORDER = ['ERROR', 'WARNING', 'INFO'];
+
+/** What the data rules look at: every node at every level, with the marker its event has in the XML, and the prefix of its pool. */
+function dataRuleElements(lc) {
+  const language = modelLanguage(lc);
+  const elements = [];
+  const walk = (nodes, prefix) => {
+    for (const node of (nodes || [])) {
+      const { id, type, name, marker } = node;
+      elements.push({ prefix, element: { id, type, name, marker, _marker: isEvent(type) ? markerOf(node, language) : null } });
+      walk(node.nodes, prefix);
+    }
+  };
+  for (const proc of lc.pools ?? [lc]) walk(proc.nodes, lc.pools ? `[${boundText(proc.name || proc.id, POOL_NAME_MAX)}] ` : '');
+  return elements;
+}
+
+/**
+ * Run the data rules of a rule set (data-rules.js).
+ * @param {object} lc
+ * @param {object} profile - the resolved set
+ * @param {{ language: string|null, mute: [string, string]|null, languages: string[] }} speech - the check
+ *   language, what `unspoken` says about it, and the languages of the messages (messageLanguages)
+ * @param {{ report: (messages: string[], severity: string, id: string) => void, notChecked: (id: string, why: [string, string]) => void }} out
+ */
+function runDataRules(lc, profile, { language, mute, languages }, { report, notChecked }) {
+  const { setName, dataRules, packs, params } = resolvedSetOf(profile);
+  let lists = null;
+  const runs = []; // in the order of the set, as they are reported
+  for (const entry of dataRules) {
+    if (!isRuleEnabled(entry, profile)) continue;
+    const severity = getEffectiveSeverity({ id: entry.id, defaultSeverity: entry.severity }, profile);
+    const rule = compileDataRule(entry);
+    // A word list is data of the language, so a rule with one waits for it. A pattern with `byLanguage`
+    // needs only to know the language: without a pack (H31) it runs on the pattern of that language, else on the general one.
+    if (rule.languageBound && mute && (rule.list !== null || mute[0] !== 'H31')) { notChecked(rule.id, mute); continue; }
+    if (rule.list !== null) {
+      lists ??= wordListsFor(language, { packs: packs[language] });
+      if (!Object.hasOwn(lists, rule.list)) {
+        notChecked(rule.id, ['H31', `Rule set "${setName}" has no word list "${rule.list}" for "${language}"`]);
+        continue;
+      }
+    }
+    const param = Object.fromEntries(Object.entries(entry.params ?? {}).map(([name, p]) => [name, params.get(rule.id)?.get(name)?.value ?? p.default]));
+    runs.push({ entry, rule, severity, param });
+  }
+  if (runs.length === 0) return;
+
+  const elements = dataRuleElements(lc);
+  for (const run of runs) {
+    Object.assign(run, { count: 0, hits: [], messages: [] });
+    for (const { prefix, element } of elements) {
+      if (run.rule.appliesTo && !run.rule.appliesTo.includes(element.type)) continue;
+      const hit = run.rule.evaluate(element, { language, lists, params: run.param });
+      if (hit !== null && ++run.count <= DATA_FINDINGS.perRule) run.hits.push({ prefix, hit });
+    }
+  }
+  let budget = DATA_FINDINGS.chars;
+  const writeNext = ({ entry, param, hits, messages }) => {
+    const { prefix, hit } = hits[messages.length];
+    const body = renderMessage(entry, hit.key, { ...hit.args, param }, languages);
+    // With the budget spent the pool name gives way first, so that what the rule says is still there.
+    const head = budget > 0 || prefix.length <= DATA_FINDINGS.latePool + 3 ? prefix : `${cutText(prefix, DATA_FINDINGS.latePool)}] `;
+    const message = budget > 0 ? prefix + body : head + cutText(body, DATA_FINDINGS.late - head.length);
+    budget -= message.length + DATA_FINDINGS.overhead;
+    messages.push(message);
+  };
+  const found = runs.filter((run) => run.count > 0);
+  const bySeverity = [...found].sort((x, y) => BUDGET_ORDER.indexOf(x.severity) - BUDGET_ORDER.indexOf(y.severity));
+  for (const run of bySeverity) writeNext(run);
+  for (const run of bySeverity) {
+    while (budget > 0 && run.messages.length < run.hits.length) writeNext(run);
+  }
+  for (const { rule, severity, count, messages } of found) {
+    const beyond = count - messages.length;
+    if (beyond) messages.push(`Rule ${rule.id}: ${beyond} more finding${beyond === 1 ? ' is' : 's are'} not listed.`);
+    report(messages, severity, rule.id);
+  }
+}
+
+/** A registered rule the catalog leaves out (`export: false`), in the form of a catalog entry. */
+function uncataloguedRule(id) {
+  const { layer, severity } = registerRule(id);
+  return { id, layer, defaultSeverity: severity };
 }
 
 /**
@@ -1539,32 +1712,62 @@ function resolveRuleProfile(given = null, mode = 'document') {
  * @param {object} lc - Logic-Core JSON
  * @param {object|null} profile - Rule profile (or null for defaults)
  * @param {object[]} [catalog=RULES] - the rule catalog to walk; tests pass one built from a modified ontology
- * @returns {{ errors: string[], warnings: string[], infos: string[], metrics: object }}
+ * @param {{ withFindings?: boolean, workflowNet?: { maxStates?: number }, hints?: object[], messageLanguage?: string|null,
+ *   controls?: object|null }} [options] - `controls`: what K01 has to know beside `lc`, from
+ *   `controlContextOf` (controls.js): the performers and data access of a 2.x model, or the whole model
+ *   `lc` is cut out of; absent for a 1.x model. `hints`: a
+ *   list the rules add to, through `ctx.hint({ code, message, elements })`; under a rule set also one H30
+ *   or H31 per language-bound rule that cannot run. `withFindings`: also
+ *   return `findings`, every message as `{ code, severity, message }` in emission order (`code` the rule
+ *   id, `WF_OR` and `WF_LIMIT` included), `message` the very string in its list. Format 2.x runs ask for
+ *   it; without it the result has no `findings` key. `workflowNet.maxStates`: the state limit of the
+ *   workflow-net search per process, an integer from 1 000 to 2 000 000 (default: the parameter
+ *   `maxStates` of WF03 in the rule set, else 10 000); checked
+ *   even when the layer is off (TypeError, RangeError). A stopped search gives the INFO `WF_LIMIT`
+ *   instead of WF01, and `metrics.workflowNet[process].truncated` is true. `messageLanguage`: the language tag
+ *   the messages of the rules of a rule set are wanted in (TypeError for anything else); code rules keep their text
+ * @returns {{ errors: string[], warnings: string[], infos: string[], advisories: object[], metrics: object,
+ *   findings?: Array<{code: string, severity: 'ERROR'|'WARNING'|'INFO', message: string}> }}
  */
-function runRules(lc, profile = null, catalog = RULES) {
+function runRules(lc, profile = null, catalog = RULES, { withFindings = false, workflowNet = {}, hints = null, messageLanguage = null, controls = null } = {}) {
+  assertMessageLanguage(messageLanguage);
+  const wfOptions = validateWorkflowNetOptions(workflowNet);
   reportProfile(profile);
   const errors = [], warnings = [], infos = [], advisories = [];
+  const findings = withFindings ? [] : null;
   const metrics = {};
   const processes = lc.pools ? lc.pools : [lc];
+  const resolved = resolvedSetOf(profile);
+  const language = checkLanguage(lc, resolved);
+  const mute = resolved && unspoken(language, resolved);
+  const packs = resolved?.packs[language];
+  const strategy = () => (packs ? namingFor(language, { packs }) : namingFor(language));
+  const unchecked = hintCollector();
+  const notChecked = (id, [code, reason]) => unchecked.add(code, id, () => `${reason}: rule ${id} is not checked.`);
 
   for (const rule of catalog) {
     if (!isRuleEnabled(rule, profile)) continue;
     const severity = getEffectiveSeverity(rule, profile);
     if (severity === 'OFF') continue;
+    if (mute && LANGUAGE_BOUND.has(rule.id)) { notChecked(rule.id, mute); continue; }
 
+    const ctx = {
+      params: paramsFor(rule.id, profile), language, controls, hint: (h) => { hints?.push(h); },
+      get naming() { return language === null ? null : strategy(); }, // no word list is read for a rule that needs none
+    };
     if (rule.scope === 'global') {
       // Run once for the whole model
-      const result = rule.check(null, lc, profile);
+      const result = rule.check(null, lc, profile, ctx);
       if (!result.pass) {
-        classifyResult(result, severity, errors, warnings, infos, '');
+        classifyResult(result, severity, errors, warnings, infos, '', findings, rule.id);
       }
     } else {
       // Run per process
       for (const proc of processes) {
-        const prefix = lc.pools ? `[${proc.name || proc.id}] ` : '';
-        const result = rule.check(proc, lc, profile);
+        const prefix = lc.pools ? poolPrefix(proc) : '';
+        const result = rule.check(proc, lc, profile, ctx);
         if (!result.pass) {
-          classifyResult(result, severity, errors, warnings, infos, prefix);
+          classifyResult(result, severity, errors, warnings, infos, prefix, findings, rule.id);
         }
       }
     }
@@ -1573,28 +1776,45 @@ function runRules(lc, profile = null, catalog = RULES) {
   // Workflow-Net rules (opt-in via profile)
   const wfNetEnabled = profile?.layers?.workflow_net?.enabled === true;
   if (wfNetEnabled) {
-    const wfResult = checkWorkflowNetSoundness(lc);
+    // One search per process serves WF01 to WF03, so its limit applies even with WF03 switched off.
+    const maxStates = wfOptions.maxStates ?? paramsFor('WF03', profile).maxStates;
+    const wfResult = checkWorkflowNetSoundness(lc, { ...wfOptions, maxStates });
     for (const issue of wfResult.issues) {
-      // Map WF rule severity through profile overrides
-      const wfRule = catalog.find(r => r.id === issue.rule);
+      // Map WF rule severity through profile overrides. WF_OR and WF_LIMIT have no catalogue entry:
+      // a rule set can name them, a profile cannot, and they keep their own severity (INFO)
+      const wfRule = catalog.find(r => r.id === issue.rule) ?? (resolvedSetOf(profile) && uncataloguedRule(issue.rule));
       const severity = wfRule ? getEffectiveSeverity(wfRule, profile) : issue.severity;
       if (severity === 'OFF') continue;
       if (severity === 'ERROR') errors.push(issue.message);
       else if (severity === 'WARNING') warnings.push(issue.message);
       else if (severity === 'INFO') infos.push(issue.message);
+      else continue;
+      findings?.push({ code: issue.rule, severity, message: issue.message });
     }
     metrics.workflowNet = wfResult.stats;
+  }
+
+  // The rules a rule set brings
+  if (resolved?.dataRules.length) {
+    runDataRules(lc, profile, { language, mute, languages: messageLanguages([messageLanguage, language].filter((l) => l !== null)) }, {
+      report: (messages, severity, id) => classifyResult({ messages }, severity, errors, warnings, infos, '', findings, id), notChecked,
+    });
   }
 
   // Optimization Advisory rules (opt-in via profile / "optimize" mode)
   const optimizationEnabled = profile?.layers?.optimization?.enabled === true;
   if (optimizationEnabled) {
-    const optResult = runOptimizationAnalysis(lc, CFG.optimization || {});
-    advisories.push(...optResult.advisories);
+    const optResult = runOptimizationAnalysis(lc, optimizationParams(profile));
+    const on = (id) => {
+      const rule = catalog.find((r) => r.id === id);
+      return !rule || isRuleEnabled(rule, profile);
+    };
+    advisories.push(...optResult.advisories.filter((a) => on(a.id)));
     metrics.optimization = optResult.metrics;
   }
 
-  return { errors, warnings, infos, advisories, metrics };
+  hints?.push(...unchecked.all());
+  return findings ? { errors, warnings, infos, advisories, metrics, findings } : { errors, warnings, infos, advisories, metrics };
 }
 
 /**
@@ -1617,8 +1837,10 @@ function runRules(lc, profile = null, catalog = RULES) {
  * actually closes it — with `messages`, a separator inside a finding is just a character.
  *
  * Purely additive at the rule level: `message` still works, it simply no longer splits.
+ *
+ * `findings` (runRules' `withFindings`) gets one `{ code, severity, message }` per pushed message.
  */
-function classifyResult(result, severity, errors, warnings, infos, prefix) {
+function classifyResult(result, severity, errors, warnings, infos, prefix, findings = null, code = null) {
   const msgs = Array.isArray(result.messages) ? result.messages : [result.message];
   // Fail loudly on a rule that reports a failure without saying what it is. The old `.split('; ')`
   // provided this by accident — it threw a TypeError on `undefined`, so a `{ pass: false }` with a
@@ -1644,6 +1866,8 @@ function classifyResult(result, severity, errors, warnings, infos, prefix) {
     if (severity === 'ERROR') errors.push(fullMsg);
     else if (severity === 'WARNING') warnings.push(fullMsg);
     else if (severity === 'INFO') infos.push(fullMsg);
+    else continue;
+    findings?.push({ code, severity, message: fullMsg });
   }
 }
 

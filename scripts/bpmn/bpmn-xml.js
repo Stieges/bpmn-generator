@@ -15,9 +15,14 @@ import {
 
 import { LANE_HEADER_W } from './constants.js';
 import { rn, EXTENSION_NS, EXTENSION_PREFIX } from '../shared/utils.js';
+import { languageTag } from './naming/index.js';
 import { inferGatewayDirections, assignEdgeIds, withProcessId, resolveFlowSemantics } from './topology.js';
-import { inferEventMarker } from './icons.js';
-import { edgeLabelBox } from './coordinates.js';
+import { resolvedMarkerOf } from './icons.js';
+import { MARKER_NONE } from './naming/markers.js';
+import { controlAttributes } from './control-xml.js';
+import { edgeLabelBox, labelBounds } from './coordinates.js';
+import { idMap } from '../shared/id-map.js';
+import { readWithModdle } from '../shared/moddle-read.js';
 
 const moddle = new BpmnModdle();
 
@@ -54,6 +59,21 @@ function laneHeaderW(poolCoords, poolKey) {
 }
 
 /** Helper: create a moddle element with shorthand */
+/**
+ * The `<bg:derived>` marker of an element a view derived (derivations.js): a join gateway carries
+ * `joinGateway`, a join split off a mixed gateway `mixedGatewayJoin`, the onward flow of either
+ * `joinGatewayFlow`. Only an element with `_derived` gets one, so
+ * without a view the XML gains nothing.
+ */
+function derivedMarker(value) {
+  return moddle.createAny(`${EXTENSION_PREFIX}:derived`, EXTENSION_NS, { $body: value });
+}
+
+/** `attrs.extensionElements` holding the derived marker, when `edge` is a derived flow. */
+function markDerivedFlow(edge, attrs) {
+  if (edge._derived) attrs.extensionElements = create('bpmn:ExtensionElements', { values: [derivedMarker(edge._derived)] });
+}
+
 function create(type, attrs = {}) {
   return moddle.create(type, attrs);
 }
@@ -117,11 +137,20 @@ const DEFINITION_REF_FIELD = {
   message: 'messageRef', error: 'errorRef', signal: 'signalRef', escalation: 'escalationRef',
 };
 
+/** True for an event the model marks as plain on purpose (`marker: "none"`): it gets `bg:marker="none"`. */
+const writesMarkerNone = (node) => isEvent(node.type) && node.marker === MARKER_NONE;
+
+/** True when an event at any nesting level of `processes` gets `bg:marker="none"`. */
+function anyMarkerNone(processes) {
+  const walk = (nodes) => (nodes || []).some((n) => writesMarkerNone(n) || walk(n.nodes));
+  return processes.some((proc) => walk(proc.nodes));
+}
+
 /**
  * Build event definition moddle element for a node.
  */
 function buildEventDefinition(node, topLevelDefsMap) {
-  const marker = node.marker || inferEventMarker(node.name || '');
+  const marker = resolvedMarkerOf(node);
   if (!marker) return null;
 
   const bpmnType = EVENT_DEFINITION_BY_MARKER.get(marker);
@@ -186,35 +215,44 @@ function buildTopLevelDefinitions(processes, explicitDefs) {
     return { elements, markerMap };
   }
 
-  // Auto-generate from event / message-task markers only — never from a task
-  // whose *name* happens to contain "message" (that left unused RootElements
-  // and tripped bpmnlint `global` / Element is unused).
-  const seen = new Set();
-  for (const proc of processes) {
-    for (const node of (proc.nodes || [])) {
-      const isMsgTask = node.type === 'sendTask' || node.type === 'receiveTask';
-      if (!isEvent(node.type) && !isMsgTask && !node.messageRef) continue;
-      const marker = node.marker
-        || (isEvent(node.type) ? inferEventMarker(node.name || '') : null)
-        || (isMsgTask || node.messageRef ? 'message' : null);
-      if (!marker || seen.has(marker)) continue;
-
-      const tagMap = {
-        message: 'bpmn:Message', error: 'bpmn:Error',
-        signal: 'bpmn:Signal', escalation: 'bpmn:Escalation',
-      };
-      const bpmnType = tagMap[marker];
-      if (!bpmnType) continue;
-
-      seen.add(marker);
-      const shortName = marker.charAt(0).toUpperCase() + marker.slice(1);
-      const el = create(bpmnType, {
-        id: `${shortName}_${elements.length + 1}`,
-        name: shortName,
-      });
-      elements.push(el);
-      register(marker, el);
+  // Derive from events only (#121). An event carries the event definition that references the
+  // derived element; a task does not. A send/receive task points at a message solely through an
+  // explicit `messageRef`, and S16 requires an explicit definition for that — so a definition
+  // derived from a task, by its name or its type, is one nothing references.
+  //
+  // Events inside subprocesses count too, at any depth, as at the top level: the walk used to stop
+  // at the top level, so an event whose marker occurred only inside a subprocess got an event
+  // definition without a reference (idea from #155). The nested events come after every top-level
+  // one, so adding them never renumbers a definition derived from the top level.
+  const nested = [];
+  const collectNested = (nodes) => {
+    for (const node of (nodes || [])) {
+      nested.push(...(node.nodes || []));
+      collectNested(node.nodes);
     }
+  };
+  for (const proc of processes) collectNested(proc.nodes);
+  const seen = new Set();
+  for (const node of [...processes.flatMap((proc) => proc.nodes || []), ...nested]) {
+    if (!isEvent(node.type)) continue;
+    const marker = resolvedMarkerOf(node);
+    if (!marker || seen.has(marker)) continue;
+
+    const tagMap = {
+      message: 'bpmn:Message', error: 'bpmn:Error',
+      signal: 'bpmn:Signal', escalation: 'bpmn:Escalation',
+    };
+    const bpmnType = tagMap[marker];
+    if (!bpmnType) continue;
+
+    seen.add(marker);
+    const shortName = marker.charAt(0).toUpperCase() + marker.slice(1);
+    const el = create(bpmnType, {
+      id: `${shortName}_${elements.length + 1}`,
+      name: shortName,
+    });
+    elements.push(el);
+    register(marker, el);
   }
   return { elements, markerMap };
 }
@@ -317,6 +355,9 @@ const HUMAN_PERFORMER_TYPES = new Set(['userTask', 'manualTask']);
  */
 function buildDataObject(node, refEl) {
   if (node.type !== 'dataObjectReference') return null;
+  // A reference a format 2.1 step derived from its data access shares the process's DataObject
+  // (`_dataObject`), which `linkDerivedData` creates and links; it gets no `<id>_do` of its own.
+  if (node._dataObject) return null;
   const attrs = { id: `${node.id}_do` };
   for (const spec of OMG_NODE_FIELD_SCOPE) {
     // The generic loop's other half: `writeSite: 'fieldLoop'` is what puts a row in a loop at all,
@@ -414,7 +455,7 @@ function buildFlowNode(node, topLevelDefsMap, registerNode, parent = null) {
     attrs[spec.attr] = value;
   }
 
-  // SendTask / ReceiveTask carry `messageRef` as an attribute of the TASK (BPMN 2.0.2 §10.2.4),
+  // SendTask / ReceiveTask carry `messageRef` as an attribute of the TASK (BPMN 2.0.2 §10.3.3),
   // not of an event definition. Only an explicit field is written: a task has no marker to infer
   // from, so "the only message" would be a guess about intent, not a default.
   if ((node.type === 'sendTask' || node.type === 'receiveTask') && node.messageRef) {
@@ -437,6 +478,9 @@ function buildFlowNode(node, topLevelDefsMap, registerNode, parent = null) {
   if (eventDef && el.$descriptor.properties.some(p => p.name === 'eventDefinitions')) {
     el.get('eventDefinitions').push(eventDef);
   }
+  // A plain event on purpose: no definition, and the attribute that tells the importers so (an
+  // event without it reads back as no marker). `xmlns:bg` is declared on `bpmn:definitions`.
+  if (writesMarkerNone(node)) el.$attrs[`${EXTENSION_PREFIX}:marker`] = MARKER_NONE;
 
   // Loop / Multi-instance.
   //
@@ -501,10 +545,32 @@ function buildFlowNode(node, topLevelDefsMap, registerNode, parent = null) {
       $body: String(node.decisionRef),
     }));
   }
+  // A format 2.1 task names its system by catalogue id: the intermediate form keeps the id in
+  // `_systemRef` and the name in `system`, written as `<bg:system ref="<id>"><name></bg:system>`.
+  // A 1.x node never has `_systemRef`, so its element stays as it was.
   if (node.system && fieldAllowedOn(node, 'system')) {
     extensionValues.push(moddle.createAny(`${EXTENSION_PREFIX}:system`, EXTENSION_NS, {
+      ...(node._systemRef ? { ref: node._systemRef } : {}),
       $body: node.system,
     }));
+  }
+  // control — the step is an approval (rule K01), as attributes of one element (control-xml.js).
+  if (node.control && fieldAllowedOn(node, 'control')) {
+    extensionValues.push(moddle.createAny(`${EXTENSION_PREFIX}:control`, EXTENSION_NS, controlAttributes(node.control)));
+  }
+  // assignments — who is responsible for the step, one element per assignment (design 11 a). BPMN
+  // has no element for free assignment types nor for assignments on events and gateways, so these
+  // are the tool's own extension data. Only a 2.0 model's intermediate form carries `_assignments`.
+  for (const { type, actor } of node._assignments ?? []) {
+    extensionValues.push(moddle.createAny(`${EXTENSION_PREFIX}:assignment`, EXTENSION_NS, { type, actor }));
+  }
+  // derived — the element is not the author's but a view's (derivations.js), so the import can
+  // drop it again. Only a derived node carries the key: without a view the XML gains nothing.
+  if (node._derived) extensionValues.push(derivedMarker(node._derived));
+  // data — the catalogue item a derived data reference stands for (format 2.1). Only a reference
+  // the step's data access derived carries `_dataRef`.
+  if (node._dataRef) {
+    extensionValues.push(moddle.createAny(`${EXTENSION_PREFIX}:data`, EXTENSION_NS, { ref: node._dataRef }));
   }
   if (extensionValues.length) {
     el.extensionElements = create('bpmn:ExtensionElements', { values: extensionValues });
@@ -517,6 +583,12 @@ function buildFlowNode(node, topLevelDefsMap, registerNode, parent = null) {
     const resource = topLevelDefsMap.resources.get(node.role);
     const performerType = HUMAN_PERFORMER_TYPES.has(node.type) ? 'bpmn:HumanPerformer' : 'bpmn:Performer';
     el.get('resources').push(create(performerType, { resourceRef: resource }));
+  }
+
+  // The placeholder a data input association of the step targets (format 2.1): only a step that
+  // reads a data item carries `_dataProperty`. moddle writes it in the place tActivity wants.
+  if (node._dataProperty) {
+    el.get('properties').push(create('bpmn:Property', { id: node._dataProperty, name: '__targetRef_placeholder' }));
   }
 
   registerNode(node, el);
@@ -532,7 +604,9 @@ function buildFlowNode(node, topLevelDefsMap, registerNode, parent = null) {
     for (const child of node.nodes) {
       const childEl = buildFlowNode(child, topLevelDefsMap, registerNode, node);
       childMap.set(child.id, childEl);
-      el.get('flowElements').push(childEl);
+      // tSubProcess wants its artifacts after ALL flow elements, as tProcess does; moddle writes the
+      // list `artifacts` there. Among the flow elements a note stood before the sequence flows.
+      el.get(isBpmnArtifact(child.type) ? 'artifacts' : 'flowElements').push(childEl);
       // A nested data object needs its DataObject in the subprocess's own flowElements — a
       // SubProcess is a FlowElementsContainer, so that is where it belongs. Without this the
       // reference existed with nothing to reference, and (since the move above) `isCollection`
@@ -554,10 +628,19 @@ function buildFlowNode(node, topLevelDefsMap, registerNode, parent = null) {
       if (conditionById.has(seid)) {
         seAttrs.conditionExpression = create('bpmn:FormalExpression', { body: conditionById.get(seid) });
       }
+      markDerivedFlow(subEdge, seAttrs);
       const seFlow = create('bpmn:SequenceFlow', seAttrs);
       el.get('flowElements').push(seFlow);
       childFlows.set(seid, seFlow);
       registerNode({ id: seid, _isEdge: true }, seFlow);
+    }
+    // incoming/outgoing on the children, as `buildProcess` sets them on top-level flow nodes: the
+    // child branch used to leave them out, so every node inside a subprocess read as disconnected
+    // to a tool that follows these references (idea from #155).
+    for (const subEdge of (node.edges || [])) {
+      const seFlow = childFlows.get(subEdge.id);
+      childMap.get(subEdge.source)?.get('outgoing').push(seFlow);
+      childMap.get(subEdge.target)?.get('incoming').push(seFlow);
     }
     for (const [sourceId, flowId] of defaultBySource) {
       const srcEl = childMap.get(sourceId), flowEl = childFlows.get(flowId);
@@ -572,15 +655,15 @@ function buildFlowNode(node, topLevelDefsMap, registerNode, parent = null) {
  * Build a single BPMN process with all flow elements.
  * Returns { process, flowNodeMap } where flowNodeMap maps node.id → moddle element.
  */
-function buildProcess(proc, defaultFlowMap, topLevelDefsMap) {
+function buildProcess(proc, defaultFlowMap, topLevelDefsMap, associations = []) {
   const nodes = proc.nodes || [];
   const edges = proc.edges || [];
 
   inferGatewayDirections(nodes, edges);
 
   // Build incoming/outgoing maps
-  const incomingMap = {};
-  const outgoingMap = {};
+  const incomingMap = idMap();
+  const outgoingMap = idMap();
   for (const e of edges) {
     const eid = e.id;
     if (!outgoingMap[e.source]) outgoingMap[e.source] = [];
@@ -647,6 +730,7 @@ function buildProcess(proc, defaultFlowMap, topLevelDefsMap) {
     if (conditionById.has(eid)) {
       attrs.conditionExpression = create('bpmn:FormalExpression', { body: conditionById.get(eid) });
     }
+    markDerivedFlow(edge, attrs);
 
     const seqFlow = create('bpmn:SequenceFlow', attrs);
     seqFlowMap.set(eid, seqFlow);
@@ -677,15 +761,19 @@ function buildProcess(proc, defaultFlowMap, topLevelDefsMap) {
     const dataObject = buildDataObject(node, flowNodeMap.get(node.id));
     if (dataObject) flowElements.push(dataObject);
   }
+  // …then the shared DataObjects of the references format 2.1 derived, and their associations.
+  flowElements.push(...linkDerivedData(builtNodes, flowNodeMap, topLevelDefsMap, associations));
 
   // Associations
   // (handled at caller level since they can span processes)
 
-  // Build process element
-  const processEl = create('bpmn:Process', {
-    id: proc.id,
-    isExecutable: false,
-  });
+  // Build process element. `name` is the process's own name, the one its participant (pool header)
+  // shows: bpmn-js titles a drilled-down subprocess's breadcrumb with it, and a single process without
+  // lanes has no participant, so without it the name was lost on import. Without a name, none.
+  const processAttrs = { id: proc.id };
+  if (typeof proc.name === 'string' && proc.name !== '') processAttrs.name = proc.name;
+  processAttrs.isExecutable = false;
+  const processEl = create('bpmn:Process', processAttrs);
   if (proc.documentation) {
     processEl.get('documentation').push(create('bpmn:Documentation', { text: proc.documentation }));
   }
@@ -714,8 +802,80 @@ function buildProcess(proc, defaultFlowMap, topLevelDefsMap) {
   return { process: processEl, flowNodeMap, categories };
 }
 
+/**
+ * The data references a format 2.1 step derived from its data access (one reference per
+ * step and item, `_dataRef`), linked the way BPMN wants them; returns the process's new DataObjects.
+ *
+ * - A `dataObjectReference` with `_dataObject` points at ONE DataObject per process and item, at
+ *   any depth: a nested reference points to the process-level object. The objects are created in
+ *   first-use order (the order of `builtNodes`), named after the item, `isCollection` from the
+ *   reference.
+ * - A `dataStoreReference` with `_dataStore` points at the root DataStore of that id, created on
+ *   first use into `topLevelDefsMap.dataStores` (the caller writes them as root elements).
+ * - An association with `_access` 'read' becomes a DataInputAssociation of its target step (from
+ *   the reference to the step's placeholder property), 'write' a DataOutputAssociation of its
+ *   source step (to the reference). Only steps of this process are handled; each element goes into
+ *   `flowNodeMap`, so its BPMNEdge gets a real `bpmnElement`.
+ *
+ * Every branch is keyed on a private carrier the 1.x path never sets, so 1.x output is unchanged.
+ */
+function linkDerivedData(builtNodes, flowNodeMap, topLevelDefsMap, associations) {
+  const dataObjects = new Map();
+  const placeholderOf = new Map();
+  for (const { node, el } of builtNodes) {
+    if (node._dataProperty) placeholderOf.set(node.id, node._dataProperty);
+    if (node.type === 'dataObjectReference' && node._dataObject) {
+      if (!dataObjects.has(node._dataObject)) {
+        const attrs = { id: node._dataObject, name: node.name || '' };
+        if (node.isCollection === true) attrs.isCollection = true;
+        dataObjects.set(node._dataObject, create('bpmn:DataObject', attrs));
+      }
+      el.dataObjectRef = dataObjects.get(node._dataObject);
+    } else if (node.type === 'dataStoreReference' && node._dataStore) {
+      const stores = topLevelDefsMap.dataStores;
+      if (!stores.has(node._dataStore)) {
+        stores.set(node._dataStore, create('bpmn:DataStore', { id: node._dataStore, name: node.name || '' }));
+      }
+      el.dataStoreRef = stores.get(node._dataStore);
+    }
+  }
+  for (const assoc of associations) {
+    if (assoc._access === 'read') {
+      const step = flowNodeMap.get(assoc.target);
+      const ref = flowNodeMap.get(assoc.source);
+      // Not this process's step. A read/write whose ends no process holds is unreachable: resolveFields
+      // puts the reference in the step's own container.
+      if (!step || !ref) continue;
+      const property = step.get('properties').find((p) => p.id === placeholderOf.get(assoc.target));
+      const input = create('bpmn:DataInputAssociation', { id: assoc.id, targetRef: property });
+      input.get('sourceRef').push(ref);
+      step.get('dataInputAssociations').push(input);
+      flowNodeMap.set(assoc.id, input);
+    } else if (assoc._access === 'write') {
+      const step = flowNodeMap.get(assoc.source);
+      const ref = flowNodeMap.get(assoc.target);
+      // Not this process's step. A read/write whose ends no process holds is unreachable: resolveFields
+      // puts the reference in the step's own container.
+      if (!step || !ref) continue;
+      const output = create('bpmn:DataOutputAssociation', { id: assoc.id, targetRef: ref });
+      step.get('dataOutputAssociations').push(output);
+      flowNodeMap.set(assoc.id, output);
+    }
+  }
+  return [...dataObjects.values()];
+}
+
 function buildLane(lane, nodes, flowNodeMap) {
   const laneEl = create('bpmn:Lane', { id: lane.id, name: lane.name || lane.id });
+  // A lane formed from the assignments (design 11 a) says so, and by what and for whom: the marker
+  // tells it from a drawn lane; a lane of the system view names its system (`system="…"`), every
+  // other formed lane its actor. moddle writes extensionElements ahead of flowNodeRef, as the XSD wants.
+  if (lane._derived === 'lane') {
+    const keyAttr = lane._laneBy === 'system' ? 'system' : 'actor';
+    laneEl.extensionElements = create('bpmn:ExtensionElements', { values: [
+      moddle.createAny(`${EXTENSION_PREFIX}:derived`, EXTENSION_NS, { by: lane._laneBy, [keyAttr]: lane._laneActor, $body: 'lane' }),
+    ] });
+  }
   // Lane#flowNodeRef is typed FlowNode. Artifacts are not FlowNodes at all, and
   // data references are FlowElements but still not FlowNodes — listing either
   // makes the lane reference something it is not allowed to hold. Which lane an
@@ -742,7 +902,7 @@ function buildLane(lane, nodes, flowNodeMap) {
  * decides it, so the SVG's default slash and the XML's `default` attribute cannot disagree (#85).
  */
 function buildDefaultFlowMap(proc) {
-  return Object.fromEntries(resolveFlowSemantics(proc.nodes || [], proc.edges || []).defaultBySource);
+  return idMap(Object.fromEntries(resolveFlowSemantics(proc.nodes || [], proc.edges || []).defaultBySource));
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -751,7 +911,7 @@ function buildDefaultFlowMap(proc) {
 
 function buildDI(lc, coordMap, processes, collaboration, allFlowNodeMaps, collapsedParticipants) {
   const { coords, laneCoords, poolCoords, edgeCoords } = coordMap;
-  const edgeLabels = coordMap.edgeLabels || {};
+  const edgeLabels = coordMap.edgeLabels || idMap();
   const isMultiPool = lc.pools && lc.pools.length > 0;
   const associations = lc.associations || [];
   const needsCollaboration = !!collaboration;
@@ -802,34 +962,12 @@ function buildDI(lc, coordMap, processes, collaboration, allFlowNodeMaps, collap
 
   // Node shapes — recursive, at every nesting depth. See buildNodeShapeDI.
   for (const proc of (lc.pools || [lc])) {
-    buildNodeShapeDI(proc.nodes, coords, edgeCoords, allFlowNodeMaps, planeElements, edgeLabels, coordMap.nodeLabels || {});
+    buildNodeShapeDI(proc.nodes, coords, edgeCoords, allFlowNodeMaps, planeElements, edgeLabels, coordMap.nodeLabels || idMap());
   }
 
   // Edge DI
   for (const proc of (lc.pools || [lc])) {
-    for (const edge of (proc.edges || [])) {
-      const eid = edge.id;
-      const pts = edgeCoords[eid] || [];
-      const waypoints = buildWaypoints(pts, coords, edge.source, edge.target);
-      // DI requires at least two waypoints. Reachable when an endpoint has no
-      // geometry at all — e.g. a boundary event whose attachedTo points nowhere.
-      if (waypoints.length < 2) continue;
-      const edgeEl = create('bpmndi:BPMNEdge', {
-        id: `${eid}_di`,
-        bpmnElement: allFlowNodeMaps.get(eid) || eid,
-        waypoint: waypoints,
-      });
-
-      // Edge label — coordMap's, never recomputed here (geometry contract, CLAUDE.md "Do NOT").
-      const label = edge.label ? edgeLabels[eid] : null;
-      if (label) {
-        const b = edgeLabelBox(label);
-        edgeEl.label = create('bpmndi:BPMNLabel', {
-          bounds: create('dc:Bounds', { x: rn(b.x), y: rn(b.y), width: rn(b.w), height: rn(b.h) }),
-        });
-      }
-      planeElements.push(edgeEl);
-    }
+    buildSequenceFlowDI(proc.edges, coordMap, allFlowNodeMaps, planeElements);
   }
 
   // Message flow DI — direction-aware ports
@@ -851,7 +989,7 @@ function buildDI(lc, coordMap, processes, collaboration, allFlowNodeMaps, collap
       // Without bounds bpmn-js centres the name on the flow's midpoint, across the line.
       const mfLabel = mf.name ? edgeLabels[mfKey] : null;
       if (mfLabel) {
-        const b = edgeLabelBox(mfLabel);
+        const b = labelBounds(edgeLabelBox(mfLabel), mfLabel.lines);
         mfEl.label = create('bpmndi:BPMNLabel', {
           bounds: create('dc:Bounds', { x: rn(b.x), y: rn(b.y), width: rn(b.w), height: rn(b.h) }),
         });
@@ -880,6 +1018,52 @@ function buildDI(lc, coordMap, processes, collaboration, allFlowNodeMaps, collap
 }
 
 /**
+ * One `<bpmndi:BPMNEdge>` per sequence flow of a process, or of the container a sub-plane shows. The
+ * flows of an expanded subprocess come with its shapes (buildNodeShapeDI).
+ */
+function buildSequenceFlowDI(edges, coordMap, allFlowNodeMaps, planeElements) {
+  const { coords, edgeCoords, edgeLabels = idMap() } = coordMap;
+  for (const edge of (edges || [])) {
+    const eid = edge.id;
+    const pts = edgeCoords[eid] || [];
+    const waypoints = buildWaypoints(pts, coords, edge.source, edge.target);
+    // DI requires at least two waypoints. Reachable when an endpoint has no
+    // geometry at all — e.g. a boundary event whose attachedTo points nowhere.
+    if (waypoints.length < 2) continue;
+    const edgeEl = create('bpmndi:BPMNEdge', {
+      id: `${eid}_di`,
+      bpmnElement: allFlowNodeMaps.get(eid) || eid,
+      waypoint: waypoints,
+    });
+
+    // Edge label — coordMap's, never recomputed here (geometry contract, CLAUDE.md "Do NOT");
+    // labelBounds widens it about its centre to the width bpmn-js has to break its lines at.
+    const label = edge.label ? edgeLabels[eid] : null;
+    if (label) {
+      const b = labelBounds(edgeLabelBox(label), label.lines);
+      edgeEl.label = create('bpmndi:BPMNLabel', {
+        bounds: create('dc:Bounds', { x: rn(b.x), y: rn(b.y), width: rn(b.w), height: rn(b.h) }),
+      });
+    }
+    planeElements.push(edgeEl);
+  }
+}
+
+/**
+ * One `<bpmndi:BPMNDiagram>` per sub-plane (sub-planes.js): its plane names the collapsed container
+ * and holds the shapes and flows of its content, as buildDI writes them for the main diagram.
+ */
+function buildSubPlaneDiagrams(subPlanes, allFlowNodeMaps) {
+  return subPlanes.map(({ containerId, diagramId, planeId, lc, coordMap }) => {
+    const planeElement = [];
+    buildNodeShapeDI(lc.nodes, coordMap.coords, coordMap.edgeCoords, allFlowNodeMaps, planeElement, coordMap.edgeLabels, coordMap.nodeLabels);
+    buildSequenceFlowDI(lc.edges, coordMap, allFlowNodeMaps, planeElement);
+    const plane = create('bpmndi:BPMNPlane', { id: planeId, bpmnElement: allFlowNodeMaps.get(containerId), planeElement });
+    return create('bpmndi:BPMNDiagram', { id: diagramId, plane });
+  });
+}
+
+/**
  * One `<bpmndi:BPMNShape>` per node, at EVERY nesting depth, plus the BPMNEdge of every nested
  * sequence flow. The BPMNDI plane is flat — a nested node's shape is a sibling of a top-level
  * node's, not a child of it — so recursion here changes which shapes exist, never where they go.
@@ -900,7 +1084,7 @@ function buildDI(lc, coordMap, processes, collaboration, allFlowNodeMaps, collap
  * geometry in a renderer" records three times over. The loss is recorded on the `isExpanded` row
  * instead, naming all three places a fix has to touch.
  */
-function buildNodeShapeDI(nodes, coords, edgeCoords, allFlowNodeMaps, planeElements, edgeLabels = {}, nodeLabels = {}) {
+function buildNodeShapeDI(nodes, coords, edgeCoords, allFlowNodeMaps, planeElements, edgeLabels = idMap(), nodeLabels = idMap()) {
   for (const node of (nodes || [])) {
     const c = coords[node.id];
     if (!c) continue;
@@ -921,8 +1105,9 @@ function buildNodeShapeDI(nodes, coords, edgeCoords, allFlowNodeMaps, planeEleme
 
     const shape = create('bpmndi:BPMNShape', shapeAttrs);
 
-    // External label — coordMap's box, never recomputed here (geometry contract, CLAUDE.md "Do NOT").
-    const L = nodeLabels[node.id];
+    // External label — coordMap's box, never recomputed here (geometry contract, CLAUDE.md "Do NOT");
+    // labelBounds widens it about its centre to the width bpmn-js has to break its lines at.
+    const L = nodeLabels[node.id] && labelBounds(nodeLabels[node.id]);
     if (L) {
       shape.label = create('bpmndi:BPMNLabel', {
         bounds: create('dc:Bounds', { x: rn(L.x), y: rn(L.y), width: rn(L.w), height: rn(L.h) }),
@@ -944,7 +1129,7 @@ function buildNodeShapeDI(nodes, coords, edgeCoords, allFlowNodeMaps, planeEleme
         });
         const subLabel = subEdge.label ? edgeLabels[seid] : null;
         if (subLabel) {
-          const b = edgeLabelBox(subLabel);
+          const b = labelBounds(edgeLabelBox(subLabel), subLabel.lines);
           subEdgeEl.label = create('bpmndi:BPMNLabel', {
             bounds: create('dc:Bounds', { x: rn(b.x), y: rn(b.y), width: rn(b.w), height: rn(b.h) }),
           });
@@ -1023,17 +1208,29 @@ async function generateBpmnXml(lc, coordMap) {
   // 1b. One <bpmn:resource> per distinct role name (RootElements, like the definitions above).
   const { elements: resourceElements, byName: resourceByName } = buildResources(lc, processes);
   topLevelDefsMap.resources = resourceByName;
+  // 1c. The root DataStores of format 2.1 store references, filled while the processes are built.
+  topLevelDefsMap.dataStores = new Map();
 
   // 2. Build processes
   const allFlowNodeMaps = new Map();
   const processElements = [];
+  // Per process (same index as processElements): every node it contains, at any depth.
+  const processFlowNodeMaps = [];
   const categoryElements = [];
   for (const proc of processes) {
     // Need to infer gateway directions before building default flow map
     inferGatewayDirections(proc.nodes || [], proc.edges || []);
     const defaultFlowMap = buildDefaultFlowMap(proc);
-    const { process: processEl, flowNodeMap, categories } = buildProcess(proc, defaultFlowMap, topLevelDefsMap);
+    const { process: processEl, flowNodeMap, categories } = buildProcess(proc, defaultFlowMap, topLevelDefsMap, associations);
+    // The steps a view hid from this process, in model order (any depth): `<bg:hidden ref="…"/>`.
+    const hiddenIds = lc._reduction?.hidden?.get(proc.id) ?? [];
+    if (hiddenIds.length > 0) {
+      processEl.extensionElements = create('bpmn:ExtensionElements', {
+        values: hiddenIds.map((ref) => moddle.createAny(`${EXTENSION_PREFIX}:hidden`, EXTENSION_NS, { ref })),
+      });
+    }
     processElements.push(processEl);
+    processFlowNodeMaps.push(flowNodeMap);
     categoryElements.push(...categories);
     for (const [k, v] of flowNodeMap) allFlowNodeMaps.set(k, v);
     // Also register sequence flows
@@ -1092,25 +1289,35 @@ async function generateBpmnXml(lc, coordMap) {
 
   // 4. Associations (at process level)
   for (const assoc of associations) {
-    for (const processEl of processElements) {
-      // Search flowElements AND artifacts: an association's whole job is to tie
-      // an annotation to something, and annotations live in artifacts. Looking
-      // in flowElements alone would drop exactly the associations that matter.
+    // A read or write of a format 2.1 step is a native data association of the step, built with
+    // the process; only the link of an unrecorded access stays a plain association.
+    if (assoc._access === 'read' || assoc._access === 'write') continue;
+    // The first process whose TOP-LEVEL elements hold either end. Search flowElements AND
+    // artifacts: an association's whole job is to tie an annotation to something, and annotations
+    // live in artifacts. Looking in flowElements alone would drop exactly the associations that
+    // matter.
+    let owner = processElements.find((processEl) => {
       const owned = [...processEl.get('flowElements'), ...processEl.get('artifacts')];
-      const srcInProc = owned.some(fe => fe.id === assoc.source);
-      const tgtInProc = owned.some(fe => fe.id === assoc.target);
-      if (srcInProc || tgtInProc) {
-        const dir = assoc.directed ? 'One' : undefined;
-        const assocEl = create('bpmn:Association', {
-          id: assoc.id,
-          sourceRef: allFlowNodeMaps.get(assoc.source) || assoc.source,
-          targetRef: allFlowNodeMaps.get(assoc.target) || assoc.target,
-          associationDirection: dir,
-        });
-        processEl.get('artifacts').push(assocEl);
-        allFlowNodeMaps.set(assoc.id, assocEl);
-        break;
-      }
+      return owned.some(fe => fe.id === assoc.source || fe.id === assoc.target);
+    });
+    // Only when no process holds an end at its top level (both ends nested): the first process
+    // that holds an end at any depth. The top-level lookup stays first, so an association with a
+    // top-level end keeps the process it always had. Before this fallback such an association was
+    // not written at all, while its BPMNEdge was, with `bpmnElement="undefined"`.
+    if (!owner) {
+      const index = processFlowNodeMaps.findIndex(m => m.has(assoc.source) || m.has(assoc.target));
+      if (index >= 0) owner = processElements[index];
+    }
+    if (owner) {
+      const dir = assoc.directed ? 'One' : undefined;
+      const assocEl = create('bpmn:Association', {
+        id: assoc.id,
+        sourceRef: allFlowNodeMaps.get(assoc.source) || assoc.source,
+        targetRef: allFlowNodeMaps.get(assoc.target) || assoc.target,
+        associationDirection: dir,
+      });
+      owner.get('artifacts').push(assocEl);
+      allFlowNodeMaps.set(assoc.id, assocEl);
     }
   }
 
@@ -1127,6 +1334,38 @@ async function generateBpmnXml(lc, coordMap) {
     id: 'Definitions_1',
     targetNamespace: 'http://bpmn.io/schema/bpmn',
   });
+  // The origin of a 2.0 model (design 11 a): attributes, because tDefinitions has no
+  // extensionElements but allows ##other attributes. `xmlns:bg` is declared explicitly — without
+  // it moddle drops the attributes silently, and a model with no `bg:` element would not declare
+  // it. No exporterVersion: `bg:modelVersion` names the format already.
+  if (lc._modelInfo) {
+    definitions.exporter = 'bpmn-generator';
+    Object.assign(definitions.$attrs, {
+      [`xmlns:${EXTENSION_PREFIX}`]: EXTENSION_NS,
+      [`${EXTENSION_PREFIX}:modelVersion`]: lc._modelInfo.version,
+      [`${EXTENSION_PREFIX}:view`]: lc._modelInfo.view,
+      [`${EXTENSION_PREFIX}:catalog`]: lc._modelInfo.catalogFingerprint,
+    });
+  }
+  // The language of the labels, after the origin attributes; only a valid tag is written, so a
+  // model without one (or with an invalid one) is serialized exactly as before. No exporter: the
+  // attribute is no origin marker.
+  // `bg:marker="none"` on an event needs the declaration too; without such an event nothing is added.
+  const language = languageTag(lc);
+  // A view hid steps: the diagram lacks them (`bg:reduced`; the `bg:hidden` elements name them).
+  const reduced = (lc._reduction?.hidden?.size ?? 0) > 0;
+  if (reduced && !(`xmlns:${EXTENSION_PREFIX}` in definitions.$attrs)) definitions.$attrs[`xmlns:${EXTENSION_PREFIX}`] = EXTENSION_NS;
+  if (reduced) definitions.$attrs[`${EXTENSION_PREFIX}:reduced`] = 'true';
+  const xmlnsBg = `xmlns:${EXTENSION_PREFIX}`;
+  if ((language !== null || anyMarkerNone(processes)) && !(xmlnsBg in definitions.$attrs)) {
+    definitions.$attrs[xmlnsBg] = EXTENSION_NS;
+  }
+  if (language !== null) definitions.$attrs[`${EXTENSION_PREFIX}:language`] = language;
+  // The rule set the model was judged by (set by runPipeline only); an importer reads past it.
+  if (lc._rulesFingerprint) {
+    if (!(xmlnsBg in definitions.$attrs)) definitions.$attrs[xmlnsBg] = EXTENSION_NS;
+    definitions.$attrs[`${EXTENSION_PREFIX}:rules`] = lc._rulesFingerprint;
+  }
 
   const rootElements = definitions.get('rootElements');
 
@@ -1136,6 +1375,9 @@ async function generateBpmnXml(lc, coordMap) {
   // Resources next: a performer's resourceRef must resolve when the process is read. Empty for
   // every model without a `role`, so their output is unchanged.
   for (const el of resourceElements) rootElements.push(el);
+
+  // DataStores (format 2.1) after the resources; empty for every model without a derived store.
+  for (const el of topLevelDefsMap.dataStores.values()) rootElements.push(el);
 
   // Categories carry the Groups' labels and must be resolvable when the
   // Groups' categoryValueRef is read, so they go in ahead of the processes.
@@ -1147,8 +1389,8 @@ async function generateBpmnXml(lc, coordMap) {
   // Processes
   for (const pe of processElements) rootElements.push(pe);
 
-  // Diagram
-  definitions.get('diagrams').push(diagram);
+  // Diagrams: the main one first, then the sub-planes (only with layout.collapsedSubPlanes)
+  definitions.get('diagrams').push(diagram, ...buildSubPlaneDiagrams(coordMap.subPlanes ?? [], allFlowNodeMaps));
 
   // 8. Serialize
   const { xml } = await moddle.toXML(definitions, { format: true, preamble: true });
@@ -1191,7 +1433,7 @@ function findLaneInSets(laneSets, laneId) {
  * @returns {Promise<{valid: boolean, warnings: string[]}>}
  */
 async function validateBpmnXml(xml) {
-  const { warnings } = await moddle.fromXML(xml);
+  const { warnings } = await readWithModdle(moddle, xml);
   return {
     valid: warnings.length === 0,
     warnings: warnings.map(w => w.message || String(w)),

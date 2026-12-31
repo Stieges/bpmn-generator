@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * prepack step — copies the two references/ files the published package
- * actually reads at runtime (schema-gate.js, agents/prompt-sections.js) into
- * scripts/references/, so they ship inside the npm tarball.
+ * prepack step — copies the references/ files the published package actually
+ * reads at runtime (resource-paths.js) into scripts/references/, and the
+ * repository's LICENSE into scripts/, so they ship inside the npm tarball.
  *
  * references/ is the canonical source and stays at the repo root. Runtime reads
  * go through resource-paths.js, which prefers that source and treats what this
@@ -22,7 +22,7 @@
  * `references/...` today; a copy at pack time touches only packaging.
  */
 
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,13 +33,24 @@ const DEST_DIR = join(__dirname, 'references');
 // Keep in step with resource-paths.js — every file resolved there must be packed
 // here, or the published package throws on first import. The docs gate's
 // package-integrity check is what catches a mismatch.
-const FILES = ['input-schema.json', 'prompt-template.md', 'decision-core-schema.json', 'ontology.jsonld', 'rule-profile-schema.json'];
+const FILES = ['input-schema.json', 'input-schema-v2.json', 'prompt-template.md', 'decision-core-schema.json', 'ontology.jsonld', 'rule-profile-schema.json', 'view-schema.json', 'catalog-schema.json', 'naming-schema.json', 'naming/en.json', 'naming/de.json', 'schemes/demi-scheme.json', 'schemes/raci-scheme.json', 'rule-schema.json', 'ruleset-schema.json', 'langpack-schema.json'];
+// The rule register is copied as a whole folder: scripts/shared/rule-register.js reads the set files
+// and every rule file they list.
+const DIRS = ['rulesets'];
 
+// A leftover of an aborted pack would be packed too. Only this generated folder is removed.
+rmSync(DEST_DIR, { recursive: true, force: true });
 mkdirSync(DEST_DIR, { recursive: true });
 for (const name of FILES) {
+  mkdirSync(dirname(join(DEST_DIR, name)), { recursive: true });
   copyFileSync(join(SOURCE_DIR, name), join(DEST_DIR, name));
 }
+for (const name of DIRS) cpSync(join(SOURCE_DIR, name), join(DEST_DIR, name), { recursive: true });
+// The licence lives at the repository root, outside the package, for the same
+// reason as references/. Copied to scripts/LICENSE (gitignored), listed in
+// package.json `files`, removed again by postpack-clean-references.mjs.
+copyFileSync(join(__dirname, '..', 'LICENSE'), join(__dirname, 'LICENSE'));
 // stderr, not stdout: `npm pack --json`/`npm publish --json` write their JSON
 // payload to stdout, and this script's own output must not land in the middle
 // of it. Matches npm's own lifecycle-banner convention (also stderr).
-console.error(`prepack: copied ${FILES.length} file(s) from references/ to scripts/references/`);
+console.error(`prepack: copied ${FILES.length} file(s) and ${DIRS.map((d) => `${d}/`).join(', ')} from references/ to scripts/references/, and LICENSE`);

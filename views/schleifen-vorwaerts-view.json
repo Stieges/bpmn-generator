@@ -1,0 +1,6 @@
+{
+  "view": "schleifen-vorwaerts",
+  "version": "1.0",
+  "description": "Breaks cycles depth-first: a review loop reads left to right; the true back edge may run long.",
+  "layout": { "cycleBreaking": "depth-first" }
+}

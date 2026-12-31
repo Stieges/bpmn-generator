@@ -3,7 +3,7 @@
   <bpmn:collaboration id="Collaboration_1">
     <bpmn:participant id="Participant_Process_Wide" name="Wide Pipeline" processRef="Process_Wide" />
   </bpmn:collaboration>
-  <bpmn:process id="Process_Wide" isExecutable="false">
+  <bpmn:process id="Process_Wide" name="Wide Pipeline" isExecutable="false">
     <bpmn:laneSet id="LaneSet_Process_Wide">
       <bpmn:lane id="l1" name="Team">
         <bpmn:flowNodeRef>s</bpmn:flowNodeRef>
@@ -179,7 +179,7 @@
       <bpmndi:BPMNShape id="s_di" bpmnElement="s">
         <dc:Bounds x="140" y="101.5" width="36" height="36" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="146.4" y="147.5" width="23.2" height="14" />
+          <dc:Bounds x="145.5" y="147.5" width="25" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="t1_di" bpmnElement="t1">
@@ -260,12 +260,12 @@
       <bpmndi:BPMNShape id="e_di" bpmnElement="e">
         <dc:Bounds x="4036" y="825.5" width="36" height="36" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="4041.2" y="871.5" width="25.7" height="14" />
+          <dc:Bounds x="4040.5" y="871.5" width="27" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="f0_di" bpmnElement="f0">
-        <di:waypoint x="176" y="119.5" />
-        <di:waypoint x="256" y="119.5" />
+        <di:waypoint x="176" y="120" />
+        <di:waypoint x="256" y="120" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
         <di:waypoint x="356" y="120" />
@@ -284,12 +284,8 @@
         <di:waypoint x="976" y="120" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
-        <di:waypoint x="1076" y="120" />
-        <di:waypoint x="1106" y="120" />
-        <di:waypoint x="1106" y="210" />
-        <di:waypoint x="946" y="210" />
-        <di:waypoint x="946" y="301" />
-        <di:waypoint x="976" y="301" />
+        <di:waypoint x="1026" y="160" />
+        <di:waypoint x="1026" y="261" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
         <di:waypoint x="1076" y="301" />
@@ -312,12 +308,8 @@
         <di:waypoint x="1876" y="301" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f11_di" bpmnElement="f11">
-        <di:waypoint x="1976" y="301" />
-        <di:waypoint x="2006" y="301" />
-        <di:waypoint x="2006" y="391" />
-        <di:waypoint x="1846" y="391" />
-        <di:waypoint x="1846" y="482" />
-        <di:waypoint x="1876" y="482" />
+        <di:waypoint x="1926" y="341" />
+        <di:waypoint x="1926" y="442" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f12_di" bpmnElement="f12">
         <di:waypoint x="1976" y="482" />
@@ -340,12 +332,8 @@
         <di:waypoint x="2776" y="482" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f17_di" bpmnElement="f17">
-        <di:waypoint x="2876" y="482" />
-        <di:waypoint x="2906" y="482" />
-        <di:waypoint x="2906" y="572" />
-        <di:waypoint x="2746" y="572" />
-        <di:waypoint x="2746" y="663" />
-        <di:waypoint x="2776" y="663" />
+        <di:waypoint x="2826" y="522" />
+        <di:waypoint x="2826" y="623" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f18_di" bpmnElement="f18">
         <di:waypoint x="2876" y="663" />
@@ -368,20 +356,16 @@
         <di:waypoint x="3676" y="663" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f23_di" bpmnElement="f23">
-        <di:waypoint x="3776" y="663" />
-        <di:waypoint x="3806" y="663" />
-        <di:waypoint x="3806" y="753" />
-        <di:waypoint x="3646" y="753" />
-        <di:waypoint x="3646" y="844" />
-        <di:waypoint x="3676" y="844" />
+        <di:waypoint x="3726" y="703" />
+        <di:waypoint x="3726" y="804" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f24_di" bpmnElement="f24">
         <di:waypoint x="3776" y="844" />
         <di:waypoint x="3856" y="844" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f25_di" bpmnElement="f25">
-        <di:waypoint x="3956" y="843.5" />
-        <di:waypoint x="4036" y="843.5" />
+        <di:waypoint x="3956" y="844" />
+        <di:waypoint x="4036" y="844" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

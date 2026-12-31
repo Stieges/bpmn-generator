@@ -1,0 +1,7 @@
+{
+  "language": "de",
+  "version": "1.0",
+  "add": {
+    "bibliothekVerben": ["vormerken", "ausleihen", "zurückgeben", "verlängern", "prüfen", "benachrichtigen"]
+  }
+}

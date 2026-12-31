@@ -18,7 +18,9 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { validateDecisionCoreSchema } from './schema-gate.js';
-import { runDmnRules, loadRuleProfile } from './rules.js';
+import { runDmnRules } from './rules.js';
+import { profileOrRuleSet, ruleSetOptions, ruleSetFromFlags, fingerprintPart, warnHints, RuleSetRejectedError } from '../shared/rule-sets.js';
+import { resolvedSetOf } from '../shared/rule-profile.js';
 import { decisionCoreToElk, runDmnElkLayout } from './layout.js';
 import { buildDmnDiagrams } from './coordinates.js';
 import { checkDmnDiagramIntegrity } from './di-check.js';
@@ -28,6 +30,7 @@ import { layoutDecisionTables } from './table.js';
 import { generateTablesSvg } from './table-svg.js';
 import { generateTablesHtml } from './table-html.js';
 import { generateDmnMarkdown } from './doc.js';
+import { splitArgs, wantsHelp, unknownFlag, unknownFlagMessage, UNKNOWN_FLAG_EXIT, RULE_SET_FLAGS } from '../shared/cli-flags.js';
 import { isMainModule } from '../shared/entry-point.js';
 
 /**
@@ -35,7 +38,12 @@ import { isMainModule } from '../shared/entry-point.js';
  * @param {object} [opts={}]
  * @param {string} [opts.mode='semantic'] - 'semantic' (default) or 'best-practice'
  * @param {string|object} [opts.ruleProfile] - base rule profile (path or object)
- * @param {object} [opts.config] - thresholds override, defaults to CFG.dmn inside runDmnRules
+ * @param {string|object} [opts.rules] - a rule set instead of a profile (name, path, object, or what
+ *   `resolveRuleSet` returned), as runPipeline takes it: resolved before any work, together with `ruleProfile`
+ *   an error. Its hints go to stderr, its fingerprint is `validation.rulesFingerprint` (the last key)
+ * @param {string[]} [opts.rulesDirs] - folders searched for a rule set name
+ * @param {'library'|'mcp'|'http'} [opts.rulesChannel='library'] - who hands the set over
+ * @param {object} [opts.config] - thresholds override; runDmnRules has the defaults
  * @param {boolean} [opts.doc=false] - also produce the documentation views: `markdown` (doc.js),
  *   `tablesSvg` (table-svg.js) and `tablesHtml` (table-html.js), all three translating ONE table
  *   layout (table.js layoutDecisionTables)
@@ -49,20 +57,23 @@ import { isMainModule } from '../shared/entry-point.js';
 export async function runDmnPipeline(dc, opts = {}) {
   const input = JSON.parse(JSON.stringify(dc)); // deep clone — callers' objects are never mutated
   const mode = opts.mode ?? 'semantic';
+  const givenSet = opts.rules == null && !resolvedSetOf(opts.ruleProfile) ? null
+    : profileOrRuleSet(opts.ruleProfile ?? null, ruleSetOptions(opts));
+  if (givenSet) warnHints(resolvedSetOf(givenSet).hints);
+  const verdict = (validation) => ({ ...validation, ...fingerprintPart(givenSet) });
 
   const schemaCheck = validateDecisionCoreSchema(input);
   if (!schemaCheck.valid) {
     const errors = schemaCheck.errors.map((e) => `[schema] ${e.path} ${e.message}`);
     return { xml: null, svg: null, diagrams: null, diagnostics: null,
-      validation: { errors, warnings: [], infos: [], xmlWarnings: [], mode } };
+      validation: verdict({ errors, warnings: [], infos: [], xmlWarnings: [], mode }) };
   }
 
-  let ruleProfile = opts.ruleProfile ?? null;
-  if (typeof ruleProfile === 'string') ruleProfile = loadRuleProfile(ruleProfile);
+  const ruleProfile = givenSet ?? profileOrRuleSet(opts.ruleProfile ?? null);
   const { errors, warnings, infos } = runDmnRules(input, { profile: ruleProfile, mode, config: opts.config });
   if (errors.length) {
     return { xml: null, svg: null, diagrams: null, diagnostics: null,
-      validation: { errors, warnings, infos, xmlWarnings: [], mode } };
+      validation: verdict({ errors, warnings, infos, xmlWarnings: [], mode }) };
   }
 
   const elkGraph = decisionCoreToElk(input);
@@ -82,7 +93,7 @@ export async function runDmnPipeline(dc, opts = {}) {
     // point because the corresponding rule was disabled in the profile).
     return {
       xml: null, svg: null, diagrams, diagnostics,
-      validation: { errors: [`[serialisation] ${err.message}`], warnings, infos, xmlWarnings: [], mode },
+      validation: verdict({ errors: [`[serialisation] ${err.message}`], warnings, infos, xmlWarnings: [], mode }),
     };
   }
 
@@ -98,7 +109,7 @@ export async function runDmnPipeline(dc, opts = {}) {
 
   return {
     xml, svg, ...views, diagrams, diagnostics,
-    validation: { errors: [], warnings, infos, xmlWarnings: roundTrip.warnings, mode },
+    validation: verdict({ errors: [], warnings, infos, xmlWarnings: roundTrip.warnings, mode }),
   };
 }
 
@@ -106,10 +117,25 @@ export async function runDmnPipeline(dc, opts = {}) {
 // CLI ENTRY POINT
 // ═══════════════════════════════════════════════════════════════════════
 
+const USAGE = 'Usage: node pipeline.js <input.json | -> [output-basename] [--strict] [--best-practice | --mode=best-practice] [--doc] [--rules=<name|path/to/set.json>] [--rules-dir=<dir>]... [--message-language=<tag>] [-h | --help]';
+// --message-language= is taken so that both CLIs read the same flags; no rule on DMN has templates yet.
+const KNOWN_FLAGS = ['--strict', '--best-practice', '--mode=best-practice', '--doc', '--help'];
+
 async function main() {
   const args = process.argv.slice(2);
-  const flags = args.filter((a) => a.startsWith('--'));
-  const positional = args.filter((a) => !a.startsWith('--'));
+  if (wantsHelp(args)) {
+    process.stdout.write(`${USAGE}\n`);
+    return;
+  }
+  const badFlag = unknownFlag(args, { known: KNOWN_FLAGS, prefixes: RULE_SET_FLAGS });
+  if (badFlag) {
+    console.error(`✗ ${unknownFlagMessage(badFlag, [...KNOWN_FLAGS, ...RULE_SET_FLAGS])}\n${USAGE}`);
+    process.exit(UNKNOWN_FLAG_EXIT);
+  }
+  // A bare `--` ends the options: every token after it is a file name.
+  const { args: optionArgs, files } = splitArgs(args);
+  const flags = optionArgs.filter((a) => a.startsWith('--'));
+  const positional = [...optionArgs.filter((a) => !a.startsWith('--')), ...files];
   const inputArg = positional[0];
   const outputBase = positional[1] || 'output';
   const strict = flags.includes('--strict');
@@ -117,7 +143,16 @@ async function main() {
   const doc = flags.includes('--doc');
 
   if (!inputArg) {
-    console.error('Usage: node pipeline.js <input.json | -> [output-basename] [--strict] [--best-practice] [--doc]');
+    console.error(USAGE);
+    process.exit(1);
+  }
+
+  let ruleSet;
+  try {
+    ruleSet = ruleSetFromFlags(flags);
+  } catch (e) {
+    if (!(e instanceof RuleSetRejectedError)) throw e;
+    console.error(`✗ ${e.message}`);
     process.exit(1);
   }
 
@@ -136,7 +171,7 @@ async function main() {
     console.error(`✗ ${e.message}`);
     process.exit(1);
   }
-  const result = await runDmnPipeline(parsedInput, { mode: bestPractice ? 'best-practice' : 'semantic', doc });
+  const result = await runDmnPipeline(parsedInput, { mode: bestPractice ? 'best-practice' : 'semantic', doc, ...ruleSet });
 
   if (result.validation.warnings.length) {
     console.warn('\n⚠ Warnings:');

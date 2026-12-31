@@ -30,6 +30,7 @@
     "reason": "bg:reason",
     "element": "bg:element",
     "eventDefinition": "bg:eventDefinition",
+    "plain": "bg:plain",
     "groups": {
       "@id": "bg:markerGroup",
       "@container": "@set"
@@ -56,7 +57,7 @@
     {
       "@id": "https://stieges.github.io/bpmn-generator/ontology",
       "@type": "owl:Ontology",
-      "version": "1.2",
+      "version": "1.4",
       "label": "bpmn-generator vocabulary and rule catalog"
     },
     {
@@ -710,6 +711,18 @@
       "groups": []
     },
     {
+      "@id": "bg:marker-none",
+      "@type": "bg:EventMarker",
+      "name": "none",
+      "label": "None",
+      "status": "supported",
+      "plain": true,
+      "seeAlso": [
+        "omg:Event"
+      ],
+      "groups": []
+    },
+    {
       "@id": "bg:definition-error",
       "@type": "bg:DefinitionKind",
       "name": "error",
@@ -788,6 +801,12 @@
       "element": "Process"
     },
     {
+      "@id": "bg:field-Process-language",
+      "@type": "rdf:Property",
+      "name": "language",
+      "element": "Process"
+    },
+    {
       "@id": "bg:field-Collaboration-schemaVersion",
       "@type": "rdf:Property",
       "name": "$schemaVersion",
@@ -821,6 +840,12 @@
       "@id": "bg:field-Collaboration-definitions",
       "@type": "rdf:Property",
       "name": "definitions",
+      "element": "Collaboration"
+    },
+    {
+      "@id": "bg:field-Collaboration-language",
+      "@type": "rdf:Property",
+      "name": "language",
       "element": "Collaboration"
     },
     {
@@ -1090,6 +1115,15 @@
       "element": "Node",
       "domain": [
         "bg:Task"
+      ]
+    },
+    {
+      "@id": "bg:field-Node-control",
+      "@type": "rdf:Property",
+      "name": "control",
+      "element": "Node",
+      "domain": [
+        "bg:Activity"
       ]
     },
     {
@@ -1674,6 +1708,17 @@
       ]
     },
     {
+      "@id": "bg:layer-BPMN-controls",
+      "@type": "bg:Layer",
+      "name": "controls",
+      "label": "Controls",
+      "kind": "specific",
+      "notation": [
+        "bg:notation-BPMN"
+      ],
+      "set": "controls"
+    },
+    {
       "@id": "bg:rule-S01",
       "@type": "bg:Rule",
       "name": "S01",
@@ -1946,7 +1991,7 @@
         "bg:notation-BPMN"
       ],
       "layer": "bg:layer-BPMN-style",
-      "defaultSeverity": "bg:severity-OFF",
+      "defaultSeverity": "bg:severity-WARNING",
       "runsIn": "main"
     },
     {
@@ -1958,7 +2003,7 @@
         "bg:notation-BPMN"
       ],
       "layer": "bg:layer-BPMN-style",
-      "defaultSeverity": "bg:severity-OFF",
+      "defaultSeverity": "bg:severity-WARNING",
       "runsIn": "main"
     },
     {
@@ -2009,7 +2054,7 @@
       "defaultSeverity": "bg:severity-WARNING",
       "runsIn": "main"
     },
-{
+    {
       "@id": "bg:rule-M12",
       "@type": "bg:Rule",
       "name": "M12",
@@ -2021,7 +2066,7 @@
       "defaultSeverity": "bg:severity-WARNING",
       "runsIn": "main"
     },
-{
+    {
       "@id": "bg:rule-M13",
       "@type": "bg:Rule",
       "name": "M13",
@@ -2356,6 +2401,19 @@
       "layer": "bg:layer-DMN-best_practice",
       "defaultSeverity": "bg:severity-WARNING",
       "runsIn": "main"
+    },
+    {
+      "@id": "bg:rule-K01",
+      "@type": "bg:Rule",
+      "name": "K01",
+      "kind": "specific",
+      "notation": [
+        "bg:notation-BPMN"
+      ],
+      "layer": "bg:layer-BPMN-controls",
+      "defaultSeverity": "bg:severity-WARNING",
+      "runsIn": "main",
+      "set": "controls"
     },
     {
       "@id": "bg:rule-SC01",

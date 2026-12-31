@@ -1,0 +1,42 @@
+{
+  "id": "O02",
+  "title": {
+    "de": "Reihenfolge der K.-o.-Prüfungen",
+    "en": "Knock-out ordering"
+  },
+  "category": "domain",
+  "notation": "BPMN",
+  "layer": "optimization",
+  "runsIn": "main",
+  "severity": "ADVISORY",
+  "check": {
+    "impl": "O02"
+  },
+  "description": {
+    "de": "Schlägt vor, Prüfungen, die den Fall beenden können, nach Aufwand und Wahrscheinlichkeit zu ordnen. Der Hinweis erscheint, wenn ein Prozess mindestens 2 exklusive Gateways (Parameter `minKnockoutChain`) hat, bei denen ein Zweig direkt oder über eine einzelne Aufgabe zu einem Ausnahme-Ende führt und ein anderer weiterläuft. Ob die Gateways aufeinander folgen, prüft die Regel nicht. Betrachtet wird die oberste Ebene.",
+    "en": "Suggests ordering checks that can end the case by effort and probability. The advice appears when a process has at least 2 exclusive gateways (parameter `minKnockoutChain`) where one branch leads to an exception end, directly or through a single task, and another continues. The rule does not check whether the gateways follow each other. It looks at the top level."
+  },
+  "params": {
+    "minKnockoutChain": {
+      "type": "integer",
+      "default": 2,
+      "min": 0,
+      "description": {
+        "de": "Zahl der K.-o.-Prüfungen, ab der der Hinweis erscheint",
+        "en": "Number of knock-out checks from which the advice appears"
+      }
+    }
+  },
+  "source": [
+    {
+      "ref": {
+        "reijers": "knock-out"
+      }
+    }
+  ],
+  "advisory": {
+    "tradeoff": {
+      "cost": "−"
+    }
+  }
+}
