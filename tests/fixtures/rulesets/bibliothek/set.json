@@ -1,0 +1,8 @@
+{
+  "set": "bibliothek",
+  "idPrefix": "BIB",
+  "title": { "de": "Konventionen der Bibliothek", "en": "Conventions of the library" },
+  "version": "1.0",
+  "languages": ["de"],
+  "rules": ["rules/BIB-W01.json", "rules/BIB-S01.json"]
+}

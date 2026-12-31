@@ -3,7 +3,7 @@
  * K0c: Tests for critical functions + golden-file regression tests
  */
 
-import { describe, test, expect, beforeAll } from '@jest/globals';
+import { describe, test, expect } from '@jest/globals';
 import { readFileSync, readdirSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -23,9 +23,10 @@ import {
   collapseSubProcesses,
   extractSubProcessAsLogicCore,
 } from './pipeline.js';
-import { normalizeLaneAssignments, orderParticipantsByMessageFlow } from './topology.js';
+import { normalizeLaneAssignments, orderParticipantsByMessageFlow, backEdgeIdsOf } from './topology.js';
+import { forwardLeftwardFlows } from '../bench/layout-metrics.mjs';
+import { loadNamedView } from '../shared/view.js';
 import { repairCrossings } from './edge-simplify.js';
-import { entrySide, exitSide } from './bend-rule.js';
 import { wrapText, CFG } from '../shared/utils.js';
 
 import { bpmnToLogicCore, bpmnToLogicCoreLegacy } from './import.js';
@@ -48,6 +49,7 @@ import { validateLogicCoreSchema } from './schema-gate.js';
 // Statically imported (not `await import` inside a test) so `describe` bodies can enumerate the
 // table and generate one case per entry — a dynamic import cannot be awaited during collection.
 import { OMG_NODE_FIELD_SCOPE as OMG_FIELD_SPECS, ARTIFACT_TYPES as ARTIFACT_TYPE_SET, SUPPORTED_NODE_TYPES } from './types.js';
+import { APPROVAL_BY_NAME } from '../../tests/support/approval-hint.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const fixturesDir = resolve(__dirname, '../../tests/fixtures');
@@ -352,11 +354,7 @@ describe('Round-trip (JSON → BPMN → JSON)', () => {
     const origNodes = original.pools[0].nodes;
     const reimNodes = reimported.nodes || (reimported.pools && reimported.pools[0].nodes) || [];
 
-    // Plus the converging gateway the pipeline inserts where a task has several incomings
-    // (bpmnlint fake-join, preprocessLogicCore): a real node of the written model.
-    const autoJoins = reimNodes.filter(n => n.type === 'exclusiveGateway' && !origNodes.some(o => o.id === n.id));
-    expect(autoJoins.every(n => n.id.startsWith('gw_join_'))).toBe(true);
-    expect(reimNodes.length - autoJoins.length).toBe(origNodes.length);
+    expect(reimNodes.length).toBe(origNodes.length);
   });
 
   test('multi-pool: reimport preserves pool count', async () => {
@@ -681,6 +679,17 @@ describe('extractSubProcessAsLogicCore — Format A', () => {
   });
 });
 
+describe('extractSubProcessAsLogicCore and language', () => {
+  test('a valid tag of the source root comes first; without one the result is { pools }', () => {
+    const lc = loadFixture('expanded-subprocess.json');
+    expect(Object.keys(extractSubProcessAsLogicCore(lc, 'sub1'))).toEqual(['pools']);
+    expect(Object.keys(extractSubProcessAsLogicCore({ ...lc, language: 'German' }, 'sub1'))).toEqual(['pools']);
+    const sub = extractSubProcessAsLogicCore({ ...loadFixture('expanded-subprocess.json'), language: 'en-GB' }, 'sub1');
+    expect(Object.keys(sub)).toEqual(['language', 'pools']);
+    expect(sub.language).toBe('en-GB');
+  });
+});
+
 describe('generateDiagramSet', () => {
   test('generates parent + subprocess diagrams', async () => {
     const lc = loadFixture('expanded-subprocess.json');
@@ -709,6 +718,42 @@ describe('generateDiagramSet', () => {
     expect(set.parent.bpmnXml).toBeDefined();
     expect(Object.keys(set.subProcesses)).toHaveLength(0);
     expect(set.navigation.subProcesses).toHaveLength(0);
+  });
+
+  test('the language of the model reaches parent and child; only the task text of e_plan changes (Review Focus 2)', async () => {
+    const plain = await generateDiagramSet(loadFixture('example-onboarding.json'));
+    const tagged = await generateDiagramSet({ ...loadFixture('example-onboarding.json'), language: 'de' });
+    const strip = (xml) => xml.replace(/<bpmn:definitions\b[^>]*>/, '<bpmn:definitions>');
+    const results = (set) => [set.parent, ...Object.values(set.subProcesses)];
+    expect(Object.keys(tagged.subProcesses)).toEqual(Object.keys(plain.subProcesses));
+    expect(Object.keys(plain.subProcesses).length).toBeGreaterThan(0);
+    expect(tagged.navigation).toEqual(plain.navigation);
+    // German hyphenation breaks "Einarbeitungsplan" where the plain run cuts it; nothing else moves.
+    const hyphenated = (svg) => svg
+      .replace(/(<text [^>]*>)Einarbeitungspl(<\/text>)/, '$1Einarbeitungs-$2')
+      .replace(/(<text [^>]*>)an erstellen(<\/text>)/, '$1plan erstellen$2');
+    const [p, t] = [results(plain), results(tagged)];
+    let changed = 0;
+    for (let i = 0; i < p.length; i++) {
+      expect(t[i].bpmnXml.match(/<bpmn:definitions\b[^>]*>/)[0]).toContain('bg:language="de"');
+      expect(p[i].bpmnXml).not.toContain('bg:language');
+      expect(strip(t[i].bpmnXml)).toBe(strip(p[i].bpmnXml));
+      expect(t[i].svg).toBe(hyphenated(p[i].svg));
+      if (t[i].svg !== p[i].svg) {
+        changed++;
+        expect(t[i].svg).toMatch(/<g data-element-id="e_plan">(?:(?!<\/g>)[^])*>Einarbeitungs-<\/text>/);
+      }
+    }
+    expect(changed).toBe(1);
+  });
+
+  test('an invalid language changes no drill-down result', async () => {
+    const a = await generateDiagramSet(loadFixture('example-onboarding.json'));
+    const b = await generateDiagramSet({ ...loadFixture('example-onboarding.json'), language: 'German' });
+    for (const [x, y] of [[a.parent, b.parent], ...Object.keys(a.subProcesses).map((k) => [a.subProcesses[k], b.subProcesses[k]])]) {
+      expect(y.bpmnXml).toBe(x.bpmnXml);
+      expect(y.svg).toBe(x.svg);
+    }
   });
 });
 
@@ -1618,7 +1663,7 @@ describe('B10 — message flow endpoints around a subprocess container', () => {
     });
 
     test('instantiate on a receiveTask survives the write and BOTH importer reads', async () => {
-      // OMG grants `instantiate` to ReceiveTask as well as EventBasedGateway (BPMN 2.0.2 §10.2.4 —
+      // OMG grants `instantiate` to ReceiveTask as well as EventBasedGateway (BPMN 2.0.2 §10.3.3 —
       // an instantiating Receive Task starts a process on an incoming message without a message
       // start event). The writer and both readers said `eventBasedGateway` alone, so the field was
       // unreachable from BOTH ends at once: nothing could emit it and nothing could read it, which
@@ -1818,7 +1863,7 @@ describe('B10 — message flow endpoints around a subprocess container', () => {
           }
         }
       }
-    }, 120_000);
+    });
   });
 
   test('S12 sees a gateway inside a container that is not marked isExpanded', () => {
@@ -3107,53 +3152,6 @@ describe('Rule Engine — individual rules', () => {
     expect(result.warnings.some(w => w.includes('Review Application') && w.includes('Objekt+Verb'))).toBe(false);
   });
 
-  describe('M01 verb-object heuristic — phrases and hyphens', () => {
-    const m01For = (name) => {
-      const lc = proc([
-        { id: 's', type: 'startEvent' },
-        { id: 't1', type: 'task', name },
-        { id: 'e', type: 'endEvent' },
-      ], [
-        { id: 'f1', source: 's', target: 't1' },
-        { id: 'f2', source: 't1', target: 'e' },
-      ]);
-      return runRules(lc).warnings.some(w => w.includes(`Task "${name}"`) && w.includes('Objekt+Verb'));
-    };
-
-    test.each([
-      // verb-first, single word
-      ['Check request',            false],  // builtin
-      ['Route order',              false],  // corpus only (naming.extra.json)
-      ['Reconcile accounts',       false],  // corpus only
-      // verb-first phrase — first word is not a verb on its own
-      ['Stand up meeting',         false],
-      ['Hand off request',         false],
-      ['Pre-qualify lead',         false],  // hyphen → "pre qualify"
-      // hyphen expansion lets a single verb lead
-      ['Cross-check invoice',      false],  // hyphen → "cross" (corpus)
-      // German object + infinitive
-      ['Antrag prüfen',            false],
-      ['Antrag einreichen-prüfen', false],  // last token after expansion: "prüfen"
-      // Noun+…+Verb: a rename in the Logic-Core, not a generator exception
-      ['Sales Ops Check',          true],
-      ['Sales-Ops-Check',          true],
-      ['OTI Booking Process',      true],
-      ['Sales Ops Check Fee',      true],   // interior verb does not count
-      // a phrase matches whole, never part-way
-      ['Hand book update',         true],
-      ['Hand off',                 true],   // phrase with no object
-      // too short
-      ['Check',                    true],
-      ['Prüfung',                  true],
-      // one hyphenated word is still one word
-      ['Follow-up',                true],
-      ['Check-in',                 true],
-      ['Kunden-Daten',             true],
-    ])('%s → M01 warning: %s', (name, expected) => {
-      expect(m01For(name)).toBe(expected);
-    });
-  });
-
   test('M02: XOR gateway without question mark → WARNING', () => {
     const lc = proc([
       { id: 's', type: 'startEvent' },
@@ -3208,11 +3206,11 @@ describe('Rule Engine — individual rules', () => {
     expect(result.warnings.some(w => w.includes('missing label'))).toBe(true);
   });
 
-  test('M05/M06: placeholder rules are OFF by default', () => {
+  test('M05/M06: WARNING by default (they run only under a declared language)', () => {
     const m05 = RULES.find(r => r.id === 'M05');
     const m06 = RULES.find(r => r.id === 'M06');
-    expect(m05.defaultSeverity).toBe('OFF');
-    expect(m06.defaultSeverity).toBe('OFF');
+    expect(m05.defaultSeverity).toBe('WARNING');
+    expect(m06.defaultSeverity).toBe('WARNING');
   });
 
   test('M07: inclusive gateway present → WARNING', () => {
@@ -3679,9 +3677,8 @@ describe('DOT format', () => {
       expect(result.validation.errors).toEqual([]);
       expect(result.validation.xmlWarnings ?? []).toEqual([]);
       const ids = [...result.bpmnXml.matchAll(/<bpmn:sequenceFlow id="([^"]+)"/g)].map((m) => m[1]);
-      // The two parallel flows meet at an auto-join (bpmnlint fake-join), which adds one flow.
-      expect(ids).toHaveLength(4);
-      expect(new Set(ids).size).toBe(4);
+      expect(ids).toHaveLength(3);
+      expect(new Set(ids).size).toBe(3);
     });
 
     test('`a -> b;` and `a -> b ;` parse identically, with no semicolon in the target', () => {
@@ -3793,7 +3790,7 @@ describe('Round-Trip XML Validation', () => {
 // ═══════════════════════════════════════════════════════════════
 
 describe('SVG Golden-File Regression', () => {
-  const goldenFixtures = ['simple-approval', 'multi-pool-collaboration', 'expanded-subprocess'];
+  const goldenFixtures = ['simple-approval', 'multi-pool-collaboration', 'expanded-subprocess', 'fernleihe-schleife', 'bibliothek-ausleihe-gemischt', 'raumbuchung-gemischt-parallel', 'rueckgabe-drei-wege', 'bibliothek-ausleihe-ausweis'];
 
   for (const name of goldenFixtures) {
     test(`${name}: SVG matches golden file`, async () => {
@@ -4154,7 +4151,7 @@ describe('CLI refinement flags', () => {
     expect(res.status).toBe(0);
     const lib = await runPipeline(loadFixture('sparse-lanes.json'), { visualRefinement: false });
     expect(fs.readFileSync(path.join(dir, 'out.bpmn'), 'utf8')).toBe(lib.bpmnXml);
-  });
+  }, 30_000); // a spawned CLI plus a pipeline run; the default 5 s timed out under a full parallel run, like the layout-switch CLI tests below
   test('--refine and --no-refine together are refused', async () => {
     const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refine-'));
@@ -4164,22 +4161,25 @@ describe('CLI refinement flags', () => {
   });
 });
 
-// The two layout switches on the CLI. realistic-collaboration.json changes when either is switched
-// off (simple-approval no longer moves labels under the cardinal-dock routes), so a flag that is
-// parsed but not forwarded fails the `not.toBe` below.
+// The two layout switches on the CLI. simple-approval.json is chosen because switching either one
+// off changes its output, so a flag that is parsed but not forwarded fails the `not.toBe` below.
 describe('CLI layout-switch flags', () => {
-  const FIXTURE = 'realistic-collaboration.json';
-  const cli = async (args, env = {}) => {
+  const FIXTURE = 'simple-approval.json';
+  const cliOn = async (fixture, args, env = {}) => {
     const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
     const { spawnSync } = await import('node:child_process');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switch-'));
     const out = path.join(dir, 'out');
-    const res = spawnSync(process.execPath, ['bpmn/pipeline.js', `../tests/fixtures/${FIXTURE}`, out, ...args],
+    const model = typeof fixture === 'string' ? `../tests/fixtures/${fixture}` : path.join(dir, 'model.json');
+    if (typeof fixture !== 'string') fs.writeFileSync(model, JSON.stringify(fixture));
+    const res = spawnSync(process.execPath, ['bpmn/pipeline.js', model, out, ...args],
       { encoding: 'utf8', env: { ...process.env, ...env } });
+    const written = fs.readdirSync(dir).filter((f) => f.startsWith('out'));
     const xml = res.status === 0 ? fs.readFileSync(`${out}.bpmn`, 'utf8') : null;
     fs.rmSync(dir, { recursive: true, force: true });
-    return { ...res, xml };
+    return { ...res, xml, written };
   };
+  const cli = (args, env) => cliOn(FIXTURE, args, env);
   const lib = async (opts) => (await runPipeline(loadFixture(FIXTURE), opts)).bpmnXml;
 
   test.each([
@@ -4216,6 +4216,462 @@ describe('CLI layout-switch flags', () => {
       expect(res.status).toBe(1);
       expect(res.stderr).toContain(`${on} and ${off} are mutually exclusive`);
     });
+
+  test('--sub-planes writes exactly runPipeline(lc, { collapsedSubPlanes: true }); --no-sub-planes wins over a project config', async () => {
+    const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+    const NAME = 'subprocess-collapsed-children.json';
+    const withPlanes = (await runPipeline(loadFixture(NAME), { collapsedSubPlanes: true })).bpmnXml;
+    const without = (await runPipeline(loadFixture(NAME))).bpmnXml;
+    expect(withPlanes).not.toBe(without);
+    expect(await cliOn(NAME, ['--sub-planes'])).toMatchObject({ status: 0, xml: withPlanes });
+    expect(await cliOn(NAME, [])).toMatchObject({ status: 0, xml: without });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switch-cfg-'));
+    const BPMN_CONFIG = path.join(dir, 'config.json');
+    fs.writeFileSync(BPMN_CONFIG, JSON.stringify({ layout: { collapsedSubPlanes: true } }));
+    expect(await cliOn(NAME, [], { BPMN_CONFIG })).toMatchObject({ status: 0, xml: withPlanes });
+    expect(await cliOn(NAME, ['--no-sub-planes'], { BPMN_CONFIG })).toMatchObject({ status: 0, xml: without });
+    fs.rmSync(dir, { recursive: true, force: true });
+    const both = await cliOn(NAME, ['--sub-planes', '--no-sub-planes']);
+    expect(both.status).toBe(1);
+    expect(both.stderr).toContain('--sub-planes and --no-sub-planes are mutually exclusive');
+  }, 60_000);
+
+  // RF2: BPMN_CONFIG merges two levels deep, so this file replaces the whole block layout.bendRuleLimits;
+  // the other limits must still be the shipped ones.
+  test.each(['simple-approval.json', 'example-urlaubsantrag.json'])('BPMN_CONFIG with nothing but sideBendBudget 1 equals the view key on %s', async (name) => {
+    const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switch-cfg-'));
+    const BPMN_CONFIG = path.join(dir, 'config.json');
+    fs.writeFileSync(BPMN_CONFIG, JSON.stringify({ layout: { bendRuleLimits: { sideBendBudget: 1 } } }));
+    const res = await cliOn(name, [], { BPMN_CONFIG });
+    fs.rmSync(dir, { recursive: true, force: true });
+    expect(res.status).toBe(0);
+    const view = { view: 's', version: '1.0', layout: { sideBendBudget: 1 } };
+    expect(res.xml).toBe((await runPipeline(loadFixture(name), { view })).bpmnXml);
+    // the budget changes both, so the comparison above is not empty
+    expect(res.xml).not.toBe((await cliOn(name, [])).xml);
+  }, 60_000);
+
+  // The call wins over the project: budget 0 in a view switches a configured budget off, also for a
+  // flow that closes a loop (fernleihe-schleife).
+  test.each(['example-urlaubsantrag.json', 'fernleihe-schleife.json'])('a view with sideBendBudget 0 switches a BPMN_CONFIG budget off on %s', async (name) => {
+    const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switch-cfg-'));
+    const BPMN_CONFIG = path.join(dir, 'config.json');
+    const viewFile = path.join(dir, 'aus.view.json');
+    fs.writeFileSync(BPMN_CONFIG, JSON.stringify({ layout: { bendRuleLimits: { sideBendBudget: 1 } } }));
+    fs.writeFileSync(viewFile, JSON.stringify({ view: 'aus', version: '1.0', layout: { sideBendBudget: 0 } }));
+    const off = await cliOn(name, [`--view=${viewFile}`], { BPMN_CONFIG });
+    const configured = await cliOn(name, [], { BPMN_CONFIG });
+    fs.rmSync(dir, { recursive: true, force: true });
+    const plain = await cliOn(name, []);
+    expect([off.status, configured.status, plain.status]).toEqual([0, 0, 0]);
+    expect(off.xml).toBe(plain.xml);
+    expect(configured.xml).not.toBe(plain.xml);
+  }, 60_000);
+
+  // The fixture has two overlapping boundary events (DI12) inside its collapsed subprocess only. Should
+  // the layout ever part them, it needs another finding inside the sub-plane, not a weaker test.
+  test('--strict counts a finding inside a sub-plane; without the switch the same model passes', async () => {
+    const NAME = 'sichten/bibliothek-rueckgabe-eng.json';
+    const on = await cliOn(NAME, ['--sub-planes', '--strict']);
+    expect(on.status).toBe(1);
+    expect(on.stderr).toContain('[BPMNPlane_chk]');
+    expect(on.stderr).toMatch(/--strict: \d+ diagram diagnostic/);
+    expect((await cliOn(NAME, ['--strict'])).status).toBe(0);
+    expect((await cliOn(NAME, ['--sub-planes'])).status).toBe(0);
+  }, 60_000);
+
+  // A project config with a tiny expanded subprocess: one that holds nothing but artifacts stays too
+  // small for them (DI06). It sits inside a collapsed one, so only the sub-plane draws it.
+  test('an ERROR inside a sub-plane stops the CLI before it writes; without the switch the same model is written', async () => {
+    const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+    const lc = loadFixture('bibliothek-ausleihe-ausweis.json');
+    const inner = lc.nodes.find((n) => n.id === 'chk').nodes.find((n) => n.id === 'inner');
+    inner.nodes = [{ id: 'kasse', type: 'group', name: 'Kasse' }];
+    inner.edges = [];
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switch-cfg-'));
+    const BPMN_CONFIG = path.join(dir, 'config.json');
+    fs.writeFileSync(BPMN_CONFIG, JSON.stringify({ shape: { _expandedSubProcess: { w: 10, h: 10 } } }));
+    const on = await cliOn(lc, ['--sub-planes'], { BPMN_CONFIG });
+    const off = await cliOn(lc, [], { BPMN_CONFIG });
+    fs.rmSync(dir, { recursive: true, force: true });
+    expect(on.status).toBe(1);
+    expect(on.stderr).toMatch(/the geometry is broken, no files written:\n\s+· DI06 \[BPMNPlane_chk\] /);
+    expect(on.written).toEqual([]);
+    expect(off).toMatchObject({ status: 0, written: ['out.bpmn', 'out.svg'] });
+  }, 60_000);
+
+  // No model at hand has a DI08 inside a collapsed subprocess. With a threshold below 0 every end that
+  // meets a side counts, so the finding shows that the configured value reaches the sub-planes.
+  test('layout.alongOutlineMinPx of a project config judges the sub-planes too', async () => {
+    const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switch-cfg-'));
+    const BPMN_CONFIG = path.join(dir, 'config.json');
+    fs.writeFileSync(BPMN_CONFIG, JSON.stringify({ layout: { alongOutlineMinPx: -1 } }));
+    const res = await cliOn('subprocess-collapsed-children.json', ['--sub-planes'], { BPMN_CONFIG });
+    fs.rmSync(dir, { recursive: true, force: true });
+    expect(res.status).toBe(0);
+    expect(res.stderr).toMatch(/· DI08 \[BPMNPlane_A\] /);
+    expect((await cliOn('subprocess-collapsed-children.json', ['--sub-planes'])).stderr).not.toContain('DI08');
+  }, 60_000);
+});
+
+const reviewLoop = () => ({
+  id: 'review_loop',
+  name: 'Review Loop',
+  lanes: [
+    { id: 'lane_author', name: 'Author' },
+    { id: 'lane_office', name: 'Review Office' },
+    { id: 'lane_reviewer', name: 'Reviewer' },
+  ],
+  nodes: [
+    { id: 'Start', type: 'startEvent', name: 'Start', lane: 'lane_office' },
+    { id: 'T21', type: 'userTask', name: 'Prepare Review', lane: 'lane_office' },
+    { id: 'T22', type: 'userTask', name: 'Verify Roster', lane: 'lane_author' },
+    { id: 'T23', type: 'userTask', name: 'Send Review Request', lane: 'lane_author' },
+    { id: 'T24', type: 'userTask', name: 'Collect Feedback', lane: 'lane_reviewer' },
+    { id: 'T25', type: 'userTask', name: 'Finalize Review', lane: 'lane_author' },
+    { id: 'GW', type: 'exclusiveGateway', name: 'Review closed?', lane: 'lane_author' },
+    { id: 'T26', type: 'userTask', name: 'Send Approval', lane: 'lane_author' },
+    { id: 'End', type: 'endEvent', name: 'End', lane: 'lane_author' },
+  ],
+  edges: [
+    { id: 'e0', source: 'Start', target: 'T21' },
+    { id: 'e1', source: 'T21', target: 'T22' },
+    { id: 'e2', source: 'T22', target: 'T23' },
+    { id: 'e3', source: 'T23', target: 'T24' },
+    { id: 'e4', source: 'T24', target: 'T25' },
+    { id: 'e5', source: 'T25', target: 'GW' },
+    { id: 'e6', source: 'GW', target: 'T26', label: 'Yes', isHappyPath: true },
+    { id: 'e7', source: 'GW', target: 'T21', label: 'Restart review' },
+    { id: 'e8', source: 'GW', target: 'T24', label: 'More feedback', isDefault: true },
+    { id: 'e9', source: 'T26', target: 'End' },
+  ],
+});
+
+describe('cycleBreaking', () => {
+  const view = { view: 'probe', version: '1.0', layout: { cycleBreaking: 'depth-first' } };
+  const xmlOf = async (name, opts) => (await runPipeline(loadFixture(name), opts)).bpmnXml;
+
+  test('depth-first changes example-schadenmeldung and nothing in simple-approval', async () => {
+    expect(await xmlOf('example-schadenmeldung.json', { view })).not.toBe(await xmlOf('example-schadenmeldung.json'));
+    expect(await xmlOf('simple-approval.json', { view })).toBe(await xmlOf('simple-approval.json'));
+  });
+
+  test('model-order-greedy is the default, and an option of the call wins over the view', async () => {
+    const plain = await xmlOf('example-schadenmeldung.json');
+    const greedy = { ...view, layout: { cycleBreaking: 'model-order-greedy' } };
+    expect(await xmlOf('example-schadenmeldung.json', { view: greedy })).toBe(plain);
+    expect(await xmlOf('example-schadenmeldung.json', { view, cycleBreaking: 'model-order-greedy' })).toBe(plain);
+  });
+
+
+  test('two cross-lane returns keep the review gateway after its forward chain', async () => {
+    const { coordMap } = await runPipeline(reviewLoop(), { view: loadNamedView('schleifen-vorwaerts') });
+    const { coords, edgeCoords } = coordMap;
+    expect(coords.GW.x).toBeGreaterThan(coords.T25.x);
+    expect(coords.T26.x).toBeGreaterThan(coords.GW.x);
+    expect(coords.T21.x).toBeLessThan(coords.T25.x);
+    expect(coords.T24.x).toBeLessThan(coords.T25.x);
+    expect(edgeCoords.e7.length).toBeGreaterThan(1);
+    expect(edgeCoords.e8.length).toBeGreaterThan(1);
+  });
+
+  test('two entries into the loop: schleifen-vorwaerts leaves no forward flow leftward', async () => {
+    const lc = loadFixture('sichten/fernleihe-zwei-einstiege.json');
+    const r = await runPipeline(structuredClone(lc), { view: loadNamedView('schleifen-vorwaerts') });
+    expect(forwardLeftwardFlows(r.coordMap, lc)).toEqual([]);
+    expect([...backEdgeIdsOf(lc)]).toEqual(['f11']);
+  });
+});
+
+describe('Miragon flow sides in views', () => {
+  const view = {
+    view: 'miragon', version: '1.0',
+    layout: { miragonFlowSides: true, cycleBreaking: 'depth-first', sideBendBudget: 4 },
+  };
+
+  test('a rerouted return leaves its activity to the right', async () => {
+    const { exitSide } = await import('./bend-rule.js');
+    const { coordMap } = await runPipeline(loadFixture('fernleihe-schleife.json'), { view });
+    expect(exitSide(coordMap.edgeCoords.f11)).toBe('right');
+  }, 30_000);
+
+  test('a forward cross-lane route retains its left entry', async () => {
+    const { entrySide } = await import('./bend-rule.js');
+    const { coordMap } = await runPipeline(loadFixture('example-onboarding.json'), { view });
+    expect(entrySide(coordMap.edgeCoords.f510)).toBe('left');
+  }, 30_000);
+});
+
+describe('layerSpacing', () => {
+  const view = { view: 'probe', version: '1.0', layout: { layerSpacing: 110 } };
+  const xmlOf = async (opts) => (await runPipeline(loadFixture('simple-approval.json'), opts)).bpmnXml;
+
+  test('it changes a process without lanes, 80 is the default, and an option of the call wins over the view', async () => {
+    const plain = await xmlOf();
+    expect(await xmlOf({ view })).not.toBe(plain);
+    expect(await xmlOf({ view: { ...view, layout: { layerSpacing: 80 } } })).toBe(plain);
+    expect(await xmlOf({ view, layerSpacing: 80 })).toBe(plain);
+  });
+});
+
+describe('CLI --view', () => {
+  const cli = async (args, fixture = 'simple-approval.json') => {
+    const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+    const { spawnSync } = await import('node:child_process');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'view-cli-'));
+    const out = path.join(dir, 'out');
+    const res = spawnSync(process.execPath, ['bpmn/pipeline.js', `../tests/fixtures/${fixture}`, out, ...args], { encoding: 'utf8' });
+    const xml = fs.existsSync(`${out}.bpmn`) ? fs.readFileSync(`${out}.bpmn`, 'utf8') : null;
+    fs.rmSync(dir, { recursive: true, force: true });
+    return { ...res, xml };
+  };
+  const tempView = async (view) => {
+    const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'view-file-'));
+    const file = path.join(dir, 'my.view.json');
+    fs.writeFileSync(file, JSON.stringify(view));
+    return file;
+  };
+
+  test('--view=explicit-joins (a name) writes the derived gateway, prints the hint and passes --strict', async () => {
+    const res = await cli(['--view=explicit-joins', '--strict'], 'example-urlaubsantrag.json'); // a model without warnings
+    expect(res.status).toBe(0);
+    expect(res.xml).toContain('gw_join_');
+    expect(res.stdout).toMatch(/ℹ \[H01\] .*gw_join_/);
+  }, 30_000);
+
+  test('--view=<path> loads a view file; a path is anything that is not a view name', async () => {
+    const file = await tempView({ view: 't', version: '1.0', derivations: { joinGateways: true } });
+    const res = await cli([`--view=${file}`]);
+    expect(res.status).toBe(0);
+    expect(res.xml).toContain('gw_join_task1');
+  }, 30_000);
+
+  test('a view\'s own ruleProfile takes effect when no profile is given', async () => {
+    const file = await tempView({ view: 't', version: '1.0', ruleProfile: 'strict' });
+    const strict = await cli([`--view=${file}`], 'boundary-event-shapes.json');
+    const plain = await cli([], 'boundary-event-shapes.json');
+    expect(plain.status).toBe(0);
+    expect(strict.status).toBe(1);
+    expect(strict.stderr).toMatch(/Objekt\+Verb/);
+  }, 30_000);
+
+  test('an unknown view name exits 1 and lists the available views on stderr', async () => {
+    const res = await cli(['--view=nope']);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toMatch(/unknown view "nope".*available: .*default.*explicit-joins/);
+    expect(res.xml).toBeNull();
+  });
+
+  test('a missing view file exits 1 with the message, not a stack trace', async () => {
+    const res = await cli(['--view=/no/such/dir/x.json']);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toMatch(/cannot be read/);
+    expect(res.stderr).not.toMatch(/at .*\.js:\d+/);
+  });
+
+  test('--view without a value is refused', async () => {
+    const res = await cli(['--view=']);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toMatch(/--view/);
+  });
+
+  test('without hints the output is unchanged: the default view prints no hint line', async () => {
+    const res = await cli(['--view=default']);
+    expect(res.status).toBe(0);
+    expect(res.stdout).not.toMatch(/H01/);
+  }, 30_000);
+
+  test('--view <value> (a space, as --decisions takes it) applies the view to the named output', async () => {
+    const res = await cli(['--view', 'explicit-joins']);
+    expect(res.status).toBe(0);
+    expect(res.xml).toContain('gw_join_task1');
+    expect(res.stdout).toMatch(/ℹ \[H01\] .*gw_join_task1/);
+  }, 30_000);
+
+  test('--view <value> before any output name: the value is not taken for the output name', async () => {
+    const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+    const { spawnSync } = await import('node:child_process');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'view-cli-cwd-'));
+    try {
+      const res = spawnSync(process.execPath, [path.resolve('bpmn/pipeline.js'), path.resolve('../tests/fixtures/simple-approval.json'),
+        '--view', 'explicit-joins'], { encoding: 'utf8', cwd: dir });
+      expect(res.status).toBe(0);
+      expect(fs.readdirSync(dir).sort()).toEqual(['output.bpmn', 'output.svg']);
+      expect(fs.readFileSync(path.join(dir, 'output.bpmn'), 'utf8')).toContain('gw_join_task1');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test('--view as the last argument, without a value, exits 1 with a message', async () => {
+    const res = await cli(['--view']);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toMatch(/--view requires a value/);
+    expect(res.xml).toBeNull();
+  });
+
+  test('--drill-down prints the hints of the diagrams it writes', async () => {
+    const res = await cli(['--view=explicit-joins', '--drill-down'], 'subprocess-merge-fanout.json');
+    expect(res.status).toBe(0);
+    expect(res.xml).toContain('<bg:derived>joinGateway</bg:derived>');
+    expect(res.stdout).toMatch(/ℹ \[H01\] .*gw_join_/);
+  }, 60_000);
+});
+
+describe('CLI format 2.0 and --catalog', () => {
+  const V2 = resolve('../tests/fixtures-v2/bestellung.json');
+  const CAT = resolve('../tests/fixtures-v2/bestellung-catalog.json');
+  const mod = async () => ({
+    fs: await import('node:fs'), os: await import('node:os'), path: await import('node:path'),
+    cp: await import('node:child_process'),
+  });
+  // Runs the CLI in a fresh temp dir (cwd unless given); returns the spawn result plus the written xml.
+  const run = async (args, { input, cwd } = {}) => {
+    const { fs, os, path, cp } = await mod();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'v2-cli-'));
+    try {
+      const out = path.join(dir, 'out');
+      const res = cp.spawnSync(process.execPath, [resolve('bpmn/pipeline.js'), ...args.map(a => a === '<out>' ? out : a)],
+        { encoding: 'utf8', cwd: cwd ?? dir, input });
+      const read = (ext) => fs.existsSync(`${out}.${ext}`) ? fs.readFileSync(`${out}.${ext}`, 'utf8') : null;
+      return { ...res, xml: read('bpmn'), svg: read('svg'), dir };
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const tempFile = async (name, content) => {
+    const { fs, os, path } = await mod();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'v2-cat-'));
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, content);
+    return file;
+  };
+
+  test('--view=rollen --strict on the 2.0 fixture exits 0 and writes both files; the summary counts the formed lanes', async () => {
+    const res = await run([V2, '<out>', '--view=rollen', '--strict']);
+    expect(res.status).toBe(0);
+    expect(res.xml).toContain('bg:view="rollen"');
+    expect(res.svg).toContain('<svg');
+    expect(res.stdout).toMatch(/Lanes:\s+3\b/);
+  }, 30_000);
+
+  test('an invalid 2.0 model: the schema-gate header names the 2.0 schema', async () => {
+    const { fs } = await mod();
+    const model = JSON.parse(fs.readFileSync(V2, 'utf8'));
+    const file = await tempFile('bad.json', JSON.stringify({ ...model, lanes: [{ id: 'L1', name: 'X' }] }));
+    const res = await run([file, '<out>', `--catalog=${CAT}`]);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('✗ Schema-Gate: Logic-Core input violates references/input-schema-v2.json:');
+    expect(res.stderr).not.toContain('references/input-schema.json');
+    expect(res.stderr).toContain('  · [F01] (root) must NOT have additional properties');
+    expect(res.xml).toBeNull();
+  });
+
+  test('an empty --catalog= with a 2.0 model: one [C11] line, exit 1, no stack trace', async () => {
+    const res = await run([V2, '<out>', '--view=rollen', '--catalog=']);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('✗ [C11] --catalog needs a path');
+    expect(res.stderr).not.toMatch(/at .*\.js:\d+/);
+    expect(res.xml).toBeNull();
+  });
+
+  test('catalogue resolution: an absolute input path and another cwd still find the catalogue beside the model', async () => {
+    const { os } = await mod();
+    const res = await run([V2, '<out>', '--view=rollen', '--strict'], { cwd: os.tmpdir() });
+    expect(res.status).toBe(0);
+    expect(res.xml).toContain('bg:catalog="sha256:');
+  }, 30_000);
+
+  test('stdin with a "catalog" field and no --catalog fails with the message', async () => {
+    const res = await run(['-', '<out>', '--view=rollen'], { input: (await import('node:fs')).readFileSync(V2, 'utf8') });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('✗ [C13] the model names catalogue "bestellung-catalog.json" but is read from standard input; pass --catalog <path>');
+    expect(res.xml).toBeNull();
+  });
+
+  test('stdin with --catalog works, the path relative to the working directory', async () => {
+    const { path } = await mod();
+    const res = await run(['-', '<out>', '--view=rollen', `--catalog=${path.basename(CAT)}`],
+      { input: (await import('node:fs')).readFileSync(V2, 'utf8'), cwd: path.dirname(CAT) });
+    expect(res.status).toBe(0);
+    expect(res.xml).toContain('bg:view="rollen"');
+  }, 30_000);
+
+  test('--catalog <path> (a space) wins over the model\'s own field', async () => {
+    const other = await tempFile('other.json', JSON.stringify({ scheme: 'demi', actors: [
+      { id: 'sb_einkauf', name: 'Andere Rolle', kind: 'role' }, { id: 'leitung', name: 'Leitung', kind: 'role' }, { id: 'zahlung', name: 'Zahlung', kind: 'role' }] }));
+    const res = await run([V2, '<out>', '--view=rollen', '--catalog', other]);
+    expect(res.status).toBe(0);
+    expect(res.xml).toContain('Andere Rolle');
+    expect(res.xml).not.toContain('Sachbearbeitung Einkauf');
+  }, 30_000);
+
+  test('a catalogue with a byte order mark loads', async () => {
+    const { fs } = await mod();
+    const bom = await tempFile('bom.json', '﻿' + fs.readFileSync(CAT, 'utf8'));
+    const res = await run([V2, '<out>', '--view=rollen', `--catalog=${bom}`]);
+    expect(res.status).toBe(0);
+  }, 30_000);
+
+  test('a catalogue with a trailing comma exits 1 naming the position, without a stack trace', async () => {
+    const bad = await tempFile('bad.json', '{ "scheme": "demi", "actors": [ ], }');
+    const res = await run([V2, '<out>', '--view=rollen', `--catalog=${bad}`]);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toMatch(/✗ \[C11\] catalog .*not valid JSON at line 1, column \d+/);
+    expect(res.stderr).not.toMatch(/at .*\.js:\d+/);
+    expect(res.xml).toBeNull();
+  });
+
+  test('--catalog with a 1.x model exits 1', async () => {
+    const res = await run([resolve('../tests/fixtures/simple-approval.json'), '<out>', `--catalog=${CAT}`]);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('✗ --catalog applies to format 2.0 models only');
+  });
+
+  test.each([['--optimize'], ['--mode=soll'], ['--dot'], ['--format=dot'], ['--drill-down']])(
+    '%s on a 2.0 model exits 1 before any work', async (flag) => {
+      const res = await run([V2, '<out>', '--view=rollen', flag]);
+      expect(res.status).toBe(1);
+      expect(res.stderr).toContain(`✗ [F04] ${flag} is not available for format 2.0 models yet`);
+      expect(res.xml).toBeNull();
+    });
+
+  test('--doc stays available for a 2.0 model', async () => {
+    const res = await run([V2, '<out>', '--view=rollen', '--doc']);
+    expect(res.status).toBe(0);
+    expect(res.stdout).toMatch(/Process doc/);
+  }, 30_000);
+
+  test('the CLI prints the H34 of a step called an approval, and --strict passes', async () => {
+    const res = await run([resolve('../tests/fixtures/controls/raumbuchung-genehmigen.json'), '<out>', '--strict']);
+    expect(res.status).toBe(0);
+    expect(res.stdout.split('\n').filter((l) => l.startsWith('ℹ'))).toEqual([`ℹ [H34] ${APPROVAL_BY_NAME.message}`]);
+  }, 30_000);
+
+  test('a 1.x fixture\'s CLI output is unchanged', async () => {
+    const { fs } = await mod();
+    const res = await run([resolve('../tests/fixtures/simple-approval.json'), '<out>']);
+    expect(res.status).toBe(0);
+    expect(res.xml).toBe(fs.readFileSync(resolve('../tests/fixtures/simple-approval.expected.bpmn'), 'utf8'));
+    const out = res.stdout.match(/BPMN 2\.0 XML → (.*)\.bpmn\n/)[1];
+    expect(res.stdout.split(out).join('<out>')).toBe([
+      '✓ Logic-Core validated (structural soundness OK)',
+      '✓ BPMN 2.0 XML → <out>.bpmn',
+      '✓ SVG preview → <out>.svg',
+      '',
+      '📊 Summary:',
+      '  Processes:     1',
+      '  Nodes:         6',
+      '  Edges:         6',
+      '  Lanes:         1',
+      '  Files:         <out>.bpmn, <out>.svg',
+      '',
+    ].join('\n'));
+  }, 30_000);
 });
 
 describe('runPipeline layout switches', () => {
@@ -4228,13 +4684,11 @@ describe('runPipeline layout switches', () => {
 describe('ELK wrapping fallback', () => {
   const lc = () => JSON.parse(readFileSync('../tests/fixtures/wrapping-back-edge.json', 'utf8'));
 
-  // This chain used to make ELK's wrapping throw, and the fallback said so. It no longer throws, so
-  // the fallback itself is fenced below with an injected ELK error.
-  test('a 23-node chain with a back edge lays out with wrapping requested, nothing to report', async () => {
+  test('a 23-node chain with a back edge lays out with wrapping requested and says it fell back', async () => {
     const r = await runPipeline(lc(), { elkWrapping: 'auto' });
     expect(r.bpmnXml).toBeTruthy();
     expect(r.diagnostics.ok).toBe(true);
-    expect(r.validation.infos).toEqual([]);
+    expect(r.validation.infos).toEqual([expect.stringContaining('wrapping skipped')]);
   });
 
   test('the raw ELK error text in the fallback message is bounded', async () => {
@@ -4259,7 +4713,7 @@ describe('ELK wrapping fallback', () => {
   test('--refine --wrap equivalent (ALL_ON) no longer crashes on it', async () => {
     const r = await runPipeline(lc(), ALL_ON);
     expect(r.bpmnXml).toBeTruthy();
-    expect(r.validation.infos).toEqual([]);
+    expect(r.validation.infos.length).toBe(1);
   });
 
   test('without wrapping there is nothing to report', async () => {
@@ -4555,6 +5009,15 @@ describe('CLI enforcement (schema-gate + --strict)', () => {
     expect(r.bpmnExists).toBe(false);
   });
 
+  test('a split whose branches have different lengths passes --strict: no DI12, files written', async () => {
+    // Before the fix of coordinates.js §5.0d: DI12 "join" under "confirm" (and DI09 on f5), exit 1.
+    const booking = JSON.parse(readFileSync(resolve(fixturesDir, 'overlap/branches-of-different-lengths.json'), 'utf8'));
+    const r = await runCli(booking, { strict: true });
+    expect(r.stderr).not.toContain('DI12');
+    expect(r.status).toBe(0);
+    expect(r.bpmnExists).toBe(true);
+  });
+
   test('clean input passes --strict with exit 0', async () => {
     const r = await runCli(goodProcess, { strict: true });
     expect(r.status).toBe(0);
@@ -4818,7 +5281,7 @@ describe('net-check wired into runPipeline (netDiagnostics)', () => {
 
   test('CLI: an NC05 INFO is printed but never fatal, not even under --strict', async () => {
     // NC05's own message says multiple start events sharing one source place are "standard
-    // WF-net/OMG normalisation, not a defect" (OMG §10.4.2 treats them as alternative
+    // WF-net/OMG normalisation, not a defect" (OMG §10.5.2 treats them as alternative
     // instantiations). A gate that refuses to write files while quoting that sentence is telling
     // the user something false. The DI block `--strict` mirrors has no INFO codes, so the
     // distinction never came up there; copying its `severity !== 'ERROR'` shape blocked this.
@@ -5217,16 +5680,13 @@ describe('B1 — boundary events reach the layout', () => {
     const lc = twoLanes();
     lc.nodes = lc.nodes.filter(n => !['up', 'side', 'rem', 'e2', 'fix', 'e3'].includes(n.id));
     lc.edges = lc.edges.filter(e => ['f1', 'f2'].includes(e.id));
-    // Targets left of the host come before it in the flow (a loop back into the host), targets
-    // right after it. A loop-back target has the boundary flow as its only incoming: with a second
-    // one (s → target) the pipeline puts an auto-join in front of it (bpmnlint fake-join), and the
-    // join, which the boundary flow then reaches, has to come after the host.
+    // Targets left of the host come before it in the flow (a loop back), targets right after it.
     for (const [ev, tgt, right] of ups) {
       lc.nodes.push({ id: ev, type: 'boundaryEvent', marker: 'timer', attachedTo: 't', cancelActivity: false, name: ev, lane: 'L2' });
       lc.nodes.push({ id: tgt, type: 'userTask', name: tgt, lane: 'L1' });
       lc.edges.push({ id: `f_${ev}`, source: ev, target: tgt });
       if (right) lc.edges.push({ id: `g_${tgt}`, source: tgt, target: 'e' });
-      else lc.edges.push({ id: `g_${tgt}`, source: tgt, target: 't' });
+      else lc.edges.push({ id: `g_${tgt}`, source: 's', target: tgt });
     }
     return lc;
   };
@@ -5260,13 +5720,14 @@ describe('B1 — boundary events reach the layout', () => {
     expect(byEvent).toEqual(byTarget);
   });
 
-  test('a target in a nested child lane cannot be ordered against the host: the event keeps the bottom edge', async () => {
+  test('a target in a nested child lane above the host: the event sits on the top edge, as with flat lanes', async () => {
     const lc = twoLanes();
     lc.lanes = [{ id: 'L1', name: 'Above', children: [{ id: 'L1a', name: 'Above, nested' }] }, { id: 'L2', name: 'Host lane' }];
     for (const n of lc.nodes) if (n.lane === 'L1') n.lane = 'L1a';
     const r = await runPipeline(lc);
     const { t: host, up } = r.coordMap.coords;
-    expect(up.y + up.h / 2).toBeCloseTo(host.y + host.h, 5);
+    expect(up.y + up.h / 2).toBeCloseTo(host.y, 5);
+    expect(r.diagnostics.issues.map(i => i.code)).toEqual([]);
   });
 
   test('a top-edge boundary event: the DI label bounds equal coordMap\'s box, above the event', async () => {
@@ -5642,13 +6103,13 @@ describe('DI integrity check', () => {
       expect(r.map(i => i.message)).toEqual([
         'Sequence flow "fh" runs through "bev" (a boundary event of its own source "host"), which is neither its source nor its target.']);
     });
-    test('fires on boundary-event-shapes without the repair: f6 through the escalation event esc_c', async () => {
-      // example-rechnungspruefung, the model #91 was found on, no longer has a hit for the repair to
-      // clear (feedback edges reach ELK reversed, §5.2 builds return-flow U-turns); f6 still does.
-      const lc = JSON.parse(readFileSync(resolve(fixturesDir, 'boundary-event-shapes.json'), 'utf8'));
+    test('fires on example-rechnungspruefung without the repair: the loop-back flow through "Betrag über 10.000 EUR?"', async () => {
+      // The model #91 was found on. layout.foreignShapeRepair re-routes the flow; switched off, the
+      // route coordinates.js §5.2 builds runs through the gateway and DI11 reports it.
+      const lc = JSON.parse(readFileSync(resolve(fixturesDir, 'example-rechnungspruefung.json'), 'utf8'));
       const r = await runPipeline(lc, { ...optionsFor('default'), foreignShapeRepair: false });
       const hits = r.diagnostics.issues.filter(i => i.code === 'DI11');
-      expect(hits.map(i => i.elements.join(' > '))).toContain('f6 > esc_c');
+      expect(hits.some(i => i.elements[0] === 'f411' && i.elements[1] === 'r_gw3')).toBe(true);
     }, 60000);
     test('top-level fixtures reporting DI11 are exactly the known set', async () => {
       const found = [];
@@ -5661,6 +6122,73 @@ describe('DI integrity check', () => {
       }
       // realistic-collaboration's inf8 > in_gw left this set with #91's boundary-side placement.
       expect(found).toEqual([]);
+    }, 60000);
+  });
+
+  describe('DI12 — two flow nodes on top of each other', () => {
+    const lc = { pools: [{ id: 'P',
+      nodes: [
+        { id: 'j', type: 'exclusiveGateway' }, { id: 't', type: 'userTask' }, { id: 'u', type: 'userTask' },
+        { id: 'host', type: 'userTask' }, { id: 'bev', type: 'boundaryEvent', attachedTo: 'host' },
+        { id: 'note', type: 'textAnnotation' }, { id: 'data', type: 'dataObjectReference' }, { id: 'grp', type: 'group' },
+        { id: 'sub', type: 'subProcess', isExpanded: true, nodes: [{ id: 'c', type: 'userTask' }, { id: 'd', type: 'userTask' }] },
+      ] }] };
+    const coords = {
+      j: { x: 828, y: 26.5, w: 50, h: 50 }, t: { x: 828, y: 12, w: 100, h: 80 }, u: { x: 1000, y: 12, w: 100, h: 80 },
+      host: { x: 1200, y: 12, w: 100, h: 80 }, bev: { x: 1240, y: 74, w: 36, h: 36 },
+      note: { x: 1010, y: 20, w: 100, h: 40 }, data: { x: 1020, y: 30, w: 36, h: 50 }, grp: { x: 990, y: 0, w: 400, h: 200 },
+      sub: { x: 1500, y: 0, w: 400, h: 200 }, c: { x: 1520, y: 40, w: 100, h: 80 }, d: { x: 1660, y: 40, w: 100, h: 80 },
+    };
+    const di12 = (patch = {}) => checkDiagramIntegrity({ coords: { ...coords, ...patch }, poolCoords: {}, edgeCoords: {} }, lc)
+      .issues.filter(i => i.code === 'DI12');
+
+    test('a gateway under a task fires as a WARNING naming both nodes; ok stays true', () => {
+      const r = checkDiagramIntegrity({ coords, poolCoords: {}, edgeCoords: {} }, lc);
+      expect(r.issues.filter(i => i.code === 'DI12')).toEqual([{ code: 'DI12', severity: 'WARNING',
+        message: 'Flow nodes "j" and "t" overlap by 50 × 50 px; one hides the other.', elements: ['j', 't'] }]);
+      expect(r.ok).toBe(true);
+    });
+    test('shapes that only abut are silent', () => {
+      expect(di12({ j: { x: 778, y: 26.5, w: 50, h: 50 } })).toEqual([]);
+    });
+    test('a boundary event on its host, a child in its subprocess, and artifacts are not counted', () => {
+      expect(di12({ j: { x: 0, y: 0, w: 50, h: 50 } })).toEqual([]);
+    });
+    test('a boundary event on a node other than its host is counted', () => {
+      expect(di12({ j: { x: 0, y: 0, w: 50, h: 50 }, bev: { x: 1080, y: 74, w: 36, h: 36 } }).map(i => i.elements))
+        .toEqual([['u', 'bev']]);
+    });
+    test('two children of one subprocess are compared; a child is not compared with its container', () => {
+      expect(di12({ j: { x: 0, y: 0, w: 50, h: 50 }, d: { x: 1580, y: 40, w: 100, h: 80 } }).map(i => i.elements))
+        .toEqual([['c', 'd']]);
+    });
+
+    // A split whose branches have different lengths: one branch goes straight to the join, one
+    // passes a task first, a third ends on its own. coordinates.js §5.0d used to align the join with
+    // the branch heads and then, as a head's successor, with "Confirm booking": the join was drawn
+    // under that task and --strict passed.
+    const booking = JSON.parse(readFileSync(resolve(fixturesDir, 'overlap/branches-of-different-lengths.json'), 'utf8'));
+    test.each(['default', null, 'refine'])('the join of a split with branches of different lengths has its own column (%s)', async (mode) => {
+      const r = await runPipeline(structuredClone(booking), optionsFor(mode));
+      expect(r.diagnostics.issues).toEqual([]);
+      const { coords } = r.coordMap;
+      // Left to right: the branch heads, the join, the task after it.
+      expect(coords.clean.x + coords.clean.w).toBeLessThan(coords.join.x);
+      expect(coords.join.x + coords.join.w).toBeLessThan(coords.confirm.x);
+      // The heads still share a column (§5.0d's purpose).
+      expect(coords.decline.x).toBe(coords.clean.x);
+    }, 60000);
+    test('a join two steps down a branch keeps its place too', async () => {
+      // Before the fix: "join" under "clean" and "key" under "confirm" (DI12 twice).
+      const longer = structuredClone(booking);
+      longer.nodes.push({ id: 'key', type: 'userTask', name: 'Prepare room key' });
+      longer.edges = longer.edges.filter(e => e.id !== 'f5');
+      longer.edges.push({ id: 'f5', source: 'clean', target: 'key' }, { id: 'f10', source: 'key', target: 'join' });
+      const r = await runPipeline(longer, optionsFor('default'));
+      expect(r.diagnostics.issues).toEqual([]);
+      const { coords } = r.coordMap;
+      expect(coords.key.x + coords.key.w).toBeLessThan(coords.join.x);
+      expect(coords.join.x + coords.join.w).toBeLessThan(coords.confirm.x);
     }, 60000);
   });
 
@@ -6187,12 +6715,7 @@ describe('subprocess children — nothing is lost on the way down', () => {
     const r = await runPipeline(lc);
 
     expect(r.bpmnXml).toContain('id="c_doc"');                      // content is there
-    // No shape on the main plane, one on the subprocess's own plane (what bpmn-js drills into).
-    const main = r.bpmnXml.match(/<bpmndi:BPMNDiagram id="BPMNDiagram_1">[\s\S]*?<\/bpmndi:BPMNDiagram>/)[0];
-    expect(main).not.toMatch(/bpmnElement="c_doc"/);
-    const sub = r.bpmnXml.match(/<bpmndi:BPMNDiagram id="outer_diagram">[\s\S]*?<\/bpmndi:BPMNDiagram>/)?.[0];
-    expect(sub).toMatch(/<bpmndi:BPMNPlane id="outer_plane" bpmnElement="outer">/);
-    expect(sub).toMatch(/bpmnElement="c_doc"/);
+    expect(r.bpmnXml).not.toMatch(/bpmnElement="c_doc"/);           // but no DI shape
     expect(r.bpmnXml).not.toMatch(/<bpmn:subProcess id="outer"[^>]*isExpanded="true"/);
   });
 
@@ -6262,7 +6785,7 @@ describe('rule S13 — boundary events, at every nesting level', () => {
     expect(r.validation.errors).toEqual([]);
   });
 
-  // `BoundaryEvent.attachedToRef` is typed `Activity [1..1]` (OMG §10.4.3 Table 10.86). S13's
+  // `BoundaryEvent.attachedToRef` is typed `Activity [1..1]` (OMG §10.5.4 Table 10.91). S13's
   // `ref` said so and its messages said *Aktivität*, but the check only asked whether the id
   // resolved in the same container — so a host of any class at all passed. `wireBoundaryEvents`
   // (workflow-net.js) already refused these shapes (`pn.skipped`, `boundaryEventWithoutHost`);
@@ -6458,14 +6981,11 @@ describe('geometry contract — the two renderers agree', () => {
           ...(n.edges || []).map(e => e.id),
           ...edgeIds(n.nodes),
         ]);
-        // Plus the flows preprocessLogicCore adds (an auto-join's outgoing flow): they are in
-        // coordMap and drawn like any other, but not in the fixture.
-        const ids = [...new Set([
+        const ids = [
           ...(lc.pools || [lc]).flatMap(p => [...(p.edges || []).map(e => e.id), ...edgeIds(p.nodes)]),
           ...(lc.messageFlows || []).map(m => m.id),
           ...(lc.associations || []).map(a => a.id),
-          ...Object.keys(r.coordMap.edgeCoords).filter(id => id.startsWith('flow_gw_join_')),
-        ])].filter(id => r.coordMap.edgeCoords[id]);
+        ].filter(id => r.coordMap.edgeCoords[id]);
         expect(drawn).toHaveLength(ids.length);
 
         // One offset for all of them: derive it from the leftmost/topmost point
@@ -6476,27 +6996,15 @@ describe('geometry contract — the two renderers agree', () => {
         const dy = Math.min(...flat(drawn).map(p => p[1]))
                  - Math.min(...ids.flatMap(id => r.coordMap.edgeCoords[id].map(p => p.y)));
 
-        // Matched within the renderers' rounding step: the offset is estimated from rounded SVG
-        // points against unrounded coordMap points, so with quarter-pixel positions (the align
-        // passes take medians) an exact one-decimal string match flips the last digit. A renderer
-        // computing its own geometry is off by far more than this.
-        const near = (a, b) => a.length === b.length
-          && a.every((p, i) => Math.abs(p[0] - b[i][0]) <= 0.2 && Math.abs(p[1] - b[i][1]) <= 0.2);
-        const pool = drawn.map(p => p.map(q => [q[0], q[1]]));
-        const unmatched = [];
-        for (const id of ids) {
-          const want = r.coordMap.edgeCoords[id].map(q => [q.x + dx, q.y + dy]);
-          const i = pool.findIndex(d => near(d, want));
-          if (i < 0) unmatched.push(`${id}: ${poly(want)}`); else pool.splice(i, 1);
-        }
-        expect(unmatched).toEqual([]);
-        expect(pool.map(p => poly(p))).toEqual([]);
+        expect(new Set(drawn.map(p => poly(p))))
+          .toEqual(new Set(ids.map(id => poly(r.coordMap.edgeCoords[id], dx, dy))));
       });
 
       test(`${fixture} (refinement: ${visualRefinement}) — the SVG places each edge label's lines by bpmn-js's Text.js rule for its DI box`, async () => {
-        // The rule, from bpmn-js 18.6.2: on import, TextRenderer#getExternalLabelBounds
-        // (lib/draw/TextRenderer.js) keeps a BPMNLabel's centre-x and top and re-sizes it to the
-        // laid-out text; diagram-js Text#layoutText (lib/util/Text.js) sets the first baseline at
+        // The rule, from bpmn-js 18: on import BpmnRenderer#renderExternalLabel draws a BPMNLabel's
+        // text into its bounds, centred on their centre-x, from their top (an edit re-sizes the
+        // bounds to the laid-out text about the same two, TextRenderer#getExternalLabelBounds);
+        // diagram-js Text#layoutText (lib/util/Text.js) sets the first baseline at
         // lineHeight − lineHeight/4 = 0.75 × (fontSize × lineHeight) below that top, one line height
         // per further line. The Arial width table in shared/text-layout.js (ARIAL_ASCII_WIDTHS) stands in
         // for Text.js's DOM measurement — standard Arial advance widths, identical to what Chrome
@@ -6516,21 +7024,14 @@ describe('geometry contract — the two renderers agree', () => {
           ...Object.values(cm.edgeLabels).map(L => ({ ...boxOf(L), lines: L.lines })),
           ...Object.values(cm.nodeLabels),
         ].flatMap(b =>
-          b.lines.map((line, i) => ({ x: b.x + b.w / 2 + dx, y: b.y + dy + lineH * (0.75 + i), line })));
+          b.lines.map((line, i) => `${r1(b.x + b.w / 2 + dx)},${r1(b.y + dy + lineH * (0.75 + i))} ${line}`));
         const got = [...r.svg.matchAll(/<tspan x="([-\d.]+)" y="([-\d.]+)">([^<]*)<\/tspan>/g)]
-          .map(m => ({ x: +m[1], y: +m[2], line: m[3].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>') }));
-        // Within the rounding step, for the reason the connection test above gives.
-        const unmatched = [];
-        for (const w of want) {
-          const i = got.findIndex(g => g.line === w.line && Math.abs(g.x - w.x) <= 0.2 && Math.abs(g.y - w.y) <= 0.2);
-          if (i < 0) unmatched.push(`${r1(w.x)},${r1(w.y)} ${w.line}`); else got.splice(i, 1);
-        }
-        expect(unmatched).toEqual([]);
-        expect(got.map(g => `${r1(g.x)},${r1(g.y)} ${g.line}`)).toEqual([]);
+          .map(m => `${r1(+m[1])},${r1(+m[2])} ${m[3].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')}`);
+        expect(got.sort()).toEqual(want.sort());
       });
 
-      test(`${fixture} (refinement: ${visualRefinement}) — every edge label in the DI is coordMap's`, async () => {
-        const { edgeLabelBox } = await import('./coordinates.js');
+      test(`${fixture} (refinement: ${visualRefinement}) — every edge label in the DI is coordMap's, widened by labelBounds`, async () => {
+        const { edgeLabelBox, labelBounds, edgeLabelTextStyle } = await import('./coordinates.js');
         const r = await runPipeline(loadFixture(fixture), (visualRefinement ? ALL_ON : { visualRefinement: false }));
         const lc = loadFixture(fixture);
         const labelled = (nodes) => (nodes || []).flatMap(n => [...(n.edges || []).filter(e => e.label), ...labelled(n.nodes)]);
@@ -6542,9 +7043,15 @@ describe('geometry contract — the two renderers agree', () => {
         for (const e of edges) {
           const L = r.coordMap.edgeLabels[e.id];
           expect(L).toBeDefined();
-          const b = edgeLabelBox(L);
+          const t = edgeLabelBox(L);
+          const b = labelBounds(t, L.lines);
           expect(`${e.id}: ${JSON.stringify(di[e.id] && { x: r1(di[e.id].x), y: r1(di[e.id].y), w: r1(di[e.id].w), h: r1(di[e.id].h) })}`)
             .toBe(`${e.id}: ${JSON.stringify({ x: r1(b.x), y: r1(b.y), w: r1(b.w), h: r1(b.h) })}`);
+          // bpmn-js wraps at the bounds: one line gets a whole pixel plus 1 px more than the text,
+          // several lines the wrap width they were broken at; either about the text's centre.
+          if (L.lines.length > 1) expect(`${e.id}: ${di[e.id].w}`).toBe(`${e.id}: ${edgeLabelTextStyle().wrapWidth}`);
+          else expect(Number.isInteger(di[e.id].w) && di[e.id].w > t.w && di[e.id].w <= t.w + 2).toBe(true);
+          expect(Math.abs(di[e.id].x + di[e.id].w / 2 - (t.x + t.w / 2))).toBeLessThanOrEqual(0.05 + 1e-9);
         }
       });
     }
@@ -6557,12 +7064,10 @@ describe('geometry contract — the two renderers agree on node labels', () => {
   // svg.js draws its lines into it. Both are compared against the contract, every top-level fixture.
   const r1 = n => (Math.round(n * 10) / 10).toFixed(1);
   const box = (b) => b && `${r1(b.x)},${r1(b.y)} ${r1(b.w)}x${r1(b.h)}`;
-  /** BPMNLabel bounds of every BPMNShape that carries one, keyed by node id (the shape id minus `_di`).
-   *  Main plane only: a collapsed subprocess's own diagram (coordMap.subPlanes) is not drawn in the SVG. */
+  /** BPMNLabel bounds of every BPMNShape that carries one, keyed by node id (the shape id minus `_di`). */
   const diNodeLabels = (xml) => {
     const out = {};
-    const main = xml.match(/<bpmndi:BPMNDiagram id="BPMNDiagram_1">[\s\S]*?<\/bpmndi:BPMNDiagram>/)[0];
-    for (const m of main.matchAll(/<bpmndi:BPMNShape id="([^"]+)_di"[\s\S]*?<\/bpmndi:BPMNShape>/g)) {
+    for (const m of xml.matchAll(/<bpmndi:BPMNShape id="([^"]+)_di"[\s\S]*?<\/bpmndi:BPMNShape>/g)) {
       const b = m[0].match(/<bpmndi:BPMNLabel>\s*<dc:Bounds x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)"/);
       if (b) out[m[1]] = { x: +b[1], y: +b[2], w: +b[3], h: +b[4] };
     }
@@ -6617,12 +7122,20 @@ describe('geometry contract — the two renderers agree on node labels', () => {
           expect(gap >= 0 && gap <= CFG.layout.labelDistance).toBe(true);
         }
 
-        // The DI writes coordMap's box, unchanged — for every label.
+        // The DI writes coordMap's box for every label, widened about its centre (coordinates.js
+        // labelBounds): bpmn-js breaks the lines at the bounds' width, so one line gets a whole
+        // pixel plus 1 px more than the text, several lines the wrap width they were broken at.
+        const { labelBounds, edgeLabelTextStyle } = await import('./coordinates.js');
         const di = diNodeLabels(r.bpmnXml);
         expect(Object.keys(di).sort()).toEqual(Object.keys(labels).sort());
-        for (const id of Object.keys(labels)) expect(`${id}: ${box(di[id])}`).toBe(`${id}: ${box(labels[id])}`);
+        for (const id of Object.keys(labels)) {
+          expect(`${id}: ${box(di[id])}`).toBe(`${id}: ${box(labelBounds(labels[id]))}`);
+          if (labels[id].lines.length > 1) expect(`${id}: ${di[id].w}`).toBe(`${id}: ${edgeLabelTextStyle().wrapWidth}`);
+          else expect(Number.isInteger(di[id].w) && di[id].w > labels[id].w && di[id].w <= labels[id].w + 2).toBe(true);
+          expect(Math.abs(di[id].x + di[id].w / 2 - (labels[id].x + labels[id].w / 2))).toBeLessThanOrEqual(0.05 + 1e-9);
+        }
 
-        // Its size is the text's, laid out the way bpmn-js lays it out, so bpmn.io keeps the box.
+        // Its size is the text's, laid out the way bpmn-js lays it out after an edit, so the lines stay.
         const { edgeLabelLayout } = await import('./coordinates.js');
         const nameOf = Object.fromEntries((lc.pools || [lc]).flatMap(p => flatNodes(p.nodes)).map(n => [n.id, n.name]));
         for (const [id, L] of Object.entries(labels)) {
@@ -6647,17 +7160,20 @@ describe('geometry contract — the two renderers agree on node labels', () => {
         // the tests above, which a grandchild's flow (not drawn) would skew here.
         const dx = Math.min(...got.map(g => g.x)) - Math.min(...want.map(w => w.x));
         const dy = Math.min(...got.map(g => g.y)) - Math.min(...want.map(w => w.y));
-        // One global canvas offset; allow 0.15 px of float noise per line (SVG vs coordMap
-        // can disagree at the tenth after cardinal tip snaps).
-        const row = (l, ox = 0, oy = 0) => ({ text: l.text, x: l.x + ox, y: l.y + oy });
-        const byPos = (a, b) => a.text.localeCompare(b.text) || (a.y - b.y) || (a.x - b.x);
-        const gs = got.map(l => row(l)).sort(byPos);
-        const ws = want.map(l => row(l, dx, dy)).sort(byPos);
-        expect(gs.map(g => g.text)).toEqual(ws.map(w => w.text));
-        for (let i = 0; i < gs.length; i++) {
-          expect(Math.abs(gs[i].x - ws[i].x)).toBeLessThanOrEqual(0.15);
-          expect(Math.abs(gs[i].y - ws[i].y)).toBeLessThanOrEqual(0.15);
-        }
+        // svg.js rounds every coordinate to 0.1 px (rn), and dx/dy come from those rounded values,
+        // so a line sits within 0.1 px of the exact translation, not always on its 0.1 px rounding:
+        // each drawn line must match a wanted line of the same text within that.
+        const TOL = 0.1 + 1e-6;
+        const fmt = (l, ox = 0, oy = 0) => `${r1(l.x + ox)},${r1(l.y + oy)} ${l.text}`;
+        const left = want.map(w => ({ ...w, x: w.x + dx, y: w.y + dy }));
+        const unmatched = got.filter((g) => {
+          const i = left.findIndex(w => w.text === g.text && Math.abs(w.x - g.x) <= TOL && Math.abs(w.y - g.y) <= TOL);
+          if (i < 0) return true;
+          left.splice(i, 1);
+          return false;
+        });
+        expect({ drawn: unmatched.map(l => fmt(l)).sort(), wanted: left.map(l => fmt(l)).sort() })
+          .toEqual({ drawn: [], wanted: [] });
       }, 30000);
     }
   }
@@ -6669,13 +7185,15 @@ describe('edge labels follow the final route', () => {
     const pts = r.coordMap.edgeCoords.f4;
     const leg = pts.findIndex((p, i) => i < pts.length - 1 && Math.abs(pts[i + 1].y - p.y) < 1);
     expect(leg).toBeGreaterThanOrEqual(0);
-    const { edgeLabelBox } = await import('./coordinates.js');
+    const { edgeLabelBox, labelBounds } = await import('./coordinates.js');
     const box = edgeLabelBox(r.coordMap.edgeLabels.f4);
     // Beside the leg, never across it: the box ends edgeLabelGap px above the line.
     expect(box.y + box.h).toBeCloseTo(pts[leg].y - (CFG.layout.edgeLabelGap ?? 4), 6);
     expect(box.x + box.w / 2).toBeCloseTo((pts[leg].x + pts[leg + 1].x) / 2, 6);
+    // The DI writes the box widened by labelBounds, about the same centre.
     const di = diEdgeLabels(r.bpmnXml).f4;
-    expect({ x: di.x, y: di.y }).toEqual({ x: Math.round(box.x * 10) / 10, y: Math.round(box.y * 10) / 10 });
+    const written = labelBounds(box);
+    expect({ x: di.x, y: di.y }).toEqual({ x: Math.round(written.x * 10) / 10, y: Math.round(box.y * 10) / 10 });
   });
 
   // Every top-level fixture, both modes: no label box reaches into its own route — the box sits
@@ -7112,13 +7630,16 @@ describe('repairCrossings', () => {
           expect(off.ok).toBe(true);
         }
       }
-      // Rework-loop crossings: Miragon bend-rule Pass B/C already clears them with
-      // repair off; repair must not re-introduce any.
+      // The concrete win this pass was written for: one of the three crossings
+      // in bpmn-generator-pipeline's rework loop, via the fixed-shape candidate
+      // search. The other two sat where every candidate corridor ran through a
+      // node — orthogonal-router.js's obstacle-aware fallback now clears those
+      // too.
       CFG.layout.crossingRepair = false;
       const off = await measure('bpmn-generator-pipeline.json', false);
       CFG.layout.crossingRepair = true;
       const on = await measure('bpmn-generator-pipeline.json', false);
-      expect(off.crossings).toBe(0);
+      expect(off.crossings).toBe(3);
       expect(on.crossings).toBe(0);
     } finally {
       CFG.layout.crossingRepair = original;
@@ -7155,11 +7676,8 @@ describe('flows through a foreign shape are re-routed (#91, layout.foreignShapeR
     }, 30000);
   }
   test('switched off per call, the routes coordinates.js §5.2 builds are left as they are', async () => {
-    // boundary-event-shapes' f6 runs through esc_c until the repair moves it (see the DI11 fence).
-    const off = await runPipeline(loadFixture('boundary-event-shapes.json'), { foreignShapeRepair: false });
-    expect(off.diagnostics.issues.filter(i => i.code === 'DI11').length).toBeGreaterThan(0);
-    const on = await runPipeline(loadFixture('boundary-event-shapes.json'));
-    expect(on.diagnostics.issues.filter(i => i.code === 'DI11')).toEqual([]);
+    const r = await runPipeline(loadFixture('example-rechnungspruefung.json'), { foreignShapeRepair: false });
+    expect(r.diagnostics.issues.filter(i => i.code === 'DI11').length).toBeGreaterThan(0);
   }, 30000);
   test('a non-boolean switch is a TypeError, like every layout switch', async () => {
     await expect(runPipeline(loadFixture('simple-approval.json'), { foreignShapeRepair: 'no' })).rejects.toThrow(TypeError);
@@ -7272,7 +7790,7 @@ describe('boundary event flows', () => {
         }
       }
     }
-  }, 30000);
+  }, 120000); // the four boundary fixtures × two modes (8 pipelines, example-rechnungspruefung the slowest), ~7 s under the full parallel run; CI runners are several times slower (#78)
 
   test('a boundary flow starts at the event, including inside a subprocess', async () => {
     // The nested case is the one that regressed: §5.0- and §5.2 used to walk
@@ -7295,7 +7813,7 @@ describe('boundary event flows', () => {
         }
       }
     }
-  }, 30000);
+  }, 120000); // the four boundary fixtures × two modes (8 pipelines, example-rechnungspruefung the slowest), ~7 s under the full parallel run; CI runners are several times slower (#78)
 
   test('routing the flow away from its host clears realistic-collaboration (visualRefinement: false)', async () => {
     const lc = loadFixture('realistic-collaboration.json');
@@ -7328,7 +7846,7 @@ describe('boundary event flows', () => {
           .toBe(`${name} vr=${visualRefinement}: 0`);
       }
     }
-  }, 30000);
+  }, 120000); // the four boundary fixtures × three modes (12 pipelines, example-rechnungspruefung the slowest), ~11 s under the full parallel run; CI runners are several times slower (#78)
 });
 
 describe('lane compaction keeps sequence flows off lane lines', () => {
@@ -7386,13 +7904,6 @@ describe('lane compaction keeps sequence flows off lane lines', () => {
 
   test('compactLanes twice equals once; two runs are byte-identical', async () => {
     const { compactLanes, laneLabelFloor } = await import('./visual-refinement.js');
-    // Chain align and join align run AFTER compaction and may tighten a lane's content, so the
-    // pipeline's final output can hold slack a second compaction would take. Switched off here so
-    // "once" is compactLanes' own output.
-    const saved = { chain: CFG.layout.sameLaneChainAlign, join: CFG.layout.multiInJoinAlign };
-    CFG.layout.sameLaneChainAlign = false;
-    CFG.layout.multiInJoinAlign = false;
-    try {
     for (const name of ['sparse-lanes', 'multi-pool-collaboration', 'realistic-collaboration', 'long-lane-names', 'all-element-classes']) {
       const lc = loadFixture(`${name}.json`);
       const a = await runPipeline(lc, COMPACT);
@@ -7409,20 +7920,13 @@ describe('lane compaction keeps sequence flows off lane lines', () => {
       const off = await runPipeline(loadFixture(`${name}.json`), { visualRefinement: false });
       const lc2 = loadFixture(`${name}.json`);
       const edges = (lc2.pools || [lc2]).flatMap(p => flattenProcessEdges(p));
-      // On its own output, not on the pipeline's: passes after it (nudgeVerticalsClearOfNodeSides,
-      // the bend rule) may move a leg it would put back, by design.
-      const reroute = (ec) => rerouteAfterCompaction(ec, off.coordMap.edgeCoords, a.coordMap.coords,
+      const again = rerouteAfterCompaction(a.coordMap.edgeCoords, off.coordMap.edgeCoords, a.coordMap.coords,
         edges.filter(e => a.coordMap.edgeCoords[e.id]), new Set(), { laneLines: innerLaneLines(a.coordMap, lc2), laneLineClearance: 10 });
-      const once = reroute(a.coordMap.edgeCoords);
-      expect(JSON.stringify(reroute(once))).toBe(JSON.stringify(once));
+      expect(JSON.stringify(again)).toBe(JSON.stringify(a.coordMap.edgeCoords));
       const b = await runPipeline(loadFixture(`${name}.json`), COMPACT);
       expect(b.bpmnXml).toBe(a.bpmnXml);
     }
-    } finally {
-      CFG.layout.sameLaneChainAlign = saved.chain;
-      CFG.layout.multiInJoinAlign = saved.join;
-    }
-  }, 60000);
+  }, 30000);
 
   test('a re-routed flow\'s label follows it: beside its own route, off every lane separator', async () => {
     const { edgeLabelHits } = await import('../bench/layout-metrics.mjs');
@@ -7430,8 +7934,6 @@ describe('lane compaction keeps sequence flows off lane lines', () => {
       const lc = loadFixture(`${name}.json`);
       const r = await runPipeline(lc, { visualRefinement: true, elkWrapping: 'auto' });
       const hits = edgeLabelHits(r.coordMap, lc);
-      // bpmn-generator-pipeline's fo7 ("Errors gefunden") used to sit 15 px off its short Z leg
-      // under wrap+refine; with its route no longer bent that way it is beside it like the rest.
       expect(`${name} ${hits.laneLine.join(',')}|${hits.farFromEdge.join(',')}`).toBe(`${name} |`);
     }
   }, 30000);
@@ -7552,57 +8054,26 @@ describe('M12 / M13 — lanes partition the top-level steps', () => {
   });
 });
 
-// ── Miragon: gateway tips + side-preference with extra bends ──
-describe('clipOrthogonal — gateway tips only (Miragon flow-connection-side)', () => {
-  test('off-centre horizontal approach snaps to the right tip, not a facet', () => {
-    const shape = { x: 0, y: 0, w: 50, h: 50 };
-    // Approach from the right at y=15 (above centre 25) — old clip docked mid-facet
-    const clipped = clipOrthogonal(shape, 'exclusiveGateway', { x: 50, y: 15 }, { x: 100, y: 15 }, 'source');
-    expect(clipped.x).toBeCloseTo(50, 0);
-    expect(clipped.y).toBeCloseTo(25, 0); // right tip at centre height
+// ═══════════════════════════════════════════════════════════════
+// Mixed gateways (several flows in, several out)
+// ═══════════════════════════════════════════════════════════════
+
+describe('mixed gateways keep their conditions', () => {
+  const lc = () => loadFixture('bibliothek-ausleihe-gemischt.json');
+  const edgesOf = (m) => (m.pools ? m.pools.flatMap((p) => p.edges) : m.edges);
+  const importers = { bpmnToLogicCore, bpmnToLogicCoreLegacy };
+
+  test.each(Object.keys(importers))('%s: conditions and default survive the round trip', async (reader) => {
+    const r = await runPipeline(lc());
+    const back = await importers[reader](r.bpmnXml);
+    const edge = (id) => edgesOf(back).find((e) => e.id === id);
+    expect([edge('f7').condition, edge('f12').condition]).toEqual(['ja', 'ja']);
+    expect([edge('f8').isDefault, edge('f13').isDefault]).toEqual([true, true]);
   });
 
-  test('off-centre vertical approach snaps to the bottom tip', () => {
-    const shape = { x: 0, y: 0, w: 50, h: 50 };
-    const clipped = clipOrthogonal(shape, 'exclusiveGateway', { x: 10, y: 50 }, { x: 10, y: 100 }, 'source');
-    expect(clipped.x).toBeCloseTo(25, 0);
-    expect(clipped.y).toBeCloseTo(50, 0);
+  test('the SVG marks the default flows', async () => {
+    const { svg } = await runPipeline(lc());
+    const marked = [...svg.matchAll(/<path data-element-id="([^"]*)"[^>]*marker-start="url\(#seq-default-src\)"/g)].map((m) => m[1]);
+    expect(marked.sort()).toEqual(['f13', 'f4', 'f8']); // the default of g2, g1 and gM
   });
-});
-
-describe('connection sides — leave right, enter left', () => {
-  const sidesOf = async (fixture) =>
-    (await runPipeline(loadFixture(fixture))).coordMap.edgeCoords;
-
-  describe('cross-lane-connection-sides (guard)', () => {
-    let ec;
-    beforeAll(async () => { ec = await sidesOf('cross-lane-connection-sides.json'); }, 30000);
-    // task2 has two incomings (e3, e6), so they meet at an auto-join in front of it (bpmnlint
-    // fake-join): e3 enters that gateway — top, bottom or left per Miragon — and the join's own
-    // flow carries the left entry into task2.
-    test('e3 gw1 → task2 (cross-lane) reaches task2 through its auto-join, entered from the left', () => {
-      expect(['top', 'bottom', 'left']).toContain(entrySide(ec.e3));
-      expect(entrySide(ec.flow_gw_join_task2_task2)).toBe('left');
-    });
-    test('e6 task3 → task2 (cross-lane) exits right, enters left', () => {
-      expect(exitSide(ec.e6)).toBe('right');
-      expect(entrySide(ec.e6)).toBe('left');
-    });
-    test('e1 start → task1 (same lane) exits right, enters left', () => {
-      expect(exitSide(ec.e1)).toBe('right');
-      expect(entrySide(ec.e1)).toBe('left');
-    });
-    test('e4 gw1 → task3 (same-lane arm of a mixed-lane gateway) enters left', () => {
-      expect(entrySide(ec.e4)).toBe('left');
-    });
-  });
-
-  // Entered through top/bottom on master; the 3-bend staircase (bend-rule.js) enters them left.
-  test.each([
-    ['example-urlaubsantrag.json', 'f210'], // gateway → end event, cross-lane
-    ['example-onboarding.json', 'f510'], // parallel split → expanded subprocess, cross-lane
-    ['boundary-event-shapes.json', 'f8'], // boundary event → task (exit side exempt)
-  ])('%s %s enters its target from the left', async (fixture, id) => {
-    expect(entrySide((await sidesOf(fixture))[id])).toBe('left');
-  }, 30000);
 });

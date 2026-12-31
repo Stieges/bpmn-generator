@@ -1,0 +1,19 @@
+{
+  "id": "SC02",
+  "title": {
+    "de": "Entscheidungsverweis ohne Ziel",
+    "en": "Decision reference without a target"
+  },
+  "category": "technical",
+  "notation": "cross",
+  "layer": "consistency",
+  "runsIn": "scenario",
+  "severity": "WARNING",
+  "check": {
+    "impl": "SC02"
+  },
+  "description": {
+    "de": "Jeder Verweis `decisionRef` im Prozess führt zu einer Entscheidung mit Entscheidungstabelle in den mitgegebenen DMN-Modellen. Gemeldet wird auch der Verweis auf eine Entscheidung, die keine Tabelle hat.",
+    "en": "Every `decisionRef` in the process leads to a decision with a decision table in the given DMN models. A reference to a decision that has no table is reported as well."
+  }
+}

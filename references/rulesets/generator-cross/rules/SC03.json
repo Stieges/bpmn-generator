@@ -1,0 +1,19 @@
+{
+  "id": "SC03",
+  "title": {
+    "de": "Entscheidungsverweis mit mehreren Zielen",
+    "en": "Decision reference with several targets"
+  },
+  "category": "technical",
+  "notation": "cross",
+  "layer": "consistency",
+  "runsIn": "scenario",
+  "severity": "WARNING",
+  "check": {
+    "impl": "SC03"
+  },
+  "description": {
+    "de": "Jeder Verweis `decisionRef` im Prozess führt nur in ein DMN-Modell. Gemeldet wird ein Verweis, dessen Kennung in mehreren mitgegebenen DMN-Modellen eine Entscheidung mit Tabelle bezeichnet.",
+    "en": "Every `decisionRef` in the process leads into one DMN model only. The rule reports a reference whose id names a decision with a table in several of the given DMN models."
+  }
+}

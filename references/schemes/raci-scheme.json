@@ -1,0 +1,9 @@
+{
+  "scheme": "raci",
+  "types": [
+    { "key": "R", "label": "Responsible", "performs": true },
+    { "key": "A", "label": "Accountable", "max": 1, "requires": ["R"] },
+    { "key": "C", "label": "Consulted", "requires": ["R"] },
+    { "key": "I", "label": "Informed" }
+  ]
+}

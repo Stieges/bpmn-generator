@@ -1,6 +1,7 @@
 node_modules/
 *.bpmn
 *.svg
+*.png
 !references/**
 !tests/**
 !docs/**
@@ -61,9 +62,5 @@ scripts/coverage/
 # Build artifact: prepack-copy-references.mjs copies these in from references/
 # so the npm package can ship them. references/ (repo root) is the source.
 scripts/references/
-
-# Local, never committed: private test corpora and scratch output
-private/
-
-# Local mirrors of referenced articles (copyrighted; the README links to them)
-docs/reference/
+# Same for the licence; LICENSE (repo root) is the source.
+scripts/LICENSE

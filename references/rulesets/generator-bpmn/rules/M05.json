@@ -1,0 +1,26 @@
+{
+  "id": "M05",
+  "title": {
+    "de": "Nachrichtenfluss mit einem Substantiv benennen",
+    "en": "Name message flows with a noun"
+  },
+  "category": "wording",
+  "notation": "BPMN",
+  "layer": "style",
+  "runsIn": "main",
+  "severity": "WARNING",
+  "check": {
+    "impl": "M05"
+  },
+  "description": {
+    "de": "Der Name eines Nachrichtenflusses nennt den Inhalt der Nachricht („Rechnung“), keine Tätigkeit und keinen Zustand. Die Regel prüft nur Modelle mit einer Modellsprache (`language`), für die es Namensdaten gibt. Nachrichtenflüsse ohne Namen meldet sie nicht.",
+    "en": "The name of a message flow states the content of the message (\"Invoice\"), not an activity and not a state. The rule checks only models with a model language (`language`) that has naming data. It does not report message flows without a name."
+  },
+  "source": [
+    {
+      "ref": {
+        "silver": "Ch.5"
+      }
+    }
+  ]
+}

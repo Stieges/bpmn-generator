@@ -5,8 +5,8 @@
  * Used by layout-metrics.mjs (measureLayout) and its ratchet fence.
  */
 import { isEvent, isGateway } from '../bpmn/types.js';
-import { resolveLaneId, normalizeEdgeIds } from '../bpmn/topology.js';
-import { bendMetrics, bendRuleLimits, collinearRun, entrySide, exitSide } from '../bpmn/bend-rule.js';
+import { resolveLaneId, normalizeEdgeIds, backEdgeIdsOf } from '../bpmn/topology.js';
+import { bendMetrics, bendRuleLimits, collinearRun, bendCount, entrySide, exitSide } from '../bpmn/bend-rule.js';
 
 /** Horizontal run within this many px of an inner lane boundary counts as lying on the line. */
 export const LANE_LINE_HUG_PX = 3;
@@ -228,67 +228,53 @@ export function flowMetrics(coordMap, lc, ctx = buildFlowContext(lc)) {
  *    left entry with no more bends exists.
  * Both are lower bounds: the search samples corridors, it proves no minimum. Read on the final
  * coordMap, so the message flows routed after the rule are in edgeCoords but not in the search.
+ * `opts` goes to bendMetrics: the limits a view sets and the back edges, for the side bend budget.
  */
-export function flowDirectionMetrics(coordMap, lc) {
+export function flowDirectionMetrics(coordMap, lc, opts = {}) {
   // The pipeline's own normalised copy: an id-less edge has no route under its undefined id and
   // would silently drop out of the measure.
-  const { avoidableBends, againstFlowEntries } = bendMetrics(coordMap, normalizeEdgeIds(lc));
+  const { avoidableBends, againstFlowEntries } = bendMetrics(coordMap, normalizeEdgeIds(lc), opts);
   return { avoidableBends, againstFlowEntries };
 }
 
 /**
- * Connection-side conformance, read off the final routes — a port of the side policy of
- * Miragon's bpmnlint rule `flow-connection-side` (the bend rule's target):
- *  forward flow   — target: event/activity left, gateway top/bottom/left;
- *                   source: activity right, event/gateway top/right/bottom.
- *  return flow    — the target's centre more than 10 px left of the source's: the target is
- *                   entered mirrored (event/activity right, gateway top/bottom/right); an activity
- *                   source exits right, or left when it is itself a return-flow target (a "chain
- *                   member"); an event/gateway source may leave any side.
- * Boundary events are free. A side is read from the end segment's direction, so a gateway docked
- * on a flank instead of a tip is not seen here; the stub length is not checked either.
- * `oddBends`: activity source and activity/event target, both ends horizontal by the policy above,
- * so the segment count is odd and the bend count even (segments alternate H/V) — an odd count
- * proves a vertical end. Necessary, not sufficient: a straight vertical drop has 0 bends.
- * The caller's Logic-Core predates auto-joins, so an end that does not touch its declared node's
- * box is a rewired end at a synthesised gateway and is judged as a gateway.
- * @returns {{ wrongExit: string[], wrongEntry: string[], oddBends: string[] }}
+ * The drawn sequence flows and the ends that have a side to judge: `out` unless the source is a gateway
+ * or a boundary event, `in` unless the target is a gateway. Back edges by structure (backEdgeIdsOf); a
+ * flow without an id counts under the one the pipeline gives it.
  */
-export function sideRuleMetrics(coordMap, lc, ctx = buildFlowContext(lc)) {
-  const coords = coordMap.coords || {};
-  const boundary = new Set();
-  const walk = (nodes) => { for (const n of nodes || []) { if (n.attachedTo) boundary.add(n.id); walk(n.nodes); } };
-  for (const p of ctx.procs) walk(p.nodes);
-  const touches = (pt, b) => b && pt.x >= b.x - 2 && pt.x <= b.x + b.w + 2 && pt.y >= b.y - 2 && pt.y <= b.y + b.h + 2;
-  const category = (id, pt) => {
-    if (boundary.has(id) || ctx.typeOf[id] == null) return null;
-    if (!touches(pt, coords[id])) return 'gateway';
-    return isGateway(ctx.typeOf[id]) ? 'gateway' : isEvent(ctx.typeOf[id]) ? 'event' : 'activity';
+function sidesOf(coordMap, lc) {
+  const model = normalizeEdgeIds(lc);
+  const back = backEdgeIdsOf(model);
+  const attached = new Set();
+  const walk = (nodes) => { for (const n of nodes || []) { if (n.attachedTo) attached.add(n.id); walk(n.nodes); } };
+  for (const p of model.pools ?? [model]) walk(p.nodes);
+  const { typeOf, seqEdges } = buildFlowContext(model);
+  return seqEdges
+    .filter((e) => e.source !== e.target && coordMap.edgeCoords?.[e.id]?.length >= 2 && coordMap.coords[e.source] && coordMap.coords[e.target])
+    .map((e) => {
+      const pts = coordMap.edgeCoords[e.id];
+      return { id: e.id, back: back.has(e.id), bends: bendCount(pts),
+        out: isGateway(typeOf[e.source]) || attached.has(e.source) ? null : exitSide(pts),
+        in: isGateway(typeOf[e.target]) ? null : entrySide(pts) };
+    });
+}
+
+/** Forward flows that leave right (`fwdSrcRight` of `fwdSrcN`) and enter left; back edges, and those with four bends or more. */
+export function sideMetrics(coordMap, lc) {
+  const flows = sidesOf(coordMap, lc);
+  const fwd = flows.filter((f) => !f.back), back = flows.filter((f) => f.back);
+  const count = (list, test) => list.filter(test).length;
+  return {
+    fwdSrcN: count(fwd, (f) => f.out), fwdSrcRight: count(fwd, (f) => f.out === 'right'),
+    fwdTgtN: count(fwd, (f) => f.in), fwdTgtLeft: count(fwd, (f) => f.in === 'left'),
+    backN: back.length, back4: count(back, (f) => f.bends >= 4),
   };
-  const cx = (b) => b.x + b.w / 2;
-  const backward = (e) => coords[e.source] && coords[e.target] && cx(coords[e.target]) < cx(coords[e.source]) - 10;
-  const routed = ctx.seqEdges.filter((e) => (coordMap.edgeCoords?.[e.id]?.length ?? 0) >= 2);
-  const chainMembers = new Set(routed.filter(backward).map((e) => e.target));
-  const POLICY = {
-    in: { event: ['left'], activity: ['left'], gateway: ['top', 'bottom', 'left'] },
-    out: { event: ['top', 'right', 'bottom'], activity: ['right'], gateway: ['top', 'right', 'bottom'] },
-  };
-  const MIRROR = { left: 'right', right: 'left', top: 'top', bottom: 'bottom' };
-  const allowed = (dir, cat, back, chain) => {
-    const pol = POLICY[dir][cat];
-    const mir = pol.map((x) => MIRROR[x]);
-    if (dir === 'in') return back ? mir : pol;
-    if (cat === 'activity') return back && chain ? mir : pol;
-    return back ? [...new Set([...pol, ...mir])] : pol;
-  };
-  const out = { wrongExit: [], wrongEntry: [], oddBends: [] };
-  for (const e of routed) {
-    const pts = coordMap.edgeCoords[e.id];
-    const back = backward(e);
-    const sc = category(e.source, pts[0]), tc = category(e.target, pts[pts.length - 1]);
-    if (sc && !allowed('out', sc, back, chainMembers.has(e.source)).includes(exitSide(pts))) out.wrongExit.push(e.id);
-    if (tc && !allowed('in', tc, back).includes(entrySide(pts))) out.wrongEntry.push(e.id);
-    if (sc === 'activity' && (tc === 'activity' || tc === 'event') && bends(pts) % 2 === 1) out.oddBends.push(e.id);
-  }
-  return out;
+}
+
+/** The ends sideMetrics does not count as right or left, in document order: `{ edge, side: 'out' | 'in' }`. */
+export function sideRest(coordMap, lc) {
+  return sidesOf(coordMap, lc).filter((f) => !f.back).flatMap((f) => [
+    ...(f.out && f.out !== 'right' ? [{ edge: f.id, side: 'out' }] : []),
+    ...(f.in && f.in !== 'left' ? [{ edge: f.id, side: 'in' }] : []),
+  ]);
 }
