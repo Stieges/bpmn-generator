@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Lockfile: `js-yaml` 4.3.2 → 4.3.3, for a high advisory (GHSA-2xrw-5p2q-h55j). It reaches the tree through Jest (dev only, not shipped). No source change.
 
+### Documentation
+
+- `references/modeling-guide.md`: new section "Practical pitfalls" (backward edges, AND-split loops,
+  drill-down, message flows on subprocesses, inferred event markers, IDs, DI05 with `--strict`,
+  associations, looking at the drawing).
+
 ## [4.1.0] - 2026-12-24
 
 New since 4.0.0: rule sets (switch rules, set severities and parameters, add data rules and language packs), the
