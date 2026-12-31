@@ -63,9 +63,11 @@ import {
   IMPORT_CODE_KINDS, coverageForModdleType,
 } from './import-scope.js';
 import { requirementKey } from './requirement-order.js';
+import { readWithModdle } from '../shared/moddle-read.js';
 import { validateDecisionCoreSchema } from './schema-gate.js';
 import { decisionCoreSchemaPath } from '../shared/resource-paths.js';
 import { isMainModule } from '../shared/entry-point.js';
+import { splitArgs, wantsHelp, unknownFlag, unknownFlagMessage, UNKNOWN_FLAG_EXIT } from '../shared/cli-flags.js';
 
 const moddle = new DmnModdle();
 
@@ -1009,7 +1011,7 @@ export function canonicalizeDecisionCore(dc) {
  * shaping belongs.
  */
 export async function parseDmnXml(xml) {
-  const { rootElement, warnings } = await moddle.fromXML(xml);
+  const { rootElement, warnings } = await readWithModdle(moddle, xml);
   return { definitions: rootElement, warnings: (warnings ?? []).map((w) => w.message || String(w)) };
 }
 
@@ -1229,15 +1231,29 @@ export function formatImportReport(report, { file } = {}) {
  */
 export const NOT_DMN_ROOT = /^failed to parse document as </;
 
+const USAGE = 'Usage: node import.js <input.dmn | -> [output.json] [--strict] [-h | --help]';
+const KNOWN_FLAGS = ['--strict', '--help'];
+
 async function main() {
   const args = process.argv.slice(2);
-  const strict = args.includes('--strict');
-  const positional = args.filter((a) => !a.startsWith('--'));
+  if (wantsHelp(args)) {
+    process.stdout.write(`${USAGE}\n`);
+    return;
+  }
+  const badFlag = unknownFlag(args, { known: KNOWN_FLAGS });
+  if (badFlag) {
+    console.error(`✗ ${unknownFlagMessage(badFlag, KNOWN_FLAGS)}\n${USAGE}`);
+    process.exit(UNKNOWN_FLAG_EXIT);
+  }
+  // A bare `--` ends the options: every token after it is a file name.
+  const { args: optionArgs, files } = splitArgs(args);
+  const strict = optionArgs.includes('--strict');
+  const positional = [...optionArgs.filter((a) => !a.startsWith('--')), ...files];
   const [inputArg, outputArg] = positional;
   const fail = (msg) => { console.error(`✗ ${msg}`); process.exit(1); };
 
   if (!inputArg) {
-    console.error('Usage: node import.js <input.dmn | -> [output.json] [--strict]');
+    console.error(USAGE);
     process.exit(1);
   }
 

@@ -191,7 +191,7 @@ describe('NC02/NC02b judge the translation, not the model', () => {
 
 describe('the NC02 narrowing must not blind the boundary-event wiring', () => {
   // The trap the narrowing had to avoid. A boundary event has NO incoming sequence flow by
-  // definition (OMG §10.4.4) — its trigger is `attachedTo` — so a naive "no incoming flow ⇒
+  // definition (OMG §10.5.4) — its trigger is `attachedTo` — so a naive "no incoming flow ⇒
   // exempt" rule would exempt every boundary event and blind NC02 to precisely the defect that
   // gave boundary events a Petri-net translation in the first place: before `wireBoundaryEvents`
   // (workflow-net.js), `t_b` reached the net with no input arc at all, unfireable in every

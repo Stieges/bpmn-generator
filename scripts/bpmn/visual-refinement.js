@@ -11,7 +11,10 @@
  */
 
 import { CFG } from '../shared/utils.js';
-import { flattenProcessNodes, flattenProcessEdges, edgeLabelBox, labelHitsRoute, boxCrossesLines, innerLaneLines } from './coordinates.js';
+import { flattenLanes, hasNestedLanes } from './topology.js';
+import { flattenProcessNodes, flattenProcessEdges, edgeLabelBox, labelHitsRoute, boxCrossesLines, boxWithin, innerLaneLines } from './coordinates.js';
+import { idMap } from '../shared/id-map.js';
+import { segmentEntersBox } from '../shared/geometry.js';
 
 /** The two refinement passes, in the order of their config switches. */
 export const REFINEMENT_PASSES = Object.freeze(['laneCompaction', 'edgeLabelCollisionRepair']);
@@ -101,7 +104,10 @@ export function bboxOverlaps(a, b) {
  * Nudge edge labels that overlap with nodes or other labels.
  * Tries distances [15, 25, maxShift] × directions [up, down, left, right], minus the direction
  * toward the label's own segment, and rejects a slot whose box reaches into the label's own route
- * or lies across one of `opts.laneLines` (inner lane separators, see innerLaneLines).
+ * or lies across one of `opts.laneLines` (inner lane separators, see innerLaneLines). A frame named in
+ * `opts.frames` (an expanded subprocess, a group) that wraps the whole label (boxWithin) is no obstacle,
+ * and the label stays inside it; any other frame is one. Such a label also takes no new place on a
+ * flow (a route in `coordMap.edgeCoords` or `opts.laterRoutes`) it did not already lie on.
  * If no collision-free slot is found within maxShift, the label stays at
  * its original position (graceful degradation — we never throw).
  *
@@ -109,20 +115,27 @@ export function bboxOverlaps(a, b) {
  * returns the same coordMap reference for chaining.
  *
  * @param {Object} coordMap   — { coords, edgeLabels, ... }; MUTATED
- * @param {Object} opts       — { maxShift = 25, laneLines = [] }
+ * @param {Object} opts       — { maxShift = 25, laneLines = [], frames = new Set() of coords ids,
+ *                               laterRoutes = [] of flows drawn after this pass }
  * @returns {Object}          — same coordMap (mutated)
  */
 export function repairEdgeLabels(coordMap, opts = {}) {
   const maxShift = opts.maxShift ?? 25;
   const laneLines = opts.laneLines ?? [];
-  const labels = coordMap.edgeLabels ?? {};
+  const labels = coordMap.edgeLabels ?? idMap();
   const labelIds = Object.keys(labels);
   if (labelIds.length === 0) return coordMap;
 
+  // Segment by segment along the line: an association is slanted, and the box around it takes in much
+  // that the line only passes by.
+  const lies = (bb, pts) => !!pts && pts.some((p, i) => i > 0 && segmentEntersBox(pts[i - 1], p, bb, 0));
+
   // Static obstacle bboxes (just nodes for now — lane/pool headers could be added in a later pass)
-  const nodeBboxes = Object.values(coordMap.coords ?? {}).map(c => ({
-    x: c.x, y: c.y, w: c.w, h: c.h
-  }));
+  const frameIds = opts.frames ?? new Set();
+  const nodeBboxes = [], frames = [];
+  for (const [id, c] of Object.entries(coordMap.coords ?? {})) {
+    (frameIds.has(id) ? frames : nodeBboxes).push({ x: c.x, y: c.y, w: c.w, h: c.h });
+  }
 
   // The box both renderers draw (coordinates.js placeEdgeLabel), not a separate estimate.
   const labelBboxOf = (id) => edgeLabelBox(labels[id]);
@@ -145,8 +158,14 @@ export function repairEdgeLabels(coordMap, opts = {}) {
     const ownRoute = coordMap.edgeCoords?.[id];
     const banned = towardLine[labels[id].side];
 
-    const collides = (bb) => obstacles.some(o => bboxOverlaps(bb, o));
+    const around = frames.filter(f => boxWithin(f, origBB));
+    const beyond = frames.filter(f => !around.includes(f));
+    const collides = (bb) => [...obstacles, ...beyond].some(o => bboxOverlaps(bb, o))
+      || !around.every(f => boxWithin(f, bb));
     if (!collides(origBB)) continue;
+    // Inside a frame, a new place on a flow the label was clear of is no free place either.
+    const clearFlows = around.length === 0 ? []
+      : [...Object.values(coordMap.edgeCoords ?? {}), ...(opts.laterRoutes ?? [])].filter(pts => !lies(origBB, pts));
 
     let fixed = false;
     outer: for (const d of distances) {
@@ -157,7 +176,8 @@ export function repairEdgeLabels(coordMap, opts = {}) {
           x: origBB.x + dir.dx * d,
           y: origBB.y + dir.dy * d
         };
-        if (!collides(tryBB) && !labelHitsRoute(tryBB, ownRoute) && !boxCrossesLines(tryBB, laneLines)) {
+        if (!collides(tryBB) && !labelHitsRoute(tryBB, ownRoute) && !boxCrossesLines(tryBB, laneLines)
+          && !clearFlows.some(pts => lies(tryBB, pts))) {
           labels[id].x += dir.dx * d;
           labels[id].y += dir.dy * d;
           fixed = true;
@@ -186,7 +206,9 @@ const LANE_COMPACT_PADDING = 20;
  * upward to the band above, so the stack tiles without a strip (bpmn.io draws one as
  * an extra empty band).
  *
- * Only top-level lanes are handled: nested `childLanes` are neither compacted nor tiled (#75).
+ * A process with nested lanes (some lane has `children`) is left as laid out: its bands already
+ * tile (coordinates.js §5.0a) and are not compacted. It still moves as a whole when a
+ * participant above it shrinks.
  *
  * Idempotent: running twice produces the same result as running once.
  */
@@ -249,7 +271,7 @@ export function compactLanes(coordMap, process, opts = {}) {
       opc.y -= delta;
       const otherPool = poolById.get(id);
       if (!otherPool) continue; // collapsed / black-box participant: box only
-      for (const lane of (otherPool.lanes || [])) {
+      for (const lane of flattenLanes(otherPool.lanes)) {
         if (coordMap.laneCoords[lane.id]) coordMap.laneCoords[lane.id].y -= delta;
       }
       for (const n of flattenProcessNodes(otherPool.nodes)) {
@@ -266,6 +288,7 @@ export function compactLanes(coordMap, process, opts = {}) {
   for (const pool of pools) {
     const pc = coordMap.poolCoords[pool.id] ?? coordMap.poolCoords['_singlePool'];
     if (!pc) continue;
+    if (hasNestedLanes(pool)) continue;
     const lanes = (pool.lanes ?? []).map(l => l.id).filter(id => coordMap.laneCoords[id]);
     lanes.sort((a, b) => coordMap.laneCoords[a].y - coordMap.laneCoords[b].y);
 

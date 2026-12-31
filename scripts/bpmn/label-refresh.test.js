@@ -31,22 +31,20 @@ const { computeSequenceFlowLabel } = await import('./coordinates.js');
 describe('edge labels follow a route the crossing guard reverted', () => {
   test('simple-approval: the reverted edge is labelled on its final route', async () => {
     const lc = JSON.parse(readFileSync('../tests/fixtures/simple-approval.json', 'utf8'));
-    // The endpoint re-clip runs after the guard and would refresh the label on its own when it
-    // moves the reverted route — switched off so the guard is the last pass to touch the route.
+    // The endpoint re-clip and the gateway-tip pass run after the guard and would refresh the label
+    // on their own when they move the reverted route (in simple-approval a flow of the gateway) —
+    // both switched off so the guard is the last pass to touch the route.
     const reclip = CFG.layout.endpointReclip;
     let r;
     try {
       CFG.layout.endpointReclip = false;
-      // Bend / stub / tip passes after the guard rewrite routes; keep them off so
-      // this file only fences "label refresh follows a guard revert".
-      r = await runPipeline(lc, { visualRefinement: false, bendRule: false });
+      r = await runPipeline(lc, { visualRefinement: false, gatewayTips: false });
     } finally {
       CFG.layout.endpointReclip = reclip;
     }
     expect(revertedId).not.toBeNull();
     const edge = (lc.pools || [lc]).flatMap(p => p.edges || []).find(e => e.id === revertedId);
-    // Geometry match (post-guard repair may copy the array; reference need not hold).
-    expect(r.coordMap.edgeCoords[revertedId]).toEqual(guardRoute);
+    expect(r.coordMap.edgeCoords[revertedId]).toBe(guardRoute);
     const want = computeSequenceFlowLabel(edge, r.coordMap.edgeCoords[revertedId], r.coordMap.coords);
     expect(r.coordMap.edgeLabels[revertedId]).toEqual(want);
   });

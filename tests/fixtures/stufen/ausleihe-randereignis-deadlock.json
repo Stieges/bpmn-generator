@@ -1,0 +1,20 @@
+{
+  "id": "Process_Loan_Boundary_Deadlock",
+  "name": "Reserve medium",
+  "language": "en",
+  "nodes": [
+    { "id": "start", "type": "startEvent", "name": "Reservation requested" },
+    { "id": "reserve", "type": "serviceTask", "name": "Reserve medium" },
+    { "id": "ev-fail", "type": "boundaryEvent", "name": "Medium unavailable", "marker": "error", "attachedTo": "reserve" },
+    { "id": "search", "type": "userTask", "name": "Search replacement" },
+    { "id": "join", "type": "parallelGateway", "name": "Reservation complete?" },
+    { "id": "end", "type": "endEvent", "name": "Reservation settled" }
+  ],
+  "edges": [
+    { "id": "flow-start-reserve", "source": "start", "target": "reserve" },
+    { "id": "flow-reserve-join", "source": "reserve", "target": "join" },
+    { "id": "flow-ev-fail-search", "source": "ev-fail", "target": "search" },
+    { "id": "flow-search-join", "source": "search", "target": "join" },
+    { "id": "flow-join-end", "source": "join", "target": "end" }
+  ]
+}
