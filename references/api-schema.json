@@ -105,6 +105,10 @@
                 }
               ]
             },
+            "extendedCrossingRepair": {
+              "type": "boolean",
+              "description": "Try longer orthogonal detours when repairing crossings (default false)."
+            },
             "poolOrder": {
               "enum": [
                 "auto",

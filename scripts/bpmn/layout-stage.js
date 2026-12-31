@@ -161,7 +161,8 @@ async function layoutRun(lc, opts, refine, { shareBands, sideBendBudget, backEdg
   // must not be simplified — clearance here is checked against nodes only.
   const skipSimplify = new Set((lc.associations || []).map(a => a.id));
   const elkRoutes = coordMap.edgeCoords;
-  coordMap.edgeCoords = simplifyAllEdges(elkRoutes, coordMap.coords, allEdges, skipSimplify);
+  const extended = opts.extendedCrossingRepair === true;
+  coordMap.edgeCoords = simplifyAllEdges(elkRoutes, coordMap.coords, allEdges, skipSimplify, { extended });
   // Lane separators a refreshed label must not lie across; re-derived once compaction moves them.
   let laneLines = innerLaneLines(coordMap, lc);
   refreshMovedLabels(coordMap, allEdges, elkRoutes, laneLines);
@@ -176,6 +177,7 @@ async function layoutRun(lc, opts, refine, { shareBands, sideBendBudget, backEdg
   const foreignShapes = opts.foreignShapeRepair ?? (CFG.layout?.foreignShapeRepair === true);
   const maxGridPoints = CFG.layout?.orthogonalRouterMaxGridPoints;
   const repairOpts = {
+    ...(extended && { extended }),
     maxPasses: CFG.layout?.crossingRepairMaxPasses ?? 2,
     orthogonalRouter: CFG.layout?.orthogonalRouterEnabled !== false,
     orthogonalRouterMaxGridPoints: maxGridPoints,

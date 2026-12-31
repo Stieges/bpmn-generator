@@ -97,7 +97,7 @@ function pathLength(waypoints) {
  * on another corridor. The pipeline calls it exactly once per edge, on ELK's route, and no later
  * pass (repairCrossings, guardAgainstLegacy, reclipStuckEnds) feeds a route back through it.
  */
-export function simplifyEdge(waypoints, boxes, sourceId, targetId, { legacy = false } = {}) {
+export function simplifyEdge(waypoints, boxes, sourceId, targetId, { legacy = false, extended = false } = {}) {
   if (!waypoints || waypoints.length <= 3) return waypoints;  // already minimal
   const start = waypoints[0];
   const end = waypoints[waypoints.length - 1];
@@ -119,7 +119,7 @@ export function simplifyEdge(waypoints, boxes, sourceId, targetId, { legacy = fa
   const good = clear.find(c => crossesEndpointOutlines(c, srcBox, tgtBox));
   if (good) return good;
 
-  const alternatives = [...candidateRoutes(waypoints), ...stubRoutes(waypoints, srcBox, tgtBox)]
+  const alternatives = [...candidateRoutes(waypoints, extended), ...stubRoutes(waypoints, srcBox, tgtBox)]
     .filter(c => c.length >= 4
       && pathClearOfBoxes(c, boxes, sourceId, targetId)
       && crossesEndpointOutlines(c, srcBox, tgtBox))
@@ -143,7 +143,7 @@ export function simplifyEdge(waypoints, boxes, sourceId, targetId, { legacy = fa
  * line through a pool body or into a shape — undoing the clipping and corridor
  * routing done in coordinates.js §5.4.
  */
-export function simplifyAllEdges(edgeCoords, coords, edges, skipIds = new Set(), { legacy = false } = {}) {
+export function simplifyAllEdges(edgeCoords, coords, edges, skipIds = new Set(), { legacy = false, extended = false } = {}) {
   const out = idMap();
   const edgeBySrcTarget = idMap();
   for (const e of edges || []) {
@@ -152,7 +152,7 @@ export function simplifyAllEdges(edgeCoords, coords, edges, skipIds = new Set(),
   for (const [id, wp] of Object.entries(edgeCoords)) {
     if (skipIds.has(id)) { out[id] = wp; continue; }
     const lookup = edgeBySrcTarget[id];
-    out[id] = simplifyEdge(wp, coords, lookup?.source, lookup?.target, { legacy });
+    out[id] = simplifyEdge(wp, coords, lookup?.source, lookup?.target, { legacy, extended });
   }
   return out;
 }
@@ -172,8 +172,9 @@ export function simplifyAllEdges(edgeCoords, coords, edges, skipIds = new Set(),
 // unless a crossing actually exists, and it never moves an endpoint.
 // ═══════════════════════════════════════════════════════════════════════
 
-const DEFAULT_MAX_PASSES = 4;
-const CORRIDOR_STEPS = [40, 80, 120, 160, 240];  // px offsets tried for a shifted Z corridor
+const DEFAULT_MAX_PASSES = 2;
+const CORRIDOR_STEPS = [40, 80];  // px offsets tried for a shifted Z corridor
+const EXTENDED_CORRIDOR_STEPS = [...CORRIDOR_STEPS, 120, 160, 240];
 
 function segmentsOf(points) {
   const segs = [];
@@ -440,7 +441,7 @@ function admissible(cand, original, srcBox, tgtBox) {
  * clipping, and the geometry contract exists precisely to stop two places from
  * computing the same coordinate.
  */
-function candidateRoutes(points) {
+function candidateRoutes(points, extended = false) {
   const start = points[0];
   const end = points[points.length - 1];
   const out = [];
@@ -459,7 +460,8 @@ function candidateRoutes(points) {
   // midpoint and at a few offsets either side of it.
   const midX = (start.x + end.x) / 2;
   const midY = (start.y + end.y) / 2;
-  const offsets = [0, ...CORRIDOR_STEPS.flatMap((s) => [s, -s])];
+  const corridorSteps = extended ? EXTENDED_CORRIDOR_STEPS : CORRIDOR_STEPS;
+  const offsets = [0, ...corridorSteps.flatMap((s) => [s, -s])];
   for (const off of offsets) {
     push([start, { x: midX + off, y: start.y }, { x: midX + off, y: end.y }, end]);
     push([start, { x: start.x, y: midY + off }, { x: end.x, y: midY + off }, end]);
@@ -468,15 +470,17 @@ function candidateRoutes(points) {
   // Three-bend staircases: leave along the source's axis, cross over, come
   // back. These are the shapes that get an edge out of a column another edge
   // already occupies, which the L- and Z-forms above cannot do.
-  for (const off of CORRIDOR_STEPS.flatMap((s) => [s, -s])) {
+  for (const off of offsets.slice(1)) {
     push([start, { x: start.x, y: start.y + off }, { x: end.x, y: start.y + off }, end]);
     push([start, { x: start.x + off, y: start.y }, { x: start.x + off, y: end.y }, end]);
   }
 
+  if (!extended) return out;
+
   // Outer U-detours: go clear above/below/aside both ends then come back.
   // Needed when two parallel-branch chains interleave with stacked ranks
   // and mid-corridor Z shapes still cross the other chain's horizontals.
-  for (const off of CORRIDOR_STEPS) {
+  for (const off of corridorSteps) {
     const above = Math.min(start.y, end.y) - off;
     const below = Math.max(start.y, end.y) + off;
     const left = Math.min(start.x, end.x) - off;
@@ -510,10 +514,11 @@ function candidateRoutes(points) {
  * blocked while a path around the cluster still exists. When that happens —
  * `candidateRoutes` found nothing admissible and clear — `orthogonal-router.js`
  * is tried as a fallback, same strict-improvement rule, same fixed endpoints.
- * Opt-out via `opts.orthogonalRouter: false` (default on).
+ * Opt-out via `opts.orthogonalRouter: false` (default on). `opts.extended` adds outer corridors.
  */
 export function repairCrossings(edgeCoords, coords, edges, skipIds = new Set(), opts = {}) {
-  const maxPasses = opts.maxPasses ?? DEFAULT_MAX_PASSES;
+  const extended = opts.extended === true;
+  const maxPasses = opts.maxPasses ?? (extended ? 4 : DEFAULT_MAX_PASSES);
   const orthogonalRouterEnabled = opts.orthogonalRouter ?? true;
   const routerMaxGridPoints = opts.orthogonalRouterMaxGridPoints;
 
@@ -546,7 +551,7 @@ export function repairCrossings(edgeCoords, coords, edges, skipIds = new Set(), 
       const srcBox = coords[entry.source];
       const tgtBox = coords[entry.target];
       let best = null;
-      for (const cand of candidateRoutes(entry.points)) {
+      for (const cand of candidateRoutes(entry.points, extended)) {
         if (!admissible(cand, entry.points, srcBox, tgtBox)) continue;
         if (!pathClearOfBoxes(cand, coords, entry.source, entry.target)) continue;
         const after = crossingsAgainstOthers(entry, cand, entries);
@@ -721,7 +726,7 @@ export function rerouteAfterCompaction(edgeCoords, preEdgeCoords, coords, edges,
   const legacy = idMap(edgeCoords);
   for (const e of affected) {
     const pts = withoutCollinear(edgeCoords[e.id]);
-    routes[e.id] = simplifyEdge(pts, coords, e.source, e.target);
+    routes[e.id] = simplifyEdge(pts, coords, e.source, e.target, { extended: repairOpts.extended });
     legacy[e.id] = simplifyEdge(pts, coords, e.source, e.target, { legacy: true });
   }
   if (guard) routes = guardAgainstLegacy(routes, legacy, coords, edges, skipIds, repairOpts).routes;
@@ -1510,122 +1515,6 @@ export function nudgeVerticalsClearOfNodeSides(edgeCoords, coords, edges, skipId
     }
   }
   return any ? out : edgeCoords;
-}
-
-/**
- * Final Miragon tip pass: every gateway endpoint must sit on a tip, with the
- * adjacent stub on that tip's axis. Bend-rule / simplify can leave a mid-facet
- * dock on an otherwise orthogonal leg.
- */
-export function resnapGatewayTips(edgeCoords, coords, edges, typeOf, skipIds = new Set()) {
-  const out = { ...edgeCoords };
-  let any = false;
-  for (const e of edges || []) {
-    if (skipIds.has(e.id)) continue;
-    const pts = out[e.id];
-    if (!pts || pts.length < 2) continue;
-    const srcGw = isGateway(typeOf[e.source]) && coords[e.source];
-    const tgtGw = isGateway(typeOf[e.target]) && coords[e.target];
-    if (!srcGw && !tgtGw) continue;
-
-    const srcOffTip = srcGw && !isOnGatewayTip(pts[0], coords[e.source]);
-    const tgtOffTip = tgtGw && !isOnGatewayTip(pts[pts.length - 1], coords[e.target]);
-    // Only rebuild when a dock is mid-facet — do not rewrite already-legal tip routes.
-    if (srcGw && tgtGw && (srcOffTip || tgtOffTip)) {
-      const a = tipToward(coords[e.source], coords[e.target]);
-      const b = tipToward(coords[e.target], coords[e.source]);
-      if (a && b) {
-        const rebuilt = tipToTipRoute(a, b);
-        if (rebuilt) {
-          out[e.id] = rebuilt;
-          any = true;
-          continue;
-        }
-      }
-    }
-
-    const next = pts.map((p) => ({ x: p.x, y: p.y }));
-    let changed = false;
-    if (srcOffTip && snapEndToGatewayTip(next, 0, 1, coords[e.source])) changed = true;
-    if (tgtOffTip && snapEndToGatewayTip(next, next.length - 1, next.length - 2, coords[e.target])) changed = true;
-    if (!changed) continue;
-    out[e.id] = withoutCollinear(next);
-    any = true;
-  }
-  return any ? out : edgeCoords;
-}
-
-function isOnGatewayTip(pt, box, tol = 1.5) {
-  const cx = box.x + box.w / 2;
-  const cy = box.y + box.h / 2;
-  const hw = box.w / 2;
-  const hh = box.h / 2;
-  const tips = [
-    { x: cx + hw, y: cy },
-    { x: cx - hw, y: cy },
-    { x: cx, y: cy + hh },
-    { x: cx, y: cy - hh },
-  ];
-  return tips.some((t) => Math.abs(t.x - pt.x) <= tol && Math.abs(t.y - pt.y) <= tol);
-}
-
-/** Nearest tip of `box` facing toward `other` (L/R preferred when mostly horizontal). */
-function tipToward(box, other) {
-  const cx = box.x + box.w / 2;
-  const cy = box.y + box.h / 2;
-  const ox = other.x + other.w / 2;
-  const oy = other.y + other.h / 2;
-  const hw = box.w / 2;
-  const hh = box.h / 2;
-  if (Math.abs(ox - cx) >= Math.abs(oy - cy)) {
-    return { x: ox > cx ? cx + hw : cx - hw, y: cy };
-  }
-  return { x: cx, y: oy > cy ? cy + hh : cy - hh };
-}
-
-/** Orthogonal tip→tip route (straight, L, or Z). */
-function tipToTipRoute(a, b) {
-  if (Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5) return [a, b];
-  if (Math.abs(a.y - b.y) < 0.5 || Math.abs(a.x - b.x) < 0.5) return withoutCollinear([a, b]);
-  // Z through a vertical corridor between the tips.
-  const midX = (a.x + b.x) / 2;
-  return withoutCollinear([a, { x: midX, y: a.y }, { x: midX, y: b.y }, b]);
-}
-
-/** Snap `endIdx` onto the nearest tip; keep/repair the stub at `adjIdx` on-axis. */
-function snapEndToGatewayTip(pts, endIdx, adjIdx, box) {
-  const cx = box.x + box.w / 2;
-  const cy = box.y + box.h / 2;
-  const hw = box.w / 2;
-  const hh = box.h / 2;
-  const tip = pts[endIdx];
-  const adj = pts[adjIdx];
-  if (!tip || !adj) return false;
-  const tips = [
-    { x: cx + hw, y: cy },
-    { x: cx - hw, y: cy },
-    { x: cx, y: cy + hh },
-    { x: cx, y: cy - hh },
-  ];
-  const horiz = Math.abs(adj.y - tip.y) <= Math.abs(adj.x - tip.x);
-  let best = null;
-  for (const t of tips) {
-    const axisOk = horiz ? Math.abs(t.y - cy) < 1e-6 : Math.abs(t.x - cx) < 1e-6;
-    if (!axisOk) continue;
-    const d = Math.hypot(t.x - tip.x, t.y - tip.y);
-    if (!best || d < best.d) best = { t, d };
-  }
-  if (!best) return false;
-  const was = { x: tip.x, y: tip.y };
-  pts[endIdx] = { x: best.t.x, y: best.t.y };
-  const neu = pts[endIdx];
-  if (Math.abs(neu.y - cy) < 1e-6) {
-    if (Math.abs(adj.y - neu.y) > 0.5) pts[adjIdx] = { x: adj.x, y: neu.y };
-  } else if (Math.abs(adj.x - neu.x) > 0.5) {
-    pts[adjIdx] = { x: neu.x, y: adj.y };
-  }
-  return Math.abs(neu.x - was.x) > 0.5 || Math.abs(neu.y - was.y) > 0.5
-    || Math.abs(pts[adjIdx].x - adj.x) > 0.5 || Math.abs(pts[adjIdx].y - adj.y) > 0.5;
 }
 
 /**
