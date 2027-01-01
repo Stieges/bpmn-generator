@@ -64,6 +64,7 @@ import { applyLabelBreaks, withOriginalText } from './label-breaks.js';
 import { messageCatcherHints } from './message-catcher-hint.js';
 import { labelHints } from './label-check.js';
 import { lossyFeatureHints } from './lossy-feature-hint.js';
+import { adHocHints } from './ad-hoc-hint.js';
 import { coded, codeOf } from '../shared/message-codes.js';
 import { splitArgs, wantsHelp, unknownFlag, unknownFlagMessage, UNKNOWN_FLAG_EXIT, RULE_SET_FLAGS } from '../shared/cli-flags.js';
 // Static on purpose: png.js imports only node: builtins at the top, so loading it costs nothing,
@@ -318,7 +319,9 @@ function workflowNetStopLines(validation) {
  *     (naming/index.js namingHints), `elements: [eventId]`; under a view with `hide` they judge the
  *     model before the reduction, without the H10 and H11 of a step that is not drawn; then H15–H18
  *     (after the layout), then H25 per element the SVG draws with a feature the XML does not carry
- *     (lossy-feature-hint.js: isAdHoc, the event markers multiple and parallelMultiple), `elements: [id]`;
+ *     (lossy-feature-hint.js: the event markers multiple and parallelMultiple, isAdHoc on a node that is no
+ *     subProcess), `elements: [id]`; then H35 per ad hoc subprocess with a start or end event or without an
+ *     activity (ad-hoc-hint.js), `elements: [id]`;
  *     then, only with a rule set, the hints of the set (H26–H29); after them, with or without a set, those of
  *     rule K01 (H32 to H34: controls.js; no H34 for a step that is not drawn), then those of the rule run under a set (H30, H31)
  *     `findings` (format 2.x runs only, absent on 1.x): Array<{code, severity, message}>, each
@@ -543,8 +546,12 @@ async function runWithControls(logicCore, callerOpts, controls = null) {
   // XML and SVG above were written from (label-check.js; any format; nothing moves).
   hints.push(...labelHints(lc, coordMap));
   // H25, after H18: an element the SVG draws with a feature the XML above does not carry
-  // (ad-hoc, the markers multiple and parallelMultiple; lossy-feature-hint.js; any format).
+  // (the markers multiple and parallelMultiple, isAdHoc on a node that is no subProcess;
+  // lossy-feature-hint.js; any format).
   hints.push(...lossyFeatureHints(authored, { subPlanes: coordMap.subPlanes !== undefined }));
+  // H35, after H25: start or end events in an ad hoc subprocess, or no activity (any format). The model
+  // before a view hid steps, so a hidden step never reads as a missing one.
+  hints.push(...adHocHints(preReduction ?? authored));
   // Last, H26 to H29 from the resolution of the rule set, then the hints of the rules (H32 to H34 of K01, H30, H31).
   // H34 of a step the view does not draw is dropped like the other hints about one; H32 and H33 belong to the verdict and stay.
   hints.push(...(ruleSet?.hints ?? []), ...ruleHints.filter((h) => !(h.code === 'H34' && reduction?.notDrawn.has(h.elements[0]))));
@@ -823,6 +830,15 @@ async function buildDiagramSet(logicCore, opts, forCli = false) {
     const flows = new Set(hidden.map(({ flow }) => JSON.stringify(flow)));
     const rest = await runWithControls({ ...parentLc, messageFlows: parentLc.messageFlows.filter((f) => !flows.has(JSON.stringify(f))) }, opts, controls);
     parent = { ...parent, validation: { ...parent.validation, errors: [...hidden.map((h) => h.reason), ...rest.validation.errors] } };
+  }
+  // H35 judges the content, which collapsing took away: the hints of the model as written, for the
+  // subprocesses the parent diagram shows.
+  if (parent.bpmnXml) {
+    const shown = new Set((parentLc.pools ?? [parentLc]).flatMap((proc) => [...idsBelow(proc)]));
+    parent.validation.hints = [
+      ...parent.validation.hints.filter((h) => h.code !== 'H35'),
+      ...adHocHints(logicCore).filter((h) => shown.has(h.elements[0])),
+    ];
   }
 
   // 2. Per-subprocess diagrams

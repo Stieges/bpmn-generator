@@ -9,7 +9,7 @@
 import { BpmnModdle } from 'bpmn-moddle';
 import {
   isGateway, isBoundaryEvent, isBpmnArtifact, isEvent,
-  OMG_NODE_FIELD_SCOPE, nodeFieldSpec, matchesFieldType, bpmnXmlTag,
+  OMG_NODE_FIELD_SCOPE, nodeFieldSpec, matchesFieldType, bpmnXmlTagOf,
   EVENT_DEFINITION_BY_MARKER, FLOW_NODE_TYPES,
   resolveDefinitionRef, writesIsInterrupting } from './types.js';
 
@@ -124,11 +124,11 @@ function buildCategoryForGroup(node) {
 }
 
 /**
- * Map Logic-Core type to bpmn-moddle qualified type name.
- * e.g. 'userTask' → 'bpmn:UserTask'
+ * The bpmn-moddle type name of the element a Logic-Core node is written as: 'userTask' →
+ * 'bpmn:UserTask', a `subProcess` with `isAdHoc: true` → 'bpmn:AdHocSubProcess'.
  */
-function moddleType(lcType) {
-  const tag = bpmnXmlTag(lcType);
+function moddleType(node) {
+  const tag = bpmnXmlTagOf(node);
   return 'bpmn:' + tag.charAt(0).toUpperCase() + tag.slice(1);
 }
 
@@ -464,7 +464,7 @@ function buildFlowNode(node, topLevelDefsMap, registerNode, parent = null) {
   }
 
   let elType;
-  try { elType = moddleType(node.type); }
+  try { elType = moddleType(node); }
   catch (e) { throw new Error(`${e.message} (node "${node.id}")`); }
   const el = create(elType, attrs);
 

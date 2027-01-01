@@ -271,7 +271,7 @@ All 6 DI gaps were already substantially resolved. Only polishing (edge routing,
 | C1 | Complex Gateway | Already implemented | types.js, svg.js, topology.js |
 | C2 | Transaction SubProcess | Already implemented | types.js, svg.js, bpmn-xml.js |
 | C3 | Compensation Handling | Partial | isForCompensation emitted, compensation events implemented |
-| C4 | Ad-hoc SubProcess | Already implemented | isAdHoc marker, svg.js |
+| C4 | Ad-hoc SubProcess | Closed | bpmn-xml.js (`isAdHoc` on a `subProcess` → `bpmn:adHocSubProcess`), import.js and moddle-import.js (back to `isAdHoc`), svg.js (tilde). Not mapped: `ordering`, `completionCondition`, `cancelRemainingInstances` (notice N03) |
 | C5 | Event SubProcess (triggeredByEvent) | Closed | bpmn-xml.js (triggeredByEvent attr), import.js (isEventSubProcess extraction) |
 | C6 | Non-interrupting Boundary Events | Already implemented | cancelActivity=false |
 | C7 | Link Events (name attribute) | Closed | bpmn-xml.js (linkName on linkEventDefinition), import.js (linkName extraction) |

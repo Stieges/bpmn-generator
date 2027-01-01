@@ -7,7 +7,9 @@
  */
 
 import { BpmnModdle } from 'bpmn-moddle';
-import { OMG_NODE_FIELD_SCOPE, SUPPORTED_NODE_TYPES, MARKER_BY_EVENT_DEFINITION, isEvent } from './types.js';
+import {
+  OMG_NODE_FIELD_SCOPE, MARKER_BY_EVENT_DEFINITION, isEvent, nodeTypeOfTag, isAdHocTag, isSubProcessTag,
+} from './types.js';
 import { DERIVED_JOIN_FLOW } from './derivations.js';
 import { EXTENSION_NS } from '../shared/utils.js';
 import { controlFromAttributes } from './control-xml.js';
@@ -250,8 +252,7 @@ function readAssociations(container, out) {
     });
   }
   for (const el of container.flowElements || []) {
-    const type = shortType(el.$type);
-    if (type === 'subProcess' || type === 'transaction') readAssociations(el, out);
+    if (isSubProcessTag(shortType(el.$type))) readAssociations(el, out);
   }
   return out;
 }
@@ -265,8 +266,8 @@ function readDataAssociations(proc, dataRefIds, used) {
   const out = [];
   const visit = (container) => {
     for (const el of container.flowElements || []) {
-      const type = shortType(el.$type);
-      if (!SUPPORTED_NODE_TYPES.has(type)) continue;
+      const tag = shortType(el.$type);
+      if (!nodeTypeOfTag(tag)) continue;
       for (const da of el.dataInputAssociations || []) {
         out.push(...dataAssociationEntries({
           kind: 'input', id: da.id, owner: el.id,
@@ -278,7 +279,7 @@ function readDataAssociations(proc, dataRefIds, used) {
           kind: 'output', id: da.id, owner: el.id, targetRef: da.targetRef?.id ?? da.targetRef,
         }, dataRefIds, used));
       }
-      if (type === 'subProcess' || type === 'transaction') visit(el);
+      if (isSubProcessTag(tag)) visit(el);
     }
   };
   visit(proc);
@@ -486,7 +487,6 @@ function convertProcess(proc, partMap, expandedIds = new Set(), prefixes = []) {
 
   // Flow nodes
   const nodes = [];
-  const flowNodeTags = SUPPORTED_NODE_TYPES;
 
   // Every DataObject in this process, at any depth, keyed by id — the fallback path for a file
   // that carries no `dataObjectRef`. See the twin index in import.js.
@@ -509,7 +509,8 @@ function convertProcess(proc, partMap, expandedIds = new Set(), prefixes = []) {
    * while both sides individually look fine.
    */
   const nodeFromElement = (el) => {
-    const type = shortType(el.$type);
+    const tag = shortType(el.$type);
+    const type = nodeTypeOfTag(tag);
     const node = { id: el.id, type, name: el.name || '' };
 
     // Lane assignment
@@ -618,6 +619,9 @@ function convertProcess(proc, partMap, expandedIds = new Set(), prefixes = []) {
     // Event SubProcess (also a Transaction — see EVENT_SUBPROCESS_TYPES above)
     if (EVENT_SUBPROCESS_TYPES.has(type) && el.triggeredByEvent === true) node.isEventSubProcess = true;
 
+    // An ad hoc subprocess is a `subProcess` node with `isAdHoc`; see nodeTypeOfTag in types.js.
+    if (isAdHocTag(tag)) node.isAdHoc = true;
+
     // Loop / Multi-instance
     if (el.loopCharacteristics) {
       const lc = el.loopCharacteristics;
@@ -647,13 +651,13 @@ function convertProcess(proc, partMap, expandedIds = new Set(), prefixes = []) {
 
     // SubProcess content — read whether or not the shape is expanded, and
     // recursively, so a subprocess inside a subprocess keeps its own children.
-    if (type === 'subProcess' || type === 'transaction') {
+    if (isSubProcessTag(tag)) {
       // The container's own artifacts, read from `artifacts` and NOT from `flowElements` — the
       // same split bpmn-moddle applies at process level. Appended after the flow-node children so
       // the order matches what `buildFlowNode` writes (flow elements, then artifacts).
       const subArtifacts = (el.artifacts || []).map(artifactFromElement).filter(Boolean);
 
-      const subFlowNodes = (el.flowElements || []).filter(c => flowNodeTags.has(shortType(c.$type)));
+      const subFlowNodes = (el.flowElements || []).filter(c => nodeTypeOfTag(shortType(c.$type)));
       const subSeqFlows = (el.flowElements || []).filter(c => c.$type === 'bpmn:SequenceFlow');
       if (subFlowNodes.length > 0 || subArtifacts.length > 0) {
         node.nodes = [...subFlowNodes.map(nodeFromElement), ...subArtifacts];
@@ -681,7 +685,7 @@ function convertProcess(proc, partMap, expandedIds = new Set(), prefixes = []) {
   };
 
   for (const el of proc.flowElements || []) {
-    if (!flowNodeTags.has(shortType(el.$type))) continue;
+    if (!nodeTypeOfTag(shortType(el.$type))) continue;
     nodes.push(nodeFromElement(el));
   }
 

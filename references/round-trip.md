@@ -52,7 +52,7 @@ or 2 000 000 characters in them per import. The CLI says on stderr what the diag
   1.x one with fixed lanes.
 - **After `[N02]`** (printed after `[N01]`) the diagram comes from a view that hid steps, for example
   `--view=ueberblick`: the import also lacks the hidden steps. Such a diagram is read-only; never
-  generate from its import.
+  generate from its import. After `[N03]`, tell the user which settings of an ad hoc subprocess are lost.
 - A modeler that drops the `bg:` attributes on saving also drops the notice; if you know the diagram
   came from a 2.x model, the same applies.
 

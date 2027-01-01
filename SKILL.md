@@ -175,7 +175,8 @@ no BPMN XML, so recommend the pipeline for a deliverable file.
    `references/round-trip.md`). If the import prints `[N01]`, the diagram was generated from a
    format 2.x model: the import is a 1.x model without the assignments and catalogue references, so
    change the 2.x model (and its catalogue) instead and generate again. If it also prints `[N02]`,
-   the diagram is a view that hid steps; never generate from that import.
+   the diagram is a view that hid steps; never generate from that import. `[N03]` names settings of an
+   ad hoc subprocess that a newly generated file will not have: tell the user.
 2. Apply only the requested atomic changes, using the Amendment Prompt in
    `references/prompt-template.md`.
 3. **Preserve every existing id** — never regenerate the Logic-Core from scratch for a small edit.

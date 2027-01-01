@@ -262,7 +262,8 @@ function taskMarkerSpans(node) {
  * The bottom markers of a `w`×`h` activity, in bpmn-js's order and at its offsets
  * (`renderTaskMarkers`). `collapsed` adds the [+] of a collapsed subprocess, transaction or call
  * activity. Each marker is one `<g data-marker="…">`, bpmn-js's `data-marker` names.
- * `isAdHoc` draws the tilde although the XML cannot carry it yet (#99).
+ * `isAdHoc` draws the tilde on every activity; the XML carries it on a `subProcess` only
+ * (`bpmn:adHocSubProcess`), on any other node hint H25 names the loss.
  */
 function renderTaskMarkers(node, w, h, { collapsed = false } = {}, col) {
   const p = drawers(col);

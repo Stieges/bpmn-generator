@@ -152,7 +152,7 @@ const TOOLS = [
   },
   {
     name: 'import_bpmn',
-    description: 'Import BPMN 2.0 XML and convert to Logic-Core JSON; a diagram generated from a format 2.0 model adds a second text block with `notices`',
+    description: 'Import BPMN 2.0 XML and convert to Logic-Core JSON; a diagram generated from a format 2.0 model adds a second text block with `notices`, and so does an ad hoc subprocess with a setting the model cannot hold',
     inputSchema: {
       type: 'object',
       required: ['bpmnXml'],

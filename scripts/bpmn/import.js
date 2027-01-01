@@ -20,7 +20,9 @@ import {
   dataReferenceIds, dataAssociationEntries,
 } from './moddle-import.js';
 import { collectDocumentIds } from './topology.js';
-import { isBpmnArtifact, isEvent, SUPPORTED_NODE_TYPES, EVENT_DEFINITION_BY_MARKER, ACTIVITY_TYPES, CONTAINER_TYPES } from './types.js';
+import {
+  isBpmnArtifact, isEvent, EVENT_DEFINITION_BY_MARKER, ACTIVITY_TYPES, CONTAINER_TYPES, nodeTypeOfTag, isAdHocTag, isSubProcessTag,
+} from './types.js';
 import { MARKER_NONE } from './naming/markers.js';
 import { isMainModule } from '../shared/entry-point.js';
 import { removeDerivedElements, DERIVED_JOIN_FLOW } from './derivations.js';
@@ -28,14 +30,17 @@ import { EXTENSION_NS } from '../shared/utils.js';
 import { LANGUAGE_TAG } from './naming/index.js';
 import { controlFromAttributes, securedDataToSteps } from './control-xml.js';
 import { idMap } from '../shared/id-map.js';
+import { quoteForMessage } from '../shared/safe-text.js';
 
 // ═══════════════════════════════════════════════════════════════
 // Simple XML parser (no dependencies, handles BPMN subset)
 // ═══════════════════════════════════════════════════════════════
 
+const withoutDeclaration = (xml) => xml.replace(/<\?xml[^?]*\?>/g, '');
+
 function parseXml(xml) {
   // Strip XML declaration and comments
-  xml = xml.replace(/<\?xml[^?]*\?>/g, '').replace(/<!--[\s\S]*?-->/g, '').trim();
+  xml = withoutDeclaration(xml).replace(/<!--[\s\S]*?-->/g, '').trim();
   return parseElement(xml, 0).element;
 }
 
@@ -316,8 +321,7 @@ function readAssociations(container, out) {
     });
   }
   for (const child of container.children) {
-    const tag = stripNs(child.tag);
-    if (tag === 'subProcess' || tag === 'transaction') readAssociations(child, out);
+    if (isSubProcessTag(stripNs(child.tag))) readAssociations(child, out);
   }
   return out;
 }
@@ -348,7 +352,7 @@ function readDataAssociations(proc, dataRefIds, used) {
   const visit = (container) => {
     for (const child of container.children) {
       const tag = stripNs(child.tag);
-      if (!SUPPORTED_NODE_TYPES.has(tag)) continue;
+      if (!nodeTypeOfTag(tag)) continue;
       for (const da of ownDataAssociations(child, tag, 'input')) {
         out.push(...dataAssociationEntries({
           kind: 'input', id: da.attrs.id, owner: child.attrs.id,
@@ -360,7 +364,7 @@ function readDataAssociations(proc, dataRefIds, used) {
           kind: 'output', id: da.attrs.id, owner: child.attrs.id, targetRef: findChild(da, 'targetRef')?.text,
         }, dataRefIds, used));
       }
-      if (tag === 'subProcess' || tag === 'transaction') visit(child);
+      if (isSubProcessTag(tag)) visit(child);
     }
   };
   visit(proc);
@@ -417,7 +421,6 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
 
   // Flow nodes
   const nodes = [];
-  const flowNodeTags = SUPPORTED_NODE_TYPES;
 
   // Every <bpmn:dataObject> in this process, at any depth, keyed by id.
   //
@@ -442,7 +445,7 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
 
     const node = {
       id: child.attrs.id,
-      type: tag,
+      type: nodeTypeOfTag(tag),
       name: child.attrs.name || '',
     };
 
@@ -561,7 +564,10 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
 
     // Event SubProcess: triggeredByEvent (OMG spec §10.3.5), also a Transaction —
     // see EVENT_SUBPROCESS_TYPES's doc comment in moddle-import.js
-    if (EVENT_SUBPROCESS_TYPES.has(tag) && child.attrs.triggeredByEvent === 'true') node.isEventSubProcess = true;
+    if (EVENT_SUBPROCESS_TYPES.has(node.type) && child.attrs.triggeredByEvent === 'true') node.isEventSubProcess = true;
+
+    // An ad hoc subprocess is a `subProcess` node with `isAdHoc`; see nodeTypeOfTag in types.js.
+    if (isAdHocTag(tag)) node.isAdHoc = true;
 
     // Loop / Multi-instance with details
     const slc = findChild(child, 'standardLoopCharacteristics');
@@ -592,9 +598,9 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
 
     // SubProcess content — read regardless of whether the shape is expanded, and
     // recursively, so nesting survives.
-    if (tag === 'subProcess' || tag === 'transaction') {
+    if (isSubProcessTag(tag)) {
       if (child.children && child.children.length > 0) {
-        const subFlowNodes = child.children.filter(c => flowNodeTags.has(stripNs(c.tag)));
+        const subFlowNodes = child.children.filter(c => nodeTypeOfTag(stripNs(c.tag)));
         const subSeqFlows = findChildren(child, 'sequenceFlow');
         if (subFlowNodes.length > 0) {
           node.nodes = subFlowNodes.map(c => nodeFromChild(c, child.children));
@@ -617,7 +623,7 @@ function convertProcess(proc, partMap, categoryValues = {}, expandedIds = new Se
   };
 
   for (const child of proc.children) {
-    if (!flowNodeTags.has(stripNs(child.tag))) continue;
+    if (!nodeTypeOfTag(stripNs(child.tag))) continue;
     nodes.push(nodeFromChild(child, proc.children));
   }
 
@@ -811,16 +817,92 @@ export const MODEL_V2_REDUCED_NOTICE = 'Diagram of a view that hides or merges s
 /** The code of the reduced-diagram notice in `shared/message-codes.js`. */
 export const MODEL_V2_REDUCED_NOTICE_CODE = 'N02';
 
+/** The code of the notice about an ad hoc subprocess that says more than the model holds. */
+export const AD_HOC_LOSS_NOTICE_CODE = 'N03';
+
 /**
  * The notices of an import, in order: N01 for a diagram with the origin marker, then N02 when that
- * marker says `reduced`. An empty list when there is no marker. Shared by every import surface.
+ * marker says `reduced`, then one N03 per ad hoc subprocess with a setting the model has no field for.
+ * An empty list when none applies. Shared by every import surface.
  */
 export function importNotices(xml) {
+  const notices = [];
   const marker = readModelMarker(xml);
-  if (!marker) return [];
-  const notices = [{ code: MODEL_V2_IMPORT_NOTICE_CODE, message: MODEL_V2_IMPORT_NOTICE }];
-  if (marker.reduced) notices.push({ code: MODEL_V2_REDUCED_NOTICE_CODE, message: MODEL_V2_REDUCED_NOTICE });
+  if (marker) notices.push({ code: MODEL_V2_IMPORT_NOTICE_CODE, message: MODEL_V2_IMPORT_NOTICE });
+  if (marker?.reduced) notices.push({ code: MODEL_V2_REDUCED_NOTICE_CODE, message: MODEL_V2_REDUCED_NOTICE });
+  notices.push(...adHocLossNotices(xml));
   return notices;
+}
+
+const NOTICE_TEXT_MAX = 80;
+const escapeXmlText = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+/**
+ * `xml` without comments and with each CDATA section as escaped text: the raw reader knows no CDATA, and a
+ * condition with `<` or `&` is usually written as one. Linear in the length: once a closing mark is missing,
+ * it is not looked for again (a lazy regular expression scans to the end for every opening mark).
+ */
+function withoutCommentsAndCdata(xml) {
+  const opening = /<!--|<!\[CDATA\[/g;
+  const missing = new Set();
+  let out = '';
+  let from = 0;
+  for (let m = opening.exec(xml); m; m = opening.exec(xml)) {
+    const closing = m[0] === '<!--' ? '-->' : ']]>';
+    if (missing.has(closing)) continue;
+    const start = opening.lastIndex;
+    const end = xml.indexOf(closing, start);
+    if (end === -1) { missing.add(closing); continue; }
+    out += xml.slice(from, m.index) + (closing === ']]>' ? escapeXmlText(xml.slice(start, end)) : '');
+    from = end + closing.length;
+    opening.lastIndex = from;
+  }
+  return out + xml.slice(from);
+}
+
+/**
+ * One notice per ad hoc subprocess of `xml` whose `ordering`, `completionCondition` or
+ * `cancelRemainingInstances` differs from the default (parallel, none, true), in document order.
+ * Logic-Core has no field for them, so the import loses them. Never throws.
+ */
+function adHocLossNotices(xml) {
+  if (typeof xml !== 'string' || !xml.includes('adHocSubProcess')) return [];
+  const notices = [];
+  const visit = (container) => {
+    for (const child of container.children) {
+      const tag = stripNs(child.tag);
+      if (!isSubProcessTag(tag)) continue;
+      if (isAdHocTag(tag)) {
+        const lost = adHocSettings(child);
+        const name = child.attrs.name ? ` (${quoteForMessage(child.attrs.name, NOTICE_TEXT_MAX)})` : '';
+        if (lost.length > 0) {
+          notices.push({
+            code: AD_HOC_LOSS_NOTICE_CODE,
+            message: `The ad hoc subprocess ${quoteForMessage(child.attrs.id ?? '', NOTICE_TEXT_MAX)}${name} sets ${lost.join(', ')}. `
+              + 'The model has no field for this, so the import loses it; a file generated from the model does not have it.',
+          });
+        }
+      }
+      visit(child);
+    }
+  };
+  try {
+    // parseElement, not parseXml: the comments are gone already, and looking for them again costs time.
+    const { element } = parseElement(withoutDeclaration(withoutCommentsAndCdata(xml)).trim(), 0);
+    for (const proc of findChildren(element, 'process')) visit(proc);
+  } catch { return []; }
+  return notices;
+}
+
+/** The settings of an `adHocSubProcess` element that differ from the default, as text. */
+function adHocSettings(element) {
+  const { ordering, cancelRemainingInstances: cancel } = element.attrs;
+  const condition = findChild(element, 'completionCondition');
+  const lost = [];
+  if (ordering && ordering !== 'Parallel') lost.push(`the ordering ${quoteForMessage(ordering, NOTICE_TEXT_MAX)}`);
+  if (condition?.text) lost.push(`the completion condition ${quoteForMessage(condition.text, NOTICE_TEXT_MAX)}`);
+  if (cancel === 'false' || cancel === '0') lost.push('cancelRemainingInstances="false"');
+  return lost;
 }
 
 /**

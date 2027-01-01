@@ -150,7 +150,7 @@ directly on a model with `language` write the legacy markers.
 | `isInterrupting`  | No       | `false` for non-interrupting start events in subprocesses|
 | `isCollection`    | No       | `true` for collection data objects                       |
 | `isEventSubProcess` | No    | `true` for event sub-processes (dashed border)           |
-| `isAdHoc`         | No       | `true` for ad-hoc sub-processes (~ marker). Drawn in the SVG only: the `.bpmn` writes a plain `bpmn:subProcess`, so BPMN editors and a re-import lose it (hint H25). On a `subProcess` the rules ask for no start and end event and no flows between the steps |
+| `isAdHoc`         | No       | `true` for ad-hoc sub-processes (~ marker). Only on a `subProcess`: the `.bpmn` has a `bpmn:adHocSubProcess`, and an import reads it back. The rules ask for no start and end event and no flows between the steps; hint H35 names a start or end event in it, or a missing activity. On any other node it is drawn only (hint H25) |
 | `isCompensation`  | No       | `true` for compensation tasks (◁◁ marker)                |
 | `color`           | No       | BPMN-in-Color: `{ "fill": "#ffe0b2", "stroke": "#e65100" }`. Hex colours only, `#rgb` or `#rrggbb`; named and `rgb()` values are refused by the schema gate — convert them to hex |
 | `role`            | No       | Who performs an Activity (task, subProcess, transaction, callActivity), e.g. `"Case worker"`. Written as a `bpmn:humanPerformer` (userTask, manualTask) or `bpmn:performer` pointing at one shared `bpmn:resource` per role name. One role per activity; names compare exactly (`"SAP"` ≠ `"sap"`). Rule K01 takes it before the lane |
@@ -227,9 +227,11 @@ Drawn at the bottom centre of a task or subprocess:
 | Ad-hoc        | `isAdHoc: true`               | tilde                   |
 | Compensation  | `isCompensation: true`        | double rewind           |
 
-The ad-hoc tilde is the one marker here the XML does not carry: the writer emits no
-`bpmn:adHocSubProcess` yet (#99), so the `.bpmn` has a plain subprocess, BPMN editors show no tilde
-and a re-import has no `isAdHoc`; every generate run reports it per element as hint H25.
+`isAdHoc` changes the element, not an attribute: a `subProcess` with it is a `bpmn:adHocSubProcess` in the
+`.bpmn`. BPMN knows no other ad hoc element, so on any other activity the tilde is drawn in the SVG only,
+and a generate run reports it as hint H25. The model has no field for `ordering`, `completionCondition` and
+`cancelRemainingInstances`: generated files have none of them, and an import reports a value that differs
+from the default as notice N03.
 
 ### Event Marker Values
 
@@ -880,7 +882,7 @@ as `[N01] …`, MCP as a second text block holding the JSON `{"notices":[…]}`,
 
 **Message codes.** The messages of the 2.0-specific path (catalogue, format, lane formation, import notice) carry a code
 from `scripts/shared/message-codes.js`: a string leads with `[<code>] ` (C01–C07, C09, C10–C17, F01–F04, F06; the redesign and
-scenarios CLIs print `✗ [F03] …`), an object has a `code` field (gate errors, hints H01–H34,
+scenarios CLIs print `✗ [F03] …`), an object has a `code` field (gate errors, hints H01–H35,
 `validation.findings`, notices), a thrown `CatalogRejectedError` has `messageCode`. Rule messages (S, M, P, WF, K) keep their text and get their id only in `validation.findings`. C12
 covers the catalogue's bounds and schema; a model-carried `actors` list shares the catalogue's Actor
 schema, so its schema failures surface as F01 at the format gate and only its bounds reach C12. The
