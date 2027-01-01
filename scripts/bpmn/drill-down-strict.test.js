@@ -1,6 +1,6 @@
 // `--drill-down --strict`, through the CLI: the verdict is that of --strict on the undivided model,
 // and every diagram of the set must be producible. What else a diagram of the set shows on its own is
-// printed as a note and decides nothing. The runs of a test go side by side.
+// printed as a note and decides nothing; a finding the undivided model has as well is printed once. The runs of a test go side by side.
 import { describe, test, expect, afterAll } from '@jest/globals';
 import { execFile } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -119,6 +119,8 @@ describe('what --strict refuses in the undivided model, --drill-down --strict re
     ['a step inside with the id of a lane', () => rename(laned(() => false), 'prepare_fetch', 'desk'), 'duplicate ID <desk>'],
     ['an association from a step inside to nothing', () => withSub(() => {}, { associations: [{ id: 'as', source: 'prepare_fetch', target: 'gone' }] }), 'unresolved reference'],
     ['a flow through a task on the undivided drawing only', flowThroughTask, 'DI11 Sequence flow "f_late_notice"'],
+    // Passed until --strict read subprocesses; it was a note on the diagram of the subprocess only.
+    ['a task without a way on in the subprocess', () => withSub((s) => addDeadEnd(s, 'prepare_fetch', 'dead')), `[SubProcess "Prepare book"] ${DEAD_END('dead')}`],
   ])('%s', async (_, model, message) => {
     const [plain, both, loose] = await Promise.all([cli(model(), '--strict'), drill(model(), '--strict'), drill(model())]);
     expect([plain.status, both.status, both.files]).toEqual([1, 1, []]);
@@ -144,6 +146,7 @@ describe('what --strict accepts, --drill-down --strict accepts', () => {
   const errorRef = () => withSub((s) => Object.assign(s.nodes.at(-1), { name: 'Book missing', marker: 'error', errorRef: 'Missing' }),
     { definitions: [{ id: 'Missing', type: 'error', name: 'Book missing', errorCode: 'B1' }, { id: 'Late', type: 'message', name: 'Late' }] });
   const artifacts = () => [{ id: 'card', type: 'dataObjectReference', name: 'Card' }, { id: 'hint', type: 'textAnnotation', name: 'Handle with care' }];
+  // With a start and an end event: without them the diagram of its own is blocked (known limit, below).
   const adHoc = () => withSub((s) => {
     s.isAdHoc = true;
     s.nodes.push({ id: 'clean', type: 'userTask', name: 'Clean book' }, { id: 'mend', type: 'userTask', name: 'Repair cover' });
@@ -159,7 +162,6 @@ describe('what --strict accepts, --drill-down --strict accepts', () => {
     }],
     ['a data object and a note with a lane of the outer pool', () => laned((n) => ['card', 'hint'].includes(n.id), artifacts()), null],
     ['an ad hoc subprocess with unconnected tasks', adHoc, 'appears isolated'],
-    ['a task without a way on in the subprocess', () => withSub((s) => addDeadEnd(s, 'prepare_fetch', 'dead')), DEAD_END('dead')],
   ])('%s', async (_, model, note, inFiles = () => {}) => {
     const [plain, both, loose] = await Promise.all([cli(model(), '--strict'), drill(model(), '--strict'), drill(model())]);
     expect([plain.status, plain.stderr]).toEqual([0, '']);
@@ -196,18 +198,47 @@ describe('what --strict accepts, --drill-down --strict accepts', () => {
 });
 
 describe('a diagram that cannot be produced', () => {
-  test('a subprocess in a subprocess without an end, which --strict alone does not see: refused with its name and the reason', async () => {
+  // --strict used to pass this and only the diagrams to refuse it; now the undivided model is refused, and says why.
+  test('a subprocess in a subprocess without an end: --strict refuses it and says so once, without --strict the diagrams are left out', async () => {
     const repair = prepare('repair', 'Repair book');
     dropEnd(repair);
     const model = lending(prepare('prepare', 'Prepare book', repair));
     const [plain, both, loose] = await Promise.all([cli(model, '--strict'), drill(model, '--strict'), drill(model)]);
-    expect(plain.status).toBe(0); // premise
-    expect([both.status, both.files]).toEqual([1, []]);
-    expect(both.stderr).toMatch(/No diagram of subprocess repair \(pipeline blocked\):\n.*Missing endEvent/);
-    expect(both.stderr).toContain('✗ --strict: 2 diagram(s) cannot be produced: the diagram of subprocess prepare, the diagram of subprocess repair. No files written.');
+    expect([plain.status, both.status, both.files]).toEqual([1, 1, []]);
+    expect(both.stderr.split('Missing endEvent')).toHaveLength(2);
+    expect(both.stderr).toContain('[SubProcess "Prepare book" > "Repair book"] Missing endEvent.');
+    for (const id of ['prepare', 'repair']) expect(both.stderr).toContain(`No diagram of subprocess ${id} (pipeline blocked):\n  · 1 error(s) listed below for the undivided model`);
+    expect(both.stderr.endsWith(plain.stderr)).toBe(true);
     expect([loose.status, loose.files]).toEqual([0, PARENT]);
-    expect(loose.stderr).toContain('No diagram of subprocess repair');
+    // Every missing diagram with its reason, and nothing about a report that is not there.
+    for (const id of ['prepare', 'repair']) expect(loose.stderr).toMatch(new RegExp(`No diagram of subprocess ${id} \\(pipeline blocked\\):\n.*Missing endEvent`));
+    expect(loose.stderr).not.toContain('listed below');
     expect(loose.stderr).not.toContain('✗'); // exit 0
+  }, 90000);
+
+  // S11 on the first level keeps its own prefix: the full name, and no id where two are called the same.
+  test.each([
+    ['two side by side with one name', ['prepare', 'pack'], 'Prepare book'], ['a name longer than a prefix shows', ['prepare'], 'x'.repeat(300)],
+  ])('an expanded subprocess without an end, %s: the error stands with the undivided model only', async (_, ids, name) => {
+    const subs = ids.map((id) => { const s = prepare(id, name); dropEnd(s); return s; });
+    const model = lending(subs[0]);
+    model.nodes.splice(3, 0, ...subs.slice(1));
+    model.edges = chain(['start', 'check', ...ids, 'hand', 'end']);
+    const r = await drill(model, '--strict');
+    expect([r.status, r.files]).toEqual([1, []]);
+    for (const id of ids) expect(r.stderr).toContain(`No diagram of subprocess ${id} (pipeline blocked):\n  · 1 error(s) listed below for the undivided model`);
+    expect(r.stderr.split('Missing endEvent')).toHaveLength(ids.length + 1);
+  }, 60000);
+
+  // --strict accepts it since an ad hoc subprocess needs no start and end; its own diagram cannot yet say that it is ad hoc.
+  test('an ad hoc subprocess without start and end: refused with --strict, left out without', async () => {
+    const model = withSub((s) => { s.isAdHoc = true; s.nodes = s.nodes.slice(1, -1); s.edges = []; });
+    const [plain, both, loose] = await Promise.all([cli(model, '--strict'), drill(model, '--strict'), drill(model)]);
+    expect([plain.status, plain.stderr]).toEqual([0, '']);
+    expect([both.status, both.files]).toEqual([1, []]);
+    expect(both.stderr).toContain('✗ --strict: 1 diagram(s) cannot be produced: the diagram of subprocess prepare. No files written.');
+    expect([loose.status, loose.files]).toEqual([0, PARENT]);
+    for (const r of [both, loose]) expect(r.stderr).toContain('No diagram of subprocess prepare (pipeline blocked):\n  · [Prepare book] Missing startEvent.');
   }, 90000);
 
   // A rule set's own severities block a subprocess diagram as they block any diagram.
@@ -300,12 +331,66 @@ describe('a diagram that cannot be produced', () => {
 describe('findings in the parent and in a subprocess', () => {
   const both = () => { const lc = withSub((s) => addDeadEnd(s, 'prepare_fetch', 'sub_dead')); addDeadEnd(lc, 'check', 'main_dead'); return lc; };
 
-  test('--strict counts that of the undivided model and prints it once; the other is a note', async () => {
-    const r = await drill(both(), '--strict');
+  // The one in the subprocess was a note that --strict did not count; now it counts and is no note as well.
+  test('--strict counts both, prints each once and nothing else', async () => {
+    const [plain, r] = await Promise.all([cli(both(), '--strict'), drill(both(), '--strict')]);
     expect(r.status).toBe(1);
+    expect(r.stderr).toContain('✗ --strict: 2 warning(s)');
+    for (const id of ['main_dead', 'sub_dead']) expect(r.stderr.split(DEAD_END(id))).toHaveLength(2);
+    expect(r.stderr).toBe(plain.stderr);
+  }, 60000);
+
+  const twoLevels = (repairName = 'Repair book') => {
+    const repair = prepare('repair', repairName);
+    addDeadEnd(repair, 'repair_fetch', 'deep_dead');
+    const lc = lending(prepare('prepare', 'Prepare book', repair));
+    addDeadEnd(lc.nodes[2], 'prepare_fetch', 'sub_dead');
+    return lc;
+  };
+  test.each([['two names', 'Repair book'], ['one name on both levels', 'Prepare book']])('a subprocess in a subprocess, %s: each finding once, with and without --strict', async (_, name) => {
+    const [strict, loose] = await Promise.all([drill(twoLevels(name), '--strict'), drill(twoLevels(name))]);
+    expect([strict.status, loose.status]).toEqual([1, 0]);
+    for (const r of [strict, loose]) for (const id of ['sub_dead', 'deep_dead']) expect(r.stderr.split(DEAD_END(id))).toHaveLength(2);
+    expect(strict.stderr).toContain(`[SubProcess "Prepare book" > "${name}"] ${DEAD_END('deep_dead')}`);
+    // Without --strict it stands with the diagram that shows it.
+    expect(loose.stderr.slice(loose.stderr.indexOf('Notes on the diagram of subprocess repair'))).toContain(`[${name}] ${DEAD_END('deep_dead')}`);
+  }, 60000);
+
+  test('a collapsed subprocess beside an expanded one of the same name: each finding once, with its id', async () => {
+    const lc = lending();
+    const packed = { ...prepare('packed', 'Prepare book'), isExpanded: false };
+    lc.nodes.splice(3, 0, packed);
+    lc.edges = chain(['start', 'check', 'prepare', 'packed', 'hand', 'end']);
+    addDeadEnd(lc.nodes[2], 'prepare_fetch', 'open_dead');
+    addDeadEnd(packed, 'packed_fetch', 'packed_dead');
+    for (const r of await Promise.all([drill(lc, '--strict'), drill(lc)])) {
+      for (const id of ['open_dead', 'packed_dead']) expect(r.stderr.split(DEAD_END(id))).toHaveLength(2);
+      expect(r.stderr).toContain(`[SubProcess "Prepare book" (packed)] ${DEAD_END('packed_dead')}`);
+    }
+  }, 60000);
+
+  test('a rule that walks every level (M01 with a language) and a doubled link name: once with --strict', async () => {
+    const lc = withSub((s) => {
+      s.nodes[1].name = 'Book';
+      const link = (id, type) => ({ id, type, name: 'Shelf', marker: 'link' });
+      s.nodes.splice(3, 0, link('out', 'intermediateThrowEvent'), link('in1', 'intermediateCatchEvent'), link('in2', 'intermediateCatchEvent'));
+      s.edges = [...chain(['prepare_start', 'prepare_fetch', 'prepare_label', 'out']), ...chain(['in1', 'prepare_end']), ...chain(['in2', 'prepare_end'])];
+    });
+    const r = await drill(lc, '--strict');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('✗ --strict: 2 warning(s)');
+    expect(r.stderr).not.toContain(NOTES);
+    expect(r.stderr.split('share the link name "Shelf"')).toHaveLength(2);
+  }, 60000);
+
+  test('a note the undivided model does not give stays, also when the main process gives one with the same text', async () => {
+    const lc = withSub((s) => { s.nodes[1].name = 'Book'; });
+    delete lc.language; // M01 without a language: top level only, and its text names no id
+    for (const n of [...lc.nodes, ...lc.nodes[2].nodes]) if (n.type === 'userTask' && n.name !== 'Book') n.name = 'Check book';
+    lc.nodes[1].name = 'Book';
+    const r = await drill(lc, '--strict');
     expect(r.stderr).toContain('✗ --strict: 1 warning(s)');
-    expect(r.stderr.split(DEAD_END('main_dead'))).toHaveLength(2);
-    expect(r.stderr.slice(r.stderr.indexOf(NOTES))).toContain(DEAD_END('sub_dead'));
+    expect(r.stderr.slice(r.stderr.indexOf(NOTES))).toContain('[Prepare book] Task "Book"');
   }, 60000);
 
   test('without --strict both are notes on stderr, the files are written, exit 0', async () => {
@@ -326,14 +411,14 @@ describe('a rule set decides through the undivided model', () => {
   };
   test.each([
     ['off', 0, { off: ['M04'] }], ['INFO', 0, { severity: { M04: 'INFO' } }], ['WARNING', 1, {}], ['ERROR', 1, { severity: { M04: 'ERROR' } }],
-  ])('M04 %s: exit %i for the main process; in a subprocess, where --strict does not look, only an error counts, as it costs the diagram', async (severity, status, over) => {
+  ])('M04 %s: exit %i, in the main process and, since --strict reads it too, in a subprocess', async (severity, status, over) => {
     const main = lending();
     unlabelled(main);
     const sub = withSub(unlabelled);
     const set = ruleSet(over);
     const [plain, both, plainSub, bothSub] = await Promise.all([cli(main, set, '--strict'), drill(main, set, '--strict'), cli(sub, set, '--strict'), drill(sub, set, '--strict')]);
-    expect([plain.status, both.status, plainSub.status]).toEqual([status, status, 0]);
-    expect([bothSub.status, bothSub.files]).toEqual(severity === 'ERROR' ? [1, []] : [0, ALL]);
+    expect([plain.status, both.status, plainSub.status]).toEqual([status, status, status]);
+    expect([bothSub.status, bothSub.files]).toEqual(status === 1 ? [1, []] : [0, ALL]);
     expect(bothSub.stderr.includes('missing label')).toBe(status === 1);
   }, 90000);
 });

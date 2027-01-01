@@ -40,6 +40,7 @@ import { resolvedSetOf } from '../shared/rule-profile.js';
 import { resolveRuleSet, profileOrRuleSet, ruleSetOptions, ruleSetFromFlags, fingerprintPart, RuleSetRejectedError } from '../shared/rule-sets.js';
 import { isArtifact } from './types.js';
 import { poolPrefix } from './pool-prefix.js';
+import { repeatedFindings } from './drill-down-notes.js';
 import { inferGatewayDirections, sortNodesTopologically, orderLanesByFlow, preprocessLogicCore, identifyHappyPathNodes, normalizeEdgeIds } from './topology.js';
 import { logicCoreToElk, runElkLayout } from './layout.js';
 import { buildCoordinateMap, enforceOrthogonal, clipOrthogonal, messageFlowKey } from './coordinates.js';
@@ -1330,9 +1331,16 @@ async function main() {
       if (!result.bpmnXml || notes.some(f => f.fatal)) unusable.push(name);
     };
     judgeDiagram('the parent diagram', parent, notesOn(parent).filter(f => !told.has(f.message)));
+    const printedElsewhere = repeatedFindings(parsedInput, diagramSet, undivided);
     for (const [subId, subResult] of Object.entries(diagramSet.subProcesses)) {
-      judgeDiagram(`the diagram of subprocess ${subId}`, subResult, notesOn(subResult), ', read as a process of its own');
-      if (!subResult.bpmnXml) printList(`No diagram of subprocess ${subId} (pipeline blocked):`, subResult.validation.errors);
+      const notes = notesOn(subResult).filter(f => (f.channel ?? 'rules') !== 'rules' || !printedElsewhere(subId, f.message));
+      judgeDiagram(`the diagram of subprocess ${subId}`, subResult, notes, ', read as a process of its own');
+      if (!subResult.bpmnXml) {
+        // The reason is given for every diagram that is missing; one the report below lists is only counted.
+        const own = subResult.validation.errors.filter(e => printedElsewhere(subId, e) !== 'undivided');
+        const below = subResult.validation.errors.length - own.length;
+        printList(`No diagram of subprocess ${subId} (pipeline blocked):`, below ? [...own, `${below} error(s) listed below for the undivided model`] : own);
+      }
     }
     if (undivided) reportAndGate(undivided);
     const hinted = new Set(undivided?.validation.hints?.map(h => h.message)); // printed by the report above
