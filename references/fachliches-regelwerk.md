@@ -96,13 +96,66 @@ Registereintrag und passt diese Zeile sinngemäß an.
 | S08 | Boundary-Event-Pfade muessen in End-Event terminieren (Severity WARNING) | OMG §10.5.4, Silver M14, BEF4LLM | implementiert |
 | S09 | Message Flows nur zwischen verschiedenen Pools | OMG §9.4, §7.6.2 | implementiert |
 | S10 | Message Flows: Endpunkte muessen existieren, und wo sie einen Knoten benennen, muss dieser ein InteractionNode sein | OMG §9.4, §7.6.2 Table 7.4, CMOF: MessageFlow.sourceRef/targetRef typed as InteractionNode; TextAnnotation/Group sind superClass="Artifact" (nicht einmal FlowNodes), DataObject-/DataStoreReference sind FlowElements | implementiert |
-| S11 | SubProcess-Kinder: Start-Event + End-Event vorhanden | OMG §10.3.5; Generator-Konvention (laut OMG sind Start- und End-Event optional, das eine verlangt aber das andere) | implementiert |
+| S11 | SubProcess-Kinder: aufgeklappt auf der ersten Ebene Start-Event + End-Event vorhanden (nicht bei ad hoc), sonst keins ohne das andere; Kanten nur zwischen Knoten derselben Ebene | OMG §10.3.5; die Pflicht auf der ersten Ebene ist Generator-Konvention (laut OMG sind Start- und End-Event optional, das eine verlangt aber das andere) | implementiert |
 | S12 | Message Flow source/target darf kein Gateway sein | OMG §7.6.2 Table 7.4, CMOF: MessageFlow.sourceRef/targetRef typed as InteractionNode (Gateway extends FlowNode, not InteractionNode) | implementiert |
 | S13 | Boundary Event muss an einer existierenden Aktivität im selben Container hängen — und der Host muss wirklich eine Aktivität sein | OMG §10.5.4 Table 10.91, CMOF: BoundaryEvent.attachedToRef : Activity [1..1] | implementiert |
 | S14 | Message Flow source/target darf kein Container sein — der Klasse nach (SubProcess/Transaction/AdHocSubProcess/CallActivity) oder der Struktur nach (eigenes `nodes`-Array) (Severity WARNING) | OMG §7.6.2 Table 7.4, CMOF: MessageFlow.sourceRef/targetRef typed as InteractionNode; Activity superClass="FlowNode" only (BPMN20.cmof:1095) | implementiert |
 | S15 | Ein Knoten- oder Kantenfeld muss dort sitzen, wo OMG das Attribut definiert — `isInterrupting` nur am Startereignis eines Event-Subprozesses, `marker: "none"` (ein bewusst leeres Ereignis) nur an End- und Zwischenereignis (auslösend) und an einem Startereignis außerhalb eines Event-Subprozesses, eine Kantenbedingung nur auf einem Nicht-Default-Fluss aus einer Activity oder einem exklusiven, inklusiven oder komplexen Gateway, `isForCompensation` nur auf Activity, `implementation` nur auf den fünf aufrufenden Task-Typen, `triggeredByEvent` nur auf SubProcess und dessen Spezialisierung Transaction, `calledElement` nur auf CallActivity, `scriptFormat` und der Script-Rumpf nur auf ScriptTask, `isCollection` nur auf DataObjectReference, `cancelActivity` nur auf BoundaryEvent, `eventGatewayType` nur auf EventBasedGateway, `instantiate` auf EventBasedGateway **und** ReceiveTask, Loop- und Multi-Instance-Merkmale nur auf einer Activity, `role` (Performer) nur auf einer Activity, `system` (Generator-Erweiterung) nur auf einem Task (Severity WARNING; `decisionRef` gehört ebenfalls nur auf einen businessRuleTask, wird aber von M11 gemeldet — dafür gibt es keine OMG-Stelle, die S15 zitieren könnte) | OMG §8.4.13, §10.3, §10.3.2/§10.3.3, §10.3.4, §10.3.5, §10.3.6, §10.5.2, §10.6, §10.6.6; CMOF: Activity.isForCompensation (BPMN20.cmof:1095), Activity.loopCharacteristics (:1095), BoundaryEvent.cancelActivity (:301), EventBasedGateway.eventGatewayType (:1015), `instantiate` per Klasse an EventBasedGateway (:1015)/ReceiveTask (:1214), `implementation` per Klasse an UserTask (:1263)/ServiceTask (:1240)/SendTask (:1229)/ReceiveTask (:1214)/BusinessRuleTask (:1177) | implementiert |
 | S16 | `messageRef`, `signalRef`, `errorRef` und `escalationRef` nennen eine Definition der passenden Art, an einem Element, das den Verweis tragen kann | OMG §8.4.11, §8.4.3, §8.4.4, §10.5.5, §10.3.3 | implementiert |
 | S17 | Ein Ereignis ohne Verweis bei mehreren Definitionen seiner Art ist mehrdeutig (Severity WARNING) | OMG §8.4.11, §8.4.3, §8.4.4, §10.5.5 | implementiert |
+
+### Unterprozesse
+
+Zwölf Regeln prüfen außer der obersten Ebene eines Prozesses auch jeden Unterprozess mit Inhalt, auf
+jeder Tiefe, aufgeklappt oder zugeklappt: S04 bis S09, S11, M02, M03, M04, M07 und M08. Jede Ebene wird
+für sich geprüft.
+
+| Regeln | Worum es geht | Wann im Unterprozess geprüft |
+|--------|---------------|------------------------------|
+| S05, S06 | Verklemmung | immer |
+| M02, M03, M04, M07, M08 | Frage, Beschriftung, OR-Gateway, Standardfluss | immer |
+| S04 | Schritt ohne Eingang | wenn der Unterprozess ein Start-Event hat und nicht ad hoc ist; ein Link-Catch-Event ohne Partner immer |
+| S07 | Weg hört auf | wenn er ein End-Event hat und nicht ad hoc ist; ein Link-Throw-Event ohne Partner immer |
+| S08 | Weg nach einem Randereignis | wenn er ein End-Event hat und nicht ad hoc ist |
+| S09 | Nachricht im selben Pool | Endpunkte auf jeder Ebene gehören zu ihrem Pool |
+| S11 | Start und Ende, Kanten ins Leere | aufgeklappt auf der ersten Ebene: beide Ereignisse Pflicht; zugeklappt oder tiefer: keins ohne das andere. Ad hoc: keins nötig. Kanten ins Leere immer (S03 prüft nur die oberste Ebene) |
+
+**Was ein Unterprozess weglassen darf.** Ein Ad-hoc-Unterprozess (`isAdHoc` an einem `subProcess`)
+braucht weder Start noch Ende noch Kanten zwischen seinen Schritten; OMG §10.3.5 verbietet beide
+Ereignisse dort. Ohne Start-Event gilt ein Schritt ohne Eingang als Anfang, ohne End-Event ein Schritt
+ohne Ausgang als Ende (OMG §10.5.2, §10.5.3).
+
+**Hausregel, strenger als die Norm.** Hat ein Unterprozess Start und Ende, muss jeder Schritt angebunden
+sein und jeder Weg an einem Ende ankommen, wie im Hauptprozess. OMG §10.5.2 erlaubt neben dem Start-Event
+einen Schritt ohne Eingang, der mit ihm zusammen beginnt. Bei einem Randpfad, der in einem Schritt endet, ist
+die Norm nicht eindeutig. `--strict` lehnt beides ab. Abschalten lässt sich S04, S07 oder S08 nur mit einem
+Regelprofil (`OFF`), dann auch für den Hauptprozess; ein Regelsatz darf die Soundness-Schicht nicht schwächen,
+über HTTP auch ein Profil nicht.
+
+**Schweregrad.** Ein Befund im Unterprozess hat den Schweregrad der Regel; ein `ERROR` aus dem Standard
+(S05, S06, S09, S11) zählt dort aber als `WARNING`. So entsteht die Datei ohne `--strict` weiter, mit
+`--strict` nicht. Nennt ein Profil oder Regelsatz für die Regel selbst einen Schweregrad, gilt dieser, auch
+wenn er dem Standard gleicht. S11 bleibt für einen aufgeklappten Unterprozess auf der ersten Ebene `ERROR`.
+
+**Meldung.** Vor dem Text steht der Ort: `[SubProcess "<Name>"]`, tiefer mit allen Unterprozessen darum,
+von außen nach innen: `[SubProcess "Buch ausleihen" > "Buch vorbereiten"]`. Stehen zwei gleichen Namens
+nebeneinander, folgt die Id in Klammern. Namen werden nach 200 Zeichen gekürzt, und von mehr als sechs Ebenen
+stehen nur die drei äußeren und die drei inneren da, die innerste mit Id. Unverändert ist nur S11 für einen aufgeklappten
+Unterprozess auf der ersten Ebene: ein Name, ungekürzt, ohne Id. S09 nennt den Ort am Ende der Meldung.
+
+**Was nicht geprüft wird:**
+
+- Aufgabennamen ohne Sprachangabe (M01): nur die oberste Ebene. Mit `language` prüft M01 jede Ebene.
+- Lanes (M09, M12, M13) und Größe (P01 bis P03).
+- Ein Ad-hoc-Unterprozess **mit** Start oder Ende, und einer ohne Inhalt. Die Norm erlaubt beides nicht.
+- Ein Ereignis-Unterprozess ohne Start, der zugeklappt oder tiefer verschachtelt ist und auch kein Ende hat.
+
+`isAdHoc` steht noch nicht in der `.bpmn`-Datei (Hinweis H25). Nach dem Wiedereinlesen ist der
+Unterprozess ein gewöhnlicher, und ohne Start und Ende lehnt S11 ihn ab, wenn er aufgeklappt auf der ersten Ebene liegt.
+
+Die Beschreibungen dieser Regeln im Registereintrag nennen noch die oberste Ebene. Die Texte gehen in den
+Fingerabdruck jedes Regelsatzes ein (`bg:rules` in der `.bpmn`); eine Änderung dort änderte jede Datei,
+die mit `--rules` entsteht. Bis die Texte nachgezogen sind, gilt dieser Abschnitt.
 
 **Zu S04:** Die Regel fragt nach **eingehenden** Kanten, nicht nach Kanten überhaupt — und das
 ist eine Korrektur, keine Umformulierung.
@@ -160,13 +213,11 @@ quantity of connections into and out of an object is subject to various configur
 eingehende Kante zu fordern. Es gibt keine Stelle, die man zitieren könnte, und genau das
 trotzdem zu tun ist der Weg, auf dem S04 bereits zweimal zu einer falschen Referenz gekommen ist.
 
-**Nicht rekursiv.** S04 hat `scope: 'process'`, `runRules` ruft sie pro Pool über die Knoten der
-obersten Ebene auf. Ein Kandidat *innerhalb* eines Containers wird deshalb nie gesehen — `b_task1`
-in `tests/fixtures/subprocess-collapsed-children.json` hat eine ausgehende und keine eingehende
-Kante und ist ein lebendes Beispiel — was mit ein Grund für die gemessene Null ist. Sie absteigen
-zu lassen ist eine eigene Änderung mit eigener Reichweite, hier bewusst nicht gemacht. Die eine
-Ausnahme ist der doppelte Link-Name (siehe „Zu S04, S07 und S08 — Link-Ereignisse“): Er wird auf
-jeder Ebene geprüft, weil die Ebene der Geltungsbereich eines Link-Namens ist.
+**Je Ebene.** S04 prüft die oberste Ebene und jeden Unterprozess für sich, siehe „Unterprozesse“ oben.
+`b_task1` in `tests/fixtures/subprocess-collapsed-children.json` hat eine ausgehende und keine
+eingehende Kante und wird nicht gemeldet: Sein Unterprozess hat kein Start-Event, der Schritt ist also
+sein Anfang. Die Messung oben (null zusätzliche Knoten) stammt aus der Zeit, als S04 nur die oberste
+Ebene prüfte.
 
 **Zu S04 und S07 gemeinsam — was eine Sequenzkante gar nicht erreichen kann.** Beide Regeln hatten
 eine eigene, handgeschriebene Ausnahmeliste, und beide waren unvollständig, auf je andere Weise —

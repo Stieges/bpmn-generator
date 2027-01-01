@@ -953,7 +953,9 @@ HTTP) is not yet implemented — see [ROADMAP.md](ROADMAP.md) for what's still o
   [references/api-reference.md](references/api-reference.md), "Sub-planes"), or set `isExpanded: true` on the
   subprocess (with `--drill-down`, a 1.x model then also gets one diagram per expanded subprocess).
 - **Ad-hoc subprocesses and multiple or parallel-multiple events are drawn in the SVG only**; the
-  `.bpmn` cannot carry them, and hint H25 names each such element.
+  `.bpmn` cannot carry them, and hint H25 names each such element. An ad-hoc subprocess may leave out start
+  and end events; read back from the `.bpmn` it is an ordinary one, and refused without them if it is
+  expanded and directly in the process.
 
 Open layout issues, importer round-trip gaps and the rules that are not profile-switchable are
 listed under **Known Limitations** in [CLAUDE.md](CLAUDE.md) and **Known limitations** in

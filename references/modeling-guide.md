@@ -216,16 +216,25 @@ changes after it. Commands run from `scripts/`: `node bpmn/pipeline.js <input.js
 - **`--drill-down` drops the roles.** A subprocess cannot have `lanes`; each sub-diagram is one pool
   with a single lane named after the subprocess. For a detail model with roles, write a separate
   Logic-Core. Without `"isExpanded": true` you get `1 parent + 0 subprocess diagram(s)` and exit 0.
-- **`--drill-down --strict` says what `--strict` says, and little of it is about the inside of a
-  subprocess.** Both flags together judge the undivided model exactly as `--strict` alone does; in
-  addition every diagram of the set must be producible, so an error inside a subprocess that only its
-  own diagram shows (a rule set's own severities included) is exit 1. Known limitation of `--strict`, with and
-  without `--drill-down`: many rules do not look inside a subprocess, so a task without a way on in
-  there passes. `--drill-down` shows such things as notes on stderr, because it reads each subprocess
-  as a process of its own. The notes do not decide the exit code, and some only come from that
-  reading (a subprocess name too long for a pool, an ad hoc task without flows). Read them. A rule
-  set that raises such a rule to ERROR (M10 for the name, S15 for an event subprocess) turns the
-  note into an error of that diagram, and with it into exit 1.
+- **`--strict` reads subprocesses like the process, collapsed ones too.** A path that breaks off, a step
+  nothing leads to, a deadlock, an unlabelled exit: each is a warning there, and `--strict` refuses the
+  model. With a start and an end event inside, connect every step and lead every path to an end event, a
+  reminder on a boundary event included. This is stricter than BPMN, which lets a step without an incoming
+  flow start together with the start event. Without start and end events a collapsed or deeper subprocess
+  may begin and end with steps; an expanded one directly in the process needs both. Task names are checked
+  inside only if the model declares `language`, so declare it.
+- **An ad hoc subprocess (`isAdHoc`) needs no start, no end and no flows.** The `.bpmn` cannot carry
+  `isAdHoc` yet (hint H25): after a re-import it is an ordinary subprocess, and an expanded one directly in
+  the process is then refused for its missing start and end events. Keep the Logic-Core. `--drill-down`
+  cannot draw the diagram of an expanded ad hoc subprocess without start and end: it is left out, and with
+  `--strict` the run is refused.
+- **`--drill-down --strict` says what `--strict` says.** Both flags together judge the undivided model
+  exactly as `--strict` alone does; in addition every diagram of the set must be producible, so an error
+  that only the diagram of a subprocess shows (a rule set's own severities included) is exit 1. What else
+  a diagram shows, read as a process of its own, is a note on stderr that does not decide the exit code: a
+  subprocess name too long for a pool, an ad hoc task without flows. A rule set that raises such a rule to
+  ERROR (M10 for the name, S15 for an event subprocess) turns the note into an error of that diagram, and
+  with it into exit 1.
 - **A message flow from or to a subprocess is a spec warning**, one per flow; `--strict` refuses it.
   Point the flow at a send/receive task, an intermediate message event or a message end event inside,
   or at a collapsed pool. The start event of an ordinary subprocess stays plain, although the warning
