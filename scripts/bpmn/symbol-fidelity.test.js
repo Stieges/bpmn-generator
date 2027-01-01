@@ -14,9 +14,8 @@
  * separate, cosmetic stage of the symbol comparison; this fence is about the SVG telling a reader
  * something the XML does not (#83, #84, #85), which is a semantic defect.
  *
- * Two places where SVG and XML still disagree are pinned rather than skipped, so a fix turns them
- * red: an event with the `multiple`/`parallelMultiple` marker, which the XML cannot carry yet (#87),
- * and `isAdHoc`, which is unserialised (types.js `isAdHoc` row) while svg.js draws the tilde.
+ * One place where SVG and XML still disagree is pinned rather than skipped, so a fix turns it
+ * red: an event with the `multiple`/`parallelMultiple` marker, which the XML cannot carry yet (#87).
  *
  * Run over the symbol catalog (tests/fixtures/symbols/symbol-catalog.json — one small pool per
  * element class, built for the symbol comparison) and over every top-level fixture.
@@ -159,7 +158,7 @@ const TASK_ICON = [
  * the markers in bpmn-js's push order — [+], compensation, ad-hoc, then loop/MI — and each
  * marker's x offset from the activity's centre, from its offset table and the adjustments it makes.
  */
-function expectedActivity(el, di, { adHoc = false } = {}) {
+function expectedActivity(el, di) {
   const container = is(el, 'bpmn:SubProcess', 'bpmn:CallActivity');
   const expanded = container && !!di?.isExpanded;
   const collapsed = container && !expanded;
@@ -168,7 +167,7 @@ function expectedActivity(el, di, { adHoc = false } = {}) {
     : { seq: -5, parallel: -6, compensation: -7, loop: 0, adhoc: -8 };
   const markers = collapsed ? ['sub-process'] : [];
   if (el.isForCompensation) markers.push('compensation');
-  if (is(el, 'bpmn:AdHocSubProcess') || adHoc) {
+  if (is(el, 'bpmn:AdHocSubProcess')) {
     markers.push('adhoc');
     if (!collapsed) o.compensation -= 18;
   }
@@ -293,8 +292,7 @@ async function symbolDisagreements(lc) {
     } else if (is(el, 'bpmn:Activity')) {
       if (frag === undefined) { say(id, 'drawn', false, true); continue; }
       seen.add('activity');
-      // Pinned: `isAdHoc` is unserialised (#99), svg.js draws the tilde regardless.
-      const want = expectedActivity(el, di.get(id), { adHoc: !!node?.isAdHoc });
+      const want = expectedActivity(el, di.get(id));
       const { base, inner } = splitElement(frag);
       const rects = shapesIn(base).filter((x) => x.tag === 'rect');
       const main = rects[0];

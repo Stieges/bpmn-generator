@@ -17,6 +17,8 @@ const model = (what) => {
 };
 const deadEnd = model('a path that breaks off'), deadlock = model('a deadlock after an exclusive split');
 const adHoc = lending(sub({ nodes: [{ id: 't1', type: 'userTask', name: 'Label book' }, { id: 't2', type: 'userTask', name: 'Repair cover' }], edges: [] }, { isExpanded: true, isAdHoc: true }));
+/** The same file as another tool may have saved it, with an ordering. */
+const sequential = async () => (await runPipeline(adHoc)).bpmnXml.replace('<bpmn:adHocSubProcess id="prepare"', '$& ordering="Sequential"');
 const DEAD_END = '[SubProcess "Book preparation"] Node "repair" has no outgoing flow — path may not terminate.';
 const DEADLOCK = '[SubProcess "Book preparation"] Deadlock: XOR-split "g"';
 
@@ -75,7 +77,15 @@ describe('MCP', () => {
   test('an expanded ad hoc subprocess without start and end is generated', async () => {
     const result = await call('generate_bpmn', { logicCore: adHoc });
     expect([result.validation.errors, result.validation.warnings]).toEqual([[], []]);
-    expect(result.bpmnXml).toContain('<bpmn:subProcess id="prepare"');
+    expect(result.bpmnXml).toContain('<bpmn:adHocSubProcess id="prepare"');
+    const back = await call('import_bpmn', { bpmnXml: result.bpmnXml });
+    expect(back.nodes.find((n) => n.id === 'prepare')).toMatchObject({ type: 'subProcess', isAdHoc: true, isExpanded: true });
+    const again = await call('generate_bpmn', { logicCore: back });
+    expect([again.validation.errors, again.validation.warnings, again.bpmnXml]).toEqual([[], [], result.bpmnXml]);
+  });
+  test('import_bpmn names what the model cannot hold in a second block', async () => {
+    const { content } = await handleToolCall({ params: { name: 'import_bpmn', arguments: { bpmnXml: await sequential() } } });
+    expect(JSON.parse(content[1].text).notices.map((n) => n.code)).toEqual(['N03']);
   });
 });
 
@@ -111,5 +121,13 @@ describe('HTTP', () => {
   test('POST /api/v1/generate writes an expanded ad hoc subprocess without start and end', async () => {
     const { status, data } = await post('/api/v1/generate', { logicCore: adHoc });
     expect([status, data.validation.errors, data.validation.warnings]).toEqual([200, [], []]);
+    expect(data.bpmnXml).toContain('<bpmn:adHocSubProcess id="prepare"');
+  });
+  test('POST /api/v1/import reads it back; `notices` only when a setting is lost', async () => {
+    const plain = await post('/api/v1/import', { bpmnXml: (await runPipeline(adHoc)).bpmnXml });
+    expect(plain.data.logicCore.nodes.find((n) => n.id === 'prepare').isAdHoc).toBe(true);
+    expect(plain.data).not.toHaveProperty('notices');
+    const lossy = await post('/api/v1/import', { bpmnXml: await sequential() });
+    expect([lossy.status, lossy.data.notices.map((n) => n.code)]).toEqual([200, ['N03']]);
   });
 });

@@ -27,7 +27,7 @@ import { boundText } from '../shared/safe-text.js';
 import { firstLevelPrefix, poolPrefix, POOL_NAME_MAX, subProcessLevels, subProcessPath, subProcessPrefix } from './pool-prefix.js';
 import {
   isEvent, isGateway, isBoundaryEvent, isArtifact, isContainerNode, CONTAINER_TYPES, TASK_TYPES,
-  isActivity, isInteractionNode, isSequenceFlowExempt, isLinkThrowEvent, isLinkCatchEvent, linkPairs,
+  isActivity, isInteractionNode, isAdHocSubProcess, isSequenceFlowExempt, isLinkThrowEvent, isLinkCatchEvent, linkPairs,
   OMG_NODE_FIELD_SCOPE, isFieldOutOfScope, isFieldWrongType, resolveDefinitionRef,
   edgeFieldSpec, writesIsInterrupting,
 } from './types.js';
@@ -69,8 +69,6 @@ function edgeRef(e) {
 const PASS = { pass: true };
 const resultOf = (messages) => (messages.length === 0 ? PASS : { pass: false, messages });
 const hasNodeOfType = (container, type) => (container.nodes || []).some(n => n.type === type);
-/** Only a subProcess can be ad hoc (the domain of `isAdHoc` in the ontology); S15 reports the field elsewhere. */
-const isAdHocSubProcess = (node) => node.type === 'subProcess' && node.isAdHoc === true;
 /** May a step here have no incoming flow? */
 const startsImplicitly = (container) => isAdHocSubProcess(container) || !hasNodeOfType(container, 'startEvent');
 /** May a path here end in a step? */

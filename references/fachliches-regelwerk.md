@@ -147,11 +147,12 @@ Unterprozess auf der ersten Ebene: ein Name, ungekürzt, ohne Id. S09 nennt den 
 
 - Aufgabennamen ohne Sprachangabe (M01): nur die oberste Ebene. Mit `language` prüft M01 jede Ebene.
 - Lanes (M09, M12, M13) und Größe (P01 bis P03).
-- Ein Ad-hoc-Unterprozess **mit** Start oder Ende, und einer ohne Inhalt. Die Norm erlaubt beides nicht.
+- Ein Ad-hoc-Unterprozess **mit** Start oder Ende, und einer ohne Aktivität. Die Norm erlaubt beides nicht
+  (OMG §10.3.5). Keine Regel meldet es, nur der Hinweis H35; abgelehnt wird nichts, auch nicht mit `--strict`.
 - Ein Ereignis-Unterprozess ohne Start, der zugeklappt oder tiefer verschachtelt ist und auch kein Ende hat.
 
-`isAdHoc` steht noch nicht in der `.bpmn`-Datei (Hinweis H25). Nach dem Wiedereinlesen ist der
-Unterprozess ein gewöhnlicher, und ohne Start und Ende lehnt S11 ihn ab, wenn er aufgeklappt auf der ersten Ebene liegt.
+Ein Ad-hoc-Unterprozess steht als `bpmn:adHocSubProcess` in der `.bpmn`-Datei und wird mit `isAdHoc` wieder
+eingelesen. Nach dem Wiedereinlesen gelten für ihn dieselben Regeln wie vorher.
 
 Die Beschreibungen dieser Regeln im Registereintrag nennen noch die oberste Ebene. Die Texte gehen in den
 Fingerabdruck jedes Regelsatzes ein (`bg:rules` in der `.bpmn`); eine Änderung dort änderte jede Datei,
@@ -1250,7 +1251,7 @@ and `enforcedBy` is what keeps the rule from making it.
 |-------|---------------|------|------------|
 | `isCompensation` | `isForCompensation` | boolean | any `Activity` (every Task type, `subProcess`, `transaction`, `adHocSubProcess`, `callActivity`) |
 | `implementation` | `implementation` | string | `userTask`, `serviceTask`, `sendTask`, `receiveTask`, `businessRuleTask` — **not** every Activity |
-| `isEventSubProcess` | `triggeredByEvent` | boolean | `subProcess`, `transaction` — Transaction specialises SubProcess and inherits the attribute (`adHocSubProcess` inherits it too, but is outside the `NodeType` enum and `bpmnXmlTag` cannot emit it, so it is deliberately not granted; see `types.js`) |
+| `isEventSubProcess` | `triggeredByEvent` | boolean | `subProcess`, `transaction` — Transaction specialises SubProcess and inherits the attribute (`adHocSubProcess` inherits it too; it is no node type of its own but a `subProcess` with `isAdHoc`, whose element carries the attribute) |
 | `calledElement` | `calledElement` | string | `callActivity` |
 | `scriptFormat` | `scriptFormat` | string | `scriptTask` |
 | `isCollection` | `isCollection` | boolean | `dataObjectReference` — but the attribute is written onto the companion `<bpmn:dataObject>`, see below |
@@ -1260,7 +1261,7 @@ and `enforcedBy` is what keeps the rule from making it.
 | `script` | `script` | string | `scriptTask` |
 | `loopType` | `loopCharacteristics` | string \| object | any `Activity` — a child element, not an attribute, and previously unguarded: `loopType` on a `startEvent` produced no element and no moddle warning, because bpmn-moddle discards a property it has no descriptor for in silence |
 | `multiInstance` | `loopCharacteristics` | string \| object | any `Activity` — same slot, same previous silence (`multiInstance` on a `parallelGateway`). OMG gives an Activity one `loopCharacteristics`, so a node carrying both fields keeps only `loopType` |
-| `role` | `resources` (a `performer` / `humanPerformer` with `resourceRef` to a `<bpmn:resource>`) | string | any `Activity` (`adHocSubProcess` included in the scope, though nothing can emit that class yet) |
+| `role` | `resources` (a `performer` / `humanPerformer` with `resourceRef` to a `<bpmn:resource>`) | string | any `Activity` (an ad hoc `subProcess` included) |
 | `system` | none — generator extension `bg:system` in `extensionElements` | string | any Task type. OMG has no element for an IT system, so S15's message for this row says the *generator* writes it only on a Task, not that OMG defines it there |
 | `control` | none — generator extension `bg:control` in `extensionElements` | object | any `Activity`. The marking of an approval step; an event or gateway does no work that could be approved |
 | `isInterrupting` | `isInterrupting` | boolean | `startEvent` — and only one of an **event subprocess** (OMG §10.5.2: ignored on any other start event). A class set cannot say "inside an event subprocess", so the writer, `svg.js` and S15 share `writesIsInterrupting` (`types.js`); S15 reports a `false` outside an event subprocess |

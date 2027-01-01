@@ -223,9 +223,9 @@ changes after it. Commands run from `scripts/`: `node bpmn/pipeline.js <input.js
   flow start together with the start event. Without start and end events a collapsed or deeper subprocess
   may begin and end with steps; an expanded one directly in the process needs both. Task names are checked
   inside only if the model declares `language`, so declare it.
-- **An ad hoc subprocess (`isAdHoc`) needs no start, no end and no flows.** The `.bpmn` cannot carry
-  `isAdHoc` yet (hint H25): after a re-import it is an ordinary subprocess, and an expanded one directly in
-  the process is then refused for its missing start and end events. Keep the Logic-Core. `--drill-down`
+- **An ad hoc subprocess (`isAdHoc`) needs no start, no end and no flows.** BPMN forbids
+  both events there and asks for at least one activity; hint H35 says so where a model differs, and nothing
+  is refused. The `.bpmn` has a `bpmn:adHocSubProcess`, which an import reads back. `--drill-down`
   cannot draw the diagram of an expanded ad hoc subprocess without start and end: it is left out, and with
   `--strict` the run is refused.
 - **`--drill-down --strict` says what `--strict` says.** Both flags together judge the undivided model

@@ -80,16 +80,16 @@ export function isBpmnArtifact(type) {
  *
  * `adHocSubProcess` is deliberately kept despite NOT being a member of `references/
  * input-schema.json`'s `NodeType` enum — that schema instead expresses ad-hoc as `isAdHoc: true`
- * on a plain `subProcess` node, and neither importer (`import.js`, `moddle-import.js`) ever
- * produces the string `'adHocSubProcess'`, and as an announced type it has no `xmlTag` in the
- * ontology, so `bpmnXmlTag` throws for it rather than serialising it. So this is a real class
- * (`AdHocSubProcess`, BPMN20.cmof:1222) the schema does not yet expose, not a dead list entry: `pipeline.test.js`'s "S14 accepts the legal endpoint
+ * on a plain `subProcess` node, which the writer serialises as `bpmn:adHocSubProcess`
+ * (`bpmnXmlTagOf`) and both importers read back as such a node (`nodeTypeOfTag`), never as a node of
+ * type `'adHocSubProcess'`. As a node TYPE it stays announced, without an `xmlTag` in the ontology,
+ * so `bpmnXmlTag` throws for it. So this is a real class
+ * (`AdHocSubProcess`, BPMN20.cmof:1222) the schema expresses by a field, not a dead list entry: `pipeline.test.js`'s "S14 accepts the legal endpoint
  * classes and rejects every container class" test already builds a hand-written Logic-Core node
  * with this exact type string (bypassing the schema gate, which only runs at the HTTP boundary)
  * and relies on `CONTAINER_TYPES` classifying it correctly. Removing it here would silently
  * change what that test — and any other direct Logic-Core caller using the same string — gets
- * back. Reconciling the schema, the importers and the serializer with this class is a bigger,
- * separate decision; `types.test.js`'s reverse-direction fence allowlists this one entry with
+ * back. `import.js` also reads it here: the raw reader looks up elements by tag. `types.test.js`'s reverse-direction fence allowlists this one entry with
  * this same reasoning rather than either silently passing or wrongly failing on it.
  */
 // Derived from the ontology class `Container`.
@@ -300,6 +300,7 @@ export const DEFAULT_FLOW_SOURCE_TYPES = domain('Edge', 'isDefault');
  *                    'eventDefinition' a property of the `<bpmn:*EventDefinition>` under an Event;
  *                    'extension'       our own `extensionElements` namespace (no OMG counterpart);
  *                    'di'              a BPMNDI concern — `<bpmndi:BPMNShape>`, not the semantics;
+ *                    'elementClass'    the class of the node's own element (`attr` is null);
  *                    'layoutOnly'      consumed by layout, never serialised;
  *                    'unserialised'    nothing writes it at all (today).
  *                  `shape` NAMES the mechanism; it does not describe it. See "how far a row's
@@ -417,14 +418,9 @@ export const OMG_NODE_FIELD_SCOPE = [
   // dropped by `buildFlowNode` while S15 told the author "OMG defines triggeredByEvent only on a
   // subProcess" — a claim that is simply untrue.
   //
-  // `adHocSubProcess` is deliberately NOT granted it, and this is the one place the fence's
-  // enum-scoped policy has teeth: that class is outside `references/input-schema.json`'s `NodeType`
-  // enum (see CONTAINER_TYPES's comment), and the ontology gives it no `xmlTag`, so it cannot be
-  // serialised at all. Granting the field would widen the domain to a type nothing can emit, so
-  // the fence would assert on a class no pipeline path produces. Reconciling the
-  // schema, the importers and `bpmnXmlTag` with this class is the separate decision CONTAINER_TYPES
-  // already defers; until it is taken, the narrow set is the correct one and the fence says nothing
-  // about types the schema does not expose.
+  // `adHocSubProcess` is deliberately NOT granted it: it is no Logic-Core node type (see
+  // CONTAINER_TYPES's comment). An ad hoc subprocess is a `subProcess` node, so it is in the set
+  // already, and the attribute is written on its `bpmn:adHocSubProcess` element.
   { field: 'isEventSubProcess', attr: 'triggeredByEvent', type: 'boolean', on: 'self', allowed: domain('Node', 'isEventSubProcess'), scope: 'a subProcess or a transaction',
     shape: 'attr', writeSite: 'fieldLoop', enforcedBy: 'table', roundTrip: 'exact' },
   { field: 'calledElement', attr: 'calledElement', type: 'string', on: 'self', allowed: domain('Node', 'calledElement'), scope: 'a callActivity',
@@ -737,17 +733,18 @@ export const OMG_NODE_FIELD_SCOPE = [
   { field: 'control', attr: 'control', type: 'object', on: 'self', allowed: domain('Node', 'control'), scope: 'an Activity',
     shape: 'extension', writeSite: 'buildFlowNode', enforcedBy: 'table', roundTrip: 'exact' },
 
+  // ── shape: 'elementClass' — the field picks the element itself ─────────────────────────────────
+  // OMG makes "ad hoc" a class (`AdHocSubProcess`, a `SubProcess`), not an attribute, so there is no
+  // `attr` to name. `bpmnXmlTagOf` writes the class, `nodeTypeOfTag` and `isAdHocTag` read it back.
+  // Not `enforcedBy: 'table'`: S15 would then report the field on other node types, where it has always
+  // been accepted; there it is still not written, and H25 says so.
+  { field: 'isAdHoc', attr: null, type: 'boolean', on: 'self', allowed: domain('Node', 'isAdHoc'), scope: 'a subProcess',
+    shape: 'elementClass', writeSite: 'buildFlowNode', enforcedBy: 'writeSite', roundTrip: 'exact' },
+
   // ── shape: 'unserialised' — nothing writes these ───────────────────────────────────────────────
   // `attr` is null for every row here, and the fences assert that: a row that names a target it
   // does not write is exactly the kind of claim this table exists to stop. What each field WOULD
   // serialise to, if implemented, is in its reason.
-  { field: 'isAdHoc', attr: null, type: 'boolean', on: 'self', allowed: domain('Node', 'isAdHoc'), scope: 'a subProcess',
-    shape: 'unserialised', writeSite: 'none', enforcedBy: 'none', roundTrip: 'none',
-    reason: 'Render-only: `svg.js` draws the ad-hoc tilde marker and nothing serialises it, so the '
-      + 'preview is right and every real tool sees a plain subProcess. OMG expresses ad-hoc as a '
-      + 'CLASS (`bpmn:adHocSubProcess`), not an attribute, so implementing it means emitting that '
-      + 'class — which also means giving it an `xmlTag` in the ontology (`bpmnXmlTag` now throws for it). '
-      + 'Decided and queued (plan "Root fix", backlog items 5 and 6).' },
   { field: 'extensions', attr: null, type: 'object', on: 'self', allowed: domain('Node', 'extensions'), scope: 'any node',
     shape: 'unserialised', writeSite: 'none', enforcedBy: 'none', roundTrip: 'none',
     reason: 'Import-side preservation only: `moddle-import.js` copies a foreign element\'s `$attrs` '
@@ -798,6 +795,43 @@ export function nodeFieldSpec(field) {
 /** The one row of `OMG_EDGE_FIELD_SCOPE` for `field`, or `undefined` — `nodeFieldSpec`'s twin. */
 export function edgeFieldSpec(field) {
   return OMG_EDGE_FIELD_SCOPE.find((s) => s.field === field);
+}
+
+/** The BPMN element of an ad hoc subprocess. Logic-Core has no node type for it: it is a `subProcess` with `isAdHoc: true`. */
+const AD_HOC_TAG = 'adHocSubProcess';
+
+/**
+ * Is `node` an ad hoc subprocess? Only a `subProcess` can be one (the domain of `isAdHoc`). The one
+ * place that decides: the writer picks the element by it, the rules and the hints H25 and H35 read it.
+ */
+export function isAdHocSubProcess(node) {
+  return node?.type === 'subProcess' && node.isAdHoc === true;
+}
+
+/**
+ * The BPMN element a node is written as: that of its type, and `adHocSubProcess` for an ad hoc
+ * subprocess. Throws like `bpmnXmlTag` for a type without an element.
+ */
+export function bpmnXmlTagOf(node) {
+  return isAdHocSubProcess(node) ? AD_HOC_TAG : bpmnXmlTag(node.type);
+}
+
+/**
+ * The inverse, shared by both importers: the node type an element (local name, first letter in lower
+ * case) is read as, or `undefined` for an element that is no node. `adHocSubProcess` is read as
+ * `subProcess`; `isAdHocTag` then gives the node its `isAdHoc`.
+ */
+export function nodeTypeOfTag(tag) {
+  if (tag === AD_HOC_TAG) return 'subProcess';
+  return SUPPORTED_NODE_TYPES.has(tag) ? tag : undefined;
+}
+
+export const isAdHocTag = (tag) => tag === AD_HOC_TAG;
+
+/** Does the element hold nodes, flows and artifacts of its own that the importers read? */
+export function isSubProcessTag(tag) {
+  const type = nodeTypeOfTag(tag);
+  return type === 'subProcess' || type === 'transaction';
 }
 
 /**

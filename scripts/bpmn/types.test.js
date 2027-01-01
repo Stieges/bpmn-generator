@@ -9,7 +9,7 @@ import {
   isContainerNode, CONTAINER_TYPES, ACTIVITY_TYPES, isActivity,
   isInteractionNode, isSequenceFlowExempt,
   EVENT_TYPES, GATEWAY_TYPES, ARTIFACT_TYPES,
-  OMG_NODE_FIELD_SCOPE, OMG_EDGE_FIELD_SCOPE, nodeFieldSpec, matchesFieldType,
+  OMG_NODE_FIELD_SCOPE, OMG_EDGE_FIELD_SCOPE, nodeFieldSpec, matchesFieldType, bpmnXmlTagOf, nodeTypeOfTag,
 } from './types.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -75,14 +75,15 @@ function loadEdgeFieldTypes() {
 // statement these tables were built to end. (`labelRouting` and `presence` were in the design's
 // vocabulary and are gone for precisely that reason — no row needed either. Re-adding a value is a
 // deliberate act that comes with the row that uses it.)
-const SHAPES = ['attr', 'childElement', 'eventDefinition', 'extension', 'di', 'layoutOnly', 'unserialised'];
+const SHAPES = ['attr', 'childElement', 'eventDefinition', 'extension', 'di', 'elementClass', 'layoutOnly', 'unserialised'];
 const ROUND_TRIPS = ['exact', 'lossy', 'none'];
 const ENFORCERS = ['table', 'convention', 'writeSite', 'moddle', 'none'];
 const VALUE_TYPES = ['boolean', 'string', 'object', 'array', 'mixed'];
-// The two shapes that mean "there is no serialisation target". `attr` must be null for exactly
-// these, in both directions — a row naming a target it never writes is precisely the kind of
+// The shapes without an attribute, child element or property as target: two are not serialised, and
+// `elementClass` picks the element itself (`isAdHoc`: `bpmn:adHocSubProcess`). `attr` must be null for
+// exactly these, in both directions — a row naming a target it never writes is precisely the kind of
 // unchecked claim these tables exist to end.
-const TARGETLESS_SHAPES = ['unserialised', 'layoutOnly'];
+const TARGETLESS_SHAPES = ['unserialised', 'layoutOnly', 'elementClass'];
 
 const ALL_ROWS = [
   ...OMG_NODE_FIELD_SCOPE.map((s) => ({ ...s, table: 'OMG_NODE_FIELD_SCOPE' })),
@@ -290,8 +291,7 @@ describe('matchesFieldType — the one answer both the serialiser and S15 use', 
 // `isCompensation`'s `allowed` (= ACTIVITY_TYPES, which contains it) passes and
 // `isEventSubProcess`'s (which deliberately does not) passes too. The existing
 // `ALLOWLISTED_NON_ENUM_TYPES` fence below is what keeps that exception from silently growing, and
-// `types.js`'s comment on the `isEventSubProcess` entry records why granting it there would emit
-// invalid XML today.
+// `types.js`'s comment on the `isEventSubProcess` entry records why it is not granted there.
 //
 // **Which rows the strict two-directional comparison covers, and why not the rest.** It covers
 // every row — of either table — whose `on` is `'self'` and whose `attr` names a property the
@@ -312,7 +312,8 @@ describe('matchesFieldType — the one answer both the serialiser and S15 use', 
 //     has no attribute for it, so "the metamodel does not know this name" is the row's premise,
 //     not a finding. Exempted by shape rather than by an allowlist entry, so the exemption cannot
 //     be borrowed by an unrelated row.
-//   - `attr: null` — nothing is written, so there is nothing to scope.
+//   - `attr: null` — nothing is written, so there is nothing to scope; or the field picks the element
+//     (`elementClass`), whose class a test of its own checks below.
 //   - foreign-namespace attribute names (`bioc:`) — a de-facto bpmn.io/Camunda convention, not part
 //     of OMG's metamodel at all. Exempted, with the prefix itself asserted so that a typo'd
 //     `bpmn:`-prefixed name cannot buy the same exemption.
@@ -409,6 +410,17 @@ describe('the OMG-metamodel fence — no `allowed` set is too wide OR too narrow
       .filter((s) => s.shape !== 'extension')
       .map((s) => `${s.table} ${s.field}: attr=${s.attr}`);
     expect(unknown).toEqual([]);
+  });
+
+  test('an `elementClass` row picks a class that is a subclass of the one its type is written as', () => {
+    const rows = ALL_ROWS.filter((s) => s.shape === 'elementClass');
+    expect(rows.map((s) => s.field)).toEqual(['isAdHoc']);
+    for (const { field, allowed } of rows) for (const type of allowed) {
+      const plain = bpmnXmlTagOf({ type }), picked = bpmnXmlTagOf({ type, [field]: true });
+      expect(picked).not.toBe(plain);
+      expect(byName.get(toClassName(picked)).superClass).toEqual([toClassName(plain)]);
+      expect([nodeTypeOfTag(picked), nodeTypeOfTag(plain)]).toEqual([type, type]);
+    }
   });
 
   test('every `on` value names a real class in one of the two metamodels, or is "self"', () => {

@@ -25,6 +25,7 @@ The generated `.bpmn` files are designed to be compatible with [bpmn.io](https:/
 | Sub-Process (expanded) | Yes | Yes | Inline children |
 | Transaction | Yes | Yes | Double border (§10.3.5) |
 | Event Sub-Process | Yes | Yes | Dashed border |
+| Ad-hoc Sub-Process | Yes | Yes | Tilde marker; `isAdHoc` on a `subProcess`, written as `bpmn:adHocSubProcess` (§10.3.5) |
 | Start/End Events | Yes | Yes | All marker types |
 | Intermediate Events (catch/throw) | Yes | Yes | |
 | Boundary Events (interrupting/non-interrupting) | Yes | Yes | |
