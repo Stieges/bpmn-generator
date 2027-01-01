@@ -134,7 +134,7 @@ the same standard-ahead-of-its-readers split as BPMN. Version index: <https://ww
 |-------------|------------|--------|---------------|
 | §9.2 | Collaboration element | Implemented | bpmn-xml.js:generateBpmnXml |
 | §9.3 | Participant (expanded + collapsed/black-box) | Implemented | bpmn-xml.js:generateBpmnXml |
-| §9.4 | Message Flow (cross-pool only) | Implemented | bpmn-xml.js:generateBpmnXml, rules.js:S09 |
+| §9.4 | Message Flow (cross-pool only, endpoints at every nesting level) | Implemented | bpmn-xml.js:generateBpmnXml, rules.js:S09 |
 | §9.4 | Message Flow endpoints exist (at every nesting level) | Implemented | rules.js:S10 |
 | §7.6.2 Table 7.4 | `MessageFlow.sourceRef`/`targetRef` typed `InteractionNode` — not a Gateway | Implemented | rules.js:S12 |
 | §7.6.2 Table 7.4 | `MessageFlow.sourceRef`/`targetRef` typed `InteractionNode` — not a SubProcess/Transaction/AdHocSubProcess/CallActivity (`Activity superClass="FlowNode"` only, BPMN20.cmof:1095) | Implemented | rules.js:S14, scenarios/collaboration.js:resolve |
@@ -151,7 +151,7 @@ the same standard-ahead-of-its-readers split as BPMN. Version index: <https://ww
 | End Event (§10.5.3) | End Event (at least 1 per process) | Implemented | rules.js:S02 |
 | Intermediate Catch Event | Intermediate event, catch side | Implemented | bpmn-xml.js:buildFlowNode |
 | Intermediate Throw Event | Intermediate event, throw side | Implemented | bpmn-xml.js:buildFlowNode |
-| Boundary Event (§10.5.4) | Boundary Event (attachedToRef, cancelActivity) — at every nesting level | Implemented | bpmn-xml.js:buildFlowNode, rules.js:S08, rules.js:S13 |
+| Boundary Event (§10.5.4) | Boundary Event (attachedToRef, cancelActivity) — at every nesting level; that its path reaches an end event (S08) is checked in a subprocess only if that has an end event and is not ad hoc | Implemented | bpmn-xml.js:buildFlowNode, rules.js:S08, rules.js:S13 |
 | Start Event (§10.5.2, Table 10.87) | `StartEvent#isInterrupting` — only `false` is written (default true), at every nesting level; read back by both importers | Implemented | bpmn-xml.js:buildFlowNode, import.js, moddle-import.js |
 | §10.3.5 | SubProcess `flowElements` are content, `isExpanded` is presentation (DI only) | Implemented | bpmn-xml.js:buildFlowNode |
 | §10.8 | LaneSet (one laneSet per Process) | Implemented | bpmn-xml.js:generateBpmnXml |

@@ -150,7 +150,7 @@ directly on a model with `language` write the legacy markers.
 | `isInterrupting`  | No       | `false` for non-interrupting start events in subprocesses|
 | `isCollection`    | No       | `true` for collection data objects                       |
 | `isEventSubProcess` | No    | `true` for event sub-processes (dashed border)           |
-| `isAdHoc`         | No       | `true` for ad-hoc sub-processes (~ marker). Drawn in the SVG only: the `.bpmn` writes a plain `bpmn:subProcess`, so BPMN editors and a re-import lose it (hint H25) |
+| `isAdHoc`         | No       | `true` for ad-hoc sub-processes (~ marker). Drawn in the SVG only: the `.bpmn` writes a plain `bpmn:subProcess`, so BPMN editors and a re-import lose it (hint H25). On a `subProcess` the rules ask for no start and end event and no flows between the steps |
 | `isCompensation`  | No       | `true` for compensation tasks (◁◁ marker)                |
 | `color`           | No       | BPMN-in-Color: `{ "fill": "#ffe0b2", "stroke": "#e65100" }`. Hex colours only, `#rgb` or `#rrggbb`; named and `rgb()` values are refused by the schema gate — convert them to hex |
 | `role`            | No       | Who performs an Activity (task, subProcess, transaction, callActivity), e.g. `"Case worker"`. Written as a `bpmn:humanPerformer` (userTask, manualTask) or `bpmn:performer` pointing at one shared `bpmn:resource` per role name. One role per activity; names compare exactly (`"SAP"` ≠ `"sap"`). Rule K01 takes it before the lane |

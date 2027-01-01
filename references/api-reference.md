@@ -434,7 +434,8 @@ With `--drill-down` both CLI gates — DI and NC — run only together with `--s
 undivided model: the CLI generates it as without `--drill-down`, passes it through the same gates and
 writes the set only if they let it through and every diagram could be produced. Without `--strict`
 `--drill-down` stops on a blocked parent only, so it can still write a file the ordinary path
-refuses. Findings of the single diagrams are printed as notes in both cases; with `--strict` one that
+refuses. Findings of the single diagrams are printed as notes in both cases, a rule finding that is
+printed elsewhere in the same run left out; with `--strict` one that
 the gates refuse even without `--strict` (a DI or NC ERROR, a duplicate id) stops the run.
 
 The CLI repairs two things in a subprocess diagram that the library's `generateDiagramSet` and MCP
