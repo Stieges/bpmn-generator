@@ -4,7 +4,8 @@
  * The BPMN rule set's `main` partition: S01–S17, M01–M13, P01–P03, WF01–WF03, O01–O04 (SC01/SC06
  * belong to the same rule set but run in the scenario pipeline, scripts/bpmn/scenario-rules.js), and
  * K01 of the shipped rule set `controls` (controls.js).
- * Each entry here carries id, scope and check, nothing else. Title, description, source, trade-off,
+ * Each entry here carries id, scope and check, and how it reads the inside of a subprocess (`everyLevel`
+ * or `checkNested`, see "Inside a subprocess" below), nothing else. Title, description, source, trade-off,
  * layer and default severity stand in the rule register (references/rulesets/);
  * buildRuleCatalog (scripts/shared/rule-catalog.js) adds layer and defaultSeverity from there and
  * aborts this module's import when code and register disagree.
@@ -23,7 +24,7 @@ import { registerRule } from '../shared/rule-register.js';
 import { hintCollector, optimizationParams, paramsFor, profileOrRuleSet } from '../shared/rule-sets.js';
 import { assertMessageLanguage, compileDataRule, cutText, messageLanguages, renderMessage } from '../shared/data-rules.js';
 import { boundText } from '../shared/safe-text.js';
-import { poolPrefix, POOL_NAME_MAX } from './pool-prefix.js';
+import { firstLevelPrefix, poolPrefix, POOL_NAME_MAX, subProcessLevels, subProcessPath, subProcessPrefix } from './pool-prefix.js';
 import {
   isEvent, isGateway, isBoundaryEvent, isArtifact, isContainerNode, CONTAINER_TYPES, TASK_TYPES,
   isActivity, isInteractionNode, isSequenceFlowExempt, isLinkThrowEvent, isLinkCatchEvent, linkPairs,
@@ -47,6 +48,53 @@ function edgeRef(e) {
 // ═══════════════════════════════════════════════════════════════════════
 // Helpers (internal)
 // ═══════════════════════════════════════════════════════════════════════
+
+// Inside a subprocess
+//
+// A rule with scope `process` checks the top level of a process. So that it also judges what lies in a
+// subprocess, its entry has one of two fields, and runRules asks it once per subprocess with content,
+// at every depth, expanded or collapsed (isExpanded is a matter of drawing):
+// - `everyLevel: true`: `check` reads the subprocess like a process.
+// - `checkNested(container, lc, profile, ctx, depth)`: a check of its own (`depth` 1: directly in the process).
+// A rule without either (M01 without a language, lanes, sizes) stays at the top level; some rules walk
+// every level in their `check` (S13, S15, M06 and others). A global rule gives such findings as `nestedMessages`.
+//
+// A subprocess may leave out what a process needs:
+// - an ad hoc one has no start and end events, and its steps need no flows (OMG §10.3.5);
+// - without a start event a step without an incoming flow starts with the subprocess, and without an
+//   end event a step without an outgoing flow ends its path (OMG §10.5.2, §10.5.3).
+// Where a start (end) event is there, every step has to be reached (to go on): a rule of this generator,
+// the one it applies to a process. OMG is less strict, it starts such a step together with the others.
+
+const PASS = { pass: true };
+const resultOf = (messages) => (messages.length === 0 ? PASS : { pass: false, messages });
+const hasNodeOfType = (container, type) => (container.nodes || []).some(n => n.type === type);
+/** Only a subProcess can be ad hoc (the domain of `isAdHoc` in the ontology); S15 reports the field elsewhere. */
+const isAdHocSubProcess = (node) => node.type === 'subProcess' && node.isAdHoc === true;
+/** May a step here have no incoming flow? */
+const startsImplicitly = (container) => isAdHocSubProcess(container) || !hasNodeOfType(container, 'startEvent');
+/** May a path here end in a step? */
+const endsImplicitly = (container) => isAdHocSubProcess(container) || !hasNodeOfType(container, 'endEvent');
+
+/** Edges of one level whose source or target is no node of that level. */
+function danglingEdges(level) {
+  const ids = new Set((level.nodes || []).map(n => n.id));
+  const msgs = [];
+  for (const e of (level.edges || [])) {
+    if (!ids.has(e.source)) msgs.push(`Edge "${edgeRef(e)}" unknown source: "${e.source}"`);
+    if (!ids.has(e.target)) msgs.push(`Edge "${edgeRef(e)}" unknown target: "${e.target}"`);
+  }
+  return msgs;
+}
+
+/**
+ * The severity of a finding inside a subprocess: that of the rule, but a default ERROR counts as
+ * WARNING, so that a model without `--strict` is still generated. A severity that a profile or a rule
+ * set states for the rule holds as it stands.
+ */
+function nestedSeverity(rule, severity, profile) {
+  return severity === 'ERROR' && !profile?.overrides?.[rule.id]?.severity ? 'WARNING' : severity;
+}
 
 function buildAdjacency(edges, fromKey, toKey) {
   const adj = idMap();
@@ -131,9 +179,9 @@ function everyNode(lc) {
  * pairs by name and so leads a throw event to every catch event of its name; with two of them the
  * model is ambiguous, the written XML is still XSD-valid, and nothing else reports it.
  *
- * Why every level when the rest of S04 looks at the top level only ("Nicht rekursiv",
- * references/fachliches-regelwerk.md): the level IS the scope of a link name — a pair never
- * crosses a container boundary — so each level is judged by itself, the way `linkPairs` matches.
+ * The level IS the scope of a link name — a pair never crosses a container boundary — so each level
+ * is judged by itself, the way `linkPairs` matches. This walk names the level in its message and came
+ * before `checkNested`; it runs once per process, not again per subprocess.
  * A nameless catch event has no link name to share; S04 reports it as unreached already.
  */
 function duplicateLinkCatches(proc) {
@@ -372,8 +420,8 @@ function findStarvationWitness(joinIn, branches) {
  * finding. Compensation boundary events are neither and are skipped.
  *
  * The host is never expanded in a reach set, as for a gateway split. Known limits, both left to
- * WF03: a path that escapes an enclosing AND block, and nested scopes (an expanded subProcess is
- * not looked into, as for XOR).
+ * WF03: a path that escapes an enclosing AND block, and a deadlock that needs two levels at once (each
+ * subprocess is judged on its own, as for XOR).
  *
  * @param {object} proc - one process (pool) of a Logic-Core document
  * @param {{outgoing: object, incoming: object}} [adj] - adjacency maps, built once by the caller
@@ -438,6 +486,116 @@ function starvedJoinsAfterBoundary(proc, adj) {
   return msgs;
 }
 
+/**
+ * S04 — the nodes of one level (a process or a subprocess) that nothing reaches. `linksOnly`: only link
+ * catch events without a partner, the finding that holds where a step may start without a flow too;
+ * OMG §10.5.2 excepts them from that.
+ */
+function unreachedNodes(level, { linksOnly = false } = {}) {
+  const edges = level.edges || [];
+  // TARGETS only, not sources ∪ targets. The old set was the union, so a single OUTGOING
+  // flow made a node count as "connected" — and S07 checks the opposite half — which left a
+  // node with an outgoing flow and no incoming one named by no always-on rule at all. A
+  // stranded `parallelGateway` is the everyday shape of it: unreachable itself, and every
+  // node behind it dead. Strictly a superset of the old predicate, so nothing that was
+  // flagged stops being flagged.
+  const reached = new Set(edges.map(e => e.target));
+  const hasOutgoing = new Set(edges.map(e => e.source));
+  // A link catch event is reached by the link throw events with its link name on the same
+  // level (`linkPairs`, types.js): the pair is an off-page connector, no sequence flow runs
+  // between them. One without a partner is reported, and the message names what is missing.
+  const links = linkPairs(level.nodes);
+  for (const [catchId, throwIds] of links.sourcesOf) if (throwIds.length) reached.add(catchId);
+  const msgs = [];
+  for (const n of (level.nodes || [])) {
+    // `isSequenceFlowExempt` (types.js) instead of the hand-rolled startEvent/boundary/
+    // artifact triple this rule used to carry: a compensation activity and an event
+    // subprocess are reached by a compensation association resp. their own start event, so
+    // "no incoming sequence flow" is their normal, correct shape — and both are shapes
+    // `references/prompt-template.md` actively recommends to the model.
+    if (reached.has(n.id) || isSequenceFlowExempt(n)) continue;
+    // Two messages, because the two cases are different mistakes. "Isolated" is simply
+    // false about a node that has an outgoing flow — there the author wired the node up and
+    // forgot only the way in, which is a different thing to go and look at.
+    if (isLinkCatchEvent(n)) {
+      const name = links.nameOf.get(n.id);
+      msgs.push(`Link catch event "${n.id}" (${n.name || ''}) has no incoming flow and `
+        + (name ? `no link throw event with link name "${name}" on its level` : 'no link name, so no link throw event leads to it')
+        + ' — nothing reaches it, so it and everything downstream of it is dead.');
+      continue;
+    }
+    if (linksOnly) continue;
+    msgs.push(hasOutgoing.has(n.id)
+      ? `Node "${n.id}" (${n.name || ''}) has no incoming flow — nothing reaches it, so it and everything downstream of it is dead.`
+      : `Node "${n.id}" (${n.name || ''}) appears isolated.`);
+  }
+  return msgs;
+}
+
+/** S07 — the nodes of one level whose path breaks off. `linksOnly`: only link throw events without a partner. */
+function deadEnds(level, { linksOnly = false } = {}) {
+  const nodes = level.nodes || [], edges = level.edges || [];
+  const outgoing = buildAdjacency(edges, 'source', 'target');
+  // A link throw event is continued by the link catch event with its link name on the same
+  // level (`linkPairs`, types.js) — no outgoing sequence flow is its correct shape.
+  const links = linkPairs(nodes);
+  const msgs = [];
+  for (const n of nodes) {
+    if (n.type === 'endEvent') continue;
+    if ((outgoing[n.id] || []).length > 0) continue;
+    if (isLinkThrowEvent(n)) {
+      if (links.targetsOf.get(n.id).length) continue;
+      const name = links.nameOf.get(n.id);
+      msgs.push(`Link throw event "${n.id}" has no outgoing flow and `
+        + (name ? `no link catch event with link name "${name}" on its level` : 'no link name, so no link catch event continues it')
+        + ' — path may not terminate.');
+      continue;
+    }
+    // `isSequenceFlowExempt` (types.js) replaces the literal list this rule carried
+    // (boundary event, dataObjectReference, dataStoreReference, textAnnotation, startEvent).
+    // The list forgot `group` — an artifact like the other three — and knew nothing of a
+    // compensation activity or an event subprocess, both of which are entered and left
+    // without any sequence flow and both of which `references/prompt-template.md` recommends
+    // to the model, so the pipeline warned about shapes it had asked for.
+    //
+    // The predicate is phrased around the INCOMING direction (S04's question), and it is the
+    // right set here too: every member is a node no sequence flow leads out of either. The
+    // one that needs saying is `startEvent`, which of course should have an outgoing flow —
+    // but S07 has always exempted it (a start event with no outgoing flow is S01/WF01's
+    // finding about the process, not a per-node dead end), so nothing changes there.
+    if (linksOnly || isSequenceFlowExempt(n)) continue;
+    msgs.push(`Node "${n.id}" has no outgoing flow — path may not terminate.`);
+  }
+  return msgs;
+}
+
+/** S08 — the boundary events of one level whose path reaches no end event of that level. */
+function boundaryPathsWithoutEnd(level) {
+  const nodes = level.nodes || [], edges = level.edges || [];
+  const outgoing = buildAdjacency(edges, 'source', 'target');
+  // A path continues across a link pair: throw event → its catch events (`linkPairs`).
+  for (const [throwId, catchIds] of linkPairs(nodes).targetsOf) {
+    for (const c of catchIds) (outgoing[throwId] ||= []).push({ source: throwId, target: c });
+  }
+  const msgs = [];
+  for (const n of nodes) {
+    if (!isBoundaryEvent(n)) continue;
+    const out = outgoing[n.id] || [];
+    if (out.length === 0) continue;
+    const vis = new Set(); const q = out.map(e => e.target);
+    let reachesEnd = false;
+    while (q.length && !reachesEnd) {
+      const c = q.shift();
+      if (vis.has(c)) continue; vis.add(c);
+      const cNode = nodes.find(nn => nn.id === c);
+      if (cNode && cNode.type === 'endEvent') { reachesEnd = true; break; }
+      for (const e of (outgoing[c] || [])) q.push(e.target);
+    }
+    if (!reachesEnd) msgs.push(`Boundary event "${n.id}" path does not reach an endEvent.`);
+  }
+  return msgs;
+}
+
 // ═══════════════════════════════════════════════════════════════════════
 // Schicht 1 — Strukturelle Soundness (ERROR)
 // ═══════════════════════════════════════════════════════════════════════
@@ -466,17 +624,8 @@ const SOUNDNESS_CHECKS = [
   {
     id: 'S03',
     scope: 'process',
-    check: (proc) => {
-      const nodeIds = new Set((proc.nodes || []).map(n => n.id));
-      const msgs = [];
-      for (const e of (proc.edges || [])) {
-        if (!nodeIds.has(e.source)) msgs.push(`Edge "${edgeRef(e)}" unknown source: "${e.source}"`);
-        if (!nodeIds.has(e.target)) msgs.push(`Edge "${edgeRef(e)}" unknown target: "${e.target}"`);
-      }
-      return msgs.length === 0
-        ? { pass: true }
-        : { pass: false, messages: msgs };
-    }
+    // Inside a subprocess S11 does this.
+    check: (proc) => resultOf(danglingEdges(proc))
   },
   {
     id: 'S04',
@@ -501,52 +650,13 @@ const SOUNDNESS_CHECKS = [
     // citing one anyway would be the third S04 misattribution of this phase rather than the fix
     // for the second.
     scope: 'process',
-    check: (proc) => {
-      const edges = proc.edges || [];
-      // TARGETS only, not sources ∪ targets. The old set was the union, so a single OUTGOING
-      // flow made a node count as "connected" — and S07 checks the opposite half — which left a
-      // node with an outgoing flow and no incoming one named by no always-on rule at all. A
-      // stranded `parallelGateway` is the everyday shape of it: unreachable itself, and every
-      // node behind it dead. Strictly a superset of the old predicate, so nothing that was
-      // flagged stops being flagged.
-      const reached = new Set(edges.map(e => e.target));
-      const hasOutgoing = new Set(edges.map(e => e.source));
-      // A link catch event is reached by the link throw events with its link name on the same
-      // level (`linkPairs`, types.js): the pair is an off-page connector, no sequence flow runs
-      // between them. One without a partner is reported, and the message names what is missing.
-      const links = linkPairs(proc.nodes);
-      for (const [catchId, throwIds] of links.sourcesOf) if (throwIds.length) reached.add(catchId);
-      const msgs = [];
-      for (const n of (proc.nodes || [])) {
-        // `isSequenceFlowExempt` (types.js) instead of the hand-rolled startEvent/boundary/
-        // artifact triple this rule used to carry: a compensation activity and an event
-        // subprocess are reached by a compensation association resp. their own start event, so
-        // "no incoming sequence flow" is their normal, correct shape — and both are shapes
-        // `references/prompt-template.md` actively recommends to the model.
-        if (reached.has(n.id) || isSequenceFlowExempt(n)) continue;
-        // Two messages, because the two cases are different mistakes. "Isolated" is simply
-        // false about a node that has an outgoing flow — there the author wired the node up and
-        // forgot only the way in, which is a different thing to go and look at.
-        if (isLinkCatchEvent(n)) {
-          const name = links.nameOf.get(n.id);
-          msgs.push(`Link catch event "${n.id}" (${n.name || ''}) has no incoming flow and `
-            + (name ? `no link throw event with link name "${name}" on its level` : 'no link name, so no link throw event leads to it')
-            + ' — nothing reaches it, so it and everything downstream of it is dead.');
-          continue;
-        }
-        msgs.push(hasOutgoing.has(n.id)
-          ? `Node "${n.id}" (${n.name || ''}) has no incoming flow — nothing reaches it, so it and everything downstream of it is dead.`
-          : `Node "${n.id}" (${n.name || ''}) appears isolated.`);
-      }
-      // A link name with two catch events: the throw events of that name have no single target.
-      msgs.push(...duplicateLinkCatches(proc));
-      return msgs.length === 0
-        ? { pass: true }
-        : { pass: false, messages: msgs };
-    }
+    // A link name with two catch events: the throw events of that name have no single target.
+    check: (proc) => resultOf([...unreachedNodes(proc), ...duplicateLinkCatches(proc)]),
+    checkNested: (container) => resultOf(unreachedNodes(container, { linksOnly: startsImplicitly(container) }))
   },
   {
     id: 'S05',
+    everyLevel: true,
     scope: 'process',
     // The register cites OMG by class rather than by page: an ExclusiveGateway
     // activates exactly one of its outgoing flows, a ParallelGateway join consumes one token from
@@ -566,6 +676,7 @@ const SOUNDNESS_CHECKS = [
   },
   {
     id: 'S06',
+    everyLevel: true,
     // Same shape as S05: an InclusiveGateway may activate a single outgoing
     // flow, so any branch that can fire alone can starve the join exactly as an
     // exclusive branch does. What S06 does NOT cover is the opposite inclusive
@@ -581,70 +692,14 @@ const SOUNDNESS_CHECKS = [
   {
     id: 'S07',
     scope: 'process',
-    check: (proc) => {
-      const nodes = proc.nodes || [], edges = proc.edges || [];
-      const outgoing = buildAdjacency(edges, 'source', 'target');
-      // A link throw event is continued by the link catch event with its link name on the same
-      // level (`linkPairs`, types.js) — no outgoing sequence flow is its correct shape.
-      const links = linkPairs(nodes);
-      const msgs = [];
-      for (const n of nodes) {
-        if (n.type === 'endEvent') continue;
-        if ((outgoing[n.id] || []).length > 0) continue;
-        if (isLinkThrowEvent(n)) {
-          if (links.targetsOf.get(n.id).length) continue;
-          const name = links.nameOf.get(n.id);
-          msgs.push(`Link throw event "${n.id}" has no outgoing flow and `
-            + (name ? `no link catch event with link name "${name}" on its level` : 'no link name, so no link catch event continues it')
-            + ' — path may not terminate.');
-          continue;
-        }
-        // `isSequenceFlowExempt` (types.js) replaces the literal list this rule carried
-        // (boundary event, dataObjectReference, dataStoreReference, textAnnotation, startEvent).
-        // The list forgot `group` — an artifact like the other three — and knew nothing of a
-        // compensation activity or an event subprocess, both of which are entered and left
-        // without any sequence flow and both of which `references/prompt-template.md` recommends
-        // to the model, so the pipeline warned about shapes it had asked for.
-        //
-        // The predicate is phrased around the INCOMING direction (S04's question), and it is the
-        // right set here too: every member is a node no sequence flow leads out of either. The
-        // one that needs saying is `startEvent`, which of course should have an outgoing flow —
-        // but S07 has always exempted it (a start event with no outgoing flow is S01/WF01's
-        // finding about the process, not a per-node dead end), so nothing changes there.
-        if (isSequenceFlowExempt(n)) continue;
-        msgs.push(`Node "${n.id}" has no outgoing flow — path may not terminate.`);
-      }
-      return msgs.length === 0 ? { pass: true } : { pass: false, messages: msgs };
-    }
+    check: (proc) => resultOf(deadEnds(proc)),
+    checkNested: (container) => resultOf(deadEnds(container, { linksOnly: endsImplicitly(container) }))
   },
   {
     id: 'S08',
     scope: 'process',
-    check: (proc) => {
-      const nodes = proc.nodes || [], edges = proc.edges || [];
-      const outgoing = buildAdjacency(edges, 'source', 'target');
-      // A path continues across a link pair: throw event → its catch events (`linkPairs`).
-      for (const [throwId, catchIds] of linkPairs(nodes).targetsOf) {
-        for (const c of catchIds) (outgoing[throwId] ||= []).push({ source: throwId, target: c });
-      }
-      const msgs = [];
-      for (const n of nodes) {
-        if (!isBoundaryEvent(n)) continue;
-        const out = outgoing[n.id] || [];
-        if (out.length === 0) continue;
-        const vis = new Set(); const q = out.map(e => e.target);
-        let reachesEnd = false;
-        while (q.length && !reachesEnd) {
-          const c = q.shift();
-          if (vis.has(c)) continue; vis.add(c);
-          const cNode = nodes.find(nn => nn.id === c);
-          if (cNode && cNode.type === 'endEvent') { reachesEnd = true; break; }
-          for (const e of (outgoing[c] || [])) q.push(e.target);
-        }
-        if (!reachesEnd) msgs.push(`Boundary event "${n.id}" path does not reach an endEvent.`);
-      }
-      return msgs.length === 0 ? { pass: true } : { pass: false, messages: msgs };
-    }
+    check: (proc) => resultOf(boundaryPathsWithoutEnd(proc)),
+    checkNested: (container) => (endsImplicitly(container) ? PASS : resultOf(boundaryPathsWithoutEnd(container)))
   },
   {
     id: 'S09',
@@ -655,14 +710,28 @@ const SOUNDNESS_CHECKS = [
       for (const p of lc.pools) {
         for (const n of (p.nodes || [])) nodePoolMap[n.id] = p.id;
       }
-      const msgs = [];
+      // A node inside a subprocess: its pool and the level it lies on.
+      const inner = new Map();
+      for (const p of lc.pools) {
+        for (const level of subProcessLevels(p)) {
+          for (const n of level.container.nodes) inner.set(n.id, { pool: p.id, level });
+        }
+      }
+      const within = (mf, pool) => `MessageFlow "${mf.id || ''}" is within pool "${pool}" — message flows must cross pool boundaries.`;
+      const msgs = [], nestedMessages = [];
       for (const mf of lc.messageFlows) {
         const srcPool = nodePoolMap[mf.source] || mf.source;
         const tgtPool = nodePoolMap[mf.target] || mf.target;
-        if (srcPool === tgtPool)
-          msgs.push(`MessageFlow "${mf.id || ''}" is within pool "${srcPool}" — message flows must cross pool boundaries.`);
+        if (srcPool === tgtPool) { msgs.push(within(mf, srcPool)); continue; }
+        // At least one end lies in a subprocess: the message says where.
+        const ends = ['source', 'target'].map(role => ({ role, id: mf[role], at: nodePoolMap[mf[role]] ? undefined : inner.get(mf[role]) }));
+        const [source, target] = ends.map(({ id, at }) => at?.pool ?? nodePoolMap[id] ?? id);
+        if (source === target) {
+          const where = ends.filter(({ at }) => at).map(({ role, id, at }) => `its ${role} "${id}" lies in ${subProcessPath(at.level)}`);
+          nestedMessages.push(`${within(mf, source)} Here ${where.join(', ')}.`);
+        }
       }
-      return msgs.length === 0 ? { pass: true } : { pass: false, messages: msgs };
+      return msgs.length + nestedMessages.length === 0 ? PASS : { pass: false, messages: msgs, nestedMessages };
     }
   },
   {
@@ -725,25 +794,32 @@ const SOUNDNESS_CHECKS = [
   {
     id: 'S11',
     scope: 'process',
+    // An expanded subprocess on the first level needs both events, a convention of this generator; an
+    // ad hoc one needs neither.
     check: (proc) => {
       const msgs = [];
       for (const node of (proc.nodes || [])) {
-        if (node.isExpanded && node.nodes) {
-          const subPrefix = `[SubProcess "${node.name || node.id}"] `;
-          const subNodes = node.nodes || [];
-          const subEdges = node.edges || [];
-          if (!subNodes.some(n => n.type === 'startEvent'))
-            msgs.push(`${subPrefix}Missing startEvent.`);
-          if (!subNodes.some(n => n.type === 'endEvent'))
-            msgs.push(`${subPrefix}Missing endEvent.`);
-          const subIds = new Set(subNodes.map(n => n.id));
-          for (const e of subEdges) {
-            if (!subIds.has(e.source)) msgs.push(`${subPrefix}Edge "${edgeRef(e)}" unknown source: "${e.source}"`);
-            if (!subIds.has(e.target)) msgs.push(`${subPrefix}Edge "${edgeRef(e)}" unknown target: "${e.target}"`);
-          }
+        if (!node.isExpanded || !node.nodes) continue;
+        const own = [];
+        if (!isAdHocSubProcess(node)) {
+          if (!hasNodeOfType(node, 'startEvent')) own.push('Missing startEvent.');
+          if (!hasNodeOfType(node, 'endEvent')) own.push('Missing endEvent.');
         }
+        own.push(...danglingEdges(node));
+        msgs.push(...own.map(m => firstLevelPrefix(node) + m));
       }
-      return msgs.length === 0 ? { pass: true } : { pass: false, messages: msgs };
+      return resultOf(msgs);
+    },
+    // Everywhere else only what OMG asks for: both or none (§10.5.2, §10.5.3).
+    checkNested: (container, _lc, _profile, _ctx, depth) => {
+      if (container.isExpanded && depth === 1) return PASS;
+      const msgs = [];
+      if (!isAdHocSubProcess(container)) {
+        const hasStart = hasNodeOfType(container, 'startEvent'), hasEnd = hasNodeOfType(container, 'endEvent');
+        if (hasEnd && !hasStart) msgs.push('Missing startEvent.');
+        if (hasStart && !hasEnd) msgs.push('Missing endEvent.');
+      }
+      return resultOf([...msgs, ...danglingEdges(container)]);
     }
   },
   {
@@ -1163,6 +1239,7 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M02',
+    everyLevel: true,
     scope: 'process',
     check: (proc, lc, _profile, ctx) => {
       const { naming } = namingOf(lc, ctx);
@@ -1172,7 +1249,7 @@ const STYLE_CHECKS = [
         if (n.type !== 'exclusiveGateway' || n.has_join) continue;
         const outCount = edges.filter(e => e.source === n.id).length;
         if (outCount <= 1) continue; // converging/merge gateway — no label needed
-        if (naming ? !naming.isQuestion(n.name || '') : !(n.name || '').replace(/\n/g, ' ').includes('?'))
+        if (naming ? !naming.isQuestion(String(n.name || '')) : !String(n.name || '').replace(/\n/g, ' ').includes('?'))
           msgs.push(`XOR gateway "${n.id}" should be a question (e.g. "Antrag gültig?").`);
       }
       return msgs.length === 0 ? { pass: true } : { pass: false, messages: msgs };
@@ -1180,6 +1257,7 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M03',
+    everyLevel: true,
     scope: 'process',
     check: (proc) => {
       const nodes = proc.nodes || [], edges = proc.edges || [];
@@ -1197,6 +1275,7 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M04',
+    everyLevel: true,
     scope: 'process',
     check: (proc) => {
       const nodes = proc.nodes || [], edges = proc.edges || [];
@@ -1267,6 +1346,7 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M07',
+    everyLevel: true,
     scope: 'process',
     check: (proc) => {
       const orGateways = (proc.nodes || []).filter(n => n.type === 'inclusiveGateway');
@@ -1277,6 +1357,7 @@ const STYLE_CHECKS = [
   },
   {
     id: 'M08',
+    everyLevel: true,
     scope: 'process',
     check: (proc) => {
       const nodes = proc.nodes || [], edges = proc.edges || [];
@@ -1742,6 +1823,11 @@ function runRules(lc, profile = null, catalog = RULES, { withFindings = false, w
   const mute = resolved && unspoken(language, resolved);
   const packs = resolved?.packs[language];
   const strategy = () => (packs ? namingFor(language, { packs }) : namingFor(language));
+  const levelsByProcess = new Map(); // read once, for the first rule that looks inside
+  const levelsOf = (proc) => {
+    if (!levelsByProcess.has(proc)) levelsByProcess.set(proc, subProcessLevels(proc));
+    return levelsByProcess.get(proc);
+  };
   const unchecked = hintCollector();
   const notChecked = (id, [code, reason]) => unchecked.add(code, id, () => `${reason}: rule ${id} is not checked.`);
 
@@ -1760,14 +1846,28 @@ function runRules(lc, profile = null, catalog = RULES, { withFindings = false, w
       const result = rule.check(null, lc, profile, ctx);
       if (!result.pass) {
         classifyResult(result, severity, errors, warnings, infos, '', findings, rule.id);
+        if (result.nestedMessages) {
+          classifyResult({ messages: result.nestedMessages }, nestedSeverity(rule, severity, profile), errors, warnings, infos, '', findings, rule.id);
+        }
       }
     } else {
-      // Run per process
+      // Run per process, then per subprocess in it
+      const checkInside = rule.everyLevel ? rule.check : rule.checkNested;
       for (const proc of processes) {
         const prefix = lc.pools ? poolPrefix(proc) : '';
         const result = rule.check(proc, lc, profile, ctx);
         if (!result.pass) {
           classifyResult(result, severity, errors, warnings, infos, prefix, findings, rule.id);
+        }
+        if (!checkInside) continue;
+        for (const level of levelsOf(proc)) {
+          // The library takes a model without the schema gate: a text as `edges` counts as none.
+          const { container } = level;
+          const readable = Array.isArray(container.edges ?? []) ? container : { ...container, edges: [] };
+          const inside = checkInside(readable, lc, profile, ctx, level.depth);
+          if (!inside.pass) {
+            classifyResult(inside, nestedSeverity(rule, severity, profile), errors, warnings, infos, prefix + subProcessPrefix(level), findings, rule.id);
+          }
         }
       }
     }
