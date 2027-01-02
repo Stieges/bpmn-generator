@@ -3,8 +3,11 @@
  * Graphviz DOT language for visualization and interchange.
  */
 
-import { isEvent, isGateway, isArtifact } from './types.js';
-import { withProcessId } from './topology.js';
+import {
+  isEvent, isGateway, isArtifact, SUPPORTED_NODE_TYPES,
+  bpmnXmlTagOf, nodeTypeOfTag, isAdHocTag, isSubProcessTag,
+} from './types.js';
+import { flattenLanes, normalizeLaneAssignments, withProcessId } from './topology.js';
 
 // ═══════════════════════════════════════════════════════════════════════
 // EXPORT: Logic-Core → DOT
@@ -22,77 +25,84 @@ function logicCoreToDot(lc) {
 
   lines.push('digraph BPMN {');
   lines.push('  rankdir=LR;');
+  if (lc.language) lines.push(`  bpmnLanguage="${escapeDot(lc.language)}";`);
   lines.push('  node [fontname="Arial", fontsize=10];');
   lines.push('  edge [fontname="Arial", fontsize=9];');
   lines.push('');
 
   const processes = isMultiPool ? lc.pools : [lc];
 
-  for (const proc of processes) {
-    const useSubgraph = isMultiPool || (proc.lanes && proc.lanes.length > 0);
+  function emitProcess(proc, indent) {
+    const nodes = (proc.nodes || []).map(n => ({ ...n }));
+    normalizeLaneAssignments({ nodes, lanes: proc.lanes });
+    const byLane = new Map(flattenLanes(proc.lanes).map(l => [l.id, []]));
+    const unassigned = [];
+    for (const node of nodes) (byLane.get(node.lane) ?? unassigned).push(node);
 
-    if (useSubgraph) {
-      lines.push(`  subgraph cluster_${sanitizeDotId(proc.id)} {`);
-      lines.push(`    label="${escapeDot(proc.name || proc.id)}";`);
-      lines.push('    style=solid;');
-      lines.push('    color="#333333";');
-      lines.push('');
-    }
-
-    const indent = useSubgraph ? '    ' : '  ';
-    const lanes = proc.lanes || [];
-
-    if (lanes.length > 0) {
+    function emitNodes(lanes, laneId, pad) {
       for (const lane of lanes) {
-        lines.push(`${indent}subgraph cluster_${sanitizeDotId(lane.id)} {`);
-        lines.push(`${indent}  label="${escapeDot(lane.name || lane.id)}";`);
-        lines.push(`${indent}  style=dashed;`);
-        lines.push(`${indent}  color="#999999";`);
-
-        const laneNodes = (proc.nodes || []).filter(n => n.lane === lane.id);
-        for (const node of laneNodes) {
-          lines.push(`${indent}  ${dotNode(node)}`);
+        lines.push(`${pad}subgraph ${dotId('cluster_' + lane.id)} {`);
+        lines.push(`${pad}  label="${escapeDot(lane.name ?? lane.id)}";`);
+        lines.push(`${pad}  style=dashed;`);
+        lines.push(`${pad}  color="#999999";`);
+        emitNodes(lane.children || [], lane.id, pad + '  ');
+        lines.push(`${pad}}`);
+      }
+      for (const node of byLane.get(laneId) ?? unassigned) {
+        lines.push(pad + dotNode(node));
+        if (node.nodes) {
+          // The task remains the endpoint of the parent's flows. Its own
+          // flows live in a separate subgraph, even for a collapsed task.
+          lines.push(`${pad}subgraph "cluster:${escapeDot(node.id)}" {`);
+          lines.push(`${pad}  label="${escapeDot(node.name ?? node.id)}";`);
+          lines.push(`${pad}  expanded=${!!node.isExpanded};`);
+          emitProcess(node, pad + '  ');
+          lines.push(`${pad}}`);
         }
-        lines.push(`${indent}}`);
-      }
-      // Nodes without lane assignment
-      const unassigned = (proc.nodes || []).filter(n => !n.lane);
-      for (const node of unassigned) {
-        lines.push(`${indent}${dotNode(node)}`);
-      }
-    } else {
-      for (const node of (proc.nodes || [])) {
-        lines.push(`${indent}${dotNode(node)}`);
       }
     }
 
+    emitNodes(proc.lanes || [], undefined, indent);
     lines.push('');
 
     for (const edge of (proc.edges || [])) {
       const attrs = [];
-      if (edge.label) attrs.push(`label="${escapeDot(edge.label)}"`);
+      if (edge.label != null) attrs.push(`label="${escapeDot(edge.label)}"`);
       if (edge.isDefault) attrs.push('style=bold');
       if (edge.isHappyPath) attrs.push('color="#2D7BB6"');
       const attrStr = attrs.length > 0 ? ` [${attrs.join(', ')}]` : '';
-      lines.push(`${indent}${sanitizeDotId(edge.source)} -> ${sanitizeDotId(edge.target)}${attrStr};`);
+      lines.push(`${indent}${dotId(edge.source)} -> ${dotId(edge.target)}${attrStr};`);
     }
+  }
 
-    if (useSubgraph) {
+  for (const proc of processes) {
+    if (isMultiPool || proc.lanes?.length) {
+      lines.push(`  subgraph ${dotId('cluster_' + proc.id)} {`);
+      // One pool and a single process with lanes otherwise look identical.
+      if (!isMultiPool) lines.push('    bpmnProcess=true;');
+      lines.push(`    label="${escapeDot(proc.name ?? proc.id)}";`);
+      lines.push('    style=solid;');
+      lines.push('    color="#333333";');
+      lines.push('');
+      emitProcess(proc, '    ');
       lines.push('  }');
+    } else {
+      emitProcess(proc, '  ');
     }
     lines.push('');
   }
 
   // Collapsed pools
   for (const cp of (lc.collapsedPools || [])) {
-    lines.push(`  ${sanitizeDotId(cp.id)} [label="${escapeDot(cp.name || cp.id)}", shape=box, style="filled,bold", fillcolor="#E8E8E8"];`);
+    lines.push(`  ${dotId(cp.id)} [label="${escapeDot(cp.name ?? cp.id)}", shape=box, style="filled,bold", fillcolor="#E8E8E8"];`);
   }
 
   // Message flows
   for (const mf of (lc.messageFlows || [])) {
     const attrs = ['style=dashed', 'color="#666666"'];
-    if (mf.name) attrs.push(`label="${escapeDot(mf.name)}"`);
-    lines.push(`  ${sanitizeDotId(mf.source)} -> ${sanitizeDotId(mf.target)} [${attrs.join(', ')}];`);
+    if (mf.id) attrs.push('id="' + escapeDot(mf.id) + '"');
+    if (mf.name != null) attrs.push(`label="${escapeDot(mf.name)}"`);
+    lines.push(`  ${dotId(mf.source)} -> ${dotId(mf.target)} [${attrs.join(', ')}];`);
   }
 
   lines.push('}');
@@ -100,34 +110,51 @@ function logicCoreToDot(lc) {
 }
 
 function dotNode(node) {
-  const id = sanitizeDotId(node.id);
-  const label = escapeDot(node.name || node.id);
+  const id = dotId(node.id);
+  const label = node.name == null ? '' : 'label="' + escapeDot(node.name) + '", ';
   const type = node.type || 'task';
 
   if (isEvent(type)) {
     const isEnd = type === 'endEvent';
-    return `${id} [label="${label}", shape=${isEnd ? 'doublecircle' : 'circle'}, width=0.4, fixedsize=true];`;
+    return `${id} [${label}shape=${isEnd ? 'doublecircle' : 'circle'}, width=0.4, fixedsize=true];`;
   }
   if (isGateway(type)) {
-    return `${id} [label="${label}", shape=diamond, width=0.5, height=0.5];`;
+    return `${id} [${label}shape=diamond, width=0.5, height=0.5];`;
   }
   if (isArtifact(type)) {
-    if (type === 'textAnnotation') return `${id} [label="${label}", shape=note];`;
-    if (type === 'dataObjectReference') return `${id} [label="${label}", shape=note, style=filled, fillcolor="#FFFFCC"];`;
-    if (type === 'dataStoreReference') return `${id} [label="${label}", shape=cylinder];`;
-    return `${id} [label="${label}", shape=box, style=dashed];`;
+    if (type === 'textAnnotation') return `${id} [${label}shape=note];`;
+    if (type === 'dataObjectReference') return `${id} [${label}shape=note, style=filled, fillcolor="#FFFFCC"];`;
+    if (type === 'dataStoreReference') return `${id} [${label}shape=cylinder];`;
+    return `${id} [${label}shape=box, style=dashed];`;
   }
-  // Activity
+  // A task and an ad hoc subprocess can both be a rounded box with no cluster.
   const style = type === 'callActivity' ? 'bold' : 'rounded';
-  return `${id} [label="${label}", shape=box, style=${style}];`;
+  const tag = SUPPORTED_NODE_TYPES.has(node.type) ? `, bpmnType=${bpmnXmlTagOf(node)}` : '';
+  return `${id} [${label}shape=box, style=${style}${tag}];`;
 }
 
-function sanitizeDotId(id) {
-  return id.replace(/[^a-zA-Z0-9_]/g, '_');
+function dotId(id) {
+  return /^[a-z_]\w*$/i.test(id) && !/^(node|edge|strict|graph|digraph|subgraph)$/i.test(id)
+    ? id : '"' + escapeDot(id) + '"';
 }
 
 function escapeDot(s) {
-  return (s || '').replace(/"/g, '\\"').replace(/\n/g, '\\n');
+  return s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r');
+}
+
+function unquote(value) {
+  if (!value.startsWith('"')) return value;
+  return value.slice(1, -1).replace(/\\([\\"nr])/g, (_, c) => c === 'n' ? '\n' : c === 'r' ? '\r' : c);
+}
+
+// Read whole values so a label containing "]" or "style=dashed" cannot
+// end the attribute list or turn a sequence flow into a message flow.
+function attributes(text) {
+  const attrs = {};
+  for (const [, key, value] of text.matchAll(/(\w+)\s*=\s*("(?:\\.|[^"\\])*"|[^\s,;"]+)/g)) {
+    attrs[key] = unquote(value);
+  }
+  return attrs;
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -180,115 +207,99 @@ function dotToLogicCore(dotString) {
   let unrecognized = 0;
   let recognized = 0; // node and edge statements, wherever they landed
 
-  const nodes = [];
-  const edges = [];
+  const root = { id: 'Process_1', name: 'Process', nodes: [], edges: [], lanes: [] };
   const pools = [];
-  const nodeSet = new Set();
+  const messageFlows = [];
+  const collapsedPools = [];
+  let singleProcess = false;
+  let language;
 
-  let currentCluster = null;
-  let currentLane = null;
-  const clusterStack = [];
-
+  // Keep the model separate from the stack: closing a cluster changes
+  // where the next statement belongs, not which clusters we return.
+  const stack = [{ proc: root }];
   for (const line of lines) {
-    // Skip graph-level directives
-    if (line.match(/^(di)?graph\s/)) continue;
+    if (/^(di)?graph\s|^rankdir=|^(node|edge)\s*\[/.test(line)) continue;
     if (line === '{' || line === '}') {
-      if (line === '}' && clusterStack.length > 0) {
-        const closed = clusterStack.pop();
-        if (closed.type === 'lane') currentLane = null;
-        if (closed.type === 'pool') currentCluster = null;
-      }
+      if (line === '}' && stack.length > 1) stack.pop();
       continue;
     }
-    if (line.match(/^rankdir=/)) continue;
-    if (line.match(/^(node|edge)\s*\[/)) continue;
 
-    // Subgraph cluster
-    const clusterMatch = line.match(/^subgraph\s+cluster_(\S+)\s*\{?$/);
-    if (clusterMatch) {
-      const clusterId = clusterMatch[1];
-      if (currentCluster) {
-        // Nested = lane
-        currentLane = { id: clusterId, name: clusterId };
-        clusterStack.push({ type: 'lane', id: clusterId });
+    const { proc, lane } = stack.at(-1);
+    const cluster = line.match(/^subgraph\s+("cluster[_:](?:\\.|[^"\\])*"|cluster_[^\s{]+)\s*\{?$/);
+    if (cluster) {
+      const name = unquote(cluster[1]);
+      const id = name.slice('cluster_'.length);
+      if (name.startsWith('cluster:')) {
+        const task = proc.nodes.at(-1);
+        if (task?.id !== id) throw new Error('DOT import: no preceding subprocess ' + id);
+        if (!isSubProcessTag(task.type)) task.type = 'subProcess';
+        task.nodes = [];
+        task.edges = [];
+        stack.push({ proc: task });
+      } else if (proc === root) {
+        const pool = { id, name: id, nodes: [], edges: [], lanes: [] };
+        pools.push(pool);
+        stack.push({ proc: pool });
       } else {
-        currentCluster = { id: clusterId, name: clusterId, nodes: [], edges: [], lanes: [] };
-        clusterStack.push({ type: 'pool', id: clusterId });
+        const child = { id, name: id };
+        const lanes = lane ? (lane.children ??= []) : (proc.lanes ??= []);
+        lanes.push(child);
+        stack.push({ proc, lane: child });
       }
       continue;
     }
 
-    // Label for current cluster
-    const labelMatch = line.match(/^label="([^"]*)"/);
-    if (labelMatch) {
-      if (currentLane) {
-        currentLane.name = labelMatch[1];
-        if (currentCluster && !currentCluster.lanes.find(l => l.id === currentLane.id)) {
-          currentCluster.lanes.push(currentLane);
-        }
-      } else if (currentCluster) {
-        currentCluster.name = labelMatch[1];
-      }
+    if (line.startsWith('bpmnLanguage=')) {
+      language = unquote(line.slice('bpmnLanguage='.length));
       continue;
     }
+    if (line === 'bpmnProcess=true') { singleProcess = true; continue; }
+    if (line.startsWith('expanded=')) { proc.isExpanded = line === 'expanded=true'; continue; }
+    if (line.startsWith('label=')) {
+      if (lane) lane.name = unquote(line.slice(6));
+      else if (proc !== root && !isSubProcessTag(proc.type)) proc.name = unquote(line.slice(6));
+      continue;
+    }
+    if (/^(style|color|fillcolor)=/.test(line)) continue;
 
-    // Skip style/color directives
-    if (line.match(/^(style|color|fillcolor)=/)) continue;
-
-    // Edge: source -> target [attrs];
-    // An id stops at whitespace, `;`, `,`, `[` and `]` (and at `->`, so `a->b` splits). The edge
-    // gets NO id here: the pipeline assigns unique deterministic ones (normalizeEdgeIds), and an
-    // id minted from source+target collided for parallel edges (#66).
-    const edgeMatch = line.match(/^((?:(?!->)[^\s;,[\]])+)\s*->\s*((?:(?!->)[^\s;,[\]])+)\s*(?:\[([^\]]*)\])?\s*;?$/);
-    if (edgeMatch) {
+    // splitDotStatements already found the end of the attribute list,
+    // including any quoted brackets. Parse node and edge attributes alike.
+    const bracket = line.indexOf('[');
+    if (bracket !== -1 && !line.endsWith(']')) { unrecognized++; continue; }
+    const head = bracket === -1 ? line : line.slice(0, bracket).trim();
+    const attrs = bracket === -1 ? {} : attributes(line.slice(bracket + 1, -1));
+    const edge = head.match(/^(\S+?)\s*->\s*(\S+)$/);
+    if (edge) {
       recognized++;
-      const edge = {
-        source: edgeMatch[1],
-        target: edgeMatch[2],
-      };
-      if (edgeMatch[3]) {
-        const labelM = edgeMatch[3].match(/label="([^"]*)"/);
-        if (labelM) edge.label = labelM[1];
-        if (edgeMatch[3].includes('style=dashed')) edge._isMessageFlow = true;
-        if (edgeMatch[3].includes('style=bold')) edge.isDefault = true;
-      }
-      if (edge._isMessageFlow) {
-        // Will be collected as message flow later
-      } else if (currentCluster) {
-        currentCluster.edges.push(edge);
+      const source = unquote(edge[1]);
+      const target = unquote(edge[2]);
+      if (attrs.style === 'dashed') {
+        const flow = { id: attrs.id ?? 'MessageFlow_' + (messageFlows.length + 1), source, target };
+        if (attrs.label != null) flow.name = attrs.label;
+        messageFlows.push(flow);
       } else {
-        edges.push(edge);
+        // normalizeEdgeIds assigns unique ids later, also for parallel edges (#66).
+        const flow = { source, target };
+        if (attrs.label != null) flow.label = attrs.label;
+        if (attrs.style === 'bold') flow.isDefault = true;
+        if (attrs.color === '#2D7BB6') flow.isHappyPath = true;
+        proc.edges.push(flow);
       }
-      continue;
-    }
-
-    // Node declaration: id [attrs];
-    const nodeMatch = line.match(/^([^\s;,[\]]+)\s*\[([^\]]*)\]\s*;?$/);
-    if (nodeMatch) {
+    } else if (bracket !== -1 && /^\S+$/.test(head)) {
       recognized++;
-      const nodeId = nodeMatch[1];
-      const attrs = nodeMatch[2];
-      const labelM = attrs.match(/label="([^"]*)"/);
-      const shapeM = attrs.match(/shape=(\w+)/);
-
-      const node = {
-        id: nodeId,
-        name: labelM ? labelM[1] : nodeId,
-        type: inferTypeFromDotShape(shapeM ? shapeM[1] : 'box', nodeId),
-      };
-
-      if (currentLane) node.lane = currentLane.id;
-
-      if (currentCluster) {
-        currentCluster.nodes.push(node);
-      } else {
-        nodes.push(node);
+      const id = unquote(head);
+      if (proc === root && pools.length && !singleProcess && attrs.style === 'filled,bold') {
+        collapsedPools.push({ id, name: attrs.label ?? id });
+        continue;
       }
-      nodeSet.add(nodeId);
-      continue;
+      const node = { id, type: nodeTypeOfTag(attrs.bpmnType) ?? inferTypeFromDotShape(attrs, id) };
+      if (isAdHocTag(attrs.bpmnType)) node.isAdHoc = true;
+      if (attrs.label != null) node.name = attrs.label;
+      if (lane) node.lane = lane.id;
+      proc.nodes.push(node);
+    } else {
+      unrecognized++;
     }
-
-    unrecognized++;
   }
 
   if (unrecognized > 0 && recognized === 0) {
@@ -296,29 +307,13 @@ function dotToLogicCore(dotString) {
       + 'only the output of logicCoreToDot is guaranteed to parse');
   }
 
-  // Collect closed pools
-  for (const cluster of clusterStack.filter(c => c.type === 'pool')) {
-    if (!pools.find(p => p.id === cluster.id)) {
-      pools.push(cluster);
-    }
-  }
-
-  // If we found pools in the parsing, use multi-pool mode
-  if (pools.length > 0) {
-    return { pools, messageFlows: [], collapsedPools: [] };
-  }
-
-  // Single process
-  return {
-    id: 'Process_1',
-    name: 'Process',
-    nodes,
-    edges,
-    lanes: [],
-  };
+  const model = singleProcess && pools.length === 1 ? pools[0]
+    : pools.length ? { pools, messageFlows, collapsedPools } : root;
+  if (language) model.language = language;
+  return model;
 }
 
-function inferTypeFromDotShape(shape, nodeId) {
+function inferTypeFromDotShape({ shape = 'box', style }, nodeId) {
   const id = (nodeId || '').toLowerCase();
   switch (shape) {
     case 'circle':
@@ -330,10 +325,12 @@ function inferTypeFromDotShape(shape, nodeId) {
       if (id.includes('inclusive') || id.includes('or')) return 'inclusiveGateway';
       return 'exclusiveGateway';
     case 'note':
-      return 'textAnnotation';
+      return style === 'filled' ? 'dataObjectReference' : 'textAnnotation';
     case 'cylinder':
       return 'dataStoreReference';
     default:
+      if (shape === 'box' && style === 'bold') return 'callActivity';
+      if (shape === 'box' && style === 'dashed') return 'group';
       if (id.includes('service')) return 'serviceTask';
       if (id.includes('user')) return 'userTask';
       if (id.includes('script')) return 'scriptTask';
