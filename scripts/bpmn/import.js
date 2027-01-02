@@ -38,9 +38,37 @@ import { quoteForMessage } from '../shared/safe-text.js';
 
 const withoutDeclaration = (xml) => xml.replace(/<\?xml[^?]*\?>/g, '');
 
+const escapeXmlText = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+/**
+ * `xml` without comments and with each CDATA section as escaped text, so that `parseElement`, which knows
+ * neither, reads the content of a section as text. A processing instruction stays as it is: a comment mark
+ * in it opens no comment. Linear in the length: once a closing mark is missing, it is not looked for again
+ * (a lazy regular expression scans to the end for every opening mark).
+ */
+function withoutCommentsAndCdata(xml) {
+  const opening = /<!--|<!\[CDATA\[|<\?/g;
+  const missing = new Set();
+  let out = '';
+  let from = 0;
+  for (let m = opening.exec(xml); m; m = opening.exec(xml)) {
+    const closing = m[0] === '<!--' ? '-->' : m[0] === '<?' ? '?>' : ']]>';
+    if (missing.has(closing)) continue;
+    const start = opening.lastIndex;
+    const end = xml.indexOf(closing, start);
+    if (end === -1) { missing.add(closing); continue; }
+    // An instruction is not cut out here: the next cut copies it along with what stands before it.
+    if (closing === '?>') { opening.lastIndex = end + closing.length; continue; }
+    out += xml.slice(from, m.index) + (closing === ']]>' ? escapeXmlText(xml.slice(start, end)) : '');
+    from = end + closing.length;
+    opening.lastIndex = from;
+  }
+  return out + xml.slice(from);
+}
+
 function parseXml(xml) {
-  // Strip XML declaration and comments
-  xml = withoutDeclaration(xml).replace(/<!--[\s\S]*?-->/g, '').trim();
+  // In this order: what a CDATA section holds is text by then, so it does not read as a declaration.
+  xml = withoutDeclaration(withoutCommentsAndCdata(xml)).trim();
   return parseElement(xml, 0).element;
 }
 
@@ -60,6 +88,9 @@ function parseElement(xml, pos) {
   while (pos < xml.length && xml[pos] !== '>' && !(xml[pos] === '/' && xml[pos+1] === '>')) {
     while (pos < xml.length && /\s/.test(xml[pos])) pos++;
     if (xml[pos] === '>' || (xml[pos] === '/' && xml[pos+1] === '>')) break;
+    // A stray `/` is skipped. It is the one character that neither the name nor the value branch below
+    // consumes, so that every turn of this loop moves `pos` on.
+    if (xml[pos] === '/') { pos++; continue; }
     let attrName = '';
     while (pos < xml.length && xml[pos] !== '=' && !/[\s/>]/.test(xml[pos])) { attrName += xml[pos]; pos++; }
     if (xml[pos] === '=') {
@@ -835,30 +866,6 @@ export function importNotices(xml) {
 }
 
 const NOTICE_TEXT_MAX = 80;
-const escapeXmlText = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-
-/**
- * `xml` without comments and with each CDATA section as escaped text: the raw reader knows no CDATA, and a
- * condition with `<` or `&` is usually written as one. Linear in the length: once a closing mark is missing,
- * it is not looked for again (a lazy regular expression scans to the end for every opening mark).
- */
-function withoutCommentsAndCdata(xml) {
-  const opening = /<!--|<!\[CDATA\[/g;
-  const missing = new Set();
-  let out = '';
-  let from = 0;
-  for (let m = opening.exec(xml); m; m = opening.exec(xml)) {
-    const closing = m[0] === '<!--' ? '-->' : ']]>';
-    if (missing.has(closing)) continue;
-    const start = opening.lastIndex;
-    const end = xml.indexOf(closing, start);
-    if (end === -1) { missing.add(closing); continue; }
-    out += xml.slice(from, m.index) + (closing === ']]>' ? escapeXmlText(xml.slice(start, end)) : '');
-    from = end + closing.length;
-    opening.lastIndex = from;
-  }
-  return out + xml.slice(from);
-}
 
 /**
  * One notice per ad hoc subprocess of `xml` whose `ordering`, `completionCondition` or
@@ -887,9 +894,7 @@ function adHocLossNotices(xml) {
     }
   };
   try {
-    // parseElement, not parseXml: the comments are gone already, and looking for them again costs time.
-    const { element } = parseElement(withoutDeclaration(withoutCommentsAndCdata(xml)).trim(), 0);
-    for (const proc of findChildren(element, 'process')) visit(proc);
+    for (const proc of findChildren(parseXml(xml), 'process')) visit(proc);
   } catch { return []; }
   return notices;
 }
