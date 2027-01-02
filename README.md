@@ -5,15 +5,19 @@
 
 BPMN 2.0 diagram generator — converts natural language process descriptions or structured JSON into OMG-compliant BPMN 2.0.2 XML files and SVG previews (ISO/IEC 19510:2013). Also generates DMN 1.3 decision models (opt-in, see [DMN Support](#dmn-support-opt-in)) and enumerates the scenarios a process admits (see [Scenario Enumeration](#scenario-enumeration-opt-in)).
 
+### What's new in 4.2
+
+4.2.0 fixes a fault that let the BPMN import run without end on a valid file with a `/` in a CDATA section
+(4.0.0 and 4.1.0); upgrade if you import files from others. `--strict` now judges the inside of subprocesses and
+applies together with `--drill-down`, so a model or a call that passed with 4.1.0 can be refused. A subprocess
+with `isAdHoc` is now written and read as `bpmn:adHocSubProcess`, and the drawing changes for some models. Before
+you upgrade, read the 4.2.0 section of [CHANGELOG.md](CHANGELOG.md).
+
 ### What's new in 4.1
 
-4.1.0 adds rule sets (switch rules, set severities and parameters, add your own data rules), the rule set
-`controls` with a segregation-of-duties check (K01) and a control overview in the process document, and
-three views: `lint-sauber`, `schleifen-vorwaerts` and `seitenregel`. The fixtures shipped with 4.0.0
-generate the same `.bpmn` and `.svg`; other models can change where the drawing was repaired, a mixed
-gateway now writes conditions and a default, and a model with a deadlock through a boundary event is
-refused (S05). From 4.0.0, read the entries marked "Behaviour change of existing output" in the 4.1.0 section of
-[CHANGELOG.md](CHANGELOG.md).
+4.1.0 adds rule sets, the rule set `controls` with a segregation-of-duties check (K01) and a control overview,
+and three views: `lint-sauber`, `schleifen-vorwaerts` and `seitenregel`. A deadlock through a boundary event is
+refused since then (S05), and a mixed gateway writes conditions and a default.
 
 ### What's new in 4.0
 
@@ -36,7 +40,7 @@ were removed or renamed (`dynamicLaneHeader`, `visualRefinement.enabled`, the wr
 
 Read [CHANGELOG.md](CHANGELOG.md) before upgrading. From 3.6.0: "Migrating from 3.6.0" and
 "Breaking" (4.0.0-rc.1), "Changes from rc.1 to watch for" (4.0.0-rc.2), then "Changes from rc.2 to
-watch for" (4.0.0), then the 4.1.0 section. From a release candidate, the sections after it. They give the way
+watch for" (4.0.0), then the 4.1.0 and 4.2.0 sections. From a release candidate, the sections after it. They give the way
 back for each default change that has one; some, such as edge-label placement and line breaking, have
 none.
 
@@ -187,8 +191,8 @@ The package is not on npm. Each GitHub release carries it as an asset, `bpmn-gen
 install that file into your project:
 
 ```bash
-gh release download v4.1.0 --repo Stieges/bpmn-generator --pattern '*.tgz'   # or download it from the release page
-npm install ./bpmn-generator-4.1.0.tgz
+gh release download v4.2.0 --repo Stieges/bpmn-generator --pattern '*.tgz'   # or download it from the release page
+npm install ./bpmn-generator-4.2.0.tgz
 ```
 
 In a checkout, `cd scripts && npm pack` builds the same file. (The repository root has no
@@ -214,7 +218,7 @@ Each GitHub release carries `bpmn-generator.skill`, a ZIP with `SKILL.md` at its
 a skill directory and install the runtime dependencies once:
 
 ```bash
-gh release download v4.1.0 --repo Stieges/bpmn-generator --pattern '*.skill'
+gh release download v4.2.0 --repo Stieges/bpmn-generator --pattern '*.skill'
 mkdir -p .claude/skills/bpmn-generator
 unzip bpmn-generator.skill -d .claude/skills/bpmn-generator
 cd .claude/skills/bpmn-generator/scripts && npm install --omit=dev
