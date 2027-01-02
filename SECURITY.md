@@ -99,9 +99,13 @@ patched 1.x/2.x releases, and the `@hono/node-server` path-traversal advisory (m
 matches the installed version, while `@modelcontextprotocol/sdk` 1.32 widened its range to admit
 `@hono/node-server >= 2.0.5` — the review trigger the exception was waiting for.
 
-What remains is non-blocking: a moderate `js-yaml` advisory deep in jest's coverage tooling
-(dev-only). npm's only proposed remedy is a semver-major *downgrade* of jest, so it stays a warning
-until jest's own tree moves.
+What remains is non-blocking: moderate advisories in `glob`, `minimatch`, `semver` and
+`@isaacs/nonrecursive-glob-match`, all deep in jest's tooling (dev-only, not shipped). All but
+`glob` have in-range fixes that a lockfile update can pick up. For `glob` npm's only proposed
+remedy is a *downgrade* of jest to a release outside the declared range (npm flags it as
+semver-major), so it stays a warning until jest's own tree moves. A high `js-yaml` advisory in the
+same tooling (GHSA-2xrw-5p2q-h55j) was closed in December 2026 by an in-range upgrade to 4.3.3;
+the override in `scripts/package.json` now sets that release as the floor.
 
 To report a vulnerability in a dependency, use the same address and timeline as above.
 

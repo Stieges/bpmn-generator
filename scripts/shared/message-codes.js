@@ -60,7 +60,7 @@ export const MESSAGE_CODES = Object.freeze({
   H22: entry('hint', 'a step a view names to hide stays visible (its kind, its flows or its place keep it), or the view names a step the model does not have'),
   H23: entry('hint', 'a message flow of a hidden step now starts or ends at the step\'s pool instead, or a text annotation that belonged only to hidden steps is left out'),
   H24: entry('hint', 'a gateway stays drawn although, after hiding, all its branches lead to one node'),
-  H25: entry('hint', 'an element uses a feature the BPMN XML does not carry (an ad-hoc subprocess, the event marker multiple or parallelMultiple): the .bpmn and a re-import lose it; the SVG draws it, except inside a collapsed subprocess'),
+  H25: entry('hint', 'an element uses a feature the BPMN XML does not carry (isAdHoc on an element that is no subProcess, the event marker multiple or parallelMultiple): the .bpmn and a re-import lose it; the SVG draws it, except inside a collapsed subprocess'),
   H26: entry('hint', 'a rule set names a former rule id; the setting applies to the renamed rule'),
   H27: entry('hint', 'a rule set names a deprecated rule'),
   H28: entry('hint', 'a rule set names a removed rule; the setting has no effect'),
@@ -70,6 +70,7 @@ export const MESSAGE_CODES = Object.freeze({
   H32: entry('hint', 'K01 cannot decide an approval step'),
   H33: entry('hint', 'an approval step declares that a second person of the same role approves'),
   H34: entry('hint', 'a step looks like an approval by its name but carries no control marking'),
+  H35: entry('hint', 'an ad hoc subprocess contains a start or end event, or no activity'),
   MG01: entry('migrate', 'migrate refuses the input: not a valid 1.x model (a format 2.x model included), an id that occurs more than once in the document, a process or pool id outside the 2.0 pattern, a malformed catalogue, or a translation that fails the final self-check (the format 2.0 gate, the catalogue schema, the catalogue check including a derived data id that collides, or the lane formation of the lane comparison)'),
   MG02: entry('migrate', 'a field format 2.x cannot hold (a system off a task, a field of a data node other than name, isCollection, lane and role, a sequence or message flow touching a data node, an association linking one to anything but an activity); refused, or dropped and listed with dropUnsupported'),
   MG03: entry('migrate', 'an activity\'s role differs from its lane: the role\'s actor (a role actor, or the lane actor of the same process the role names) performs it; also says when that role actor gets no unit because its activities sit in several lanes'),
@@ -82,6 +83,7 @@ export const MESSAGE_CODES = Object.freeze({
   MG10: entry('migrate', 'a data node is linked to no activity: its data item stays in the catalogue and is not drawn, unless another data node of that item is linked'),
   N01: entry('notice', 'a format 2.0 import notice'),
   N02: entry('notice', 'a reduced-view import notice'),
+  N03: entry('notice', 'an imported ad hoc subprocess has an ordering, a completion condition or a cancel setting the model has no field for'),
 });
 
 const CODE_PREFIX = /^\[([A-Z]{1,2}\d{2})\] /;

@@ -555,7 +555,7 @@ const server = createServer(async (req, res) => {
       const logicCore = await bpmnToLogicCore(body.bpmnXml);
       const durationMs = Date.now() - t0;
       auditLog({ event: 'completed', correlationId, durationMs });
-      // `notices` only for a diagram generated from a format 2.0 model: 1.x responses keep their keys.
+      // `notices` only when there is one (importNotices): every other response keeps its keys.
       const found = importNotices(body.bpmnXml);
       const notices = found.length > 0 ? { notices: found } : {};
       return json(res, 200, { correlationId, status: 'success', logicCore, ...notices });

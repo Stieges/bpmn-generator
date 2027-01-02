@@ -2,8 +2,9 @@
  * H25: an element uses a feature the BPMN XML does not carry (#87, #99); the SVG draws it, except
  * inside a collapsed subprocess, which draws no children.
  *
- * Two features are drawn in the preview and written as nothing: the ad-hoc tilde (`isAdHoc`; the
- * writer emits a plain `bpmn:subProcess`) and the event markers `multiple` and `parallelMultiple`
+ * Two features are drawn in the preview and written as nothing: the ad-hoc tilde of `isAdHoc` on a node
+ * that is no `subProcess` (an ad hoc subprocess is written as `bpmn:adHocSubProcess`; BPMN has no
+ * other ad hoc element) and the event markers `multiple` and `parallelMultiple`
  * (no single `<bpmn:*EventDefinition>` expresses them, so the event is written without one). Both
  * pass every rule, so without this hint the loss shows only when the `.bpmn` is opened in an editor
  * or imported again.
@@ -12,7 +13,8 @@
  *   - the markers are the ontology's event markers with status `lossy` (`references/ontology.jsonld`);
  *   - the fields are the `OMG_NODE_FIELD_SCOPE` rows (`types.js`) of the node itself that nothing
  *     writes (`roundTrip: 'none'`), less `extensions`: the importer fills it from a foreign element's
- *     attributes, nothing draws it, and it is no feature an author sets.
+ *     attributes, nothing draws it, and it is no feature an author sets; and `isAdHoc`, which picks the
+ *     element (`shape: 'elementClass'`) and is lost wherever `isAdHocSubProcess` says no.
  * The marker is the one the writer writes (`resolvedMarkerOf`), as in H17. Every nesting level
  * counts, a child of a collapsed subprocess included: it is written to the XML too, so the loss is
  * real. But nothing draws it — the SVG draws the children of an expanded subprocess only (the
@@ -22,7 +24,7 @@
  */
 import { VOCABULARY } from '../shared/ontology.js';
 import { resolvedMarkerOf } from './icons.js';
-import { OMG_NODE_FIELD_SCOPE, isActivity, isEvent } from './types.js';
+import { OMG_NODE_FIELD_SCOPE, isActivity, isAdHocSubProcess, isEvent } from './types.js';
 
 /** Fields the importer fills and nothing draws: not reported although nothing writes them. */
 const NOT_AUTHORED = new Set(['extensions']);
@@ -30,10 +32,13 @@ const NOT_AUTHORED = new Set(['extensions']);
 /** The event markers the writer cannot express (ontology status `lossy`). */
 export const LOSSY_MARKERS = Object.freeze(VOCABULARY.markerNames(['lossy']));
 
-/** The node fields nothing serialises (`roundTrip: 'none'` on the node itself), less NOT_AUTHORED. */
+/** The node fields that are not written, or only on some nodes (`isWritten`), less NOT_AUTHORED. */
 export const UNWRITTEN_FIELDS = Object.freeze(OMG_NODE_FIELD_SCOPE
-  .filter((row) => row.on === 'self' && row.roundTrip === 'none' && !NOT_AUTHORED.has(row.field))
+  .filter((row) => row.on === 'self' && (row.roundTrip === 'none' || row.shape === 'elementClass') && !NOT_AUTHORED.has(row.field))
   .map((row) => row.field));
+
+/** Does the XML carry `field` of this node after all? */
+const isWritten = (node, field) => field === 'isAdHoc' && isAdHocSubProcess(node);
 
 const LOSSY = new Set(LOSSY_MARKERS);
 
@@ -76,7 +81,7 @@ export function lossyFeatureHints(lc, { subPlanes = false } = {}) {
   const walk = (nodes, undrawn) => {
     for (const node of nodes || []) {
       const messages = UNWRITTEN_FIELDS
-        .filter((field) => Boolean(node[field]))   // truthy, as svg.js draws it
+        .filter((field) => Boolean(node[field]) && !isWritten(node, field))   // truthy, as svg.js draws it
         .map((field) => fieldMessage(node, field, undrawn));
       if (isEvent(node.type)) {
         const marker = resolvedMarkerOf(node);

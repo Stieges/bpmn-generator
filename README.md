@@ -952,8 +952,11 @@ HTTP) is not yet implemented — see [ROADMAP.md](ROADMAP.md) for what's still o
   To see the children, switch on sub-planes (`--sub-planes`, `layout.collapsedSubPlanes`; see
   [references/api-reference.md](references/api-reference.md), "Sub-planes"), or set `isExpanded: true` on the
   subprocess (with `--drill-down`, a 1.x model then also gets one diagram per expanded subprocess).
-- **Ad-hoc subprocesses and multiple or parallel-multiple events are drawn in the SVG only**; the
-  `.bpmn` cannot carry them, and hint H25 names each such element.
+- **Multiple and parallel-multiple events are drawn in the SVG only**; the `.bpmn` cannot carry them, and
+  hint H25 names each such element.
+- **An ad hoc subprocess (`isAdHoc`) is written to the `.bpmn` and read back**, but the model has no field for
+  its ordering, its completion condition and `cancelRemainingInstances`. An import that finds one of them in a
+  foreign file reports the loss as notice N03.
 
 Open layout issues, importer round-trip gaps and the rules that are not profile-switchable are
 listed under **Known Limitations** in [CLAUDE.md](CLAUDE.md) and **Known limitations** in

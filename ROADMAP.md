@@ -35,7 +35,7 @@ approvals, a diagram for the children of a collapsed subprocess on request
 Still open: the DMN tool surface over HTTP and MCP (DMN integration plan, Stage 7), the
 layout issues listed in CLAUDE.md's Known Limitations (#71–#78),
 and the limits listed under "Known limitations" in the 4.0.0 entry of CHANGELOG.md (among them the
-serialisation of ad-hoc subprocesses and multiple events) and in its 4.1.0 entry.
+serialisation of multiple events) and in its 4.1.0 entry.
 
 ### 1.1 Implemented Features
 
