@@ -1,16 +1,16 @@
 # BPMN Generator Skill — Roadmap & Changelog
 
-Version 4.1.0 | Last updated: December 2026
+Version 4.2.0 | Last updated: January 2027
 Created by: Daniel Stiegler + Claude
 
-## 1 Current State (v4.1.0)
+## 1 Current State (v4.2.0)
 
 The BPMN Generator Skill converts natural language into OMG-compliant BPMN 2.0.2 XML (ISO/IEC 19510:2013) and SVG preview via a 4-phase pipeline: Intent Extraction (LLM → JSON Logic-Core) → Validation (42 BPMN rules, 5 layers) → ElkJS Auto-Layout (Sugiyama) → BPMN XML + SVG Serialization.
 
 ### 1.0 What 4.0 delivers
 
 4.0 is the first release since 3.6.0. The item-level list, including every breaking change and its
-rollback switch, is the 4.0.0 entry of [CHANGELOG.md](CHANGELOG.md) (4.1.0 has its own above it); this is the overview.
+rollback switch, is the 4.0.0 entry of [CHANGELOG.md](CHANGELOG.md) (4.1.0 and 4.2.0 have their own above it); this is the overview.
 
 | Area | Delivered in 4.0 |
 |------|------------------|
@@ -31,6 +31,10 @@ What 4.1 adds: three views (`lint-sauber`, `schleifen-vorwaerts`, `seitenregel`)
 rules and language packs, which also switch SC01–SC06, the rule set `controls` with the marking of
 approvals, a diagram for the children of a collapsed subprocess on request
 (`layout.collapsedSubPlanes`), and layout keys for wide diagrams.
+
+What 4.2 adds: `--strict` judges the inside of subprocesses and applies to `--drill-down`, ad hoc subprocesses
+are written and read as `bpmn:adHocSubProcess`, several repairs of the drawing, and a fix for an import that
+could run without end.
 
 Still open: the DMN tool surface over HTTP and MCP (DMN integration plan, Stage 7), the
 layout issues listed in CLAUDE.md's Known Limitations (#71–#78),

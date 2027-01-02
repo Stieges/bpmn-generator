@@ -41,7 +41,7 @@ describe('png assets — font, licence and packaging', () => {
   });
 
   test('the package version is unchanged', () => {
-    expect(pkg.version).toBe('4.1.0');
+    expect(pkg.version).toBe('4.2.0');
     expect(lock.version).toBe(pkg.version);
     expect(lock.packages[''].version).toBe(pkg.version);
   });

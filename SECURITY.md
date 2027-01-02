@@ -154,4 +154,4 @@ curl -X POST http://localhost:3000/api/v1/generate \
 
 ## Versions covered
 
-Security fixes are issued for the latest released minor version (currently 4.1). Older versions may receive fixes for critical vulnerabilities at maintainer discretion.
+Security fixes are issued for the latest released minor version (currently 4.2). Older versions may receive fixes for critical vulnerabilities at maintainer discretion.

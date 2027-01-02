@@ -196,8 +196,8 @@ does not (the generator keeps it out of the `.bpmn`).
 
 ## Practical pitfalls
 
-Traps that surface when a real process is modelled, each reproduced with 4.1.0 and the unreleased
-changes after it. Commands run from `scripts/`: `node bpmn/pipeline.js <input.json> <out>`.
+Traps that surface when a real process is modelled, each reproduced during the work from 4.1.0
+to 4.2.0. Commands run from `scripts/`: `node bpmn/pipeline.js <input.json> <out>`.
 
 - **A long backward edge can turn the layout around.** When "rework" returns to a step far upstream
   and another gateway lies inside the loop, later steps can land left of the start and flows share
