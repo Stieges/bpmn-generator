@@ -3,7 +3,10 @@
  * Graphviz DOT language for visualization and interchange.
  */
 
-import { isEvent, isGateway, isArtifact } from './types.js';
+import {
+  isEvent, isGateway, isArtifact, SUPPORTED_NODE_TYPES,
+  bpmnXmlTagOf, nodeTypeOfTag, isAdHocTag, isSubProcessTag,
+} from './types.js';
 import { flattenLanes, normalizeLaneAssignments, withProcessId } from './topology.js';
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -22,6 +25,7 @@ function logicCoreToDot(lc) {
 
   lines.push('digraph BPMN {');
   lines.push('  rankdir=LR;');
+  if (lc.language) lines.push(`  bpmnLanguage="${escapeDot(lc.language)}";`);
   lines.push('  node [fontname="Arial", fontsize=10];');
   lines.push('  edge [fontname="Arial", fontsize=9];');
   lines.push('');
@@ -123,9 +127,10 @@ function dotNode(node) {
     if (type === 'dataStoreReference') return `${id} [${label}shape=cylinder];`;
     return `${id} [${label}shape=box, style=dashed];`;
   }
-  // Activity
+  // A task and an ad hoc subprocess can both be a rounded box with no cluster.
   const style = type === 'callActivity' ? 'bold' : 'rounded';
-  return `${id} [${label}shape=box, style=${style}];`;
+  const tag = SUPPORTED_NODE_TYPES.has(node.type) ? `, bpmnType=${bpmnXmlTagOf(node)}` : '';
+  return `${id} [${label}shape=box, style=${style}${tag}];`;
 }
 
 function dotId(id) {
@@ -207,6 +212,7 @@ function dotToLogicCore(dotString) {
   const messageFlows = [];
   const collapsedPools = [];
   let singleProcess = false;
+  let language;
 
   // Keep the model separate from the stack: closing a cluster changes
   // where the next statement belongs, not which clusters we return.
@@ -226,7 +232,9 @@ function dotToLogicCore(dotString) {
       if (name.startsWith('cluster:')) {
         const task = proc.nodes.at(-1);
         if (task?.id !== id) throw new Error('DOT import: no preceding subprocess ' + id);
-        Object.assign(task, { type: 'subProcess', nodes: [], edges: [] });
+        if (!isSubProcessTag(task.type)) task.type = 'subProcess';
+        task.nodes = [];
+        task.edges = [];
         stack.push({ proc: task });
       } else if (proc === root) {
         const pool = { id, name: id, nodes: [], edges: [], lanes: [] };
@@ -241,11 +249,15 @@ function dotToLogicCore(dotString) {
       continue;
     }
 
+    if (line.startsWith('bpmnLanguage=')) {
+      language = unquote(line.slice('bpmnLanguage='.length));
+      continue;
+    }
     if (line === 'bpmnProcess=true') { singleProcess = true; continue; }
     if (line.startsWith('expanded=')) { proc.isExpanded = line === 'expanded=true'; continue; }
     if (line.startsWith('label=')) {
       if (lane) lane.name = unquote(line.slice(6));
-      else if (proc !== root && proc.type !== 'subProcess') proc.name = unquote(line.slice(6));
+      else if (proc !== root && !isSubProcessTag(proc.type)) proc.name = unquote(line.slice(6));
       continue;
     }
     if (/^(style|color|fillcolor)=/.test(line)) continue;
@@ -280,7 +292,8 @@ function dotToLogicCore(dotString) {
         collapsedPools.push({ id, name: attrs.label ?? id });
         continue;
       }
-      const node = { id, type: inferTypeFromDotShape(attrs, id) };
+      const node = { id, type: nodeTypeOfTag(attrs.bpmnType) ?? inferTypeFromDotShape(attrs, id) };
+      if (isAdHocTag(attrs.bpmnType)) node.isAdHoc = true;
       if (attrs.label != null) node.name = attrs.label;
       if (lane) node.lane = lane.id;
       proc.nodes.push(node);
@@ -294,8 +307,10 @@ function dotToLogicCore(dotString) {
       + 'only the output of logicCoreToDot is guaranteed to parse');
   }
 
-  if (singleProcess && pools.length === 1) return pools[0];
-  return pools.length ? { pools, messageFlows, collapsedPools } : root;
+  const model = singleProcess && pools.length === 1 ? pools[0]
+    : pools.length ? { pools, messageFlows, collapsedPools } : root;
+  if (language) model.language = language;
+  return model;
 }
 
 function inferTypeFromDotShape({ shape = 'box', style }, nodeId) {
